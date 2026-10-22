@@ -47,7 +47,7 @@ jobs:
 
     env:
       DJANGO_SETTINGS_MODULE: config.django.test
-      DJANGO_SECRET_KEY: ci-only-secret-key-not-used-anywhere-else
+      DJANGO_SECRET_KEY: ci-only-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJ
       JWT_SIGNING_KEY: ci-only-jwt-key-not-used-anywhere-else
       DATABASE_URL: postgres://shazlo:shazlo@localhost:5432/shazlo
       REDIS_STATE_URL: redis://localhost:6379/0
