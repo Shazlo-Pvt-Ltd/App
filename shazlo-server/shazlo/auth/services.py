@@ -1,4 +1,4 @@
-"""Sessions: issue tokens (guest start, signup and login build on this), later also
+"""Sessions: issue tokens and guest_start; signup and login build on these. Later also
 google_login, token_refresh, logout, logout_all."""
 
 import hashlib
@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from shazlo.auth.jwt import issue_access_token
 from shazlo.auth.models import RefreshToken
 from shazlo.users.models import User
+from shazlo.users.services import user_create_guest
 
 
 @dataclass(frozen=True)
@@ -47,3 +49,13 @@ def issue_token_pair(user: User, *, family_id: uuid.UUID | None = None) -> Token
         refresh_token=raw_refresh_token,
         access_expires_at=now + settings.JWT_ACCESS_TTL,
     )
+
+
+@transaction.atomic
+def guest_start() -> tuple[User, TokenPair]:
+    """Create a guest user and sign them in, so the app can browse and swipe at once.
+
+    One transaction: if issuing the tokens fails, no orphan guest is left behind.
+    """
+    user = user_create_guest()
+    return user, issue_token_pair(user)
