@@ -1,4 +1,4 @@
-"""Sessions: issue tokens and guest_start; signup and login build on these. Later also
+"""Sessions: issue tokens, guest_start, sign_up. Login builds on these. Later also
 google_login, token_refresh, logout, logout_all."""
 
 import hashlib
@@ -14,7 +14,7 @@ from django.utils import timezone
 from shazlo.auth.jwt import issue_access_token
 from shazlo.auth.models import RefreshToken
 from shazlo.users.models import User
-from shazlo.users.services import user_create_guest
+from shazlo.users.services import user_create_guest, user_sign_up
 
 
 @dataclass(frozen=True)
@@ -58,4 +58,36 @@ def guest_start() -> tuple[User, TokenPair]:
     One transaction: if issuing the tokens fails, no orphan guest is left behind.
     """
     user = user_create_guest()
+    return user, issue_token_pair(user)
+
+
+@transaction.atomic
+def sign_up(
+    *,
+    email: str,
+    password: str,
+    terms_version: str,
+    privacy_version: str,
+    phone: str | None = None,
+    first_name: str = "",
+    guest_id: uuid.UUID | None = None,
+) -> tuple[User, TokenPair]:
+    """Create a customer account (upgrading the caller's guest if `guest_id` is given)
+    and sign them in.
+
+    The guest's old refresh tokens are revoked and a new family starts: the account is
+    now a different kind of session, so the old guest sessions must not outlive it.
+    """
+    user = user_sign_up(
+        email=email,
+        password=password,
+        terms_version=terms_version,
+        privacy_version=privacy_version,
+        phone=phone,
+        first_name=first_name,
+        guest_id=guest_id,
+    )
+    RefreshToken.objects.filter(user=user, revoked_at__isnull=True).update(
+        revoked_at=timezone.now()
+    )
     return user, issue_token_pair(user)
