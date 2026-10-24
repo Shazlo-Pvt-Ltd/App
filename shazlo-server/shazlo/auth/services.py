@@ -1,1 +1,49 @@
-"""google_login, token_refresh, logout, logout_all."""
+"""Sessions: issue tokens (guest start, signup and login build on this), later also
+google_login, token_refresh, logout, logout_all."""
+
+import hashlib
+import secrets
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+
+from django.conf import settings
+from django.utils import timezone
+
+from shazlo.auth.jwt import issue_access_token
+from shazlo.auth.models import RefreshToken
+from shazlo.users.models import User
+
+
+@dataclass(frozen=True)
+class TokenPair:
+    access_token: str
+    refresh_token: str  # the only time the raw value exists; the database keeps its hash
+    access_expires_at: datetime
+
+
+def hash_refresh_token(raw_token: str) -> str:
+    # A plain SHA-256 is enough here: the token is 256 random bits, so unlike a password
+    # it cannot be guessed, and we need to look it up by its hash.
+    return hashlib.sha256(raw_token.encode()).hexdigest()
+
+
+def issue_token_pair(user: User, *, family_id: uuid.UUID | None = None) -> TokenPair:
+    """Create an access token and a new refresh token for `user`.
+
+    A login starts a new family. Refreshing passes the old token's `family_id` so the
+    chain stays linked and can be revoked together.
+    """
+    now = timezone.now()
+    raw_refresh_token = secrets.token_urlsafe(32)
+    RefreshToken.objects.create(
+        user=user,
+        token_hash=hash_refresh_token(raw_refresh_token),
+        family_id=family_id or uuid.uuid4(),
+        expires_at=now + settings.JWT_REFRESH_TTL,
+    )
+    return TokenPair(
+        access_token=issue_access_token(user.id, "guest" if user.is_guest else "customer", now=now),
+        refresh_token=raw_refresh_token,
+        access_expires_at=now + settings.JWT_ACCESS_TTL,
+    )
