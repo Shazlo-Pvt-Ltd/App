@@ -37,11 +37,12 @@ These documents describe who Shazlo is for, how users move through it, how the s
 | [0001](adr/0001-modular-monolith.md) | Modular monolith with service and selector layers (now inside each service) | Accepted, amended by 0007 |
 | [0002](adr/0002-api-style.md) | GraphQL for the app, REST for the rest; MVP on REST | Proposed |
 | [0003](adr/0003-pgvector-over-pinecone.md) | pgvector in Postgres instead of Pinecone | Accepted |
-| [0004](adr/0004-authentication.md) | Own JWT with guest accounts | Accepted (target) |
+| [0004](adr/0004-authentication.md) | Own JWT with guest accounts | Customer part superseded by 0009; vendor and admin parts accepted |
 | [0005](adr/0005-images-and-cdn.md) | Cloudinary now, object storage and CDN later | Accepted (MVP) |
 | [0006](adr/0006-manual-order-flow-before-online-payments.md) | Order requests and manual settlement at launch; online payments built behind a switch | Accepted (MVP), amended |
 | [0007](adr/0007-core-and-vendor-admin-services.md) | Two services: Core (Django) and Vendor-admin (FastAPI) | Accepted (direction), amended by 0008 |
 | [0008](adr/0008-commerce-in-core.md) | Commerce (cart, checkout, orders, stock, payments) lives in Core; vendor-admin is the seller back-office | Accepted |
+| [0009](adr/0009-managed-authentication-firebase.md) | Firebase Authentication is the customer session; core verifies the token with cached keys | Proposed, built |
 
 ## Legend
 
@@ -96,3 +97,4 @@ These documents grew out of earlier working documents, which live outside this r
 | 2026-10-19 | v0.2: vendor and admin split into a FastAPI marketplace service (new `08`, ADR 0007; `03` to `06` carry pointers and corrections) |
 | 2026-10-19 | v0.3: team answers recorded (`open-questions.md`): two databases, outbox events, React portal, SQLAdmin, 15% commission, one-VM hosting, two repositories, online payments behind a switch |
 | 2026-10-20 | v1.0: **new master `architecture.md`**; the service boundary is corrected (commerce, stock and Razorpay in Core; the FastAPI service renamed vendor-admin and limited to the seller back-office; ADR 0008); docs 01 to 08 rewritten to match |
+| 2026-10-25 | v1.1: **customer authentication moves to Firebase** (ADR 0009, [auth-firebase-design.md](auth-firebase-design.md)): core verifies Firebase ID tokens, keeps its own users and roles, issues no customer tokens; `architecture.md`, `04`, `04b`, `05`, `06` and the build plan updated; ADR 0004 superseded for customers |
