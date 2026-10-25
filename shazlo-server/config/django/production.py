@@ -23,5 +23,11 @@ for _name in ("INTERNAL_HMAC_SECRET_INBOUND", "INTERNAL_HMAC_SECRET_OUTBOUND"):
         raise ImproperlyConfigured(f"{_name} must be set to at least 32 characters in production")
 if not FIREBASE_PROJECT_ID:
     raise ImproperlyConfigured("FIREBASE_PROJECT_ID must be set in production")
+if not CLIENT_IP_HEADER:
+    raise ImproperlyConfigured(
+        "CLIENT_IP_HEADER must be set in production, for example CF-Connecting-IP behind "
+        "Cloudflare, or REMOTE_ADDR to deliberately use the connection address. Without it "
+        "every user would share one rate-limit bucket."
+    )
 if GRAPHQL_INTROSPECTION:
     raise ImproperlyConfigured("GraphQL introspection must be off in production")

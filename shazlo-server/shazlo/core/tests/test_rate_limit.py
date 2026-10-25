@@ -162,6 +162,22 @@ def test_a_forwarded_header_is_ignored_unless_configured(settings: Any) -> None:
     assert client_ip(request) == "203.0.113.7"  # a caller cannot pick their own IP
 
 
+def test_remote_addr_means_the_connection_address_and_is_never_read_as_a_header(
+    settings: Any,
+) -> None:
+    """The special value must not be treated as a header name, or a caller could send a
+    "Remote-Addr" header and choose their own IP."""
+    settings.CLIENT_IP_HEADER = "REMOTE_ADDR"
+    request = request_from("203.0.113.7", **{"Remote-Addr": "198.51.100.9"})
+    assert client_ip(request) == "203.0.113.7"
+
+
+def test_remote_addr_is_recognised_in_any_case(settings: Any) -> None:
+    settings.CLIENT_IP_HEADER = "remote_addr"
+    request = request_from("203.0.113.7", **{"Remote-Addr": "198.51.100.9"})
+    assert client_ip(request) == "203.0.113.7"
+
+
 def test_the_configured_header_is_used(settings: Any) -> None:
     settings.CLIENT_IP_HEADER = "CF-Connecting-IP"
     request = request_from("10.0.0.5", **{"CF-Connecting-IP": " 198.51.100.9 "})

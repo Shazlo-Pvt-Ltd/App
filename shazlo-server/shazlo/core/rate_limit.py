@@ -22,6 +22,9 @@ from shazlo.core.redis import state
 
 logger = logging.getLogger(__name__)
 
+# The value of CLIENT_IP_HEADER that means "use the connection address".
+CONNECTION_ADDRESS = "REMOTE_ADDR"
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -106,12 +109,16 @@ def client_ip(request: HttpRequest) -> str:
     """Who is calling, as a rate limit subject.
 
     Uses the header named by CLIENT_IP_HEADER when it holds a valid single IP, otherwise the
-    connection address. IPv6 callers are grouped by their /64, because one person usually
-    controls a whole /64 and could otherwise pick a fresh address for every request.
+    connection address (always, when CLIENT_IP_HEADER is empty or REMOTE_ADDR). IPv6 callers
+    are grouped by their /64, because one person usually controls a whole /64 and could
+    otherwise pick a fresh address for every request.
     """
     header = settings.CLIENT_IP_HEADER
+    # "REMOTE_ADDR" means "use the connection address". It is handled here on purpose: treated
+    # as a header name it would read an incoming "Remote-Addr" header, which a caller can send.
+    use_header = bool(header) and header.upper() != CONNECTION_ADDRESS
     candidates = [
-        request.headers.get(header, "") if header else "",
+        request.headers.get(header, "") if use_header else "",
         request.META.get("REMOTE_ADDR", ""),
     ]
     for candidate in candidates:
