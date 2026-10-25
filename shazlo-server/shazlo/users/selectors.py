@@ -1,1 +1,28 @@
-"""User reads: user_get, user_get_by_email."""
+"""User reads: user_get_by_email, user_get_by_identifier."""
+
+import re
+
+from django.db.models.functions import Lower
+
+from shazlo.users.models import User
+
+
+def user_get_by_email(email: str) -> User | None:
+    """Case-insensitive. Compares LOWER(email), which is what the unique index covers, so
+    this is an index lookup (email__iexact would compare UPPER() and scan the table)."""
+    return User.objects.alias(email_lower=Lower("email")).filter(email_lower=email.lower()).first()
+
+
+def user_get_by_identifier(identifier: str) -> User | None:
+    """Find who is logging in: an email (contains "@") or an E.164 phone number.
+
+    Anything else, including an empty string, finds nobody. An empty string must never
+    match, because guests have an empty email.
+    """
+    identifier = identifier.strip()
+    if "@" in identifier:
+        return user_get_by_email(identifier)
+    phone = re.sub(r"[ \-]", "", identifier)
+    if not phone:
+        return None
+    return User.objects.filter(phone=phone).first()

@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 
 from shazlo.core.exceptions import ApplicationError
 from shazlo.users.models import PHONE_E164_REGEX, Consent, User, UserProfile
+from shazlo.users.selectors import user_get_by_email
 
 EMAIL_MAX_LENGTH = 254
 
@@ -68,10 +69,10 @@ def _check_password(password: str, user: User) -> None:
 
 
 def _check_not_taken(user: User) -> None:
-    others = User.objects.exclude(id=user.id)
-    if others.filter(email__iexact=user.email).exists():
+    existing = user_get_by_email(user.email)
+    if existing is not None and existing.id != user.id:
         raise ApplicationError("An account with this email already exists", {"code": "email_taken"})
-    if user.phone and others.filter(phone=user.phone).exists():
+    if user.phone and User.objects.filter(phone=user.phone).exclude(id=user.id).exists():
         raise ApplicationError(
             "An account with this phone number already exists", {"code": "phone_taken"}
         )

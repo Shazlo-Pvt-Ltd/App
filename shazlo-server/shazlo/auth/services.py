@@ -1,5 +1,5 @@
-"""Sessions: issue tokens, guest_start, sign_up. Login builds on these. Later also
-google_login, token_refresh, logout, logout_all."""
+"""Sessions: issue tokens, guest_start, sign_up, login. Later also google_login,
+token_refresh, logout, logout_all."""
 
 import hashlib
 import secrets
@@ -13,7 +13,9 @@ from django.utils import timezone
 
 from shazlo.auth.jwt import issue_access_token
 from shazlo.auth.models import RefreshToken
+from shazlo.core.exceptions import ApplicationError
 from shazlo.users.models import User
+from shazlo.users.selectors import user_get_by_identifier
 from shazlo.users.services import user_create_guest, user_sign_up
 
 
@@ -90,4 +92,33 @@ def sign_up(
     RefreshToken.objects.filter(user=user, revoked_at__isnull=True).update(
         revoked_at=timezone.now()
     )
+    return user, issue_token_pair(user)
+
+
+def _invalid_credentials() -> ApplicationError:
+    # One message and code for every failure, so the response never says which part was wrong.
+    return ApplicationError(
+        "Incorrect email, phone number or password", {"code": "invalid_credentials"}
+    )
+
+
+@transaction.atomic
+def login(*, identifier: str, password: str) -> tuple[User, TokenPair]:
+    """Sign in with an email or phone number and a password.
+
+    Passwords made by the old backend (Django pbkdf2) verify unchanged, and are
+    re-hashed with the current settings on the first successful login.
+    """
+    user = user_get_by_identifier(identifier)
+    if user is None:
+        # Do the same slow hashing work as a real check, so a fast "no such account"
+        # answer does not reveal which emails and phones are registered.
+        User().set_password(password)
+        raise _invalid_credentials()
+
+    password_ok = user.check_password(password)  # always checked, before looking at state
+    if not password_ok or user.is_guest or not user.is_active or user.deleted_at is not None:
+        raise _invalid_credentials()
+
+    User.objects.filter(pk=user.pk).update(last_login=timezone.now())
     return user, issue_token_pair(user)
