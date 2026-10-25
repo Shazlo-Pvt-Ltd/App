@@ -17,23 +17,12 @@ from typing import Literal, get_args
 import jwt
 from django.conf import settings
 
-from shazlo.core.exceptions import ApplicationError
+from shazlo.auth.identity import InvalidToken
 
 Role = Literal["guest", "customer"]
 
 # A token missing any of these is rejected, even if the signature is valid.
 REQUIRED_CLAIMS = ["iss", "aud", "sub", "role", "jti", "iat", "exp"]
-
-
-class InvalidToken(ApplicationError):
-    """The bearer token is malformed, tampered with, expired, or not meant for Core.
-
-    The client only learns "expired" (so it can refresh) or "invalid" (so it must log in
-    again), never which check failed.
-    """
-
-    def __init__(self, reason: str) -> None:
-        super().__init__("Invalid or expired token", {"code": "unauthenticated", "reason": reason})
 
 
 @dataclass(frozen=True)
