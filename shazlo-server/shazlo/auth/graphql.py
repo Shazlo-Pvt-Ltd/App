@@ -65,7 +65,7 @@ def _payload(user: User, tokens: TokenPair) -> AuthPayload:
     )
 
 
-async def _current_user(info: Info) -> User:
+async def current_user(info: Info) -> User:
     """The signed-in user's row. A valid token can outlive the account (it lasts up to 15
     minutes), so a deleted or deactivated user is refused here."""
     claims = cast(GraphQLContext, info.context).auth.claims
@@ -81,7 +81,7 @@ async def _current_user(info: Info) -> User:
 class AuthQuery:
     @strawberry.field(permission_classes=[IsAuthenticated])
     async def me(self, info: Info) -> Me:
-        return Me.from_user(await _current_user(info))
+        return Me.from_user(await current_user(info))
 
 
 @strawberry.type
@@ -134,10 +134,10 @@ class AuthMutation:
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
     async def logout_all(self, info: Info) -> bool:
-        await sync_to_async(logout_all)(await _current_user(info))
+        await sync_to_async(logout_all)(await current_user(info))
         return True
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
     async def account_delete(self, info: Info) -> bool:
-        await sync_to_async(delete_account)(await _current_user(info))
+        await sync_to_async(delete_account)(await current_user(info))
         return True

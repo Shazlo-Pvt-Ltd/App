@@ -1,7 +1,9 @@
-"""User writes: user_create_guest, user_sign_up, user_anonymise; later user_update."""
+"""User writes: user_create_guest, user_sign_up, user_anonymise, address_save,
+address_delete, device_register, device_unregister; later user_update."""
 
 import re
 import uuid
+from dataclasses import dataclass
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
@@ -10,10 +12,21 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
-from shazlo.users.models import PHONE_E164_REGEX, Consent, Gender, User, UserProfile
+from shazlo.users.models import (
+    PHONE_E164_REGEX,
+    PINCODE_REGEX,
+    Address,
+    Consent,
+    Device,
+    Gender,
+    User,
+    UserProfile,
+)
 from shazlo.users.selectors import user_get_by_email
 
 EMAIL_MAX_LENGTH = 254
+MAX_ADDRESSES_PER_USER = 10
+MAX_DEVICES_PER_USER = 10
 
 
 @transaction.atomic
@@ -161,3 +174,160 @@ def user_anonymise(user: User) -> None:
     UserProfile.objects.filter(user=user).update(
         gender=Gender.UNSPECIFIED, date_of_birth=None, marketing_opt_in=False
     )
+
+
+# --- addresses ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AddressData:
+    recipient_name: str
+    phone: str
+    line1: str
+    city: str
+    state: str
+    pincode: str
+    line2: str = ""
+    landmark: str = ""
+
+
+def _not_found() -> ApplicationError:
+    # The same answer for an id that does not exist and one that belongs to someone else.
+    return ApplicationError("Not found", {"code": "not_found"})
+
+
+def _clean_address(data: AddressData) -> dict[str, str]:
+    """Trim and check every field, and report all the problems at once so the form can
+    mark each field."""
+    fields = {
+        "recipient_name": (data.recipient_name.strip(), 120, True),
+        "line1": (data.line1.strip(), 200, True),
+        "line2": (data.line2.strip(), 200, False),
+        "landmark": (data.landmark.strip(), 120, False),
+        "city": (data.city.strip(), 80, True),
+        "state": (data.state.strip(), 80, True),
+    }
+    cleaned: dict[str, str] = {}
+    problems: dict[str, str] = {}
+    for name, (value, max_length, required) in fields.items():
+        if required and not value:
+            problems[name] = "This field is required"
+        elif len(value) > max_length:
+            problems[name] = f"Use at most {max_length} characters"
+        cleaned[name] = value
+
+    cleaned["pincode"] = data.pincode.strip()
+    if not re.fullmatch(PINCODE_REGEX, cleaned["pincode"]):
+        problems["pincode"] = "Enter a 6 digit pincode"
+
+    cleaned["phone"] = re.sub(r"[ \-]", "", data.phone.strip())
+    if not re.fullmatch(PHONE_E164_REGEX, cleaned["phone"]):
+        problems["phone"] = "Enter the phone number with country code, like +919876543210"
+
+    if problems:
+        raise ApplicationError("Invalid address", {"code": "validation_error", "fields": problems})
+    return cleaned
+
+
+@transaction.atomic
+def address_save(
+    user: User,
+    data: AddressData,
+    *,
+    address_id: uuid.UUID | None = None,
+    is_default: bool | None = None,
+) -> Address:
+    """Create an address (no `address_id`) or edit one of the user's own.
+
+    `is_default=None` means "leave it as it is"; the very first address becomes the
+    default on its own. Making one the default clears the flag on the others.
+    """
+    fields = _clean_address(data)
+    # Lock the user's row so two requests for the same user take turns. Without it, two
+    # first addresses could both become the default, or the limit below could be skipped.
+    User.objects.select_for_update().get(pk=user.pk)
+
+    make_default: bool | None
+    if address_id is None:
+        existing = Address.objects.filter(user=user).count()
+        if existing >= MAX_ADDRESSES_PER_USER:
+            raise ApplicationError(
+                "You have too many saved addresses", {"code": "address_limit_reached"}
+            )
+        address = Address(user=user, **fields)
+        make_default = is_default if is_default is not None else existing == 0
+    else:
+        found = Address.objects.filter(id=address_id, user=user).first()
+        if found is None:
+            raise _not_found()
+        address = found
+        for name, value in fields.items():
+            setattr(address, name, value)
+        make_default = is_default
+
+    if make_default:
+        # Clear the old default first: the database allows only one per user.
+        Address.objects.filter(user=user, is_default=True).exclude(pk=address.pk).update(
+            is_default=False
+        )
+        address.is_default = True
+    elif make_default is False:
+        address.is_default = False
+    address.save()
+    return address
+
+
+@transaction.atomic
+def address_delete(user: User, address_id: uuid.UUID) -> None:
+    """Delete one of the user's own addresses. If it was the default, the newest remaining
+    address becomes the default, so checkout always has one to preselect."""
+    User.objects.select_for_update().get(pk=user.pk)
+    address = Address.objects.filter(id=address_id, user=user).first()
+    if address is None:
+        raise _not_found()
+    was_default = address.is_default
+    address.delete()
+    if was_default:
+        newest = Address.objects.filter(user=user).order_by("-created_at").first()
+        if newest is not None:
+            newest.is_default = True
+            newest.save(update_fields=["is_default", "updated_at"])
+
+
+# --- devices --------------------------------------------------------------------------
+
+
+@transaction.atomic
+def device_register(
+    user: User, *, push_token: str, platform: Device.Platform, app_version: str = ""
+) -> Device:
+    """Remember a phone's push token for this user.
+
+    A push token belongs to one phone, so if it is already registered (for example the
+    previous owner of the phone logged out) it moves to this user. Each user keeps their
+    10 most recently seen devices.
+    """
+    token = push_token.strip()
+    if not token or len(token) > 512:
+        raise ApplicationError(
+            "Invalid push token",
+            {"code": "validation_error", "fields": {"push_token": "Enter a valid push token"}},
+        )
+    device, _ = Device.objects.update_or_create(
+        push_token=token,
+        defaults={
+            "user": user,
+            "platform": platform,
+            "app_version": app_version.strip()[:32],
+            "last_seen_at": timezone.now(),
+        },
+    )
+    stale = Device.objects.filter(user=user).order_by("-last_seen_at")[MAX_DEVICES_PER_USER:]
+    Device.objects.filter(pk__in=[old.pk for old in stale]).delete()
+    return device
+
+
+def device_unregister(user: User, push_token: str) -> None:
+    """Stop sending pushes to this phone for this user (used when logging out). Someone
+    else's token, or an unknown one, is ignored."""
+    Device.objects.filter(user=user, push_token=push_token.strip()).delete()

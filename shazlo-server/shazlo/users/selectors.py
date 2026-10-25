@@ -1,11 +1,11 @@
-"""User reads: user_get_active, user_get_by_email, user_get_by_identifier."""
+"""User reads: user_get_active, user_get_by_email, user_get_by_identifier, address_list."""
 
 import re
 import uuid
 
 from django.db.models.functions import Lower
 
-from shazlo.users.models import User
+from shazlo.users.models import Address, User
 
 
 def user_get_active(user_id: uuid.UUID) -> User | None:
@@ -32,3 +32,8 @@ def user_get_by_identifier(identifier: str) -> User | None:
     if not phone:
         return None
     return User.objects.filter(phone=phone).first()
+
+
+def address_list(user: User) -> list[Address]:
+    """The user's own addresses, default first, then newest first."""
+    return list(Address.objects.filter(user=user).order_by("-is_default", "-created_at"))
