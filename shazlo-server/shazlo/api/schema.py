@@ -4,17 +4,22 @@ import strawberry
 from django.conf import settings
 from strawberry.extensions import DisableIntrospection, MaxAliasesLimiter, QueryDepthLimiter
 from strawberry.extensions.base_extension import SchemaExtension
+from strawberry.tools import merge_types
 
 from shazlo.api.extensions import OperationSpanName, mask_unexpected_errors
+from shazlo.auth.graphql import AuthMutation, AuthQuery
 
 
-# Each app exposes its own Query/Mutation types in <app>/graphql.py; merge them
-# here with strawberry.tools.merge_types as they appear.
 @strawberry.type
-class Query:
+class ServerQuery:
     @strawberry.field
     def server_version(self) -> str:
         return settings.APP_VERSION
+
+
+# Each app exposes its own Query/Mutation types in <app>/graphql.py; they are merged here.
+Query = merge_types("Query", (ServerQuery, AuthQuery))
+Mutation = merge_types("Mutation", (AuthMutation,))
 
 
 def build_schema(*, introspection: bool, mask_errors: bool = True) -> strawberry.Schema:
@@ -27,7 +32,7 @@ def build_schema(*, introspection: bool, mask_errors: bool = True) -> strawberry
         extensions.append(lambda: DisableIntrospection())
     if mask_errors:
         extensions.append(mask_unexpected_errors)
-    return strawberry.Schema(query=Query, extensions=extensions)
+    return strawberry.Schema(query=Query, mutation=Mutation, extensions=extensions)
 
 
 # Unexpected errors are masked everywhere except local development (DEBUG), where you

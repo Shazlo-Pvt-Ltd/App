@@ -1,10 +1,16 @@
-"""User reads: user_get_by_email, user_get_by_identifier."""
+"""User reads: user_get_active, user_get_by_email, user_get_by_identifier."""
 
 import re
+import uuid
 
 from django.db.models.functions import Lower
 
 from shazlo.users.models import User
+
+
+def user_get_active(user_id: uuid.UUID) -> User | None:
+    """A user who exists, is active and has not deleted their account."""
+    return User.objects.filter(id=user_id, is_active=True, deleted_at__isnull=True).first()
 
 
 def user_get_by_email(email: str) -> User | None:
