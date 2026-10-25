@@ -1,13 +1,10 @@
-"""User writes: user_create_guest, user_sign_up, user_anonymise, address_save,
-address_delete, device_register, device_unregister; later user_update."""
+"""User writes: user_create_guest, user_get_or_create_guest, user_complete_sign_up,
+user_anonymise, address_save, address_delete, device_register, device_unregister."""
 
 import re
 import uuid
 from dataclasses import dataclass
 
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
-from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -22,24 +19,23 @@ from shazlo.users.models import (
     User,
     UserProfile,
 )
-from shazlo.users.selectors import user_get_by_email
+from shazlo.users.selectors import user_get_by_email, user_get_by_external_id
 
-EMAIL_MAX_LENGTH = 254
 MAX_ADDRESSES_PER_USER = 10
 MAX_DEVICES_PER_USER = 10
+MAX_CONSENT_VERSION_LENGTH = 32  # the column size
 
 
 @transaction.atomic
-def user_create_guest() -> User:
-    """Create an anonymous guest: no email, no phone, and a password nobody can use.
-
-    Signing up later upgrades this same row, so the guest's swipes carry over.
-    """
+def user_create_guest(*, external_auth_id: str | None = None) -> User:
+    """Create a guest: no email, no phone, and a password nobody can use. Signing up later
+    upgrades this same row, so the guest's swipes, cart and closets carry over."""
     user_id = uuid.uuid4()
     user = User(
         id=user_id,
         username=f"guest-{user_id.hex}",  # AbstractUser needs a unique username
         is_guest=True,
+        external_auth_id=external_auth_id,
     )
     user.set_unusable_password()
     user.save()
@@ -47,45 +43,30 @@ def user_create_guest() -> User:
     return user
 
 
-def _clean_email(email: str) -> str:
-    # Stored lowercase; the database also enforces uniqueness ignoring case.
-    cleaned = email.strip().lower()
+def user_get_or_create_guest(external_auth_id: str) -> User:
+    """The user for this provider id, creating a guest the first time it is seen.
+
+    Safe when two requests arrive together: the unique index lets only one insert win, and
+    the loser reads the winner's row instead of failing."""
+    existing = user_get_by_external_id(external_auth_id)
+    if existing is not None:
+        return existing
     try:
-        validate_email(cleaned)
-    except ValidationError:
-        raise ApplicationError("Enter a valid email address", {"code": "invalid_email"}) from None
-    if len(cleaned) > EMAIL_MAX_LENGTH:
-        raise ApplicationError("Enter a valid email address", {"code": "invalid_email"})
-    return cleaned
-
-
-def _clean_phone(phone: str | None) -> str | None:
-    """None or blank means "no phone". Otherwise it must be E.164, like +919876543210."""
-    if phone is None or not phone.strip():
-        return None
-    cleaned = re.sub(r"[ \-]", "", phone.strip())
-    if not re.fullmatch(PHONE_E164_REGEX, cleaned):
-        raise ApplicationError(
-            "Enter the phone number with country code, like +919876543210",
-            {"code": "invalid_phone"},
-        )
-    return cleaned
-
-
-def _check_password(password: str, user: User) -> None:
-    try:
-        validate_password(password, user)
-    except ValidationError as error:
-        raise ApplicationError(
-            "That password is too weak",
-            {"code": "weak_password", "messages": list(error.messages)},
-        ) from None
+        return user_create_guest(external_auth_id=external_auth_id)
+    except IntegrityError:
+        existing = user_get_by_external_id(external_auth_id)
+        if existing is None:
+            raise
+        return existing
 
 
 def _check_not_taken(user: User) -> None:
-    existing = user_get_by_email(user.email)
-    if existing is not None and existing.id != user.id:
-        raise ApplicationError("An account with this email already exists", {"code": "email_taken"})
+    if user.email:
+        existing = user_get_by_email(user.email)
+        if existing is not None and existing.id != user.id:
+            raise ApplicationError(
+                "An account with this email already exists", {"code": "email_taken"}
+            )
     if user.phone and User.objects.filter(phone=user.phone).exclude(id=user.id).exists():
         raise ApplicationError(
             "An account with this phone number already exists", {"code": "phone_taken"}
@@ -93,59 +74,57 @@ def _check_not_taken(user: User) -> None:
 
 
 @transaction.atomic
-def user_sign_up(
+def user_complete_sign_up(
+    user_id: uuid.UUID,
     *,
-    email: str,
-    password: str,
+    phone: str | None,
+    email: str | None,
+    first_name: str,
     terms_version: str,
     privacy_version: str,
-    phone: str | None = None,
-    first_name: str = "",
-    guest_id: uuid.UUID | None = None,
 ) -> User:
-    """Create a customer account.
+    """Turn a guest into a customer.
 
-    With `guest_id`, that guest becomes the customer: same row, same id, so their swipes
-    and cart carry over. `guest_id` must come from the caller's verified token, never from
-    a request field, or anyone could take over someone else's guest.
+    `phone` and `email` must already be verified by the identity provider; they come from
+    the verified token, never from a request field. The same row, so the guest's data stays.
     """
-    email = _clean_email(email)
-    phone = _clean_phone(phone)
+    terms, privacy = terms_version.strip(), privacy_version.strip()
+    for version in (terms, privacy):
+        if not version or len(version) > MAX_CONSENT_VERSION_LENGTH:
+            raise ApplicationError(
+                "Accept the terms and the privacy policy to continue",
+                {"code": "consent_required"},
+            )
+    if phone is not None and not re.fullmatch(PHONE_E164_REGEX, phone):
+        raise ApplicationError("Invalid phone number", {"code": "invalid_phone"})
 
-    if guest_id is None:
-        user = User(id=(new_id := uuid.uuid4()), username=f"user-{new_id.hex}")
-    else:
-        found = (
-            User.objects.select_for_update()  # two signups for one guest cannot both win
-            .filter(id=guest_id, is_guest=True, is_active=True, deleted_at__isnull=True)
-            .first()
-        )
-        if found is None:
-            raise ApplicationError("Guest session not found", {"code": "guest_not_found"})
-        user = found
+    user = (
+        User.objects.select_for_update()  # two sign-ups for one guest take turns
+        .filter(id=user_id, is_active=True, deleted_at__isnull=True)
+        .first()
+    )
+    if user is None:
+        raise _not_found()
+    if not user.is_guest:
+        raise ApplicationError("You are already signed up", {"code": "already_signed_up"})
 
-    user.email = email
     user.phone = phone
+    user.email = (email or "").strip().lower()
     user.first_name = first_name.strip()[:150]
     user.is_guest = False
-    _check_password(password, user)  # after the fields are set, so "too similar" can be checked
     _check_not_taken(user)
-    user.set_password(password)
     try:
-        with transaction.atomic():  # a savepoint, so a clash does not abort the outer transaction
+        with transaction.atomic():  # a savepoint, so a clash does not abort the outer one
             user.save()
     except IntegrityError:
         # Someone took the email or phone between our check and the save.
         raise ApplicationError(
             "An account with these details already exists", {"code": "account_exists"}
         ) from None
-
-    if guest_id is None:
-        UserProfile.objects.create(user=user)
     Consent.objects.bulk_create(
         [
-            Consent(user=user, kind=Consent.Kind.TERMS, version=terms_version),
-            Consent(user=user, kind=Consent.Kind.PRIVACY, version=privacy_version),
+            Consent(user=user, kind=Consent.Kind.TERMS, version=terms),
+            Consent(user=user, kind=Consent.Kind.PRIVACY, version=privacy),
         ]
     )
     return user

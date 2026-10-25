@@ -24,6 +24,9 @@ class User(BaseModel, AbstractUser):
     phone = models.CharField(max_length=16, null=True, blank=True)  # noqa: DJ001
     is_guest = models.BooleanField(default=False)
     deleted_at = models.DateTimeField(null=True, blank=True)
+    # The identity provider's id for this person (the Firebase uid). It is how every request
+    # finds its user, so it has a unique index. NULL means "none yet" or "deletion finished".
+    external_auth_id = models.CharField(max_length=128, null=True, blank=True)  # noqa: DJ001
 
     class Meta:
         constraints = [
@@ -36,6 +39,17 @@ class User(BaseModel, AbstractUser):
             models.CheckConstraint(
                 condition=Q(phone__isnull=True) | Q(phone__regex=PHONE_E164_REGEX),
                 name="user_phone_is_e164",
+            ),
+            # One Core user per provider id. Several users may have none (NULL).
+            models.UniqueConstraint(
+                fields=["external_auth_id"],
+                condition=Q(external_auth_id__isnull=False),
+                name="user_external_auth_id_unique_when_set",
+            ),
+            # An empty string would count as a real id and clash with the next one.
+            models.CheckConstraint(
+                condition=Q(external_auth_id__isnull=True) | ~Q(external_auth_id=""),
+                name="user_external_auth_id_not_blank",
             ),
             # Guests have an empty email; a real email is unique ignoring case.
             models.UniqueConstraint(

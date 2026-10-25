@@ -1,12 +1,51 @@
 """Shared pytest fixtures for every module's tests."""
 
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
 from django.test import Client
 
+from shazlo.auth.firebase import FetchedKeys, GoogleKeySource, get_verifier
+from shazlo.auth.tests import firebase_support
+from shazlo.core.redis import state
+
 GraphQL = Callable[..., dict[str, Any]]
+
+
+@pytest.fixture
+def firebase(
+    settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[firebase_support.FirebaseKit]:
+    """Make Core trust our own test signing keys (no network) and hand back a kit that mints
+    the ID tokens a phone would send."""
+    settings.FIREBASE_PROJECT_ID = firebase_support.PROJECT_ID
+    settings.FIREBASE_ALLOWED_PROVIDERS = ["anonymous", "phone", "google.com"]
+    get_verifier.cache_clear()
+    monkeypatch.setattr(
+        GoogleKeySource,
+        "fetch",
+        lambda self: FetchedKeys({"kid-1": firebase_support.public_key()}, 3600),
+    )
+    yield firebase_support.FirebaseKit()
+    get_verifier.cache_clear()
+
+
+@pytest.fixture
+def rate_limits(settings: Any) -> Iterator[None]:
+    """Turn rate limits on (they are off in tests) with counters no other test can see.
+
+    Each test gets its own key prefix, so nothing is shared and nothing has to be flushed
+    from the Redis you may also be using for development.
+    """
+    prefix = f"test-rl-{uuid.uuid4().hex}"
+    settings.RATE_LIMITS_ENABLED = True
+    settings.RATE_LIMIT_KEY_PREFIX = prefix
+    yield
+    client = state()
+    for key in client.scan_iter(match=f"{prefix}:*"):
+        client.delete(key)
 
 
 @pytest.fixture

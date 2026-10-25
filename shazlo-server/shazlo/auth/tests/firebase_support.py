@@ -11,6 +11,7 @@ import hmac
 import json
 import threading
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from typing import Any
@@ -23,6 +24,7 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPubl
 from cryptography.x509.oid import NameOID
 
 from shazlo.auth.firebase import FetchedKeys, KeySourceError
+from shazlo.auth.identity import VerifiedIdentity
 
 PROJECT_ID = "shazlo-test"
 ISSUER = f"https://securetoken.google.com/{PROJECT_ID}"
@@ -174,3 +176,47 @@ class FakeClock:
 
     def advance(self, seconds: float) -> None:
         self.now += seconds
+
+
+class FirebaseKit:
+    """What the app does, for tests: mint the ID tokens a phone would send."""
+
+    def token(self, *, uid: str | None = None, **options: Any) -> str:
+        """A valid token. Each call is a new person unless `uid` is given."""
+        return mint(uid=uid or new_uid(), **options)
+
+    def phone_token(self, *, uid: str | None = None, phone: str = "+919000000001") -> str:
+        return self.token(uid=uid, provider="phone", phone=phone)
+
+    def google_token(
+        self, *, uid: str | None = None, email: str = "asha@example.com", verified: bool = True
+    ) -> str:
+        return self.token(uid=uid, provider="google.com", email=email, email_verified=verified)
+
+
+def new_uid() -> str:
+    return f"uid-{uuid.uuid4().hex[:16]}"
+
+
+def identity(
+    *,
+    uid: str | None = None,
+    provider: str = "phone",
+    phone: str | None = "+919000000001",
+    email: str | None = None,
+    email_verified: bool = False,
+    signed_in_seconds_ago: float = 0,
+    issued_seconds_ago: float = 0,
+) -> VerifiedIdentity:
+    """A VerifiedIdentity built directly, for testing services that take one."""
+    now = datetime.now(UTC)
+    return VerifiedIdentity(
+        uid=uid or new_uid(),
+        provider=provider,
+        phone=phone if provider != "anonymous" else None,
+        email=email,
+        email_verified=email_verified,
+        auth_time=now - timedelta(seconds=signed_in_seconds_ago),
+        issued_at=now - timedelta(seconds=issued_seconds_ago),
+        expires_at=now + timedelta(hours=1),
+    )

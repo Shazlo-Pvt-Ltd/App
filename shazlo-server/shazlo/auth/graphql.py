@@ -1,79 +1,48 @@
-"""The `me` query and the auth mutations: guestStart, signUp, login, refreshToken, logout,
-logoutAll, accountDelete.
+"""The `me` query and the account mutations: startSession, completeSignUp, accountDelete.
 
-Resolvers are thin: they read who is calling from the context, call a service, and shape
-the result. The services are synchronous (Django ORM), so each call goes through
-sync_to_async. Rules and error codes live in auth/services.py and users/services.py.
+Signing in itself (guest, phone, Google) happens in Firebase on the phone. Core only checks
+the Firebase token the phone sends with every request.
+
+Resolvers are thin: they read who is calling from the context, apply the rate limit, call a
+service, and shape the result. The services are synchronous (Django ORM), so each call goes
+through sync_to_async. Rules and error codes live in auth/services.py and users/services.py.
 """
-
-from datetime import datetime
-from typing import cast
 
 import strawberry
 from asgiref.sync import sync_to_async
 from strawberry.types import Info
 
-from shazlo.auth.context import GraphQLContext
-from shazlo.auth.jwt import InvalidToken
+from shazlo.auth.context import context_of
+from shazlo.auth.identity import InvalidToken
 from shazlo.auth.permissions import IsAuthenticated
-from shazlo.auth.services import (
-    TokenPair,
-    delete_account,
-    guest_start,
-    login,
-    logout,
-    logout_all,
-    sign_up,
-    token_refresh,
+from shazlo.auth.rate_limits import (
+    ACCOUNT_DELETE_PER_UID,
+    COMPLETE_SIGN_UP_PER_UID,
+    START_SESSION_PER_IP,
+    START_SESSION_PER_UID,
+    enforce_per_ip,
+    enforce_per_uid,
 )
-from shazlo.core.exceptions import ApplicationError
+from shazlo.auth.services import complete_sign_up, delete_account, start_session
 from shazlo.users.graphql import Me
 from shazlo.users.models import User
 from shazlo.users.selectors import user_get_active
 
 
-@strawberry.type
-class AuthPayload:
-    access_token: str
-    refresh_token: str
-    access_expires_at: datetime
-    me: Me
-
-
 @strawberry.input
-class SignUpInput:
-    email: str
-    password: str
+class CompleteSignUpInput:
     terms_version: str
     privacy_version: str
-    phone: str | None = None
     first_name: str = ""
 
 
-@strawberry.input
-class LoginInput:
-    identifier: str  # an email or a phone number
-    password: str
-
-
-def _payload(user: User, tokens: TokenPair) -> AuthPayload:
-    return AuthPayload(
-        access_token=tokens.access_token,
-        refresh_token=tokens.refresh_token,
-        access_expires_at=tokens.access_expires_at,
-        me=Me.from_user(user),
-    )
-
-
-async def current_user(info: Info) -> User:
-    """The signed-in user's row. A valid token can outlive the account (it lasts up to 15
-    minutes), so a deleted or deactivated user is refused here."""
-    claims = cast(GraphQLContext, info.context).auth.claims
-    if claims is None:  # IsAuthenticated has already run; this keeps mypy honest
-        raise InvalidToken("missing")
-    user = await sync_to_async(user_get_active)(claims.user_id)
+async def current_user(info: Info, *, strict: bool = False) -> User:
+    """The signed-in user's row. Authentication itself is cheap (see session.py); this
+    loads the row by primary key for resolvers that need it."""
+    principal = await context_of(info).auth.principal(strict=strict)
+    user = await sync_to_async(user_get_active)(principal.user_id)
     if user is None:
-        raise InvalidToken("invalid")
+        raise InvalidToken("account_deleted")
     return user
 
 
@@ -87,57 +56,35 @@ class AuthQuery:
 @strawberry.type
 class AuthMutation:
     @strawberry.mutation
-    async def guest_start(self) -> AuthPayload:
-        user, tokens = await sync_to_async(guest_start)()
-        return _payload(user, tokens)
+    async def start_session(self, info: Info) -> Me:
+        """Create the guest account the first time this person is seen, or return it.
+        Safe to call again at every launch."""
+        await enforce_per_ip(info, START_SESSION_PER_IP)  # before any token work
+        identity = await context_of(info).auth.identity()
+        await enforce_per_uid(START_SESSION_PER_UID, identity.uid)
+        user = await sync_to_async(start_session)(identity)
+        return Me.from_user(user)
 
     @strawberry.mutation
-    async def sign_up(self, info: Info, input: SignUpInput) -> AuthPayload:  # noqa: A002
-        auth = cast(GraphQLContext, info.context).auth
-        if auth.error is not None:
-            # A bad token must not silently turn "upgrade my guest" into "make a new account"
-            # and lose the guest's data; the app refreshes or logs in, then retries.
-            raise auth.error
-        guest_id = None
-        if auth.claims is not None:
-            if auth.claims.role != "guest":
-                raise ApplicationError("You are already signed up", {"code": "already_signed_up"})
-            guest_id = auth.claims.user_id  # only ever taken from the verified token
-
-        user, tokens = await sync_to_async(sign_up)(
-            email=input.email,
-            password=input.password,
+    async def complete_sign_up(self, info: Info, input: CompleteSignUpInput) -> Me:  # noqa: A002
+        """Turn the signed-in guest into a customer. Needs a phone or Google sign-in made in
+        the last few minutes; the phone or email on the account come from that sign-in."""
+        principal = await context_of(info).auth.principal(strict=True)
+        await enforce_per_uid(COMPLETE_SIGN_UP_PER_UID, principal.identity.uid)
+        user = await sync_to_async(complete_sign_up)(
+            principal.identity,
+            principal.user_id,
             terms_version=input.terms_version,
             privacy_version=input.privacy_version,
-            phone=input.phone,
             first_name=input.first_name,
-            guest_id=guest_id,
         )
-        return _payload(user, tokens)
+        return Me.from_user(user)
 
     @strawberry.mutation
-    async def login(self, input: LoginInput) -> AuthPayload:  # noqa: A002
-        user, tokens = await sync_to_async(login)(
-            identifier=input.identifier, password=input.password
-        )
-        return _payload(user, tokens)
-
-    @strawberry.mutation
-    async def refresh_token(self, refresh_token: str) -> AuthPayload:
-        user, tokens = await sync_to_async(token_refresh)(refresh_token)
-        return _payload(user, tokens)
-
-    @strawberry.mutation
-    async def logout(self, refresh_token: str) -> bool:
-        await sync_to_async(logout)(refresh_token)
-        return True
-
-    @strawberry.mutation(permission_classes=[IsAuthenticated])
-    async def logout_all(self, info: Info) -> bool:
-        await sync_to_async(logout_all)(await current_user(info))
-        return True
-
-    @strawberry.mutation(permission_classes=[IsAuthenticated])
     async def account_delete(self, info: Info) -> bool:
-        await sync_to_async(delete_account)(await current_user(info))
+        """Delete the signed-in person's account. Needs a sign-in made in the last few
+        minutes. The old token stops working at once."""
+        principal = await context_of(info).auth.principal(strict=True)
+        await enforce_per_uid(ACCOUNT_DELETE_PER_UID, principal.identity.uid)
+        await sync_to_async(delete_account)(principal.identity, principal.user_id)
         return True

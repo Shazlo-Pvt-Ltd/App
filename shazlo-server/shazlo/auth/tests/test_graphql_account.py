@@ -6,11 +6,11 @@ from typing import Any
 import pytest
 
 from conftest import GraphQL
-from shazlo.auth.jwt import issue_access_token
-from shazlo.users.models import Address, Device
+from shazlo.auth.tests.firebase_support import FirebaseKit, new_uid
+from shazlo.users.models import Address, Device, User
 from shazlo.users.tests.factories import AddressFactory, UserFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("firebase")]
 
 ADDRESS_FIELDS = "id recipientName phone line1 line2 landmark city state pincode isDefault"
 ADDRESSES = "{ addresses { " + ADDRESS_FIELDS + " } }"
@@ -24,9 +24,16 @@ UNREGISTER = "mutation ($token: String!) { deviceUnregister(pushToken: $token) }
 
 
 @pytest.fixture
-def customer() -> tuple[Any, str]:
-    user = UserFactory.create(is_guest=False)
-    return user, issue_access_token(user.id, "customer")
+def customer(firebase: FirebaseKit) -> tuple[User, str]:
+    uid = new_uid()
+    user = UserFactory.create(external_auth_id=uid, is_guest=False, email="a@example.com")
+    return user, firebase.phone_token(uid=uid)
+
+
+def guest_token(firebase: FirebaseKit) -> tuple[User, str]:
+    uid = new_uid()
+    user = UserFactory.create(external_auth_id=uid, is_guest=True, email="")
+    return user, firebase.token(uid=uid)
 
 
 def address_input(**overrides: Any) -> dict[str, Any]:
@@ -59,63 +66,67 @@ def error_of(body: dict[str, Any]) -> dict[str, Any]:
     ],
 )
 def test_address_operations_need_a_signed_in_customer(
-    graphql: GraphQL, query: str, variables: dict[str, Any] | None
+    graphql: GraphQL,
+    firebase: FirebaseKit,
+    query: str,
+    variables: dict[str, Any] | None,
 ) -> None:
     assert error_of(graphql(query, variables))["extra"]["reason"] == "missing"
-    guest_token = issue_access_token(UserFactory.create(is_guest=True).id, "guest")
-    assert error_of(graphql(query, variables, token=guest_token))["code"] == "signup_required"
+    _, token = guest_token(firebase)
+    assert error_of(graphql(query, variables, token=token))["code"] == "signup_required"
 
 
-def test_a_deleted_customer_cannot_use_a_still_valid_token(graphql: GraphQL) -> None:
-    user = UserFactory.create(is_guest=False, is_active=False)
-    token = issue_access_token(user.id, "customer")
-    assert error_of(graphql(ADDRESSES, token=token))["extra"]["reason"] == "invalid"
+def test_a_deleted_customer_cannot_use_a_still_valid_token(
+    graphql: GraphQL, firebase: FirebaseKit
+) -> None:
+    uid = new_uid()
+    UserFactory.create(external_auth_id=uid, is_guest=False, is_active=False)
+    body = graphql(ADDRESSES, token=firebase.phone_token(uid=uid))
+    assert error_of(body)["extra"]["reason"] == "account_deleted"
 
 
 # --- addresses ------------------------------------------------------------------------
 
 
-def test_save_then_list_round_trip(graphql: GraphQL, customer: tuple[Any, str]) -> None:
+def test_save_then_list_round_trip(graphql: GraphQL, customer: tuple[User, str]) -> None:
     _, token = customer
     saved = graphql(SAVE, address_input(line2="Flat 4", landmark="Near the park"), token=token)
     address = saved["data"]["addressSave"]
     assert address["isDefault"] is True  # the first one
     assert address["line2"] == "Flat 4"
-    listed = graphql(ADDRESSES, token=token)["data"]["addresses"]
-    assert listed == [address]
+    assert graphql(ADDRESSES, token=token)["data"]["addresses"] == [address]
 
 
 def test_empty_optional_fields_come_back_as_null(
-    graphql: GraphQL, customer: tuple[Any, str]
+    graphql: GraphQL, customer: tuple[User, str]
 ) -> None:
     _, token = customer
     address = graphql(SAVE, address_input(), token=token)["data"]["addressSave"]
     assert (address["line2"], address["landmark"]) == (None, None)
 
 
-def test_editing_uses_the_id_in_the_input(graphql: GraphQL, customer: tuple[Any, str]) -> None:
+def test_editing_uses_the_id_in_the_input(graphql: GraphQL, customer: tuple[User, str]) -> None:
     _, token = customer
     created = graphql(SAVE, address_input(), token=token)["data"]["addressSave"]
     edited = graphql(SAVE, address_input(id=created["id"], line1="New line"), token=token)["data"][
         "addressSave"
     ]
-    assert edited["id"] == created["id"]
-    assert edited["line1"] == "New line"
+    assert (edited["id"], edited["line1"]) == (created["id"], "New line")
     assert len(graphql(ADDRESSES, token=token)["data"]["addresses"]) == 1
 
 
 def test_choosing_a_new_default_leaves_exactly_one(
-    graphql: GraphQL, customer: tuple[Any, str]
+    graphql: GraphQL, customer: tuple[User, str]
 ) -> None:
     _, token = customer
     graphql(SAVE, address_input(), token=token)
     graphql(SAVE, address_input(line1="Second", isDefault=True), token=token)
     listed = graphql(ADDRESSES, token=token)["data"]["addresses"]
     assert [a["line1"] for a in listed if a["isDefault"]] == ["Second"]
-    assert listed[0]["isDefault"] is True  # default listed first
+    assert listed[0]["isDefault"] is True  # the default is listed first
 
 
-def test_validation_errors_name_each_field(graphql: GraphQL, customer: tuple[Any, str]) -> None:
+def test_validation_errors_name_each_field(graphql: GraphQL, customer: tuple[User, str]) -> None:
     _, token = customer
     body = graphql(SAVE, address_input(pincode="123", phone="12345", city=" "), token=token)
     extensions = error_of(body)
@@ -123,14 +134,14 @@ def test_validation_errors_name_each_field(graphql: GraphQL, customer: tuple[Any
     assert set(extensions["extra"]["fields"]) == {"pincode", "phone", "city"}
 
 
-def test_delete_removes_the_address(graphql: GraphQL, customer: tuple[Any, str]) -> None:
+def test_delete_removes_the_address(graphql: GraphQL, customer: tuple[User, str]) -> None:
     _, token = customer
     created = graphql(SAVE, address_input(), token=token)["data"]["addressSave"]
     assert graphql(DELETE, {"id": created["id"]}, token=token)["data"]["addressDelete"] is True
     assert graphql(ADDRESSES, token=token)["data"]["addresses"] == []
 
 
-def test_the_list_only_shows_my_addresses(graphql: GraphQL, customer: tuple[Any, str]) -> None:
+def test_the_list_only_shows_my_addresses(graphql: GraphQL, customer: tuple[User, str]) -> None:
     user, token = customer
     AddressFactory.create(user=user, line1="Mine")
     AddressFactory.create(line1="Someone else's")
@@ -139,7 +150,7 @@ def test_the_list_only_shows_my_addresses(graphql: GraphQL, customer: tuple[Any,
 
 
 def test_someone_elses_address_is_not_found_to_edit_or_delete(
-    graphql: GraphQL, customer: tuple[Any, str]
+    graphql: GraphQL, customer: tuple[User, str]
 ) -> None:
     _, token = customer
     theirs = AddressFactory.create(line1="Theirs")
@@ -150,11 +161,10 @@ def test_someone_elses_address_is_not_found_to_edit_or_delete(
     assert delete["errors"][0]["message"] == unknown["errors"][0]["message"]
     theirs.refresh_from_db()
     assert theirs.line1 == "Theirs"
-    assert Address.objects.filter(pk=theirs.pk).exists()
 
 
 def test_the_owner_cannot_be_chosen_in_the_input(
-    graphql: GraphQL, customer: tuple[Any, str]
+    graphql: GraphQL, customer: tuple[User, str]
 ) -> None:
     _, token = customer
     victim = UserFactory.create()
@@ -167,7 +177,7 @@ def test_the_owner_cannot_be_chosen_in_the_input(
 
 
 def test_a_customer_registers_and_unregisters_a_device(
-    graphql: GraphQL, customer: tuple[Any, str]
+    graphql: GraphQL, customer: tuple[User, str]
 ) -> None:
     user, token = customer
     variables = {"token": "fcm-token-1", "platform": "ANDROID", "version": "1.2.3"}
@@ -180,9 +190,8 @@ def test_a_customer_registers_and_unregisters_a_device(
     assert Device.objects.count() == 0
 
 
-def test_a_guest_may_register_a_device(graphql: GraphQL) -> None:
-    guest = UserFactory.create(is_guest=True)
-    token = issue_access_token(guest.id, "guest")
+def test_a_guest_may_register_a_device(graphql: GraphQL, firebase: FirebaseKit) -> None:
+    guest, token = guest_token(firebase)
     body = graphql(REGISTER, {"token": "fcm-guest", "platform": "IOS"}, token=token)
     assert body["data"]["deviceRegister"] is True
     assert Device.objects.get().user_id == guest.id
@@ -195,7 +204,7 @@ def test_device_operations_need_a_token(graphql: GraphQL) -> None:
 
 
 def test_an_unknown_platform_is_rejected_by_the_schema(
-    graphql: GraphQL, customer: tuple[Any, str]
+    graphql: GraphQL, customer: tuple[User, str]
 ) -> None:
     _, token = customer
     body = graphql(REGISTER, {"token": "t", "platform": "WINDOWS_PHONE"}, token=token)
@@ -204,7 +213,7 @@ def test_an_unknown_platform_is_rejected_by_the_schema(
 
 
 def test_an_empty_push_token_is_a_validation_error(
-    graphql: GraphQL, customer: tuple[Any, str]
+    graphql: GraphQL, customer: tuple[User, str]
 ) -> None:
     _, token = customer
     body = graphql(REGISTER, {"token": "  ", "platform": "ANDROID"}, token=token)
@@ -212,7 +221,7 @@ def test_an_empty_push_token_is_a_validation_error(
 
 
 def test_unregistering_someone_elses_device_does_nothing(
-    graphql: GraphQL, customer: tuple[Any, str]
+    graphql: GraphQL, customer: tuple[User, str]
 ) -> None:
     _, token = customer
     other = Device.objects.create(

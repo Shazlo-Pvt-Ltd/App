@@ -1,6 +1,6 @@
 import pytest
 
-from shazlo.users.selectors import user_get_by_email, user_get_by_identifier
+from shazlo.users.selectors import user_get_by_email, user_get_by_external_id
 from shazlo.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -24,14 +24,15 @@ def test_the_email_lookup_compares_lowercase_so_the_unique_index_is_used() -> No
     assert 'LOWER("users_user"."email")' in str(query.query)
 
 
-def test_find_by_identifier_handles_email_and_phone() -> None:
-    user = UserFactory.create(email="asha@example.com", phone="+919876543210")
-    assert user_get_by_identifier(" ASHA@example.com ") == user
-    assert user_get_by_identifier("+91 98765 43210") == user
-    assert user_get_by_identifier("+919876543211") is None
+def test_find_by_provider_id_returns_the_user_even_if_inactive_or_deleted() -> None:
+    live = UserFactory.create(external_auth_id="uid-live")
+    gone = UserFactory.create(external_auth_id="uid-gone", is_active=False)
+    assert user_get_by_external_id("uid-live") == live
+    assert user_get_by_external_id("uid-gone") == gone
 
 
-@pytest.mark.parametrize("identifier", ["", "  ", "-", " - "])
-def test_blank_identifiers_never_match(identifier: str) -> None:
-    UserFactory.create(email="", phone=None)
-    assert user_get_by_identifier(identifier) is None
+def test_find_by_provider_id_is_exact_and_case_sensitive() -> None:
+    UserFactory.create(external_auth_id="AbC")
+    assert user_get_by_external_id("abc") is None
+    assert user_get_by_external_id("") is None
+    assert user_get_by_external_id("AbC") is not None

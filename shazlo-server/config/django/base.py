@@ -61,11 +61,6 @@ DATABASES["default"]["OPTIONS"] = {"pool": True}
 AUTH_USER_MODEL = "users.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# PBKDF2 (SHA-256) is what the old backend used, so its passwords verify unchanged and are
-# re-hashed with the current iteration count on the user's next login. The first entry is
-# the one used for new passwords.
-PASSWORD_HASHERS = ["django.contrib.auth.hashers.PBKDF2PasswordHasher"]
-
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -97,7 +92,7 @@ from config.settings.cors import *  # noqa: E402
 from config.settings.firebase import *  # noqa: E402
 from config.settings.integrations import *  # noqa: E402
 from config.settings.internal import *  # noqa: E402
-from config.settings.jwt import *  # noqa: E402
 from config.settings.observability import *  # noqa: E402
+from config.settings.rate_limit import *  # noqa: E402
 from config.settings.redis import *  # noqa: E402
 from config.settings.storages import *  # noqa: E402

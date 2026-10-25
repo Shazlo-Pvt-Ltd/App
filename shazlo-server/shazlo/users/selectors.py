@@ -1,6 +1,5 @@
-"""User reads: user_get_active, user_get_by_email, user_get_by_identifier, address_list."""
+"""User reads: user_get_active, user_get_by_external_id, user_get_by_email, address_list."""
 
-import re
 import uuid
 
 from django.db.models.functions import Lower
@@ -19,19 +18,11 @@ def user_get_by_email(email: str) -> User | None:
     return User.objects.alias(email_lower=Lower("email")).filter(email_lower=email.lower()).first()
 
 
-def user_get_by_identifier(identifier: str) -> User | None:
-    """Find who is logging in: an email (contains "@") or an E.164 phone number.
-
-    Anything else, including an empty string, finds nobody. An empty string must never
-    match, because guests have an empty email.
-    """
-    identifier = identifier.strip()
-    if "@" in identifier:
-        return user_get_by_email(identifier)
-    phone = re.sub(r"[ \-]", "", identifier)
-    if not phone:
-        return None
-    return User.objects.filter(phone=phone).first()
+def user_get_by_external_id(external_auth_id: str) -> User | None:
+    """The user for an identity provider id (a Firebase uid). Includes users who are inactive
+    or deleted, so the caller can say why a sign-in is refused. This is the lookup that runs
+    for every request that misses the cache; it is served by a unique index."""
+    return User.objects.filter(external_auth_id=external_auth_id).first()
 
 
 def address_list(user: User) -> list[Address]:

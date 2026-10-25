@@ -5,7 +5,7 @@ cannot write bad data.
 """
 
 import pytest
-from django.db import DataError, IntegrityError, transaction
+from django.db import DataError, IntegrityError, connection, transaction
 
 from shazlo.users.models import Consent, SocialIdentity, User, UserProfile
 from shazlo.users.tests.factories import AddressFactory, DeviceFactory, UserFactory
@@ -42,6 +42,46 @@ class TestUser:
     def test_guests_with_empty_email_do_not_collide(self) -> None:
         make_user(email="", is_guest=True)
         make_user(email="", is_guest=True)  # does not raise
+
+    def test_two_users_may_have_no_external_auth_id(self) -> None:
+        make_user(external_auth_id=None)
+        make_user(external_auth_id=None)  # does not raise
+
+    def test_a_provider_id_belongs_to_one_user(self) -> None:
+        make_user(external_auth_id="uid-1")
+        with pytest.raises(IntegrityError), transaction.atomic():
+            make_user(external_auth_id="uid-1")
+
+    def test_provider_ids_are_case_sensitive_like_firebases(self) -> None:
+        make_user(external_auth_id="AbC123")
+        make_user(external_auth_id="abc123")  # a different person, does not raise
+
+    def test_a_provider_id_cannot_be_blank(self) -> None:
+        with pytest.raises(IntegrityError), transaction.atomic():
+            make_user(external_auth_id="")
+
+    def test_a_provider_id_has_a_length_limit(self) -> None:
+        make_user(external_auth_id="x" * 128)  # Firebase's own maximum
+        with pytest.raises(DataError), transaction.atomic():
+            make_user(external_auth_id="x" * 129)
+
+    def test_clearing_the_id_after_a_deletion_lets_it_be_used_again(self) -> None:
+        old = make_user(external_auth_id="uid-1")
+        User.objects.filter(pk=old.pk).update(external_auth_id=None)
+        make_user(external_auth_id="uid-1")  # does not raise
+
+    def test_looking_a_user_up_by_provider_id_uses_the_unique_index(self) -> None:
+        """The lookup runs for every request that misses the cache, so it must be an index
+        lookup. Sequential scans are switched off so a tiny test table cannot hide a
+        predicate the index cannot serve."""
+        make_user(external_auth_id="uid-1")
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL enable_seqscan = off")
+            cursor.execute(
+                "EXPLAIN SELECT id FROM users_user WHERE external_auth_id = %s", ["uid-1"]
+            )
+            plan = "\n".join(row[0] for row in cursor.fetchall())
+        assert "user_external_auth_id_unique_when_set" in plan, plan
 
 
 @pytest.mark.django_db

@@ -24,25 +24,16 @@ input AddressInput {
   isDefault: Boolean = null
 }
 
-type AuthPayload {
-  accessToken: String!
-  refreshToken: String!
-  accessExpiresAt: DateTime!
-  me: Me!
+input CompleteSignUpInput {
+  termsVersion: String!
+  privacyVersion: String!
+  firstName: String! = ""
 }
-
-"""Date with time (isoformat)"""
-scalar DateTime
 
 enum DevicePlatform {
   ANDROID
   IOS
   WEB
-}
-
-input LoginInput {
-  identifier: String!
-  password: String!
 }
 
 type Me {
@@ -54,12 +45,8 @@ type Me {
 }
 
 type Mutation {
-  guestStart: AuthPayload!
-  signUp(input: SignUpInput!): AuthPayload!
-  login(input: LoginInput!): AuthPayload!
-  refreshToken(refreshToken: String!): AuthPayload!
-  logout(refreshToken: String!): Boolean!
-  logoutAll: Boolean!
+  startSession: Me!
+  completeSignUp(input: CompleteSignUpInput!): Me!
   accountDelete: Boolean!
   addressSave(input: AddressInput!): Address!
   addressDelete(id: UUID!): Boolean!
@@ -76,15 +63,6 @@ type Query {
 enum Role {
   GUEST
   CUSTOMER
-}
-
-input SignUpInput {
-  email: String!
-  password: String!
-  termsVersion: String!
-  privacyVersion: String!
-  phone: String = null
-  firstName: String! = ""
 }
 
 scalar UUID
