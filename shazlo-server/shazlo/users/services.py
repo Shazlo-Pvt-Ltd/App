@@ -1,4 +1,4 @@
-"""User writes: user_create_guest, user_sign_up; later user_update, user_deactivate."""
+"""User writes: user_create_guest, user_sign_up, user_anonymise; later user_update."""
 
 import re
 import uuid
@@ -7,9 +7,10 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
-from shazlo.users.models import PHONE_E164_REGEX, Consent, User, UserProfile
+from shazlo.users.models import PHONE_E164_REGEX, Consent, Gender, User, UserProfile
 from shazlo.users.selectors import user_get_by_email
 
 EMAIL_MAX_LENGTH = 254
@@ -135,3 +136,28 @@ def user_sign_up(
         ]
     )
     return user
+
+
+@transaction.atomic
+def user_anonymise(user: User) -> None:
+    """Account deletion: remove everything that identifies the person, keep the row.
+
+    The row stays (inactive, with no personal data) because orders and swipes refer to it.
+    Consent records are kept as proof of what was accepted and when. Safe to call twice.
+    """
+    user.username = f"deleted-{user.id.hex}"
+    user.email = ""
+    user.phone = None
+    user.first_name = ""
+    user.last_name = ""
+    user.set_unusable_password()
+    user.is_active = False
+    user.deleted_at = user.deleted_at or timezone.now()
+    user.save()
+
+    user.addresses.all().delete()
+    user.devices.all().delete()
+    user.social_identities.all().delete()
+    UserProfile.objects.filter(user=user).update(
+        gender=Gender.UNSPECIFIED, date_of_birth=None, marketing_opt_in=False
+    )
