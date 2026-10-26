@@ -16,6 +16,8 @@ ADR 0004 chose to build customer authentication in Core: access and refresh toke
 
 The app already uses Firebase (`@react-native-firebase/app`, `/messaging`), `@react-native-google-signin/google-signin`, and the Firebase project `shazlo-c3712`. ADR 0004 also said switching later is "a migration, not a rewrite" and listed multi-factor and social providers as a reason to revisit.
 
+Phone OTP also costs money: every OTP is a paid SMS (no free tier, and standard Firebase Authentication caps SMS at 3,000 a day). Google and email + password cost nothing per login, so the first release uses those and keeps phone OTP switched off.
+
 A spike against the real project (2026-10-25, web SDK, test phone number) confirmed the behaviour this design depends on:
 
 | Question | Result |
@@ -36,8 +38,9 @@ A spike against the real project (2026-10-25, web SDK, test phone number) confir
 
 Option 3.
 
-- **Sign-in methods:** phone OTP and Google. No passwords exist anywhere.
-- **Guests:** Firebase anonymous sign-in. Signing up links a phone or Google credential to the same Firebase user, so the uid, and therefore the Core user, does not change.
+- **Sign-in methods:** guest (anonymous), Google, and email + password. **Phone OTP is off by default.** `FIREBASE_ALLOWED_PROVIDERS` is the single switch (add `phone` and enable the Phone provider in the Firebase console to turn it on; keep the provider disabled in the console until then, because anyone can call Firebase's phone endpoint directly and the console is the real lock). Core never sees a password or an OTP: Firebase stores and checks the password and sends the verification and reset emails.
+- **Guests:** Firebase anonymous sign-in. Signing up links a Google, or email and password (or phone, if enabled), credential to the same Firebase user, so the uid, and therefore the Core user, does not change.
+- **An email counts only once verified.** An email and password account starts unverified. `completeSignUp` refuses it with `email_not_verified` until the person clicks the link Firebase emailed, and then needs a recent sign-in: the app re-authenticates with the password right before the call (Firebase's documented pattern for sensitive actions).
 - **Core keeps its own `User` table** as the source of truth for roles (`guest`, `customer`), profile, addresses, devices, consents and all authorization. A Firebase uid maps to a Core user through `social_identities` (`provider = firebase`, `subject = uid`). Roles are read from the database, never from token claims.
 - **Core verifies every ID token** itself (RS256 signature against Google's published keys, `iss`, `aud`, `exp`, `iat`, `auth_time`, `sub`, allowed provider) using cached keys. No `firebase-admin` is needed for verification.
 - **Core no longer issues customer tokens.** Access-token JWTs, the refresh-token table, guest start, password signup and login, and Core-side Google verification are removed.
@@ -45,7 +48,7 @@ Option 3.
 - **Built for scale:** verification is in memory with cached public keys, so a request makes no call to Firebase; the Core user is found through one indexed column (`users.external_auth_id`) behind a Redis cache; a revocation floor in Redis makes deleting or blocking an account effective at once. See the design doc, sections 2 and 5.
 - **Vendor and admin identities are unchanged:** separate accounts and tokens issued by the vendor-admin service (audience `vendor`).
 - **Returning users on a new device** get their original account back; the new guest's data is discarded (no merge in the first release).
-- **Abuse and cost controls:** SMS limited to India, App Check with Play Integrity, quotas and a billing alert in Firebase, and Core rate limits on session start and sign-up completion.
+- **Abuse and cost controls:** phone off by default (nothing to pump while the Phone provider is disabled); App Check with Play Integrity and a billing alert; the password policy set in the console (Require mode, minimum length 8, since Firebase's default minimum is 6); and Core rate limits on session start and sign-up completion. If phone is turned on later: SMS limited to India and Firebase's SMS quotas.
 
 ## Consequences
 
@@ -53,9 +56,10 @@ Option 3.
 - Firebase is on the critical path for new sign-ins and token refresh. Existing ID tokens keep verifying from cached keys, so a Firebase outage stops new sessions but not requests with a still-valid token (at most one hour).
 - A stolen ID token works until it expires (one hour). Instant revocation needs a call to Firebase and is reserved for sensitive operations.
 - Phone numbers identify accounts. A recycled phone number signs the new owner into the old owner's account. This is an accepted, documented risk (see the design doc) with mitigations.
-- Per-SMS billing replaces the cost of building and running our own sender.
+- No SMS cost by default: guest, Google and email + password cost nothing per login. If phone is turned on later, per-SMS billing applies in place of building our own sender.
+- Email and password adds three things to watch: sign-up floods and password guessing are throttled by Firebase, not Core; pre-hijacking (creating an unverified password account with someone else's address) is prevented because Core trusts only verified emails; and the verification email, token refresh and re-authentication make sign-up a longer flow than Google.
 - Account deletion must delete both the Core data and the Firebase user.
-- Phone numbers are stored by Google for abuse prevention, so the privacy policy and the consent text must say so.
+- If phone is turned on, phone numbers are stored by Google for abuse prevention, so the privacy policy and the consent text must say so.
 
 ## Revisit when
 

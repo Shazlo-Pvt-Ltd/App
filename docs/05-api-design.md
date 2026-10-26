@@ -40,7 +40,7 @@
 | Money | Integer paise, field names end in `_paise` (REST) or `Paise` (GraphQL). Currency is always INR |
 | Time | ISO 8601 in UTC |
 | Pagination | Cursor based: `?cursor=<opaque>&limit=20` (maximum 50). Response has `items` and `next_cursor` (null at the end) |
-| Auth: customer app (core) | `Authorization: Bearer <Firebase ID token>`. The person signs in with Firebase on the phone (anonymous guest, phone OTP or Google); core verifies the token itself (audience is the Firebase project id, no call to Firebase per request) and finds its own user by the Firebase uid. The role (`guest`, `customer`) comes from core's database, never from token claims. The token lasts one hour and the Firebase SDK on the phone refreshes it; core issues no customer tokens (ADR 0009) |
+| Auth: customer app (core) | `Authorization: Bearer <Firebase ID token>`. The person signs in with Firebase on the phone (anonymous guest, Google, or email and password; phone OTP only if switched on); core verifies the token itself (audience is the Firebase project id, no call to Firebase per request) and finds its own user by the Firebase uid. The role (`guest`, `customer`) comes from core's database, never from token claims. The token lasts one hour and the Firebase SDK on the phone refreshes it; core issues no customer tokens (ADR 0009) |
 | Auth: vendor and admin (vendor-admin) | `Authorization: Bearer <access token>`, issued by the vendor-admin service, audience `vendor`, its own signing key. Access token 15 minutes, refresh token 7 days with rotation. A token from one service is **never** accepted by the other |
 | Auth: internal | HMAC signature headers, section 8.1. No user tokens |
 | Headers | `X-Request-Id` (returned on every response and **passed on to the other service** so one request can be traced across both), `X-App-Version` (sent by the app), `Idempotency-Key` (required on order placement, optional on other writes) |
@@ -56,10 +56,11 @@
 | Code | HTTP | Owner | When |
 | --- | --- | --- | --- |
 | `unauthenticated` | 401 | both | Missing, expired or wrong-audience token, or a bad internal signature. Core adds `extra.reason`: `missing`, `expired`, `invalid`, `provider_not_allowed`, `no_account` (call `startSession`), `account_deleted`, `revoked` |
-| `sign_in_stale` | 401 | core | A sensitive call (`completeSignUp`, `accountDelete`) with a sign-in older than 5 minutes; sign in again and retry |
+| `sign_in_stale` | 401 | core | A sensitive call (`completeSignUp`, `accountDelete`) with a sign-in older than 5 minutes; sign in again (for email and password, re-authenticate with the password) and retry |
 | `signup_required` | 403 | core | A guest used a customer-only operation |
 | `already_signed_up` | 409 | core | `completeSignUp` by someone who is already a customer |
 | `verification_required` | 422 | core | `completeSignUp` without a verified phone or email (an anonymous sign-in proves nothing) |
+| `email_not_verified` | 422 | core | `completeSignUp` with an email and password account whose email is not verified yet: send the verification email, and refresh the token once the link has been clicked |
 | `consent_required` | 422 | core | Terms or privacy version missing or too long |
 | `not_found` | 404 | both | Unknown id, or not yours |
 | `validation_error` | 422 | both | Bad input; `extra.fields` lists problems |
@@ -163,7 +164,7 @@ type Query {
 
 type Mutation {
   startSession: Me!                                  # creates the guest the first time; safe to repeat
-  completeSignUp(input: CompleteSignUpInput!): Me!   # the guest becomes a customer (needs a phone or Google sign-in made in the last 5 minutes)
+  completeSignUp(input: CompleteSignUpInput!): Me!   # the guest becomes a customer (needs Google, or an email and password with a VERIFIED email, or phone if enabled; sign-in within the last 5 minutes)
   accountDelete: Boolean!
 
   swipeRecord(input: SwipeInput!): Boolean!
@@ -214,7 +215,7 @@ type Mutation {
 - `feed` returns **10 products**: 7 from the user's strongest category, 3 from others; unseen, approved, with available stock (the `feed_eligible` flag), embedding present (`02`, flow C2). `explanation` is a short human-readable reason.
 - `swipeRecord` is idempotent on `clientEventId`; it never returns user vectors.
 - `startSession` is the only operation that creates users. It is idempotent and safe when two calls arrive together.
-- `completeSignUp` works only for the signed-in guest, only after a phone or Google sign-in made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent.
+- `completeSignUp` works only for the signed-in guest, only after a Google sign-in, or an email and password sign-in whose email is verified (or phone, if enabled), made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent.
 - `accountDelete` needs a sign-in made in the last 5 minutes. The old token stops working at once, and the Firebase user is removed afterwards.
 - A missing, expired or bad token never breaks a public operation; it is only judged when a protected field uses it. `unauthenticated` carries a `reason` the app acts on: `expired` means refresh the Firebase token and retry once, anything else means sign in again.
 - `closetJoin` takes a share token (a revocable invite), not a closet id.

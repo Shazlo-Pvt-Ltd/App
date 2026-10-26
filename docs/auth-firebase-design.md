@@ -74,7 +74,7 @@ sequenceDiagram
 
 `startSession` is an **idempotent upsert** (`get_or_create` on the unique `external_auth_id`), so two simultaneous calls for one uid create one user and never fail. It is the only operation that creates users, and it is rate limited.
 
-### 4.2 Upgrade by phone or Google (sign up)
+### 4.2 Upgrade by Google (or phone, if enabled)
 
 ```mermaid
 sequenceDiagram
@@ -92,9 +92,33 @@ sequenceDiagram
 
 The same uid means the same Core user: swipes, cart and closets carry over with no merge step.
 
+### 4.2b Upgrade by email and password
+
+Firebase stores and checks the password and sends the verification email; Core never sees the password. The email starts **unverified**, and Core accepts only a verified one.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant FB as Firebase
+    participant Core
+    App->>FB: link email and password to the SAME user (password rule checked by Firebase)
+    FB-->>App: same uid, provider password, email NOT verified
+    App->>FB: send the verification email
+    Note over App,FB: the person clicks the link in the email
+    App->>FB: reload the user, refresh the ID token
+    FB-->>App: token with email_verified true
+    App->>FB: re-authenticate with the password (a fresh sign-in time)
+    App->>Core: completeSignUp(termsVersion, privacyVersion)
+    Core->>Core: provider password, email verified, auth_time recent, user is a guest
+    Core->>Core: set email from the token, is_guest=false, record consents
+    Core-->>App: me { role: customer }
+```
+
+If the person calls `completeSignUp` before clicking the link, Core answers `email_not_verified` (checked **before** the recent-sign-in rule, so they are told to verify, not asked to sign in again). Verifying can take longer than the 5-minute recent-sign-in window, which is why the app re-authenticates with the password just before the call. A returning customer on a new phone simply signs in with the email and password in Firebase: Firebase returns the original uid and `startSession` finds the same account (section 4.3). Password reset is Firebase's (`sendPasswordResetEmail`); Core is not involved.
+
 ### 4.3 Returning user on a new phone
 
-The new install starts as a fresh guest B. Signing in with the phone or Google credential returns the **original uid A** (linking is refused) **[spike]**. The app calls `startSession` with A's token and gets A's account. **Guest B is discarded** (decision 1) and removed by the cleanup job.
+The new install starts as a fresh guest B. Signing in with the Google or email and password credential (or phone, if enabled) returns the **original uid A** (linking is refused) **[spike]**. The app calls `startSession` with A's token and gets A's account. **Guest B is discarded** (decision 1) and removed by the cleanup job.
 
 ### 4.4 Logout and account deletion
 
@@ -150,7 +174,7 @@ Authentication: `Authorization: Bearer <Firebase ID token>`. Errors: `extensions
 | Operation | Needs | Behaviour |
 | --- | --- | --- |
 | `startSession: Me!` (mutation) | any valid token | Idempotent upsert; returns the user |
-| `completeSignUp(input: {termsVersion, privacyVersion, firstName}): Me!` | guest, provider not `anonymous`, `auth_time` within 5 minutes | Guest to customer |
+| `completeSignUp(input: {termsVersion, privacyVersion, firstName}): Me!` | guest, provider not `anonymous`, a **verified** email or phone, `auth_time` within 5 minutes | Guest to customer |
 | `me: Me!` | signed in | Read only; never creates |
 | `accountDelete: Boolean!` | signed in, `auth_time` within 5 minutes | Section 4.4 |
 | `deviceRegister`, `deviceUnregister`, `addresses`, `addressSave`, `addressDelete` | as today | Unchanged apart from where the identity comes from |
@@ -161,23 +185,35 @@ Removed: `guestStart`, `signUp`, `login`, `refreshToken`, `logout`, `logoutAll`.
 | --- | --- | --- |
 | `unauthenticated` | `missing`, `expired`, `invalid` | No token, expired, bad signature or claims. `expired` tells the app to refresh the Firebase token and retry once |
 | `unauthenticated` | `provider_not_allowed`, `no_account`, `account_deleted`, `revoked` | Provider outside the allowlist; valid token but `startSession` not yet called; deleted account; token issued before the revocation floor |
-| `sign_in_stale` | | A sensitive call with an old `auth_time` |
+| `sign_in_stale` | | A sensitive call with an old `auth_time` (for email and password the app re-authenticates with the password) |
+| `email_not_verified` | | `completeSignUp` with an email and password account whose email is not verified yet: send the verification email, and refresh the token once the link has been clicked |
+| `verification_required` | | `completeSignUp` with nothing verified at all (an anonymous sign-in proves nothing) |
 | `signup_required` | | A guest called a customer-only field |
 | `already_signed_up`, `consent_required` | | `completeSignUp` misuse |
 | `rate_limited` | `retry_after` | Over a limit |
 
 ## 8. Capacity, limits and cost
 
-**Firebase limits that matter at scale [docs]:** phone-verification SMS is billed per message on the Blaze plan with no free SMS quota. **Standard Firebase Authentication caps SMS at 3,000 per day per project; Firebase Authentication with Identity Platform lists no cap.** User sign-ins are capped at 1,600 per minute, and SMS at 50 per minute and 500 per hour per IP. Test phone numbers (up to 10) use no SMS or quota.
+**Phone sign-in is off by default (every OTP is a paid SMS), so none of the SMS figures in this section apply until it is turned on.** Guest, Google and email + password cost nothing per login.
+
+**Firebase limits that matter if phone is turned on [docs]:** phone-verification SMS is billed per message on the Blaze plan with no free SMS quota. **Standard Firebase Authentication caps SMS at 3,000 per day per project; Firebase Authentication with Identity Platform lists no cap.** User sign-ins are capped at 1,600 per minute, and SMS at 50 per minute and 500 per hour per IP. Test phone numbers (up to 10) use no SMS or quota.
 
 **Scale plan:**
 
 1. Development and the first closed testers: standard Firebase Authentication with test numbers; no real SMS.
 2. **Before any public launch or marketing push: upgrade to Identity Platform** (removes the daily SMS cap), set the budget alert, and decide on App Check enforcement.
-3. Promote Google sign-in as the default path: it sends no SMS and costs nothing per login.
+3. Google and email + password are the default ways in: neither sends an SMS and neither costs anything per login. The docs read do not state a per-email charge for Firebase's verification and password-reset emails, but a daily sending quota may apply **[verify]**.
 4. Core capacity scales by adding stateless instances; the shared parts are Redis (identity cache, floor, limits) and Postgres (indexed lookups, cache-miss only).
 
 **[verify]:** India price per SMS (the Identity Platform pricing page could not be read in full), the Identity Platform upgrade steps and any minimum, whether anonymous users count toward the 50,000 monthly-active-user free tier, and how long Firebase keeps anonymous accounts.
+
+**Console steps for email and password and for phone (done by the project owner):**
+
+1. Enable the **Email/Password** provider (and keep Anonymous and Google enabled).
+2. Set the **password policy** to Require mode with a minimum length of 8 (Firebase's default minimum is 6 **[docs]**).
+3. Keep **email enumeration protection** on (the default for projects created after 2023-09-15 **[docs]**).
+4. Review the **verification and password-reset email templates** and the action-link domain.
+5. Leave the **Phone provider disabled** until phone sign-in is wanted; then add `phone` to `FIREBASE_ALLOWED_PROVIDERS` and follow the SMS steps above.
 
 ## 9. Threats and controls
 
@@ -185,10 +221,13 @@ Removed: `guestStart`, `signUp`, `login`, `refreshToken`, `logout`, `logoutAll`.
 | --- | --- |
 | Token theft or replay | One-hour lifetime, TLS; the revocation floor kills a token the moment we know; sensitive calls need a fresh `auth_time` |
 | Forged or tampered token | Signature, issuer, audience and provider checks; RS256 only; `alg: none` and unknown `kid` rejected (tested) |
-| SMS pumping | India-only SMS region, App Check, Identity Platform SMS protections **[verify]**, billing alert, per-IP limits |
+| SMS pumping | Only possible while the Phone provider is enabled in the console: it is **disabled by default**, so there is nothing to pump. If phone is turned on: India-only SMS region, App Check, Identity Platform SMS protections **[verify]**, billing alert, per-IP limits |
 | Anonymous-account flooding (anyone can mint Firebase anonymous users) | `startSession` is the only creator and is rate limited per IP and per uid; App Check blocks non-genuine apps; guest cleanup after 60 days. Lazy guest rows are a later option if this still bites |
-| Account enumeration | No password or lookup endpoint exists; existence is only revealed inside Firebase's own flows |
-| Recycled phone number | Accepted risk (decision 3); sensitive changes need a fresh sign-in |
+| Account enumeration | Core has no lookup endpoint; existence can only leak from Firebase's own flows, so keep email enumeration protection on **[docs]** |
+| Recycled phone number | Only if phone is enabled. Accepted risk (decision 3); sensitive changes need a fresh sign-in |
+| Pre-hijacking (someone creates a password account with the victim's address before the victim does) | Core trusts only a **verified** email: an unverified password account stays a guest (`email_not_verified`), and the unique-email rule stops two Core accounts sharing an address. How Firebase treats an unverified password account when the real owner later signs in with Google is **[verify]** |
+| Password guessing and sign-up floods | Throttled by Firebase (a per-IP limit on new email/password sign-ups **[docs]**), not by Core; Core never sees a password, so it cannot leak one; the password policy is a console setting |
+| Email verified after the token was issued | The token's `email_verified` stays false until the app refreshes the token after the link is clicked (how soon is **[verify]**); the app reloads the user and refreshes the token, then re-authenticates before `completeSignUp` |
 | Redis loss | Cache rebuilds from Postgres; floor loss only affects tokens revoked within the last hour, and the inactive-user check still blocks deleted accounts; sensitive operations fail closed |
 | Firebase outage | Existing tokens verify from cached keys; new sign-ins and refresh fail; the app shows a retryable error |
 | Deletion mismatch | Core commits first; retried job; nightly reconciliation of the pending marker |
@@ -298,3 +337,19 @@ Slices, each written, tested, shown to you line by line, and committed locally o
 | 14 | When to upgrade to Identity Platform | **Before any public launch** | Immediately, to test its features early |
 | 15 | Rename the branch `core/jwt` | **Yes, to `core/firebase-auth`** (local only, nothing pushed) | Keep the name |
 | 16 | Floor and cache behaviour when Redis is down | **Sensitive operations fail closed, reads fail open with an error log** | Fail closed everywhere (safer, less available) |
+
+## 13. Added 2026-10-26: email and password, phone off by default
+
+**Decisions** (confirmed with the project owner):
+
+| Decision | Choice |
+| --- | --- |
+| Email and password sign-in | **On** in the first release (Firebase provider `password`) |
+| Phone OTP | **Off by default.** One switch: `FIREBASE_ALLOWED_PROVIDERS`; the Phone provider also stays disabled in the console |
+| Email verification | Required: Core accepts only a verified email; `email_not_verified` tells the app what to do |
+| Recent sign-in after the verification detour | The app re-authenticates with the password right before `completeSignUp`; no longer window |
+| App screens for email sign-in | Later, with the app migration (A.0 to A.1), once the app has a GraphQL client |
+
+**Still to verify** (the local spike page is extended to settle these; never assume): how soon the token's `email_verified` turns true after the link is clicked (expected: after a reload and a forced token refresh); whether re-authentication moves `auth_time`; whether linking an email and password credential to the anonymous user keeps the uid (the phone link did); whether Firebase's verification and reset emails have a daily quota and its size; how Firebase treats an unverified password account when the real owner later signs in with Google.
+
+**Proved by tests:** with the default settings a phone token is refused with `provider_not_allowed`, and adding `phone` to the setting accepts it; a verified email completes sign-up on the same account; an unverified one is told `email_not_verified` before the recent-sign-in rule applies; a returning email customer on a new phone gets their account back; and each of these protections was broken on purpose and the tests failed.

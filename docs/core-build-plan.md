@@ -64,7 +64,7 @@ Deviations from the plan: MinIO was dropped from the local compose (its communit
 | 1.4 | GraphQL: `me`, `startSession`, `completeSignUp`, `accountDelete`, `deviceRegister`, `deviceUnregister`, address CRUD (`publicConfig` and `serviceability` move to a later slice: they need the pincode list) | Schema exported; CI drift check green (**done**) |
 | 1.5 | Rate limits (Redis) on `startSession`, `completeSignUp`, `accountDelete`; production refuses to start without `CLIENT_IP_HEADER` | Limit tests (**done**) |
 | 1.6 | Security tests: wrong audience, issuer and algorithm, expired token and stale sign-in, revoked token, someone else's object returns 404, a guest becomes a customer only by the signed-in guest, phone and email only from the token, account deletion locks the old token out at once | All pass; each protection broken on purpose and the tests failed (**done**) |
-| 1.7 | Firebase console setup (India-only SMS region, App Check, billing alert, service account), Android end-to-end test with a test phone number, Identity Platform before launch, origin locked to Cloudflare | **Open (owner: project owner)** |
+| 1.7 | Firebase console setup (enable Anonymous, Google and Email/Password; password policy in Require mode with minimum length 8; keep the Phone provider **disabled** until phone sign-in is wanted; App Check, billing alert, service account), Android end-to-end test (guest, Google, email and password with verification and re-authentication, returning user, delete account), origin locked to Cloudflare; Identity Platform before launch only if phone is turned on | **Open (owner: project owner)** |
 
 ### Phase 2: Catalog and embeddings (Oct 28 to Nov 1)
 | ID | Task | Done when |
@@ -110,7 +110,7 @@ Metrics and traces wired; k6 or locust load test for feed and checkout; `check -
 
 ## App migration plan (after the backend is stable, from about Nov 14)
 1. **A0 foundation:** one GraphQL client (graphql-request on the existing TanStack Query hooks), types generated from `schema.graphql`, token store (refresh and rotate), base URL from build config, remove hard-coded URLs.
-2. **A1 auth:** Firebase sign-in on the phone (anonymous start, phone OTP, Google), `startSession`, `completeSignUp`, logout, account delete.
+2. **A1 auth:** Firebase sign-in on the phone (anonymous start, Google, email and password with the verification email, token refresh and password re-authentication; phone OTP only if switched on later), `startSession`, `completeSignUp`, logout, account delete.
 3. **A2 feed and swipes:** feed query, `swipeRecord`, filters, no vectors on the device.
 4. **A3 closets and liked items:** closets, invites, share preview, liked list.
 5. **A4 cart, addresses, orders, payment:** order screens, stock errors per line, payment methods from `publicConfig`; reconnect Razorpay only when the switch is on.

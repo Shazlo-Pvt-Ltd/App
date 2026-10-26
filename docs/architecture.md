@@ -184,7 +184,7 @@ Nothing in the data network is reachable from the internet. If Postgres is a man
 | Embeddings | CLIP on Modal | Modal | Photo to 512 numbers | Exists; no GPU to run | `[As-is]` |
 | Images | Cloudinary (object storage and CDN later) | Cloudinary | Vendor uploads; app loads URLs | Exists; no storage work | `[As-is]` |
 | Push | Firebase Cloud Messaging | Google | Customer order and closet notifications, sent by core | Standard on Android | `[As-is]` |
-| Sign-in | Firebase Authentication (phone OTP, Google, anonymous guests) | Google | Customer sign-in; core verifies the token and never sees a password or an OTP | Firebase and Google sign-in libraries already in the app | `[MVP]` ADR 0009 |
+| Sign-in | Firebase Authentication (anonymous guests, Google, email and password; phone OTP switched off by default because each OTP is a paid SMS) | Google | Customer sign-in; core verifies the token and never sees a password or an OTP | Firebase and Google sign-in libraries already in the app | `[MVP]` ADR 0009 |
 | Payments | Razorpay hosted checkout | Razorpay; called by **core** | Online payments and refunds, behind a switch | Hosted checkout keeps card data off Shazlo (PCI SAQ A) | `[MVP]` built, off |
 | Vendor messages | Email provider; WhatsApp click-to-chat links | Outside | New-order email; ops send WhatsApp by link | WhatsApp automation needs approval | `[MVP]` |
 | Hosting | One small VM, Docker Compose | Azure VM if available, else cheapest VPS | Runs Caddy, both services, Postgres, cron | Cheapest always-on option | `[MVP]` |
@@ -397,12 +397,12 @@ A nightly job in each service compares versions with the other (`GET /internal/v
 ### 8.1 Authentication and authorisation
 | Area | Design |
 | --- | --- |
-| Customers | Firebase Authentication proves who they are (anonymous guest, phone OTP, Google). The app sends the Firebase ID token on every request; core verifies it itself with cached public keys and keeps its own users table, which holds the role (`guest` or `customer`). A guest becomes a customer on the same account (`completeSignUp`). Core issues no customer tokens (ADR 0009) |
+| Customers | Firebase Authentication proves who they are (anonymous guest, Google, email and password; phone OTP is off by default because each OTP is a paid SMS). The app sends the Firebase ID token on every request; core verifies it itself with cached public keys and keeps its own users table, which holds the role (`guest` or `customer`). A guest becomes a customer on the same account (`completeSignUp`). Core issues no customer tokens (ADR 0009) |
 | Vendors and admins | Separate accounts and tokens issued by the vendor-admin service (15 minutes, 7 days refresh), audience `vendor`, different signing key |
 | Admin | Cloudflare Access in front of `admin.shazlo.store`, separate admin accounts, second factor `[Target]` |
 | Service to service | HMAC-signed requests on the Docker network only |
 | Objects | Every read and write checks ownership (a vendor sees only its rows; a customer only their orders); foreign objects return 404 |
-| Passwords | Customers have none (Firebase handles sign-in). Vendor and admin passwords use Django hashers; never logged |
+| Passwords | Core stores no customer password: Firebase checks it for email and password sign-in and sends the verification and reset emails, and core accepts only a verified email. Vendor and admin passwords use Django hashers; never logged |
 
 ### 8.2 Threat model
 | Threat | Example | Control |
