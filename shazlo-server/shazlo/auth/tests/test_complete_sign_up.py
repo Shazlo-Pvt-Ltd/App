@@ -193,3 +193,67 @@ def test_two_simultaneous_sign_ups_for_one_guest_cannot_both_succeed() -> None:
         results = sorted(pool.map(attempt, range(2)))
     assert results == ["already_signed_up", "ok"]
     assert Consent.objects.filter(user=user).count() == 2  # recorded once, not twice
+
+
+# --- email and password ---------------------------------------------------------------
+
+
+def password_identity(uid: str, *, verified: bool, **options: Any) -> Any:
+    return identity(
+        uid=uid,
+        provider="password",
+        phone=None,
+        email=options.pop("email", "Asha@Example.com"),
+        email_verified=verified,
+        **options,
+    )
+
+
+def test_a_verified_email_and_password_account_becomes_a_customer() -> None:
+    uid = new_uid()
+    user = guest(uid)
+    result = complete_sign_up(password_identity(uid, verified=True), user.id, **TERMS)
+    assert result.id == user.id  # the same account, so the guest's data stays
+    assert (result.is_guest, result.email, result.phone) == (False, "asha@example.com", None)
+
+
+def test_an_unverified_email_is_told_to_verify_and_the_guest_is_untouched() -> None:
+    uid = new_uid()
+    user = guest(uid)
+    error = refused(password_identity(uid, verified=False), user)
+    assert error.extra["code"] == "email_not_verified"
+    user.refresh_from_db()
+    assert (user.is_guest, user.email) == (True, "")
+    assert not Consent.objects.filter(user=user).exists()
+
+
+def test_not_verified_is_reported_before_a_stale_sign_in() -> None:
+    """Verifying the email can take a while. Someone who has not clicked the link yet must be
+    told that, not asked to sign in again first."""
+    uid = new_uid()
+    user = guest(uid)
+    who = password_identity(uid, verified=False, signed_in_seconds_ago=3600)
+    assert refused(who, user).extra["code"] == "email_not_verified"
+
+
+def test_a_verified_email_still_needs_a_recent_sign_in() -> None:
+    """The email may be verified long after signing in; the app signs the person in again (the
+    password) before completing, which is what Firebase asks for sensitive actions."""
+    uid = new_uid()
+    user = guest(uid)
+    who = password_identity(uid, verified=True, signed_in_seconds_ago=3600)
+    assert refused(who, user).extra["code"] == "sign_in_stale"
+
+
+def test_an_email_already_used_by_a_google_account_cannot_be_used_again() -> None:
+    UserFactory.create(email="asha@example.com")
+    uid = new_uid()
+    user = guest(uid)
+    assert refused(password_identity(uid, verified=True), user).extra["code"] == "email_taken"
+
+
+def test_an_email_account_without_any_email_is_just_unverified() -> None:
+    uid = new_uid()
+    user = guest(uid)
+    who = identity(uid=uid, provider="password", phone=None, email=None, email_verified=False)
+    assert refused(who, user).extra["code"] == "verification_required"

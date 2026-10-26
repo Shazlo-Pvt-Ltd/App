@@ -1,6 +1,7 @@
 """startSession, completeSignUp, me and accountDelete through the real /graphql endpoint, the
 way the app will call them."""
 
+import importlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -9,6 +10,7 @@ import redis
 
 from conftest import GraphQL
 from shazlo.auth import session
+from shazlo.auth.firebase import get_verifier
 from shazlo.auth.tests.firebase_support import FirebaseKit, new_uid
 from shazlo.users.models import Address, Consent, User
 from shazlo.users.tests.factories import AddressFactory
@@ -93,7 +95,7 @@ def test_starting_with_no_token_or_a_bad_one_creates_nothing(
     assert reason_of(graphql(START, token="garbage")) == "invalid"
     expired = firebase.token(issued_at=datetime.now(UTC) - timedelta(hours=2))
     assert reason_of(graphql(START, token=expired)) == "expired"
-    assert reason_of(graphql(START, token=firebase.token(provider="password"))) == (
+    assert reason_of(graphql(START, token=firebase.token(provider="facebook.com"))) == (
         "provider_not_allowed"
     )
     assert reason_of(graphql(START, token=firebase.token(project_id="other-project"))) == "invalid"
@@ -305,3 +307,100 @@ def test_the_old_password_and_token_operations_are_gone(graphql: GraphQL) -> Non
     names = {field["name"] for field in body["data"]["__type"]["fields"]}
     assert {"startSession", "completeSignUp", "accountDelete"} <= names
     assert not names & {"guestStart", "signUp", "login", "refreshToken", "logout", "logoutAll"}
+
+
+# --- email and password ---------------------------------------------------------------
+
+
+def test_signing_up_with_email_and_password_needs_the_email_to_be_verified_first(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    uid, started = guest
+    # the app linked an email and password to the guest; Firebase marks the email unverified
+    unverified = firebase.password_token(uid=uid, email="Asha@Example.com", verified=False)
+    assert error_of(graphql(SIGN_UP, CONSENT, token=unverified))["code"] == "email_not_verified"
+    assert User.objects.get(id=started["id"]).is_guest is True
+
+    # the person clicks the link; the app refreshes the token, which now says verified
+    verified = firebase.password_token(uid=uid, email="Asha@Example.com", verified=True)
+    me = graphql(SIGN_UP, CONSENT, token=verified)["data"]["completeSignUp"]
+    assert me["id"] == started["id"]  # the same account
+    assert (me["role"], me["email"], me["phone"]) == ("CUSTOMER", "asha@example.com", None)
+
+
+def test_the_email_and_password_customer_can_use_the_app_afterwards(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    uid, _ = guest
+    token = firebase.password_token(uid=uid, verified=True)
+    graphql(SIGN_UP, CONSENT, token=token)
+    assert graphql(ME, token=token)["data"]["me"]["role"] == "CUSTOMER"
+
+
+def test_a_guest_who_linked_an_unverified_email_can_still_browse_as_a_guest(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    uid, started = guest
+    token = firebase.password_token(uid=uid, verified=False)
+    assert graphql(ME, token=token)["data"]["me"] == {**started, "role": "GUEST"}
+
+
+def test_an_email_that_belongs_to_a_google_customer_is_refused_for_a_password_account(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    other_uid = new_uid()
+    graphql(START, token=firebase.token(uid=other_uid))
+    graphql(SIGN_UP, CONSENT, token=firebase.google_token(uid=other_uid, email="asha@example.com"))
+    uid, _ = guest
+    body = graphql(
+        SIGN_UP,
+        CONSENT,
+        token=firebase.password_token(uid=uid, email="ASHA@example.com", verified=True),
+    )
+    assert error_of(body)["code"] == "email_taken"
+
+
+def test_a_stale_verified_email_and_password_sign_in_is_asked_to_sign_in_again(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    uid, _ = guest
+    old = firebase.token(
+        uid=uid,
+        provider="password",
+        email="asha@example.com",
+        email_verified=True,
+        auth_time=datetime.now(UTC) - timedelta(hours=1),
+    )
+    assert error_of(graphql(SIGN_UP, CONSENT, token=old))["code"] == "sign_in_stale"
+
+
+# --- sign-in methods ------------------------------------------------------------------
+
+
+def test_with_phone_switched_off_a_phone_sign_in_is_refused_before_anything_is_created(
+    graphql: GraphQL, firebase: FirebaseKit, settings: Any
+) -> None:
+    """The default configuration: no SMS can be what signs someone in."""
+    module = importlib.import_module("config.settings.firebase")
+    settings.FIREBASE_ALLOWED_PROVIDERS = list(module.FIREBASE_ALLOWED_PROVIDERS)
+    get_verifier.cache_clear()
+    body = graphql(START, token=firebase.phone_token())
+    assert reason_of(body) == "provider_not_allowed"
+    assert User.objects.count() == 0
+
+
+def test_a_returning_email_customer_on_a_new_phone_gets_their_account_back(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    """Sign up with email and password, then sign in again elsewhere: Firebase returns the same
+    uid, so core finds the same customer. A throwaway guest on the new phone is not involved."""
+    uid, started = guest
+    graphql(SIGN_UP, CONSENT, token=firebase.password_token(uid=uid, verified=True))
+
+    new_phone_guest = graphql(START, token=firebase.token())["data"]["startSession"]
+    assert new_phone_guest["id"] != started["id"]  # a different, empty guest
+
+    signed_in = firebase.password_token(uid=uid, verified=True)
+    me = graphql(START, token=signed_in)["data"]["startSession"]
+    assert (me["id"], me["role"], me["email"]) == (started["id"], "CUSTOMER", "asha@example.com")
+    assert graphql(ME, token=signed_in)["data"]["me"]["id"] == started["id"]

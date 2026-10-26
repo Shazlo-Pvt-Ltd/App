@@ -120,7 +120,7 @@ def test_a_valid_token_with_no_account_yet_says_so(firebase: FirebaseKit) -> Non
 def test_a_sign_in_method_we_do_not_allow_is_refused_with_its_own_reason(
     firebase: FirebaseKit,
 ) -> None:
-    token = firebase.token(provider="password")
+    token = firebase.token(provider="facebook.com")
     assert reason_of(call("{ who }", f"Bearer {token}")) == (
         "unauthenticated",
         "provider_not_allowed",

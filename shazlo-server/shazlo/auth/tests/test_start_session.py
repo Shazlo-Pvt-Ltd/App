@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from django.db import connection
@@ -28,6 +29,17 @@ def test_calling_again_returns_the_same_user_and_creates_nothing() -> None:
     first, second = start_session(who), start_session(who)
     assert first.id == second.id
     assert User.objects.count() == 1
+
+
+def test_a_returning_person_costs_one_lookup_and_writes_nothing(
+    django_assert_num_queries: Any,
+) -> None:
+    """Every app launch calls startSession. For someone who already has an account it must be a
+    single indexed lookup, not an attempted insert that fails and is rolled back."""
+    who = identity(provider="anonymous")
+    start_session(who)
+    with django_assert_num_queries(1):
+        start_session(who)
 
 
 def test_different_people_get_different_users() -> None:

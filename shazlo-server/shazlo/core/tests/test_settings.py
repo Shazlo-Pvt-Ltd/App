@@ -8,7 +8,8 @@ from django.core.exceptions import ImproperlyConfigured
 
 
 def test_firebase_defaults_are_safe() -> None:
-    assert set(settings.FIREBASE_ALLOWED_PROVIDERS) == {"anonymous", "phone", "google.com"}
+    # phone OTP costs per SMS, so it is off until someone adds it on purpose
+    assert set(settings.FIREBASE_ALLOWED_PROVIDERS) == {"anonymous", "google.com", "password"}
     assert settings.FIREBASE_MAX_SIGN_IN_AGE_SECONDS == 300
     assert settings.AUTH_REVOCATION_FLOOR_SECONDS > 3600  # outlives the longest ID token
     assert settings.FIREBASE_CERTS_URL.startswith("https://")

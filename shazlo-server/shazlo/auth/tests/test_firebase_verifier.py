@@ -19,7 +19,7 @@ from shazlo.auth.tests.firebase_support import (
     tamper_payload,
 )
 
-ALLOWED = ("anonymous", "phone", "google.com")
+ALLOWED = ("anonymous", "phone", "google.com", "password")
 
 
 @pytest.fixture
@@ -136,7 +136,9 @@ def test_a_malformed_firebase_claim_is_refused(verifier: FirebaseVerifier, fireb
     assert reason_of(verifier, mint(overrides={"firebase": firebase})) == "invalid"
 
 
-@pytest.mark.parametrize("provider", ["password", "custom", "apple.com", "ANONYMOUS"])
+@pytest.mark.parametrize(
+    "provider", ["custom", "apple.com", "facebook.com", "ANONYMOUS", "PASSWORD"]
+)
 def test_a_sign_in_method_we_do_not_allow_is_refused(
     verifier: FirebaseVerifier, provider: str
 ) -> None:
@@ -211,3 +213,33 @@ def test_a_refused_token_never_says_which_check_failed(verifier: FirebaseVerifie
 def test_the_verifier_refuses_to_start_without_a_project_id() -> None:
     with pytest.raises(ImproperlyConfigured):
         FirebaseVerifier(KeyCache(FakeKeySource()), project_id="", allowed_providers=ALLOWED)
+
+
+def test_an_email_and_password_token_is_accepted_with_its_unverified_email(
+    verifier: FirebaseVerifier,
+) -> None:
+    identity = verifier.verify(mint(provider="password", email="asha@example.com"))
+    assert (identity.provider, identity.email, identity.email_verified) == (
+        "password",
+        "asha@example.com",
+        False,
+    )  # a new account is unverified until the person clicks the link
+
+
+def test_an_email_and_password_token_reports_when_the_email_has_been_verified(
+    verifier: FirebaseVerifier,
+) -> None:
+    identity = verifier.verify(
+        mint(provider="password", email="asha@example.com", email_verified=True)
+    )
+    assert identity.email_verified is True
+
+
+def test_email_and_password_can_be_switched_off_by_configuration() -> None:
+    keys = KeyCache(FakeKeySource())
+    without = FirebaseVerifier(
+        keys, project_id=PROJECT_ID, allowed_providers=["anonymous", "phone", "google.com"]
+    )
+    assert reason_of(without, mint(provider="password", email="a@example.com")) == (
+        "provider_not_allowed"
+    )

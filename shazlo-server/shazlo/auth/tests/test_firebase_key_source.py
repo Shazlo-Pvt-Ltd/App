@@ -1,3 +1,4 @@
+import importlib
 import json
 from collections.abc import Iterator
 from typing import Any
@@ -121,3 +122,45 @@ def test_without_a_project_id_in_settings_it_refuses_to_build(settings: Any) -> 
     settings.FIREBASE_PROJECT_ID = ""
     with pytest.raises(ImproperlyConfigured):
         get_verifier()
+
+
+# --- the sign-in methods switch -------------------------------------------------------
+
+
+def default_methods() -> list[str]:
+    """What the settings allow when nobody has set FIREBASE_ALLOWED_PROVIDERS."""
+    module = importlib.import_module("config.settings.firebase")
+    return list(module.FIREBASE_ALLOWED_PROVIDERS)
+
+
+def test_phone_sign_in_is_off_by_default_and_the_free_methods_are_on(
+    settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.FIREBASE_PROJECT_ID = PROJECT_ID
+    settings.FIREBASE_ALLOWED_PROVIDERS = default_methods()
+    monkeypatch.setattr(
+        firebase.GoogleKeySource,
+        "fetch",
+        lambda self: firebase.FetchedKeys({"kid-1": public_key()}, 3600),
+    )
+    verifier = get_verifier()
+    verifier.verify(mint(provider="anonymous"))
+    verifier.verify(mint(provider="google.com", email="a@example.com", email_verified=True))
+    verifier.verify(mint(provider="password", email="a@example.com"))
+    with pytest.raises(firebase.InvalidToken) as error:
+        verifier.verify(mint(provider="phone", phone="+919000000001"))
+    assert error.value.extra["reason"] == "provider_not_allowed"
+
+
+def test_adding_phone_to_the_setting_turns_phone_sign_in_on(
+    settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.FIREBASE_PROJECT_ID = PROJECT_ID
+    settings.FIREBASE_ALLOWED_PROVIDERS = [*default_methods(), "phone"]
+    monkeypatch.setattr(
+        firebase.GoogleKeySource,
+        "fetch",
+        lambda self: firebase.FetchedKeys({"kid-1": public_key()}, 3600),
+    )
+    identity = get_verifier().verify(mint(provider="phone", phone="+919000000001"))
+    assert (identity.provider, identity.phone) == ("phone", "+919000000001")

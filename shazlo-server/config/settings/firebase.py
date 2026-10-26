@@ -5,9 +5,17 @@ from config.env import env
 # default and the verifier refuses to start without it, so a missing value fails loudly.
 FIREBASE_PROJECT_ID = env("FIREBASE_PROJECT_ID", default="")
 
-# Sign-in methods Core accepts: "anonymous" (guests), "phone", "google.com".
+# Sign-in methods Core accepts. This list is the one switch for them: "anonymous" (guests),
+# "google.com" and "password" (email and password) are on by default and cost nothing per login.
+# Core never sees a password: Firebase stores and checks it.
+#
+# "phone" (OTP) is OFF by default because every OTP is a paid SMS. To turn it on, add it here
+# (FIREBASE_ALLOWED_PROVIDERS=anonymous,google.com,password,phone) AND enable the Phone
+# provider in the Firebase console. Keep the Phone provider disabled in the console until then:
+# anyone can call Firebase's phone endpoint directly, so the console is the real lock and this
+# list is the second one.
 FIREBASE_ALLOWED_PROVIDERS: list[str] = env.list(
-    "FIREBASE_ALLOWED_PROVIDERS", default=["anonymous", "phone", "google.com"]
+    "FIREBASE_ALLOWED_PROVIDERS", default=["anonymous", "google.com", "password"]
 )
 
 # Sensitive calls (sign-up completion, account deletion) need a sign-in this recent.

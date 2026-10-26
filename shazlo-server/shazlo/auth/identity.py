@@ -36,7 +36,7 @@ class AuthUnavailable(ApplicationError):
 @dataclass(frozen=True)
 class VerifiedIdentity:
     uid: str  # the provider's stable id for this person
-    provider: str  # how they signed in: "anonymous", "phone" or "google.com"
+    provider: str  # how they signed in: "anonymous", "phone", "google.com" or "password"
     phone: str | None  # verified by the provider, E.164
     email: str | None
     email_verified: bool

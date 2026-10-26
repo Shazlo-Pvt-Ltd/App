@@ -43,22 +43,29 @@ def complete_sign_up(
     """Turn the signed-in guest into a customer.
 
     The phone number and email come from the verified token. The person must have linked a
-    phone or Google (an anonymous sign-in proves nothing), signed in within the last few
-    minutes, and accepted the terms and privacy policy.
+    phone, Google or a verified email and password (an anonymous sign-in proves nothing),
+    signed in within the last few minutes, and accepted the terms and privacy policy.
     """
     if identity.provider == "anonymous":
         raise ApplicationError(
             "Verify your phone number or sign in with Google first",
             {"code": "verification_required"},
         )
-    require_recent_sign_in(identity)
     phone = identity.phone
     email = identity.email if identity.email_verified else None
     if phone is None and email is None:
+        if identity.provider == "password" and identity.email:
+            # An email and password account starts unverified: the person must click the link in
+            # the email first. Said before the recency rule, so someone who simply has not
+            # verified yet is told that, not asked to sign in again.
+            raise ApplicationError(
+                "Verify your email address first", {"code": "email_not_verified"}
+            )
         raise ApplicationError(
             "Verify your phone number or sign in with Google first",
             {"code": "verification_required"},
         )
+    require_recent_sign_in(identity)
     user = user_complete_sign_up(
         user_id,
         phone=phone,

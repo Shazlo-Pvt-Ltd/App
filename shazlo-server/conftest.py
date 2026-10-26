@@ -21,7 +21,7 @@ def firebase(
     """Make Core trust our own test signing keys (no network) and hand back a kit that mints
     the ID tokens a phone would send."""
     settings.FIREBASE_PROJECT_ID = firebase_support.PROJECT_ID
-    settings.FIREBASE_ALLOWED_PROVIDERS = ["anonymous", "phone", "google.com"]
+    settings.FIREBASE_ALLOWED_PROVIDERS = ["anonymous", "phone", "google.com", "password"]
     get_verifier.cache_clear()
     monkeypatch.setattr(
         GoogleKeySource,

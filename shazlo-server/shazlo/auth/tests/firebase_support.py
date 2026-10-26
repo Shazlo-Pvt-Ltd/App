@@ -188,6 +188,13 @@ class FirebaseKit:
     def phone_token(self, *, uid: str | None = None, phone: str = "+919000000001") -> str:
         return self.token(uid=uid, provider="phone", phone=phone)
 
+    def password_token(
+        self, *, uid: str | None = None, email: str = "asha@example.com", verified: bool = False
+    ) -> str:
+        """An email and password sign-in. The email starts unverified, as it does in Firebase,
+        until the person clicks the link in the verification email."""
+        return self.token(uid=uid, provider="password", email=email, email_verified=verified)
+
     def google_token(
         self, *, uid: str | None = None, email: str = "asha@example.com", verified: bool = True
     ) -> str:
