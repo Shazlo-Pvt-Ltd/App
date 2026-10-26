@@ -404,3 +404,25 @@ def test_a_returning_email_customer_on_a_new_phone_gets_their_account_back(
     me = graphql(START, token=signed_in)["data"]["startSession"]
     assert (me["id"], me["role"], me["email"]) == (started["id"], "CUSTOMER", "asha@example.com")
     assert graphql(ME, token=signed_in)["data"]["me"]["id"] == started["id"]
+
+
+# --- publicConfig ---------------------------------------------------------------------
+
+PUBLIC_CONFIG = "{ publicConfig { signInMethods } }"
+
+
+def test_public_config_needs_no_sign_in_and_hides_phone_by_default(
+    graphql: GraphQL, settings: Any
+) -> None:
+    module = importlib.import_module("config.settings.firebase")
+    settings.FIREBASE_ALLOWED_PROVIDERS = list(module.FIREBASE_ALLOWED_PROVIDERS)
+    methods = graphql(PUBLIC_CONFIG)["data"]["publicConfig"]["signInMethods"]
+    assert methods == ["GUEST", "GOOGLE", "EMAIL_PASSWORD"]
+
+
+def test_public_config_offers_phone_only_when_core_accepts_it(
+    graphql: GraphQL, settings: Any
+) -> None:
+    settings.FIREBASE_ALLOWED_PROVIDERS = ["anonymous", "google.com", "password", "phone"]
+    methods = graphql(PUBLIC_CONFIG)["data"]["publicConfig"]["signInMethods"]
+    assert methods == ["GUEST", "GOOGLE", "EMAIL_PASSWORD", "PHONE"]

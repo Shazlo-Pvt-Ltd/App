@@ -8,8 +8,11 @@ service, and shape the result. The services are synchronous (Django ORM), so eac
 through sync_to_async. Rules and error codes live in auth/services.py and users/services.py.
 """
 
+import enum
+
 import strawberry
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from strawberry.types import Info
 
 from shazlo.auth.context import context_of
@@ -46,8 +49,29 @@ async def current_user(info: Info, *, strict: bool = False) -> User:
     return user
 
 
+@strawberry.enum
+class SignInMethod(enum.Enum):
+    GUEST = "anonymous"
+    GOOGLE = "google.com"
+    EMAIL_PASSWORD = "password"  # noqa: S105 (a Firebase provider name, not a secret)
+    PHONE = "phone"
+
+
+@strawberry.type
+class PublicConfig:
+    sign_in_methods: list[SignInMethod]
+
+
 @strawberry.type
 class AuthQuery:
+    @strawberry.field
+    def public_config(self) -> PublicConfig:
+        """What the app may show before anyone is signed in. The sign-in methods come from the
+        same setting the token check uses, so a method the app offers is one Core accepts and
+        phone stays hidden until FIREBASE_ALLOWED_PROVIDERS includes it."""
+        allowed = set(settings.FIREBASE_ALLOWED_PROVIDERS)
+        return PublicConfig(sign_in_methods=[m for m in SignInMethod if m.value in allowed])
+
     @strawberry.field(permission_classes=[IsAuthenticated])
     async def me(self, info: Info) -> Me:
         return Me.from_user(await current_user(info))

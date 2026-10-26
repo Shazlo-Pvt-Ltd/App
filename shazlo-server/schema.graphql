@@ -54,8 +54,13 @@ type Mutation {
   deviceUnregister(pushToken: String!): Boolean!
 }
 
+type PublicConfig {
+  signInMethods: [SignInMethod!]!
+}
+
 type Query {
   serverVersion: String!
+  publicConfig: PublicConfig!
   me: Me!
   addresses: [Address!]!
 }
@@ -63,6 +68,13 @@ type Query {
 enum Role {
   GUEST
   CUSTOMER
+}
+
+enum SignInMethod {
+  GUEST
+  GOOGLE
+  EMAIL_PASSWORD
+  PHONE
 }
 
 scalar UUID
