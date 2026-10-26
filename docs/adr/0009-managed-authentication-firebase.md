@@ -28,6 +28,15 @@ A spike against the real project (2026-10-25, web SDK, test phone number) confir
 | Signing in with that phone on a fresh device | Returns the original uid |
 | ID token lifetime | 3600 seconds |
 
+A second spike (2026-10-26) covered email and password:
+
+| Question | Result |
+| --- | --- |
+| Anonymous user links an email and password: same uid? | Yes; provider becomes `password`, `email_verified` is false |
+| When does the token's `email_verified` turn true after the link is clicked? | Only after a forced token refresh; reloading the user alone leaves the token saying false |
+| Does re-authenticating with the password move `auth_time`? | Yes. A forced token refresh alone does not |
+| Linking an address that already has an account | Refused (`auth/email-already-in-use`); the app signs in instead |
+
 ## Options
 
 1. **Keep building our own** (ADR 0004). Full control, but we own OTP, SMS, Google flows, reset and rotation.

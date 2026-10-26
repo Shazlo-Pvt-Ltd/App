@@ -105,7 +105,7 @@ sequenceDiagram
     FB-->>App: same uid, provider password, email NOT verified
     App->>FB: send the verification email
     Note over App,FB: the person clicks the link in the email
-    App->>FB: reload the user, refresh the ID token
+    App->>FB: reload the user, FORCE-refresh the ID token
     FB-->>App: token with email_verified true
     App->>FB: re-authenticate with the password (a fresh sign-in time)
     App->>Core: completeSignUp(termsVersion, privacyVersion)
@@ -227,7 +227,7 @@ Removed: `guestStart`, `signUp`, `login`, `refreshToken`, `logout`, `logoutAll`.
 | Recycled phone number | Only if phone is enabled. Accepted risk (decision 3); sensitive changes need a fresh sign-in |
 | Pre-hijacking (someone creates a password account with the victim's address before the victim does) | Core trusts only a **verified** email: an unverified password account stays a guest (`email_not_verified`), and the unique-email rule stops two Core accounts sharing an address. How Firebase treats an unverified password account when the real owner later signs in with Google is **[verify]** |
 | Password guessing and sign-up floods | Throttled by Firebase (a per-IP limit on new email/password sign-ups **[docs]**), not by Core; Core never sees a password, so it cannot leak one; the password policy is a console setting |
-| Email verified after the token was issued | The token's `email_verified` stays false until the app refreshes the token after the link is clicked (how soon is **[verify]**); the app reloads the user and refreshes the token, then re-authenticates before `completeSignUp` |
+| Email verified after the token was issued | The token's `email_verified` stays false until the app force-refreshes the token after the link is clicked (**[spike]**: reloading the user alone is not enough); the app reloads the user and force-refreshes the token, then re-authenticates before `completeSignUp` |
 | Redis loss | Cache rebuilds from Postgres; floor loss only affects tokens revoked within the last hour, and the inactive-user check still blocks deleted accounts; sensitive operations fail closed |
 | Firebase outage | Existing tokens verify from cached keys; new sign-ins and refresh fail; the app shows a retryable error |
 | Deletion mismatch | Core commits first; retried job; nightly reconciliation of the pending marker |
@@ -350,6 +350,16 @@ Slices, each written, tested, shown to you line by line, and committed locally o
 | Recent sign-in after the verification detour | The app re-authenticates with the password right before `completeSignUp`; no longer window |
 | App screens for email sign-in | Later, with the app migration (A.0 to A.1), once the app has a GraphQL client |
 
-**Still to verify** (the local spike page is extended to settle these; never assume): how soon the token's `email_verified` turns true after the link is clicked (expected: after a reload and a forced token refresh); whether re-authentication moves `auth_time`; whether linking an email and password credential to the anonymous user keeps the uid (the phone link did); whether Firebase's verification and reset emails have a daily quota and its size; how Firebase treats an unverified password account when the real owner later signs in with Google.
+**Confirmed by the spike on 2026-10-26** (real project, web SDK, a Gmail address; log kept by the project owner):
+
+| Question | Result |
+| --- | --- |
+| Linking an email and password to an anonymous user: same uid? | **Yes.** The uid did not change. Right after linking, the token has provider `password`, the `email` claim, and `email_verified: false` |
+| After the link in the email is clicked, when does the token's `email_verified` turn true? | **Only after a forced token refresh.** Reloading the user made the SDK object say `emailVerified: true`, but the token (not refreshed) still said `false`. After `getIdToken(true)` the token said `true`. The app must reload the user and force-refresh before calling `completeSignUp`; Core reads only the token, which is the right thing to trust |
+| Does re-authenticating with the password move `auth_time`? | **Yes**, to the moment of re-authentication. A forced token refresh alone does **not** move it. So the recency rule needs the password re-authentication, as designed |
+| Linking an address that already has an account | Refused with `auth/email-already-in-use` (seen in an earlier run). The app signs the person in instead; Core discards the new guest, as in section 4.3 |
+| Signing in again with email and password | Same uid, provider `password`, `email_verified: true` |
+
+**Still to verify:** whether Firebase's verification and reset emails have a daily quota and its size; how Firebase treats an unverified password account when the real owner later signs in with Google.
 
 **Proved by tests:** with the default settings a phone token is refused with `provider_not_allowed`, and adding `phone` to the setting accepts it; a verified email completes sign-up on the same account; an unverified one is told `email_not_verified` before the recent-sign-in rule applies; a returning email customer on a new phone gets their account back; and each of these protections was broken on purpose and the tests failed.
