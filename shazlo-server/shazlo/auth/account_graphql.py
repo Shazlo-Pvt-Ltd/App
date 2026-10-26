@@ -1,4 +1,5 @@
-"""Queries and mutations on the signed-in user's own data: addresses and devices.
+"""Queries and mutations on the signed-in user's own data (addresses and devices), and the
+public serviceability check.
 
 They sit here, not in users/graphql.py, because they need the permission classes and
 shazlo.users may not import shazlo.auth. Everything is scoped to the signed-in user:
@@ -15,7 +16,7 @@ from shazlo.auth.graphql import current_user
 from shazlo.auth.permissions import IsAuthenticated, IsCustomer
 from shazlo.users.graphql import Address, AddressInput, DevicePlatform
 from shazlo.users.models import Device
-from shazlo.users.selectors import address_list
+from shazlo.users.selectors import address_list, pincode_is_serviceable
 from shazlo.users.services import (
     AddressData,
     address_delete,
@@ -27,6 +28,12 @@ from shazlo.users.services import (
 
 @strawberry.type
 class AccountQuery:
+    @strawberry.field
+    async def serviceability(self, pincode: str) -> bool:
+        """Do we deliver to this pincode? Public: the app asks while someone types an address,
+        before they have signed up. Not a secret, and one indexed lookup."""
+        return await sync_to_async(pincode_is_serviceable)(pincode)
+
     @strawberry.field(permission_classes=[IsCustomer])
     async def addresses(self, info: Info) -> list[Address]:
         user = await current_user(info)

@@ -1,5 +1,6 @@
 """User writes: user_create_guest, user_get_or_create_guest, user_complete_sign_up,
-user_anonymise, address_save, address_delete, device_register, device_unregister."""
+user_anonymise, address_save, address_delete, device_register, device_unregister,
+serviceable_pincodes_load."""
 
 import re
 import uuid
@@ -16,6 +17,7 @@ from shazlo.users.models import (
     Consent,
     Device,
     Gender,
+    ServiceablePincode,
     User,
     UserProfile,
 )
@@ -310,3 +312,34 @@ def device_unregister(user: User, push_token: str) -> None:
     """Stop sending pushes to this phone for this user (used when logging out). Someone
     else's token, or an unknown one, is ignored."""
     Device.objects.filter(user=user, push_token=push_token.strip()).delete()
+
+
+def serviceable_pincodes_load(rows: list[tuple[str, str]]) -> tuple[int, int]:
+    """Make every (pincode, area) in rows serviceable. Returns (created, reopened).
+
+    Safe to run repeatedly. It only adds or reopens: pincodes in rows become serviceable
+    (even if someone had closed them), pincodes not in rows are never touched, and nothing
+    here closes or deletes a row. A bad pincode stops the whole load before anything is
+    written."""
+    cleaned: dict[str, str] = {}
+    for pincode, area in rows:
+        pincode = pincode.strip()
+        if not re.fullmatch(PINCODE_REGEX, pincode):
+            raise ApplicationError(
+                "pincode must be six digits",
+                {"code": "validation_error", "fields": {"pincode": pincode}},
+            )
+        cleaned[pincode] = area.strip()[:120]
+    created = reopened = 0
+    with transaction.atomic():
+        existing = {p.pincode: p for p in ServiceablePincode.objects.filter(pincode__in=cleaned)}
+        for pincode, area in cleaned.items():
+            row = existing.get(pincode)
+            if row is None:
+                ServiceablePincode.objects.create(pincode=pincode, area=area)
+                created += 1
+            elif not row.is_active:
+                row.is_active = True
+                row.save(update_fields=["is_active", "updated_at"])
+                reopened += 1
+    return created, reopened

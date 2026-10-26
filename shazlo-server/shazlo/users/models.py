@@ -91,6 +91,27 @@ class UserProfile(models.Model):
         return f"profile of {self.user_id}"
 
 
+class ServiceablePincode(BaseModel):
+    """A pincode we deliver to. A pincode is serviceable when its row exists and is_active:
+    an empty table means nothing is serviceable, so a missing load fails closed. Open or close
+    an area by editing a row (Django admin); no release is needed."""
+
+    pincode = models.CharField(max_length=6, unique=True)
+    area = models.CharField(max_length=120, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(pincode__regex=PINCODE_REGEX),
+                name="serviceable_pincode_is_six_digits",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.pincode} {self.area}".strip()
+
+
 class Address(BaseModel):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="addresses")
     recipient_name = models.CharField(max_length=120)

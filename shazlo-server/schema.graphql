@@ -62,6 +62,7 @@ type Query {
   serverVersion: String!
   publicConfig: PublicConfig!
   me: Me!
+  serviceability(pincode: String!): Boolean!
   addresses: [Address!]!
 }
 

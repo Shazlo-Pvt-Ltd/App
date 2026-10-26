@@ -1,10 +1,12 @@
-"""User reads: user_get_active, user_get_by_external_id, user_get_by_email, address_list."""
+"""User reads: user_get_active, user_get_by_external_id, user_get_by_email, address_list,
+pincode_is_serviceable."""
 
+import re
 import uuid
 
 from django.db.models.functions import Lower
 
-from shazlo.users.models import Address, User
+from shazlo.users.models import PINCODE_REGEX, Address, ServiceablePincode, User
 
 
 def user_get_active(user_id: uuid.UUID) -> User | None:
@@ -28,3 +30,12 @@ def user_get_by_external_id(external_auth_id: str) -> User | None:
 def address_list(user: User) -> list[Address]:
     """The user's own addresses, default first, then newest first."""
     return list(Address.objects.filter(user=user).order_by("-is_default", "-created_at"))
+
+
+def pincode_is_serviceable(pincode: str) -> bool:
+    """True when we deliver to this pincode. Anything that is not a six-digit pincode is
+    simply not serviceable (no error): the caller asked a yes or no question."""
+    pincode = pincode.strip()
+    if not re.fullmatch(PINCODE_REGEX, pincode):
+        return False
+    return ServiceablePincode.objects.filter(pincode=pincode, is_active=True).exists()
