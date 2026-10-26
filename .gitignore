@@ -15,3 +15,6 @@ backend/backend/env/
 # macOS and system files
 .DS_Store
 Thumbs.db
+
+# Throwaway Firebase test page: it holds the project's web API key, never commit it
+scripts/firebase-spike/
