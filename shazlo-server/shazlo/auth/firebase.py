@@ -37,11 +37,11 @@ MAX_UID_LENGTH = 128  # Firebase's own limit
 
 # --- fetching the keys ----------------------------------------------------------------
 
-
+#why is this empty why error class how does it work 
 class KeySourceError(Exception):
     """The public keys could not be fetched or understood."""
 
-
+#ye datasource kya h or ye @jo bhi h isme kya krte(decorator)
 @dataclass(frozen=True)
 class FetchedKeys:
     keys: dict[str, RSAPublicKey]  # key id to public key
