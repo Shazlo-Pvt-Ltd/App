@@ -1,15 +1,18 @@
 import importlib
 import sys
+from types import ModuleType
 
 import pytest
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 
-def test_jwt_is_scoped_to_core() -> None:
-    assert settings.JWT_AUDIENCE == "core"
-    assert settings.JWT_ALGORITHM == "HS256"
-    assert settings.JWT_KEY_ID
+def test_firebase_defaults_are_safe() -> None:
+    # phone OTP costs per SMS, so it is off until someone adds it on purpose
+    assert set(settings.FIREBASE_ALLOWED_PROVIDERS) == {"anonymous", "google.com", "password"}
+    assert settings.FIREBASE_MAX_SIGN_IN_AGE_SECONDS == 300
+    assert settings.AUTH_REVOCATION_FLOOR_SECONDS > 3600  # outlives the longest ID token
+    assert settings.FIREBASE_CERTS_URL.startswith("https://")
 
 
 def test_internal_defaults_are_safe() -> None:
@@ -17,10 +20,75 @@ def test_internal_defaults_are_safe() -> None:
     assert settings.INTERNAL_CALL_TIMEOUT_SECONDS == 3.0
 
 
-def test_production_refuses_weak_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
-    for key in ("INTERNAL_HMAC_SECRET_INBOUND", "INTERNAL_HMAC_SECRET_OUTBOUND"):
-        monkeypatch.setenv(key, "short")
-    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "api.shazlo.store")
-    monkeypatch.delitem(sys.modules, "config.django.production", raising=False)
-    with pytest.raises(ImproperlyConfigured):
-        importlib.import_module("config.django.production")
+STRONG_SECRET = "x" * 40
+
+# Everything production needs to start. Each test below changes one thing.
+GOOD_PRODUCTION_ENV = {
+    "INTERNAL_HMAC_SECRET_INBOUND": STRONG_SECRET,
+    "INTERNAL_HMAC_SECRET_OUTBOUND": STRONG_SECRET,
+    "DJANGO_ALLOWED_HOSTS": "api.shazlo.store",
+    "FIREBASE_PROJECT_ID": "some-project",
+    "CLIENT_IP_HEADER": "CF-Connecting-IP",
+}
+
+
+def import_production(monkeypatch: pytest.MonkeyPatch, **changes: str) -> ModuleType:
+    """Import the production settings as if the server were starting with this environment.
+
+    The settings modules read the environment when first imported, so the cached ones are
+    dropped to force a fresh read. monkeypatch puts everything back afterwards."""
+    for key, value in {**GOOD_PRODUCTION_ENV, **changes}.items():
+        monkeypatch.setenv(key, value)
+    for name in (
+        "config.django.production",
+        "config.django.base",
+        "config.settings.internal",
+        "config.settings.firebase",
+        "config.settings.rate_limit",
+    ):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    return importlib.import_module("config.django.production")
+
+
+def test_production_starts_when_everything_is_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = import_production(monkeypatch)
+    assert module.FIREBASE_PROJECT_ID == "some-project"  # type: ignore[attr-defined]
+    assert module.CLIENT_IP_HEADER == "CF-Connecting-IP"  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("key", ["INTERNAL_HMAC_SECRET_INBOUND", "INTERNAL_HMAC_SECRET_OUTBOUND"])
+def test_production_refuses_weak_secrets(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match=key):
+        import_production(monkeypatch, **{key: "short"})
+
+
+def test_production_refuses_to_start_without_a_firebase_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ImproperlyConfigured, match="FIREBASE_PROJECT_ID"):
+        import_production(monkeypatch, FIREBASE_PROJECT_ID="")
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_production_refuses_to_start_without_a_client_ip_header(
+    monkeypatch: pytest.MonkeyPatch, blank: str
+) -> None:
+    """Without it every user behind the proxy would share one rate-limit bucket."""
+    with pytest.raises(ImproperlyConfigured, match="CLIENT_IP_HEADER"):
+        import_production(monkeypatch, CLIENT_IP_HEADER=blank)
+
+
+def test_production_accepts_remote_addr_as_a_deliberate_choice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = import_production(monkeypatch, CLIENT_IP_HEADER="REMOTE_ADDR")
+    assert module.CLIENT_IP_HEADER == "REMOTE_ADDR"  # type: ignore[attr-defined]
+
+
+def test_production_accepts_any_named_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = import_production(monkeypatch, CLIENT_IP_HEADER="  X-Real-IP  ")
+    assert module.CLIENT_IP_HEADER == "X-Real-IP"  # type: ignore[attr-defined]
+
+
+def test_the_client_ip_header_is_empty_by_default_for_local_development() -> None:
+    assert settings.CLIENT_IP_HEADER == ""

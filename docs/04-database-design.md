@@ -16,13 +16,13 @@
 
 | # | Table | Columns | Indexes and constraints |
 | --- | --- | --- | --- |
-| 1 | `users` | email, phone, password, first_name, last_name, display_name, is_guest, is_active, is_staff, is_superuser, last_login, deleted_at | Unique lower(email) where not null; unique phone where not null; (is_guest, created_at) |
+| 1 | `users` | email, phone, **external_auth_id** (the Firebase uid), password (unusable: sign-in is Firebase), first_name, last_name, display_name, is_guest, is_active, is_staff, is_superuser, last_login, deleted_at | Unique lower(email) where not null; unique phone where not null; **unique external_auth_id where not null** (the lookup for every request that misses the cache; never blank); (is_guest, created_at) |
 | 2 | `user_profiles` | **user_id (PK, FK users)**, gender, date_of_birth, language, marketing_opt_in, rewards_balance, total_swipes, total_likes | PK user_id |
 | 3 | `addresses` | user_id (FK), recipient_name, phone, line1, line2, landmark, city, state, pincode, is_default | (user_id); unique (user_id) where is_default |
 | 4 | `devices` | user_id (FK), platform, push_token, app_version, last_seen_at | Unique push_token; (user_id) |
-| 5 | `social_identities` | user_id (FK), provider, subject, email_at_link | Unique (provider, subject) |
+| 5 | `social_identities` | user_id (FK), provider, subject, email_at_link | Unique (provider, subject). Not used while Firebase is the only provider (ADR 0009); kept in case a second provider appears |
 | 6 | `consents` | user_id (FK), kind, version, accepted_at | (user_id, kind) |
-| 7 | `refresh_tokens` | family_id, user_id (FK), token_hash, expires_at, revoked_at, replaced_by | Unique token_hash; (family_id) |
+| 7 | ~~`refresh_tokens`~~ | **Removed.** Core issues no tokens; the person signs in with Firebase (ADR 0009). The vendor-admin database keeps its own `refresh_tokens` | n/a |
 | 8 | `catalog_items` | source, vendor_id (plain id), vendor_name, commission_bps, brand_name, title, description, category_slug, category_name, gender, fabric, attributes, min_price_paise, max_price_paise, images, variants, returnable, return_window_days, external_url, status, feed_eligible, version, source_updated_at | (category_slug, gender) where feed_eligible; (vendor_id); (status) |
 | 9 | `product_embeddings` | **product_id (PK, FK catalog_items)**, model_version, embedding vector(512), source_image_url | PK product_id; **HNSW on embedding (cosine)** |
 | 10 | `swipe_events` (bigint id) | user_id (FK), product_id (FK catalog_items), action, dwell_ms, session_id, slate_id, position, source, client_ts, idempotency_key | (user_id, id desc); (product_id, action); unique idempotency_key where not null |

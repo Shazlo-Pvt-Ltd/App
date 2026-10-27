@@ -1,0 +1,991 @@
+{
+  "info": {
+    "name": "Shazlo Core: authentication and account",
+    "description": "Calls for the Firebase-based auth in shazlo-server. Run the folders in order.\n\nSetup: set WEB_API_KEY (Firebase console > Project settings > General) in the 'Shazlo local' environment, and email/password of a VERIFIED Firebase account for section 0. Never commit or share the key. Start the server with `make run` (port 8000) and set FIREBASE_PROJECT_ID in shazlo-server/.env.\n\nA token lasts one hour; request a new one in section 0 if you see 'token_expired'.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{id_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "WEB_API_KEY",
+      "value": ""
+    },
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "id_token",
+      "value": ""
+    },
+    {
+      "key": "guest_token",
+      "value": ""
+    },
+    {
+      "key": "user_id",
+      "value": ""
+    },
+    {
+      "key": "address_id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Get a Firebase token (talks to Google, not to Core)",
+      "description": "Whichever you run last becomes {{id_token}}, the token used by every Core call below.",
+      "item": [
+        {
+          "name": "0a. Guest token (anonymous sign-up)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Firebase returned a token', () => pm.expect(body.idToken).to.be.a('string'));",
+                  "if (body.idToken) { pm.collectionVariables.set('id_token', body.idToken); pm.collectionVariables.set('guest_token', body.idToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={{WEB_API_KEY}}",
+              "protocol": "https",
+              "host": [
+                "identitytoolkit",
+                "googleapis",
+                "com"
+              ],
+              "path": [
+                "v1",
+                "accounts:signUp"
+              ],
+              "query": [
+                {
+                  "key": "key",
+                  "value": "{{WEB_API_KEY}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"returnSecureToken\": true\n}"
+            },
+            "description": "Creates a new anonymous Firebase user. Every run is a NEW guest."
+          }
+        },
+        {
+          "name": "0b. Email token (sign in with email and password)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Firebase returned a token', () => pm.expect(body.idToken).to.be.a('string'));",
+                  "if (body.idToken) { pm.collectionVariables.set('id_token', body.idToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={{WEB_API_KEY}}",
+              "protocol": "https",
+              "host": [
+                "identitytoolkit",
+                "googleapis",
+                "com"
+              ],
+              "path": [
+                "v1",
+                "accounts:signInWithPassword"
+              ],
+              "query": [
+                {
+                  "key": "key",
+                  "value": "{{WEB_API_KEY}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"returnSecureToken\": true\n}"
+            },
+            "description": "A fresh sign-in, so auth_time is now. The account must have a VERIFIED email."
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Public (no sign-in)",
+      "description": "",
+      "item": [
+        {
+          "name": "serverVersion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ serverVersion }",
+                "variables": "{}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answers', () => pm.expect(pm.response.json().data.serverVersion).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "publicConfig: sign-in methods",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ publicConfig { signInMethods } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Expect GUEST, GOOGLE, EMAIL_PASSWORD. PHONE appears only when FIREBASE_ALLOWED_PROVIDERS includes it.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('phone is hidden by default', () => pm.expect(pm.response.json().data.publicConfig.signInMethods).to.eql(['GUEST','GOOGLE','EMAIL_PASSWORD']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "serviceability: Satellite (yes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($pincode: String!) { serviceability(pincode: $pincode) }",
+                "variables": "{\n  \"pincode\": \"380015\"\n}"
+              }
+            },
+            "description": "Needs `manage.py load_serviceable_pincodes` to have been run once.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('serviceable', () => pm.expect(pm.response.json().data.serviceability).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "serviceability: Delhi (no)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($pincode: String!) { serviceability(pincode: $pincode) }",
+                "variables": "{\n  \"pincode\": \"110001\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('not serviceable', () => pm.expect(pm.response.json().data.serviceability).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "serviceability: garbage (no, no error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($pincode: String!) { serviceability(pincode: $pincode) }",
+                "variables": "{\n  \"pincode\": \"not a pincode\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('simply false', () => pm.expect(pm.response.json().data.serviceability).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Authentication (run 0a first)",
+      "description": "",
+      "item": [
+        {
+          "name": "me with NO token (must be refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ me { id role email phone firstName } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Expect an error with extensions.code = unauthenticated.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('refused', () => pm.expect(pm.response.json().errors).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "me with a TAMPERED token (must be refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ me { id role email phone firstName } }",
+                "variables": "{}"
+              }
+            },
+            "description": "The signature no longer matches, so Core refuses it.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{id_token}}tampered",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('refused', () => pm.expect(pm.response.json().errors).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "startSession (first call creates the guest)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation { startSession { id role } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Creates your Core user the first time it sees this Firebase uid. Expect role GUEST."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const me = pm.response.json().data.startSession;",
+                  "pm.test('a guest', () => pm.expect(me.role).to.eql('GUEST'));",
+                  "pm.collectionVariables.set('user_id', me.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "startSession again (same account, no duplicate)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation { startSession { id role } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Idempotent: the same Firebase uid always returns the same Core user."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('same id', () => pm.expect(pm.response.json().data.startSession.id).to.eql(pm.collectionVariables.get('user_id')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "me (now works)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ me { id role email phone firstName } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('same user', () => pm.expect(pm.response.json().data.me.id).to.eql(pm.collectionVariables.get('user_id')));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Becoming a customer",
+      "description": "Section 0b then 'startSession' first, so this runs as the email account.",
+      "item": [
+        {
+          "name": "completeSignUp as a plain GUEST (must be refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: CompleteSignUpInput!) { completeSignUp(input: $input) { id role email } }",
+                "variables": "{\n  \"input\": {\n    \"termsVersion\": \"2026-10\",\n    \"privacyVersion\": \"2026-10\",\n    \"firstName\": \"Asha\"\n  }\n}"
+              }
+            },
+            "description": "A guest has no verified phone or email, so Core refuses (code verification_required).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guest_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('refused', () => pm.expect(pm.response.json().errors).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "completeSignUp with the verified-email token (run 0b first)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: CompleteSignUpInput!) { completeSignUp(input: $input) { id role email } }",
+                "variables": "{\n  \"input\": {\n    \"termsVersion\": \"2026-10\",\n    \"privacyVersion\": \"2026-10\",\n    \"firstName\": \"Asha\"\n  }\n}"
+              }
+            },
+            "description": "Run 0b (fresh sign-in) then startSession, then this. Expect role CUSTOMER and your email. A second call fails with already_signed_up. If you get sign_in_stale, repeat 0b: the sign-in must be under 5 minutes old."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('a customer or a clear refusal', () => pm.expect(pm.response.json()).to.satisfy(b => (b.data && b.data.completeSignUp.role === 'CUSTOMER') || Array.isArray(b.errors)));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Addresses and devices (need a CUSTOMER: run section 3)",
+      "description": "",
+      "item": [
+        {
+          "name": "addressSave",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: AddressInput!) { addressSave(input: $input) { id recipientName pincode isDefault } }",
+                "variables": "{\n  \"input\": {\n    \"recipientName\": \"Asha Patel\",\n    \"phone\": \"+919876543210\",\n    \"line1\": \"12 Test Road\",\n    \"city\": \"Ahmedabad\",\n    \"state\": \"Gujarat\",\n    \"pincode\": \"380015\",\n    \"isDefault\": true\n  }\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const a = pm.response.json().data && pm.response.json().data.addressSave;",
+                  "pm.test('saved', () => pm.expect(a).to.be.an('object'));",
+                  "if (a) { pm.collectionVariables.set('address_id', a.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "addresses",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ addresses { id recipientName pincode isDefault } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "addressDelete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($id: UUID!) { addressDelete(id: $id) }",
+                "variables": "{\n  \"id\": \"{{address_id}}\"\n}"
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "addressDelete: an id that is not yours (behaves as not found)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($id: UUID!) { addressDelete(id: $id) }",
+                "variables": "{\n  \"id\": \"00000000-0000-4000-8000-000000000000\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('not found', () => pm.expect(pm.response.json().errors).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "deviceRegister",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($t: String!, $p: DevicePlatform!) { deviceRegister(pushToken: $t, platform: $p, appVersion: \"1.0.0\") }",
+                "variables": "{\n  \"t\": \"postman-test-push-token-0000000000000000\",\n  \"p\": \"ANDROID\"\n}"
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "deviceUnregister",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($t: String!) { deviceUnregister(pushToken: $t) }",
+                "variables": "{\n  \"t\": \"postman-test-push-token-0000000000000000\"\n}"
+              }
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Delete the account (last: it locks the token out)",
+      "description": "",
+      "item": [
+        {
+          "name": "accountDelete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation { accountDelete }",
+                "variables": "{}"
+              }
+            },
+            "description": "Anonymises the Core user and locks the token out at once. Firebase deletion finishes later via `manage.py finish_firebase_deletions`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deleted', () => pm.expect(pm.response.json().data.accountDelete).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "me with the SAME token (must be refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ me { id role email phone firstName } }",
+                "variables": "{}"
+              }
+            },
+            "description": "The old token still verifies cryptographically, but Core's revocation marker rejects it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('locked out', () => pm.expect(pm.response.json().errors).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

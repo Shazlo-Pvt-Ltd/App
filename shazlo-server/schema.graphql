@@ -1,3 +1,81 @@
+type Address {
+  id: UUID!
+  recipientName: String!
+  phone: String!
+  line1: String!
+  line2: String
+  landmark: String
+  city: String!
+  state: String!
+  pincode: String!
+  isDefault: Boolean!
+}
+
+input AddressInput {
+  recipientName: String!
+  phone: String!
+  line1: String!
+  city: String!
+  state: String!
+  pincode: String!
+  id: UUID = null
+  line2: String = null
+  landmark: String = null
+  isDefault: Boolean = null
+}
+
+input CompleteSignUpInput {
+  termsVersion: String!
+  privacyVersion: String!
+  firstName: String! = ""
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
+type Me {
+  id: UUID!
+  role: Role!
+  email: String
+  phone: String
+  firstName: String!
+}
+
+type Mutation {
+  startSession: Me!
+  completeSignUp(input: CompleteSignUpInput!): Me!
+  accountDelete: Boolean!
+  addressSave(input: AddressInput!): Address!
+  addressDelete(id: UUID!): Boolean!
+  deviceRegister(pushToken: String!, platform: DevicePlatform!, appVersion: String = null): Boolean!
+  deviceUnregister(pushToken: String!): Boolean!
+}
+
+type PublicConfig {
+  signInMethods: [SignInMethod!]!
+}
+
 type Query {
   serverVersion: String!
+  publicConfig: PublicConfig!
+  me: Me!
+  serviceability(pincode: String!): Boolean!
+  addresses: [Address!]!
 }
+
+enum Role {
+  GUEST
+  CUSTOMER
+}
+
+enum SignInMethod {
+  GUEST
+  GOOGLE
+  EMAIL_PASSWORD
+  PHONE
+}
+
+scalar UUID

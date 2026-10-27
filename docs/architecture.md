@@ -62,7 +62,7 @@ Why this boundary: checkout and payments are part of the customer's buying path,
 ### 2.3 Ownership matrix
 | Capability | Core | Vendor-admin |
 | --- | --- | --- |
-| Customer and guest accounts, login, tokens, devices | owns | |
+| Customer and guest accounts and devices (sign-in itself is Firebase Authentication, ADR 0009) | owns | |
 | Swipes, taste vector, feed, closets | owns | |
 | Embeddings and vector search | owns | |
 | Scraped link-out products | owns | |
@@ -104,7 +104,7 @@ This section answers three questions precisely: **which database or store does e
 | --- | --- | --- | --- | --- | --- |
 | `shazlo_core` | PostgreSQL with the pgvector extension | **Core only** | Customers and guests, swipes, taste, closets, carts, the catalog copy and embeddings, **stock, orders, payments, refunds, returns**, core's outbox and inbox | Core API and Core jobs, as role `core_app` | Nightly `pg_dump`, WAL archiving later, both to object storage; weekly restore test |
 | `shazlo_vendor` | PostgreSQL | **Vendor-admin only** | Vendors, vendor and admin accounts, products and price master, the order copy, commission history, payouts, vendor-admin's outbox and inbox, audit | Vendor API, Admin UI and Vendor jobs, as role `vendor_app` | Same |
-| Redis (target) | Redis, two logical uses | Each service uses its own database number and key prefix | Core: job queue, feed queues, swipe stream, refresh tokens, cache. Vendor-admin: job queue, cache | The owning service only | Core's state uses AOF; losing it is survivable (rebuilt from Postgres); **none in the MVP** |
+| Redis | Redis, two logical uses | Each service uses its own database number and key prefix | Core: sign-in identity cache, revocation marker, rate limits, job queue, feed queues, swipe stream, cache. Vendor-admin: job queue, cache | The owning service only | Core's state uses AOF; losing it is survivable (rebuilt from Postgres); **in use from the first release for sign-in caching, revocation and rate limits (ADR 0009)** |
 | In-process memory (MVP) | NumPy arrays | Core | Embeddings of feed-eligible products, for ranking | Core API only | Rebuilt from `shazlo_core` at start |
 | Object storage (Cloudflare R2, proposed) | S3-compatible | Platform | Database dumps and WAL, never customer-facing | Backup job, restore tests | Versioned bucket, retention set by policy |
 | Cloudinary | Image hosting and CDN | Vendor-admin (uploads) and clients (reads) | Product photos | Portal (signed upload), app (public image URLs) | Provider-managed; the image URLs are stored in the databases |
@@ -127,7 +127,7 @@ Rules: **one Postgres server, two databases, two roles with no grants across** (
 | 10 | Databases to object storage | HTTPS (S3 API) | Access key of the backup job | Async, nightly | Dumps, WAL | Alert on a missed backup |
 | 11 | Core to Modal | HTTPS | API key | Async (job, retried) | Image URL in, 512-number embedding out | New products stay hidden; retry |
 | 12 | Core to Firebase Cloud Messaging | HTTPS | Service account | Async after the order change | Push messages | Push lost or delayed; the order is unaffected |
-| 13 | Core to Google | HTTPS | Public keys check on the ID token | Sync at sign-in | Verify a Google sign-in | Google sign-in fails; other login works |
+| 13 | Core to Google (Firebase Authentication) | HTTPS | Google's public signing keys, fetched ahead of expiry and cached in memory; a service account only to delete a person's Firebase user | Keys: background refresh, never on the request path; deletion: after an account is deleted | Verify Firebase ID tokens locally; remove the Firebase user on account deletion | Existing tokens keep verifying from cached keys for up to 6 hours; new sign-ins fail and the app retries; deletions wait and are retried |
 | 14 | Core and Razorpay, **both directions** | HTTPS | API key out; **signed webhook** in | Sync out (create order, refund); webhook in | Payments (switch off at launch) | Online payment fails cleanly; cash path works |
 | 15 | Vendor-admin to email provider | HTTPS API or SMTP | API key | Async (job) | New-order and reminder email | Retry; ops see unconfirmed orders in the admin pages |
 | 16 | Portal and app to Cloudinary | HTTPS | Signed upload from the vendor API; public URLs for reading | Sync | Photo upload and loading | Upload retried; old images still load |
@@ -184,7 +184,7 @@ Nothing in the data network is reachable from the internet. If Postgres is a man
 | Embeddings | CLIP on Modal | Modal | Photo to 512 numbers | Exists; no GPU to run | `[As-is]` |
 | Images | Cloudinary (object storage and CDN later) | Cloudinary | Vendor uploads; app loads URLs | Exists; no storage work | `[As-is]` |
 | Push | Firebase Cloud Messaging | Google | Customer order and closet notifications, sent by core | Standard on Android | `[As-is]` |
-| Sign-in | Google Sign-In | Google | Optional customer login | Exists | `[As-is]` |
+| Sign-in | Firebase Authentication (anonymous guests, Google, email and password; phone OTP switched off by default because each OTP is a paid SMS) | Google | Customer sign-in; core verifies the token and never sees a password or an OTP | Firebase and Google sign-in libraries already in the app | `[MVP]` ADR 0009 |
 | Payments | Razorpay hosted checkout | Razorpay; called by **core** | Online payments and refunds, behind a switch | Hosted checkout keeps card data off Shazlo (PCI SAQ A) | `[MVP]` built, off |
 | Vendor messages | Email provider; WhatsApp click-to-chat links | Outside | New-order email; ops send WhatsApp by link | WhatsApp automation needs approval | `[MVP]` |
 | Hosting | One small VM, Docker Compose | Azure VM if available, else cheapest VPS | Runs Caddy, both services, Postgres, cron | Cheapest always-on option | `[MVP]` |
@@ -199,7 +199,7 @@ Nothing in the data network is reachable from the internet. If Postgres is a man
 
 | `shazlo_core` | `shazlo_vendor` |
 | --- | --- |
-| `users`, `user_profiles`, `addresses`, `devices`, `social_identities`, `consents`, `refresh_tokens` | `vendors`, `vendor_policies`, `vendor_locations`, `vendor_status_events` |
+| `users`, `user_profiles`, `addresses`, `devices`, `social_identities`, `consents` | `vendors`, `vendor_policies`, `vendor_locations`, `vendor_status_events` |
 | `swipe_events`, `user_taste_clusters`, `feed_impressions`, `reward_events` | `vendor_users`, `admin_users`, `refresh_tokens` |
 | `closets`, `closet_members`, `closet_items`, `closet_invites` | `categories`, `products`, `product_variants`, `product_images`, `product_status_events`, `import_jobs` |
 | `catalog_items` (copy), `product_embeddings` | `vendor_orders`, `vendor_order_items` (read copy of orders) |
@@ -397,17 +397,17 @@ A nightly job in each service compares versions with the other (`GET /internal/v
 ### 8.1 Authentication and authorisation
 | Area | Design |
 | --- | --- |
-| Customers | Guest start, then upgrade of the same account; core issues tokens (15 minutes access, 30 days rotating refresh), audience `core` |
+| Customers | Firebase Authentication proves who they are (anonymous guest, Google, email and password; phone OTP is off by default because each OTP is a paid SMS). The app sends the Firebase ID token on every request; core verifies it itself with cached public keys and keeps its own users table, which holds the role (`guest` or `customer`). A guest becomes a customer on the same account (`completeSignUp`). Core issues no customer tokens (ADR 0009) |
 | Vendors and admins | Separate accounts and tokens issued by the vendor-admin service (15 minutes, 7 days refresh), audience `vendor`, different signing key |
 | Admin | Cloudflare Access in front of `admin.shazlo.store`, separate admin accounts, second factor `[Target]` |
 | Service to service | HMAC-signed requests on the Docker network only |
 | Objects | Every read and write checks ownership (a vendor sees only its rows; a customer only their orders); foreign objects return 404 |
-| Passwords | Argon2 or Django hashers; never logged |
+| Passwords | Core stores no customer password: Firebase checks it for email and password sign-in and sends the verification and reset emails, and core accepts only a verified email. Vendor and admin passwords use Django hashers; never logged |
 
 ### 8.2 Threat model
 | Threat | Example | Control |
 | --- | --- | --- |
-| Spoofing | Someone takes over a guest or another user | Identity only from the token; guest upgrade only with the guest's own token |
+| Spoofing | Someone takes over a guest or another user | Identity only from the verified Firebase token; guest upgrade only by the signed-in guest, with phone and email taken from the token; a deleted account is locked out at once by a revocation marker in Redis |
 | Tampering | Phone sets its own price; replayed internal call | Prices only from core's database; HMAC with timestamp window; idempotency |
 | Repudiation | A vendor denies cancelling an order | Status event and audit rows with actor and time |
 | Information disclosure | Customer address shown to another vendor | Object checks; copies only of the vendor's own orders; no PII in logs |
@@ -511,12 +511,12 @@ The boundary does not change: money, stock and order state are still changed onl
 | Compute | One VM runs everything | Two hosts behind a load balancer; two web instances per service | Deploys and crashes no longer cause downtime; capacity for about 10,000 daily users |
 | Background work | Cron runs scheduled commands | A worker (ARQ with Redis) and a scheduler per service | Retries with backoff, imports and mail off the request path, sub-minute event delivery |
 | Postgres | A container on the VM, nightly dumps | Managed Postgres with a primary and a read replica, WAL archiving | Recovery point of about 15 minutes, replica for reads and backups, no self-managed database |
-| Redis | None | State (queues, feed queues, refresh tokens, AOF) and a cache instance | Needed by the worker, feed precompute and token revocation |
+| Redis | Sign-in cache, revocation marker and rate limits (built) | State (queues, feed queues, revocation marker, rate limits, AOF) and a cache instance | Needed by the worker and feed precompute as well |
 | Feed ranking | NumPy cosine in process | pgvector HNSW and precomputed per-user queues | Latency stays flat as the catalog grows |
 | Images | Cloudinary direct | Object storage with an image CDN | Lower cost and latency at volume |
 | Observability | JSON logs, uptime check, basic alerts | Traces, metrics, dashboards and alert routing across both services | Faster diagnosis with a small team |
 | Delivery | Per-repo pipeline, SSH deploy | Staged deploys (staging, then canary on one host), automatic rollback on failed health checks | Safer releases |
-| Auth hardening | Refresh tokens in a table | Refresh tokens in Redis; admin second factor; service tokens instead of shared HMAC secrets | Faster revocation, stronger admin and service identity |
+| Auth hardening | Customers: Firebase tokens with a Redis identity cache and revocation marker (built). Vendor and admin: refresh tokens in a table | Vendor and admin refresh tokens in Redis; admin second factor; service tokens instead of shared HMAC secrets; Firebase Identity Platform before launch (no daily SMS cap) | Faster revocation, stronger admin and service identity |
 
 Move to this stage when any trigger in the table above is met: feed latency over its budget, catalog above about 10,000 products, cron jobs overrunning their interval or event delay noticeable to users, CPU above 70% sustained, a need for zero-downtime deploys, or online payments live and needing reliable retries and timers. The jobs are already separate commands and the outbox already makes delivery safe to repeat, so the move is mostly mechanical. The source of the picture is `diagrams/gen_production_architecture.py`.
 

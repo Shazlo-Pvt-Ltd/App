@@ -1,1 +1,2 @@
-"""Redis (state): refresh-token families, access-token denylist, rate limits."""
+"""Auth state in Redis lives in session.py (identity cache, revocation floor) and in
+core/rate_limit.py (rate limits)."""

@@ -4,20 +4,26 @@ import strawberry
 from django.conf import settings
 from strawberry.extensions import DisableIntrospection, MaxAliasesLimiter, QueryDepthLimiter
 from strawberry.extensions.base_extension import SchemaExtension
+from strawberry.tools import merge_types
 
-from shazlo.api.extensions import OperationSpanName
+from shazlo.api.extensions import OperationSpanName, mask_unexpected_errors
+from shazlo.auth.account_graphql import AccountMutation, AccountQuery
+from shazlo.auth.graphql import AuthMutation, AuthQuery
 
 
-# Each app exposes its own Query/Mutation types in <app>/graphql.py; merge them
-# here with strawberry.tools.merge_types as they appear.
 @strawberry.type
-class Query:
+class ServerQuery:
     @strawberry.field
     def server_version(self) -> str:
         return settings.APP_VERSION
 
 
-def build_schema(*, introspection: bool) -> strawberry.Schema:
+# Each app exposes its own Query/Mutation types in <app>/graphql.py; they are merged here.
+Query = merge_types("Query", (ServerQuery, AuthQuery, AccountQuery))
+Mutation = merge_types("Mutation", (AuthMutation, AccountMutation))
+
+
+def build_schema(*, introspection: bool, mask_errors: bool = True) -> strawberry.Schema:
     extensions: list[type[SchemaExtension] | Callable[[], SchemaExtension]] = [
         OperationSpanName,
         lambda: QueryDepthLimiter(max_depth=10),
@@ -25,7 +31,11 @@ def build_schema(*, introspection: bool) -> strawberry.Schema:
     ]
     if not introspection:
         extensions.append(lambda: DisableIntrospection())
-    return strawberry.Schema(query=Query, extensions=extensions)
+    if mask_errors:
+        extensions.append(mask_unexpected_errors)
+    return strawberry.Schema(query=Query, mutation=Mutation, extensions=extensions)
 
 
-schema = build_schema(introspection=settings.GRAPHQL_INTROSPECTION)
+# Unexpected errors are masked everywhere except local development (DEBUG), where you
+# want to see them. Tests run with DEBUG off, so masking is exercised by the test suite.
+schema = build_schema(introspection=settings.GRAPHQL_INTROSPECTION, mask_errors=not settings.DEBUG)

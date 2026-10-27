@@ -171,7 +171,7 @@ Order, each step shippable on its own:
 1. **Foundations:** CI hardening, WAL archiving, alerts tuned, runbooks tested.
 2. **Payments on:** after Razorpay approves the account, turn the switch on in stages (staff first); decide the vendor money flow (Q37).
 3. **Feed:** pgvector queries, precomputed queues (needs Redis and a worker).
-4. **Accounts and auth:** move refresh tokens to Redis; admin second factor.
+4. **Accounts and auth:** customers are already on Firebase (ADR 0009); move vendor and admin refresh tokens to Redis; admin second factor; upgrade Firebase to Identity Platform before launch.
 5. **Scale:** managed Postgres, second VM for the vendor-admin service, image CDN.
 6. **App cutover:** the app switches to GraphQL behind a remote flag, with a fallback to REST; old REST routes stay until the minimum supported app version is raised.
 7. **Retire:** the old Django routes, the SGD model files, the legacy Node and Mongo service, the Cloudinary dependency if object storage replaces it.

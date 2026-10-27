@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Accepted as the target; the MVP implements the same behaviour on today's backend |
+| Status | **Customer authentication superseded by [ADR 0009](0009-managed-authentication-firebase.md)** (Firebase Authentication). The vendor and admin decisions below still stand |
 | Date | 2026-10-19 |
 | Related | `03-system-architecture.md` sections 6 and 7, `05-api-design.md` section 2 |
 

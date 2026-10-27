@@ -40,7 +40,7 @@
 | Money | Integer paise, field names end in `_paise` (REST) or `Paise` (GraphQL). Currency is always INR |
 | Time | ISO 8601 in UTC |
 | Pagination | Cursor based: `?cursor=<opaque>&limit=20` (maximum 50). Response has `items` and `next_cursor` (null at the end) |
-| Auth: customer app (core) | `Authorization: Bearer <access token>`, issued by core, audience `core`. Access token 15 minutes, refresh token 30 days with rotation |
+| Auth: customer app (core) | `Authorization: Bearer <Firebase ID token>`. The person signs in with Firebase on the phone (anonymous guest, Google, or email and password; phone OTP only if switched on); core verifies the token itself (audience is the Firebase project id, no call to Firebase per request) and finds its own user by the Firebase uid. The role (`guest`, `customer`) comes from core's database, never from token claims. The token lasts one hour and the Firebase SDK on the phone refreshes it; core issues no customer tokens (ADR 0009) |
 | Auth: vendor and admin (vendor-admin) | `Authorization: Bearer <access token>`, issued by the vendor-admin service, audience `vendor`, its own signing key. Access token 15 minutes, refresh token 7 days with rotation. A token from one service is **never** accepted by the other |
 | Auth: internal | HMAC signature headers, section 8.1. No user tokens |
 | Headers | `X-Request-Id` (returned on every response and **passed on to the other service** so one request can be traced across both), `X-App-Version` (sent by the app), `Idempotency-Key` (required on order placement, optional on other writes) |
@@ -55,7 +55,13 @@
 
 | Code | HTTP | Owner | When |
 | --- | --- | --- | --- |
-| `unauthenticated` | 401 | both | Missing, expired or wrong-audience token, or a bad internal signature |
+| `unauthenticated` | 401 | both | Missing, expired or wrong-audience token, or a bad internal signature. Core adds `extra.reason`: `missing`, `expired`, `invalid`, `provider_not_allowed`, `no_account` (call `startSession`), `account_deleted`, `revoked` |
+| `sign_in_stale` | 401 | core | A sensitive call (`completeSignUp`, `accountDelete`) with a sign-in older than 5 minutes; sign in again (for email and password, re-authenticate with the password) and retry |
+| `signup_required` | 403 | core | A guest used a customer-only operation |
+| `already_signed_up` | 409 | core | `completeSignUp` by someone who is already a customer |
+| `verification_required` | 422 | core | `completeSignUp` without a verified phone or email (an anonymous sign-in proves nothing) |
+| `email_not_verified` | 422 | core | `completeSignUp` with an email and password account whose email is not verified yet: send the verification email, and refresh the token once the link has been clicked |
+| `consent_required` | 422 | core | Terms or privacy version missing or too long |
 | `not_found` | 404 | both | Unknown id, or not yours |
 | `validation_error` | 422 | both | Bad input; `extra.fields` lists problems |
 | `invalid_transition` | 409 | core (orders), vendor-admin (products, vendors) | Status change not allowed from the current status |
@@ -72,7 +78,7 @@
 | `unsupported_media_type` | 415 | vendor-admin | Wrong file type |
 | `rate_limited` | 429 | both | Too many requests |
 | `idempotency_conflict` | 409 | both | Same key used with a different request body |
-| `service_unavailable` | 503 | vendor-admin | The vendor-admin service could not reach core within 3 seconds for a command; safe to retry |
+| `service_unavailable` | 503 | vendor-admin, core | Vendor-admin could not reach core within 3 seconds for a command, or core cannot check sign-in keys or the revocation marker for a sensitive call; safe to retry, and the app must not sign the person out |
 
 The scaffold currently turns every expected error into HTTP 400; the API layer should map `extra.code` to the statuses above `[Target change]`.
 
@@ -94,9 +100,9 @@ enum OrderStatus { PLACED CONFIRMED SHIPPED DELIVERED CANCELLED RETURN_REQUESTED
 enum PaymentMethod { COD UPI_ON_DELIVERY ONLINE }
 enum PaymentStatus { PENDING PAID FAILED REFUNDED }
 
-type Me { id: UUID!  isGuest: Boolean!  displayName: String  email: String  phone: String
-          gender: Gender!  rewardsBalance: Int! }
-type AuthPayload { accessToken: String!  refreshToken: String!  expiresIn: Int!  me: Me! }
+enum Role { GUEST CUSTOMER }
+enum DevicePlatform { ANDROID IOS WEB }
+type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: String! }   # gender and rewards arrive with their phases
 
 type PublicConfig { minAppVersion: String!  onlinePaymentsEnabled: Boolean!
                     paymentMethods: [PaymentMethod!]!  launchCities: [String!]! }
@@ -133,8 +139,8 @@ input FeedInput { gender: Gender  minPricePaise: Int  maxPricePaise: Int  fabric
                   categories: [String!]  vendorIds: [UUID!]  source: String  closetId: UUID }
 input SwipeInput { productId: UUID!  action: SwipeAction!  dwellMs: Int  slateId: UUID
                    position: Int  clientEventId: UUID! }
-input SignUpInput { displayName: String!  phone: String  email: String  password: String!
-                    gender: Gender  dateOfBirth: String }
+input CompleteSignUpInput { termsVersion: String!  privacyVersion: String!  firstName: String = "" }
+# phone and email are never sent: core takes them from the verified Firebase token
 input AddressInput { id: UUID  recipientName: String!  phone: String!  line1: String!
                      line2: String  landmark: String  city: String!  state: String!
                      pincode: String!  isDefault: Boolean }
@@ -157,12 +163,8 @@ type Query {
 }
 
 type Mutation {
-  guestStart(deviceId: String): AuthPayload!
-  signUp(input: SignUpInput!): AuthPayload!          # upgrades the signed-in guest
-  login(identifier: String!, password: String!): AuthPayload!
-  googleLogin(idToken: String!): AuthPayload!
-  refreshToken(refreshToken: String!): AuthPayload!
-  logout(refreshToken: String!): Boolean!
+  startSession: Me!                                  # creates the guest the first time; safe to repeat
+  completeSignUp(input: CompleteSignUpInput!): Me!   # the guest becomes a customer (needs Google, or an email and password with a VERIFIED email, or phone if enabled; sign-in within the last 5 minutes)
   accountDelete: Boolean!
 
   swipeRecord(input: SwipeInput!): Boolean!
@@ -187,7 +189,8 @@ type Mutation {
   orderCancel(id: UUID!, reason: String): Order!
   returnRequest(orderId: UUID!, itemIds: [UUID!]!, reason: String!): Order!
 
-  deviceRegister(pushToken: String!, platform: String!, appVersion: String): Boolean!
+  deviceRegister(pushToken: String!, platform: DevicePlatform!, appVersion: String): Boolean!
+  deviceUnregister(pushToken: String!): Boolean!   # on logout, so the next person on the phone gets nothing
 }
 ```
 
@@ -197,7 +200,7 @@ type Mutation {
 
 | Screen or action | Operations |
 | --- | --- |
-| First launch | `guestStart`, then `serverVersion` and `publicConfig` |
+| First launch | Firebase anonymous sign-in on the phone, then `startSession`, `serverVersion` and `publicConfig` |
 | Feed | `feed`, `swipeRecord` or `swipeRecordBatch` |
 | Product details and share | `product` |
 | Filters and brand explore | `feed` with `FeedInput`, `vendors` |
@@ -205,13 +208,16 @@ type Mutation {
 | Cart | `cart`, `cartAdd`, `cartSetQuantity`, `cartRemove` |
 | Checkout | `addresses`, `addressSave`, `addressDelete`, `serviceability`, `publicConfig` (which payment methods to offer), `orderPlace` |
 | Orders | `orders`, `order`, `orderCancel`, `returnRequest` |
-| Account | `signUp`, `login`, `googleLogin`, `refreshToken`, `logout`, `accountDelete`, `me`, `deviceRegister` |
+| Account | `startSession`, `completeSignUp`, `accountDelete`, `me`, `deviceRegister`, `deviceUnregister` (sign-in, sign-out and token refresh happen in Firebase on the phone) |
 
 ### 3.3 Behaviour that must hold
 
 - `feed` returns **10 products**: 7 from the user's strongest category, 3 from others; unseen, approved, with available stock (the `feed_eligible` flag), embedding present (`02`, flow C2). `explanation` is a short human-readable reason.
 - `swipeRecord` is idempotent on `clientEventId`; it never returns user vectors.
-- `signUp` works only for a signed-in guest.
+- `startSession` is the only operation that creates users. It is idempotent and safe when two calls arrive together.
+- `completeSignUp` works only for the signed-in guest, only after a Google sign-in, or an email and password sign-in whose email is verified (or phone, if enabled), made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent.
+- `accountDelete` needs a sign-in made in the last 5 minutes. The old token stops working at once, and the Firebase user is removed afterwards.
+- A missing, expired or bad token never breaks a public operation; it is only judged when a protected field uses it. `unauthenticated` carries a `reason` the app acts on: `expired` means refresh the Firebase token and retry once, anything else means sign in again.
 - `closetJoin` takes a share token (a revocable invite), not a closet id.
 - **`orderPlace` is one core transaction:** it checks the signed-in user, address, pincode and cart; reads prices and the vendor's commission rate from the catalog copy and stores the catalog versions used; locks the variant `inventory` rows in ascending id order and reserves stock; creates one order per vendor with items, reservations, status events and outbox rows; for `ONLINE` it also creates the Razorpay order and returns the `payment` payload; then clears the cart and records an `order` swipe. It returns `stock_unavailable` for any variant that is short, and `online_payments_disabled` when the switch is off. **It never calls the vendor-admin service**, so checkout works while that service is down.
 - `orderCancel` is handled in core: allowed from `placed` or `confirmed`, it releases the reservation and, if the payment was captured, creates a refund; after `shipped` it returns `not_cancellable`.
@@ -393,9 +399,9 @@ Rules: events are add-only (adding a field is allowed; removing one needs a new 
 
 | Operation | Service | Limit (per) | Idempotency |
 | --- | --- | --- | --- |
-| `guestStart` | core | 5 per hour per IP | Device id reuses the existing guest |
-| Customer `login` | core | 10 per minute per IP and 5 per hour per account | n/a |
-| `signUp` | core | 10 per hour per IP | n/a |
+| `startSession` | core | 30 per hour per IP and 10 per minute per person | Safe to repeat: the same person gets the same account |
+| `completeSignUp` | core | 10 per hour per person | n/a |
+| `accountDelete` | core | 5 per day per person | n/a |
 | Vendor `login` | vendor-admin | 10 per minute per IP and 5 per hour per account | n/a |
 | Admin `login` | vendor-admin | 5 per minute per IP | n/a |
 | `POST /public/vendor-applications` | vendor-admin | 5 per hour per IP; one open application per email | Same email returns the existing application |
@@ -416,9 +422,9 @@ The MVP keeps the **app on REST** at today's `/v1` routes on **core** and adds t
 
 | App operation (target) | Today's REST route `[As-is]` on core |
 | --- | --- |
-| `guestStart` | `POST /v1/auth/shadow` |
-| `signUp` | `POST /v1/auth/signup` |
-| `login`, `googleLogin` | `POST /v1/auth/login`, `POST /v1/auth/google-login` |
+| `startSession` | `POST /v1/auth/shadow` |
+| `completeSignUp` | `POST /v1/auth/signup` |
+| (none) | `POST /v1/auth/login`, `POST /v1/auth/google-login`: replaced by Firebase sign-in on the phone |
 | `accountDelete` | `POST /v1/auth/delete` (also emits `customer.deleted`) |
 | `feed` | `POST /v1/items/getinitial` |
 | `product` and lists | `GET /v1/items/getall` |

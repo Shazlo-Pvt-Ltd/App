@@ -72,7 +72,9 @@ The MVP uses no Redis in either service; stock and orders use Postgres rows and 
 | core | state | `feed:seen:{user_id}` | Bloom filter of seen products | Rebuilt from `swipe_events` |
 | core | state | `feed:trending` | Sorted set of trending products | Recomputed by a scheduled task |
 | core | state | `feed:swipes` | Stream of swipes, consumer group `inserters` | **The only data at risk**; AOF reduces the window |
-| core | state | `auth:rt:{family_id}` | Refresh-token family (replaces the `refresh_tokens` table) | Users sign in again |
+| core | state | `auth:floor:{firebase uid}` | Revocation marker: a token issued before this time is refused. Set when an account is deleted or blocked; expires after about an hour (the longest token life) | If lost, a revoked token could work for up to an hour; the inactive account row still blocks it, and sensitive calls refuse when the marker cannot be read |
+| core | cache | `auth:id:{firebase uid}` | Who a token belongs to (core user id and role), 5 minutes | Rebuilt from Postgres on the next request |
+| core | state | `rl:{rule}:{subject}` | Rate-limit counters (per IP or per person) | Counters restart; limits are briefly looser |
 | core | state | ARQ or Celery queues | Pending jobs (embeddings, timers, event delivery) | Jobs are idempotent; re-queue from source rows and the outbox |
 | core | cache | `cache:product:{id}`, `cache:filters` | Rebuildable data | Recomputed |
 | vendor-admin | state | ARQ queues | Imports, notifications, event delivery | Re-queue from the outbox and job rows |

@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft v1.0, approved plan |
-| Date | 2026-10-20 |
+| Date | 2026-10-20, authentication sections updated 2026-10-25 for Firebase (ADR 0009) |
 | Window | About one month: Oct 21 to Nov 20, then app migration and cutover |
 | Companion documents | `architecture.md`, `04-database-design.md`, `04b-database-notes.md`, `05-api-design.md` |
 
@@ -23,7 +23,7 @@ The architecture is settled (`docs/architecture.md`): **Core (Django, `shazlo-se
 - **GraphQL schema has one field** (`serverVersion`), no mutations, no auth context, no persisted-query code. Depth and alias limits exist. Introspection is not disabled in production.
 - **Conflicts to remove:** `shazlo/vendors` module and its Ninja routes, the Pinecone integration, pinecone-local in compose, Pinecone env and deps. **Missing:** pgvector dependency, all domain tables, HMAC internal API, outbox/inbox, DB roles, `/internal/*` 404 in Caddy.
 - **No CI at all** (no `.github`), no import-linter, no coverage, mypy not strict or in pre-commit, no `check --deploy`.
-- **Old backend:** ~40 function-view routes under `/v1`, **no tokens** (client sends `user_id`), passwords hashed with Django `make_password` (so **hashes can be carried over** if the new hasher config matches), `DEBUG=True`, CORS open. Data quirks: text prices, `like_status` mixed (`True/False/"1.5"/"2"`), JSON columns (`embedding`, `preference_vector`, `seen_items`, `images`, `Cart.items`), phone possibly in `email`, `Order` has no quantities, `Brand` stores plaintext bank details, `ItemVariant.__str__` references a removed field. No management commands (items load from CSV upload views).
+- **Old backend:** ~40 function-view routes under `/v1`, **no tokens** (client sends `user_id`), passwords hashed with Django `make_password` (irrelevant now: there are no real users, so nothing is carried over and Core has no passwords, ADR 0009), `DEBUG=True`, CORS open. Data quirks: text prices, `like_status` mixed (`True/False/"1.5"/"2"`), JSON columns (`embedding`, `preference_vector`, `seen_items`, `images`, `Cart.items`), phone possibly in `email`, `Order` has no quantities, `Brand` stores plaintext bank details, `ItemVariant.__str__` references a removed field. No management commands (items load from CSV upload views).
 - **App:** ~20 files and ~28 `fetch` call sites against `${API_BASE_URL}/v1/...`, no shared HTTP client, no token usage, hard-coded `https://api.shazlo.store` in `AuthScreenProfile.jsx` (locally fixed, uncommitted). Auth screens, swipe screens, closets, cart/payment all call the API inline.
 
 ## Working agreement (how to work cleanly)
@@ -39,7 +39,7 @@ The architecture is settled (`docs/architecture.md`): **Core (Django, `shazlo-se
 | Phase | Status | Notes |
 | --- | --- | --- |
 | 0. Foundation | **Done locally, 2026-10-22** | 0.1 pgvector compose (by hand), 0.2 vendors and Pinecone removed, 0.3 CI workflow (runs on GitHub once pushed), 0.4 import-linter plus mypy in pre-commit, 0.5 test foundation, 0.6 settings hardening. 10 tests, ruff, mypy, import-linter and the schema-drift check all green locally. Remaining gate: CI green on a pull request after the first push |
-| 1. Identity and auth | Next | |
+| 1. Identity and auth | **Built locally, 2026-10-25 (on Firebase, ADR 0009)** | Firebase ID token verifier with a cached key set, Redis revocation marker and identity cache, `startSession`, `completeSignUp`, `accountDelete`, devices, addresses, rate limits. About 400 tests, ruff, mypy, import-linter and the schema-drift check green. Open: Firebase console setup, Android end-to-end test with a test phone number, Identity Platform before launch |
 
 Deviations from the plan: MinIO was dropped from the local compose (its community image is no longer published); `.pre-commit-config.yaml` moved to the monorepo root with hooks scoped to `shazlo-server/`; the `/internal/*` Caddy rule moves to Phase 6 with the internal API.
 
@@ -53,17 +53,18 @@ Deviations from the plan: MinIO was dropped from the local compose (its communit
 | 0.3 | CI workflow `.github/workflows/ci.yml`: uv sync, ruff, mypy, `makemigrations --check`, `check --deploy`, pytest with a pgvector Postgres service, GraphQL schema drift check | CI green on a PR |
 | 0.4 | import-linter contracts for the module layers (`users`, `auth`, `catalog`, `feed`, `closets`, `orders`, `integrations`, `core`) and mypy in pre-commit | A deliberate bad import fails CI |
 | 0.5 | Test foundation: `conftest.py`, factory-boy factories, authenticated GraphQL client fixture, fixed depth-limit test | Fixtures used by later phases |
-| 0.6 | Settings: JWT with audience `core` and key id, HMAC secrets per direction, DB roles (`core_app`, `core_migrate`), disable introspection and GraphiQL in production, async-safe auth middleware | Settings tests pass |
+| 0.6 | Settings: JWT with audience `core` and key id (replaced by Firebase settings in Phase 1), HMAC secrets per direction, DB roles (`core_app`, `core_migrate`), disable introspection and GraphiQL in production, async-safe auth middleware | Settings tests pass |
 
-### Phase 1: Identity and auth (Oct 24 to 28)
+### Phase 1: Identity and auth (Oct 24 to 28), built on Firebase (ADR 0009)
 | ID | Task | Done when |
 | --- | --- | --- |
-| 1.1 | User model: `phone` (E.164, unique where set), `is_guest`; new models `UserProfile`, `Address`, `Device`, `SocialIdentity`, `Consent`, `RefreshToken`; migrations | Migrations apply on a clean DB |
-| 1.2 | Auth services: guest start, signup upgrades the same guest, login (email or phone), Google login, refresh rotation with reuse detection, logout, account deletion (anonymise) | Unit and integration tests |
-| 1.3 | Strawberry context and permission classes from the bearer token | Unauthenticated calls to protected fields fail |
-| 1.4 | GraphQL: `me`, `publicConfig`, `serviceability`, `guestStart`, `signUp`, `login`, `googleLogin`, `refreshToken`, `logout`, `accountDelete`, `deviceRegister`, address CRUD | Schema exported; CI drift check green |
-| 1.5 | Rate limits (Redis state) on guest start, login, signup | Limit tests |
-| 1.6 | Security tests: wrong audience, expired token, refresh reuse, someone else's object returns 404, guest upgrade only with own token; **an old pbkdf2 hash from the legacy DB verifies** | All pass |
+| 1.1 | User model: `phone` (E.164, unique where set), `is_guest`, `external_auth_id` (the Firebase uid, unique where set); `UserProfile`, `Address`, `Device`, `Consent` tables; migrations | Migrations apply on a clean DB; the provider-id lookup uses its index (**done**) |
+| 1.2 | Firebase ID token verifier: RS256 only, issuer, audience, expiry, sign-in time, allow-listed sign-in methods; public keys cached and refreshed ahead of expiry, one fetch at a time, spaced re-fetches, stale limit, fail closed | Verifier and key-cache tests with no network (**done**) |
+| 1.3 | Request path: revocation marker and identity cache in Redis, Postgres only on a miss, one check per request even for concurrent fields, async permission classes; sensitive calls fail closed when Redis is down | Unauthenticated calls to protected fields fail; a cache hit makes no Postgres lookup for authentication (**done**) |
+| 1.4 | GraphQL: `me`, `startSession`, `completeSignUp`, `accountDelete`, `deviceRegister`, `deviceUnregister`, address CRUD, `publicConfig` (sign-in methods) and `serviceability` (table of serviceable pincodes, loaded from the Ahmedabad list) | Schema exported; CI drift check green (**done**) |
+| 1.5 | Rate limits (Redis) on `startSession`, `completeSignUp`, `accountDelete`; production refuses to start without `CLIENT_IP_HEADER` | Limit tests (**done**) |
+| 1.6 | Security tests: wrong audience, issuer and algorithm, expired token and stale sign-in, revoked token, someone else's object returns 404, a guest becomes a customer only by the signed-in guest, phone and email only from the token, account deletion locks the old token out at once | All pass; each protection broken on purpose and the tests failed (**done**) |
+| 1.7 | Firebase console setup (enable Anonymous, Google and Email/Password; password policy in Require mode with minimum length 8; keep the Phone provider **disabled** until phone sign-in is wanted; App Check, billing alert, service account), Android end-to-end test (guest, Google, email and password with verification and re-authentication, returning user, delete account), origin locked to Cloudflare; Identity Platform before launch only if phone is turned on | **Open (owner: project owner)** |
 
 ### Phase 2: Catalog and embeddings (Oct 28 to Nov 1)
 | ID | Task | Done when |
@@ -102,14 +103,14 @@ Metrics and traces wired; k6 or locust load test for feed and checkout; `check -
 ## Data migration plan (old DB to `shazlo_core`)
 - **Approach:** idempotent commands `manage.py import_legacy <entity>` that read a **read-only copy** of the old database (separate DB alias or restored dump), never the live DB. Each run reconciles counts and logs rejects.
 - **Discovery first (Phase 2 start):** read-only counts and data-quality report on a copy: users (guests vs signed up), phone-in-email rows, bad vector lengths, duplicate emails, action value distribution, empty carts.
-- **Mapping** (`docs/04b-database-notes.md` section 4): users to `users` + profile + taste cluster 0 + devices (keep UUIDs; **carry `password` hashes unchanged**; split phone from email by `@`); addresses; scraped items to `catalog_items` + embeddings; `Action` to `swipe_events` (`True` to like, `False` to dislike, `"2"` to cart, `"1.5"` to save); closets with members and items; carts to `cart_items` (default variant); old orders archived (none to migrate); `Brand` exported as JSON/CSV for the vendor-admin team (no passwords, no bank fields).
-- **Rehearsals:** two full dry runs on copies; each ends with a reconciliation report (row counts, sampled field checksums, login test for migrated users, swipe and closet counts per user).
+- **Mapping** (`docs/04b-database-notes.md` section 4): **users are not imported** (the old database holds only test accounts, and sign-in is Firebase, so there is no password or phone to carry over); addresses; scraped items to `catalog_items` + embeddings; `Action` to `swipe_events` (`True` to like, `False` to dislike, `"2"` to cart, `"1.5"` to save); closets with members and items; carts to `cart_items` (default variant); old orders archived (none to migrate); `Brand` exported as JSON/CSV for the vendor-admin team (no passwords, no bank fields).
+- **Rehearsals:** two full dry runs on copies; each ends with a reconciliation report (row counts, sampled field checksums, swipe and closet counts per user).
 - **Cutover (after the app is ready):** announce a short window; freeze writes on the old backend; final delta import; switch the new app release to the new API; keep the old backend serving old app versions; rollback = point traffic back, since the old DB is untouched.
 - **Sunset:** retire the old backend when old-version traffic falls below an agreed threshold or a minimum-version check forces updates.
 
 ## App migration plan (after the backend is stable, from about Nov 14)
 1. **A0 foundation:** one GraphQL client (graphql-request on the existing TanStack Query hooks), types generated from `schema.graphql`, token store (refresh and rotate), base URL from build config, remove hard-coded URLs.
-2. **A1 auth:** onboarding guest start, signup/login, Google, account delete.
+2. **A1 auth:** Firebase sign-in on the phone (anonymous start, Google, email and password with the verification email, token refresh and password re-authentication; phone OTP only if switched on later), `startSession`, `completeSignUp`, logout, account delete.
 3. **A2 feed and swipes:** feed query, `swipeRecord`, filters, no vectors on the device.
 4. **A3 closets and liked items:** closets, invites, share preview, liked list.
 5. **A4 cart, addresses, orders, payment:** order screens, stock errors per line, payment methods from `publicConfig`; reconnect Razorpay only when the switch is on.
@@ -139,7 +140,7 @@ Metrics and traces wired; k6 or locust load test for feed and checkout; `check -
 - **Per phase:** the "done when" column, enforced by CI (ruff, mypy, import-linter, migration drift, schema drift, tests on pgvector Postgres).
 - **Commerce gate:** concurrency test for the last unit, webhook replay, idempotency-key test.
 - **Contract gate:** Core and the vendor-admin service both pass the event and command schemas in `contracts/`.
-- **Migration gate:** reconciliation report from each rehearsal, including a login test with a migrated legacy password hash.
+- **Migration gate:** reconciliation report from each rehearsal. No user data is imported, so there is no login check.
 - **End to end:** place, confirm, ship, deliver and refund across both services on staging, and a phone run of the migrated app against staging.
 
 ## First actions (next 48 hours)
