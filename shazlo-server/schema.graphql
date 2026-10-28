@@ -52,6 +52,8 @@ type Mutation {
   addressDelete(id: UUID!): Boolean!
   deviceRegister(pushToken: String!, platform: DevicePlatform!, appVersion: String = null): Boolean!
   deviceUnregister(pushToken: String!): Boolean!
+  swipeRecord(input: SwipeInput!): Boolean!
+  swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!
 }
 
 type Product {
@@ -100,6 +102,23 @@ enum SignInMethod {
   GOOGLE
   EMAIL_PASSWORD
   PHONE
+}
+
+enum SwipeAction {
+  LIKE
+  DISLIKE
+  SAVE
+  CART
+  ORDER
+}
+
+input SwipeInput {
+  productId: UUID!
+  action: SwipeAction!
+  clientEventId: UUID!
+  dwellMs: Int = null
+  slateId: UUID = null
+  position: Int = null
 }
 
 scalar UUID
