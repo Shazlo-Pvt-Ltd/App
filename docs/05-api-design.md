@@ -107,12 +107,13 @@ type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: Strin
 type PublicConfig { minAppVersion: String!  onlinePaymentsEnabled: Boolean!
                     paymentMethods: [PaymentMethod!]!  launchCities: [String!]! }
 
-type Vendor { id: UUID!  name: String!  slug: String!  logoUrl: String }
+type Vendor { id: UUID!  name: String! }  # slug and logoUrl come when the catalog copy stores them
 type ProductImage { url: String!  angle: String!  position: Int! }
-type Variant { id: UUID!  size: String  color: String  pricePaise: Int!  mrpPaise: Int!  inStock: Boolean! }
+type Variant { id: UUID!  size: String  color: String  pricePaise: Int!  mrpPaise: Int! }  # inStock arrives with inventory (Phase 5)
 type Product { id: UUID!  title: String!  description: String  vendor: Vendor  fabric: String
                gender: String!  images: [ProductImage!]!  variants: [Variant!]!
-               minPricePaise: Int!  returnPolicy: String  buyable: Boolean!  externalUrl: String }
+               minPricePaise: Int!  brandName: String  returnable: Boolean!  returnWindowDays: Int
+               buyable: Boolean!  externalUrl: String }
 
 type FeedBatch { slateId: UUID!  products: [Product!]!  category: String  explanation: String }
 
