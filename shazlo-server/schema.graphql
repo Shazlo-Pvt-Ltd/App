@@ -54,6 +54,29 @@ type Mutation {
   deviceUnregister(pushToken: String!): Boolean!
 }
 
+type Product {
+  id: UUID!
+  title: String!
+  description: String
+  vendor: Vendor
+  brandName: String
+  fabric: String
+  gender: String!
+  images: [ProductImage!]!
+  variants: [Variant!]!
+  minPricePaise: Int!
+  returnable: Boolean!
+  returnWindowDays: Int!
+  buyable: Boolean!
+  externalUrl: String
+}
+
+type ProductImage {
+  url: String!
+  angle: String!
+  position: Int!
+}
+
 type PublicConfig {
   signInMethods: [SignInMethod!]!
 }
@@ -64,6 +87,7 @@ type Query {
   me: Me!
   serviceability(pincode: String!): Boolean!
   addresses: [Address!]!
+  product(id: UUID!): Product
 }
 
 enum Role {
@@ -79,3 +103,16 @@ enum SignInMethod {
 }
 
 scalar UUID
+
+type Variant {
+  id: UUID!
+  size: String
+  color: String
+  pricePaise: Int!
+  mrpPaise: Int!
+}
+
+type Vendor {
+  id: UUID!
+  name: String!
+}

@@ -2,6 +2,7 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI
 
+from shazlo.catalog.apis import public_router as catalog_public_router
 from shazlo.catalog.apis import router as catalog_router
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.webhooks import router as webhooks_router
@@ -14,6 +15,7 @@ api = NinjaAPI(
 )
 
 api.add_router("/catalog/", catalog_router)
+api.add_router("/public/", catalog_public_router)
 api.add_router("/webhooks/", webhooks_router)
 
 
