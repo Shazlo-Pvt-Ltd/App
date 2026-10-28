@@ -102,7 +102,7 @@ class AuthMutation:
             privacy_version=input.privacy_version,
             first_name=input.first_name,
         )
-        return Me.from_user(user)
+        return Me.froexplain graphm_user(user)
 
     @strawberry.mutation
     async def account_delete(self, info: Info) -> bool:

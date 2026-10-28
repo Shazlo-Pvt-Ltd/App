@@ -1,1 +1,128 @@
-"""Product, Sku, Stock, VectorOutbox."""
+"""The catalog: Core's own read copy of products, and their image embeddings.
+
+Products are authored in the vendor-admin service and published to Core, where they land in
+`CatalogItem`. Scraped items (the old Shazlo catalog) live in the same table and are link-out
+only. An item reaches the feed only once it has an embedding (`feed_eligible`).
+See docs/04-database-design.md tables 8 and 9 and docs/04b-database-notes.md section 3.
+"""
+
+from django.db import models
+from django.db.models import F, Q
+from pgvector.django import HnswIndex, VectorField
+
+from shazlo.core.models import BaseModel
+
+EMBEDDING_DIMENSIONS = 512  # CLIP image embeddings
+
+
+class CatalogItem(BaseModel):
+    class Source(models.TextChoices):
+        VENDOR = "vendor"
+        SCRAPED = "scraped"
+
+    class Gender(models.TextChoices):
+        WOMEN = "women"
+        MEN = "men"
+        UNISEX = "unisex"
+
+    class Status(models.TextChoices):
+        APPROVED = "approved"
+        HIDDEN = "hidden"
+
+    source = models.CharField(max_length=10, choices=Source)
+    # The vendor-admin service's id for the vendor. Plain id, not a foreign key: it is a
+    # different database. Empty for scraped items.
+    vendor_id = models.UUIDField(null=True, blank=True)
+    vendor_name = models.CharField(max_length=120, blank=True)
+    # Commission in basis points (100 = 1%), copied from the vendor's current rate.
+    commission_bps = models.PositiveSmallIntegerField(default=0)
+    brand_name = models.CharField(max_length=120, blank=True)
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    category_slug = models.CharField(max_length=80)
+    category_name = models.CharField(max_length=120)
+    gender = models.CharField(max_length=10, choices=Gender)
+    fabric = models.CharField(max_length=80, blank=True)
+    attributes = models.JSONField(default=dict, blank=True)
+    # Prices are whole paise (integers), never floats.
+    min_price_paise = models.PositiveIntegerField()
+    max_price_paise = models.PositiveIntegerField()
+    # JSON lists. Their shape is checked where items are written (the publish handler and the
+    # importer), not by the database: images [{url, position}], variants [{id, size, color,
+    # price_paise, mrp_paise}].
+    images = models.JSONField(default=list, blank=True)
+    variants = models.JSONField(default=list, blank=True)
+    returnable = models.BooleanField(default=False)
+    return_window_days = models.PositiveSmallIntegerField(default=0)
+    external_url = models.URLField(max_length=500, blank=True)  # where scraped items link out
+    status = models.CharField(max_length=10, choices=Status, default=Status.APPROVED)
+    # True only for an approved item that has an embedding. Set by the embedding job.
+    feed_eligible = models.BooleanField(default=False)
+    # The vendor-admin version that produced this copy; older publishes are ignored.
+    version = models.PositiveIntegerField(default=1)
+    source_updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(min_price_paise__lte=F("max_price_paise")),
+                name="catalog_item_min_price_not_above_max",
+            ),
+            models.CheckConstraint(
+                condition=Q(commission_bps__lte=10000),
+                name="catalog_item_commission_at_most_100_percent",
+            ),
+            models.CheckConstraint(
+                condition=Q(source="scraped") | Q(vendor_id__isnull=False),
+                name="catalog_item_vendor_items_have_a_vendor",
+            ),
+            models.CheckConstraint(
+                condition=Q(feed_eligible=False) | Q(status="approved"),
+                name="catalog_item_only_approved_items_reach_the_feed",
+            ),
+        ]
+        indexes = [
+            # The feed filters on these two, and only ever sees eligible items.
+            models.Index(
+                fields=["category_slug", "gender"],
+                condition=Q(feed_eligible=True),
+                name="catalog_item_feed_idx",
+            ),
+            models.Index(fields=["vendor_id"], name="catalog_item_vendor_idx"),
+            models.Index(fields=["status"], name="catalog_item_status_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class ProductEmbedding(models.Model):
+    """The 512 numbers describing a product's photo, used to find similar products.
+
+    One row per product (the product id is the primary key). Core asks the embedding service
+    for it after a product is published; the vendor-admin service never sees vectors.
+    """
+
+    product = models.OneToOneField(
+        CatalogItem, primary_key=True, on_delete=models.CASCADE, related_name="embedding"
+    )
+    model_version = models.CharField(max_length=40)  # which model made it; one at a time
+    embedding = VectorField(dimensions=EMBEDDING_DIMENSIONS)
+    source_image_url = models.URLField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            # Nearest-neighbour search by cosine distance (the `<=>` operator).
+            HnswIndex(
+                name="product_embedding_hnsw",
+                fields=["embedding"],
+                m=16,
+                ef_construction=64,
+                opclasses=["vector_cosine_ops"],
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"embedding of {self.product_id} ({self.model_version})"
