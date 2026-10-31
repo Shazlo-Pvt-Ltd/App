@@ -136,8 +136,9 @@ type Order { id: UUID!  number: String!  status: OrderStatus!  paymentMethod: Pa
 type PaymentIntent { provider: String!  razorpayOrderId: String!  amountPaise: Int!  keyId: String! }
 type OrderPlacePayload { orders: [Order!]!  payment: PaymentIntent }   # payment only for ONLINE
 
-input FeedInput { gender: Gender  minPricePaise: Int  maxPricePaise: Int  fabric: [String!]
-                  categories: [String!]  vendorIds: [UUID!]  source: String  closetId: UUID }
+enum ProductGender { WOMEN MEN UNISEX }   # what a product is for; the profile `Gender` enum above is the person's
+input FeedInput { gender: ProductGender  minPricePaise: Int  maxPricePaise: Int  fabric: [String!]
+                  categories: [String!]  vendorIds: [UUID!]  source: String }   # closetId arrives with closets (Phase 4)
 input SwipeInput { productId: UUID!  action: SwipeAction!  dwellMs: Int  slateId: UUID
                    position: Int  clientEventId: UUID! }
 input CompleteSignUpInput { termsVersion: String!  privacyVersion: String!  firstName: String = "" }

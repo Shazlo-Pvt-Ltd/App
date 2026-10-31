@@ -1,6 +1,7 @@
-"""Feed writes: swipe_record."""
+"""Feed: swipe_record (the write) and feed_get (the slate shown to the person)."""
 
 import enum
+import random
 import uuid
 from dataclasses import dataclass
 
@@ -8,11 +9,20 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 
 from shazlo.catalog.models import CatalogItem, ProductEmbedding
-from shazlo.catalog.selectors import product_get
+from shazlo.catalog.selectors import ProductFilters, product_get
 from shazlo.core.exceptions import ApplicationError
+from shazlo.feed.mix import Candidate, build_slate, cold_start_slate
 from shazlo.feed.models import SwipeEvent, UserTasteCluster
-from shazlo.feed.selectors import MAIN_CLUSTER, catalog_mean_embedding, taste_get
-from shazlo.feed.taste import centered, taste_update
+from shazlo.feed.selectors import (
+    EXPLORE_POOL,
+    MAIN_CLUSTER,
+    POOL_SIZE,
+    candidates_nearest,
+    candidates_random,
+    catalog_mean_embedding,
+    taste_get,
+)
+from shazlo.feed.taste import Vector, centered, cosine, taste_update
 from shazlo.users.models import User, UserProfile
 
 MAX_DWELL_MS = 3_600_000  # an hour: anything longer is a phone left on a table
@@ -72,6 +82,89 @@ def swipe_record(user: User, data: SwipeData) -> SwipeResult:
         profile.save(update_fields=["total_swipes", "total_likes", "updated_at"])
         _learn(user, item, data.action)
     return SwipeResult.RECORDED
+
+
+@dataclass(frozen=True)
+class Slate:
+    slate_id: uuid.UUID
+    items: list[CatalogItem]
+    category: str | None  # the strongest category's name, None when there is no taste to follow
+    explanation: str
+
+
+def feed_get(
+    user: User, filters: ProductFilters | None = None, rng: random.Random | None = None
+) -> Slate:
+    """Ten products for the person to swipe through, never ones they already swiped on.
+
+    With a taste: shortlist the nearest unseen products, re-rank them against the catalog mean
+    (the same space the taste lives in), then mix 7 from the strongest category with 3 others.
+    Without one: a random, category-varied slate to learn from. Nothing here changes any state.
+    """
+    filters = filters or ProductFilters()
+    _validate_filters(filters)
+    slate_id = uuid.uuid4()
+    current = taste_get(user)
+    mean = catalog_mean_embedding() if current is not None else None
+    if current is None or mean is None:
+        pool = candidates_random(user, filters)
+        picked = cold_start_slate(_candidates(pool), rng or random.Random())  # noqa: S311
+        explanation = "A mix of styles to find out what you like"
+        category = None
+    else:
+        pool = candidates_nearest(user, filters, current[0], limit=POOL_SIZE)
+        ranked = _rerank(pool, current[0], mean)
+        if ranked:
+            # The nearest products all tend to share one category, which would leave nothing
+            # to fill the "3 others". Fetch the nearest ones from outside it separately.
+            explore = candidates_nearest(
+                user,
+                filters,
+                current[0],
+                limit=EXPLORE_POOL,
+                exclude_category=ranked[0].category_slug,
+            )
+            known = {item.pk for item in pool}
+            extra = [item for item in explore if item.pk not in known]
+            pool = pool + extra
+            ranked = ranked + _rerank(extra, current[0], mean)
+        picked = build_slate(_candidates(ranked))
+        explanation = ""
+        category = None
+    by_id = {str(item.pk): item for item in pool}
+    items = [by_id[c.product_id] for c in picked]
+    if not items:
+        return Slate(slate_id, [], None, "You have seen everything that matches for now")
+    if current is not None and mean is not None:
+        category = items[0].category_name  # the main category leads the slate
+        explanation = f"More {category} you may like, with a few things to explore"
+    return Slate(slate_id, items, category, explanation)
+
+
+def _rerank(pool: list[CatalogItem], taste: Vector, mean: Vector) -> list[CatalogItem]:
+    """Best first by cosine between the taste and each product relative to the catalog mean."""
+
+    def score(item: CatalogItem) -> float:
+        direction = centered(item.embedding.embedding, mean)
+        return cosine(taste, direction) if direction is not None else -2.0
+
+    return sorted(pool, key=score, reverse=True)
+
+
+def _candidates(items: list[CatalogItem]) -> list[Candidate]:
+    return [Candidate(product_id=str(item.pk), category=item.category_slug) for item in items]
+
+
+def _validate_filters(filters: ProductFilters) -> None:
+    low, high = filters.min_price_paise, filters.max_price_paise
+    if (low is not None and low < 0) or (high is not None and high < 0):
+        raise ApplicationError("Invalid price", {"code": "validation_error", "field": "price"})
+    if low is not None and high is not None and low > high:
+        raise ApplicationError(
+            "The lowest price is above the highest", {"code": "validation_error", "field": "price"}
+        )
+    if filters.source not in (None, "vendor", "scraped"):
+        raise ApplicationError("Unknown source", {"code": "validation_error", "field": "source"})
 
 
 def _learn(user: User, item: CatalogItem, action: str) -> None:

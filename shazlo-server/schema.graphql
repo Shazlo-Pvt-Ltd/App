@@ -36,6 +36,23 @@ enum DevicePlatform {
   WEB
 }
 
+type FeedBatch {
+  slateId: UUID!
+  products: [Product!]!
+  category: String
+  explanation: String
+}
+
+input FeedInput {
+  gender: ProductGender = null
+  minPricePaise: Int = null
+  maxPricePaise: Int = null
+  fabric: [String!] = null
+  categories: [String!] = null
+  vendorIds: [UUID!] = null
+  source: String = null
+}
+
 type Me {
   id: UUID!
   role: Role!
@@ -73,6 +90,12 @@ type Product {
   externalUrl: String
 }
 
+enum ProductGender {
+  WOMEN
+  MEN
+  UNISEX
+}
+
 type ProductImage {
   url: String!
   angle: String!
@@ -90,6 +113,7 @@ type Query {
   serviceability(pincode: String!): Boolean!
   addresses: [Address!]!
   product(id: UUID!): Product
+  feed(input: FeedInput!): FeedBatch!
 }
 
 enum Role {

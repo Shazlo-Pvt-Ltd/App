@@ -1,4 +1,4 @@
-"""Feed operations: swipeRecord and swipeRecordBatch."""
+"""Feed operations: feed, swipeRecord and swipeRecordBatch."""
 
 import enum
 import uuid
@@ -10,15 +10,19 @@ from strawberry.types import Info
 from shazlo.auth.graphql import current_user
 from shazlo.auth.permissions import IsAuthenticated
 from shazlo.auth.rate_limits import enforce_per_uid
+from shazlo.catalog.graphql import Product
+from shazlo.catalog.selectors import ProductFilters
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.rate_limit import Rule
 from shazlo.feed.models import SwipeEvent
-from shazlo.feed.services import SwipeData, SwipeResult, swipe_record
+from shazlo.feed.services import SwipeData, SwipeResult, feed_get, swipe_record
 from shazlo.users.models import User
 
 # A fast swiper does a few swipes a second; this leaves room for an offline queue catching up.
 SWIPE_PER_USER = Rule("swipe_user", limit=300, window_seconds=60)
 MAX_BATCH = 50
+# Each call ranks a few hundred products, so this is tighter than swiping.
+FEED_PER_USER = Rule("feed_user", limit=60, window_seconds=60)
 
 
 @strawberry.enum
@@ -39,6 +43,64 @@ class SwipeInput:
     dwell_ms: int | None = None
     slate_id: uuid.UUID | None = None
     position: int | None = None
+
+
+@strawberry.enum
+class ProductGender(enum.Enum):
+    WOMEN = "women"
+    MEN = "men"
+    UNISEX = "unisex"
+
+
+@strawberry.input
+class FeedInput:
+    """Every field is optional: leave it out to mean "any". closetId arrives with closets."""
+
+    gender: ProductGender | None = None
+    min_price_paise: int | None = None
+    max_price_paise: int | None = None
+    fabric: list[str] | None = None
+    categories: list[str] | None = None  # category slugs
+    vendor_ids: list[uuid.UUID] | None = None
+    source: str | None = None  # "vendor" or "scraped"
+
+
+@strawberry.type
+class FeedBatch:
+    slate_id: uuid.UUID  # send it back with each swipe so we know where it was shown
+    products: list[Product]
+    category: str | None
+    explanation: str | None
+
+
+def _feed(user: User, input: FeedInput) -> FeedBatch:  # noqa: A002
+    filters = ProductFilters(
+        gender=input.gender.value if input.gender else None,
+        min_price_paise=input.min_price_paise,
+        max_price_paise=input.max_price_paise,
+        fabrics=input.fabric or (),
+        categories=input.categories or (),
+        vendor_ids=input.vendor_ids or (),
+        source=input.source,
+    )
+    slate = feed_get(user, filters)
+    return FeedBatch(
+        slate_id=slate.slate_id,
+        products=[Product.from_item(item) for item in slate.items],
+        category=slate.category,
+        explanation=slate.explanation,
+    )
+
+
+@strawberry.type
+class FeedQuery:
+    # Guests get a feed too: it is the first thing a new person sees.
+    @strawberry.field(permission_classes=[IsAuthenticated])
+    async def feed(self, info: Info, input: FeedInput) -> FeedBatch:  # noqa: A002
+        """Ten products to swipe through: 7 from the strongest category, 3 to explore."""
+        user = await current_user(info)
+        await enforce_per_uid(FEED_PER_USER, str(user.pk))
+        return await sync_to_async(_feed)(user, input)
 
 
 def _data(swipe: SwipeInput) -> SwipeData:

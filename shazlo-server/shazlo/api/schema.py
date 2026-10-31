@@ -10,7 +10,7 @@ from shazlo.api.extensions import OperationSpanName, mask_unexpected_errors
 from shazlo.auth.account_graphql import AccountMutation, AccountQuery
 from shazlo.auth.graphql import AuthMutation, AuthQuery
 from shazlo.catalog.graphql import CatalogQuery
-from shazlo.feed.graphql import FeedMutation
+from shazlo.feed.graphql import FeedMutation, FeedQuery
 
 
 @strawberry.type
@@ -21,7 +21,7 @@ class ServerQuery:
 
 
 # Each app exposes its own Query/Mutation types in <app>/graphql.py; they are merged here.
-Query = merge_types("Query", (ServerQuery, AuthQuery, AccountQuery, CatalogQuery))
+Query = merge_types("Query", (ServerQuery, AuthQuery, AccountQuery, CatalogQuery, FeedQuery))
 Mutation = merge_types("Mutation", (AuthMutation, AccountMutation, FeedMutation))
 
 
