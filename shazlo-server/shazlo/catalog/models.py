@@ -126,3 +126,26 @@ class ProductEmbedding(models.Model):
 
     def __str__(self) -> str:
         return f"embedding of {self.product_id} ({self.model_version})"
+
+
+class InboxEvent(models.Model):
+    """An event received from the vendor-admin service, kept so a re-sent one is recognised.
+
+    The sender retries until it gets an answer, so the same event can arrive more than once.
+    The event id is the primary key: a second insert of the same id fails, and that failure
+    is how a duplicate is detected, even when two copies arrive at the same moment.
+    """
+
+    class Outcome(models.TextChoices):
+        ACCEPTED = "accepted"
+        STALE = "stale"  # older than what we already hold, so it changed nothing
+
+    event_id = models.UUIDField(primary_key=True)
+    type = models.CharField(max_length=60)
+    producer = models.CharField(max_length=40, blank=True)
+    payload = models.JSONField()
+    outcome = models.CharField(max_length=10, choices=Outcome)
+    received_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    def __str__(self) -> str:
+        return f"{self.type} {self.event_id}"
