@@ -118,7 +118,7 @@ type Product { id: UUID!  title: String!  description: String  vendor: Vendor  f
 type FeedBatch { slateId: UUID!  products: [Product!]!  category: String  explanation: String }
 
 type Closet { id: UUID!  name: String!  members: [ClosetMember!]!  items: [Product!]!  itemCount: Int! }
-type ClosetMember { user: Me!  role: String! }
+type ClosetMember { id: UUID!  firstName: String!  role: ClosetRole! }   # OWNER | EDITOR; no phone, email or address of other members
 
 type CartLine { id: UUID!  variant: Variant!  product: Product!  quantity: Int! }
 type Cart { lines: [CartLine!]!  subtotalPaise: Int! }
@@ -175,7 +175,8 @@ type Mutation {
   closetCreate(name: String!): Closet!
   closetAddItem(closetIds: [UUID!]!, productId: UUID!): [Closet!]!
   closetRemoveItem(closetId: UUID!, productId: UUID!): Closet!
-  closetInvite(closetId: UUID!): String!             # returns a share token
+  closetInvite(closetId: UUID!): String!             # returns a share token, shown once (only its hash is stored)
+  closetInviteRevoke(closetId: UUID!): Boolean!      # owner only; kills every active invite of the closet
   closetJoin(token: String!): Closet!
   closetLeave(closetId: UUID!): Boolean!
   closetAddToCart(closetId: UUID!, productIds: [UUID!]!): Cart!
@@ -221,6 +222,10 @@ type Mutation {
 - `accountDelete` needs a sign-in made in the last 5 minutes. The old token stops working at once, and the Firebase user is removed afterwards.
 - A missing, expired or bad token never breaks a public operation; it is only judged when a protected field uses it. `unauthenticated` carries a `reason` the app acts on: `expired` means refresh the Firebase token and retry once, anything else means sign in again.
 - `closetJoin` takes a share token (a revocable invite), not a closet id.
+- **Closets (built in Phase 4).** All closet operations need a signed-in customer (`signup_required` for guests). A closet that is missing and one you are not a member of both answer `not_found`. An invite lasts 14 days and up to 20 uses (a person who is already a member does not use one); `closetInviteRevoke` is owner only (`not_owner` otherwise). `closetLeave` is safe to repeat; the owner leaving passes ownership to the longest-standing member, and the last member leaving deletes the closet. Limits: 50 closets per person (`closet_limit`), 500 items (`closet_full`), 20 members (`closet_full`), 10 active invites (`too_many_invites`). `closetAddItem` adds to several closets or none. Members who deleted their account are not listed or counted.
+- **Cart (built in Phase 4).** Quantity is 1 to 20 per line (`quantity_limit` when adding would pass 20) and at most 50 lines (`cart_full`). The subtotal is always computed on the server from current catalog prices; nothing is stored on the line. Every cart write locks the person's cart, so two taps arriving together both count. `cartRemove` of a line that is already gone succeeds. Scraped products cannot be bought here (`not_buyable`). Lines whose product was hidden or whose variant was removed are left out of the cart.
+- `closetAddToCart` adds one of each product, leaves lines already in the cart alone, and is all or nothing: if any product has several sizes or is not buyable it fails with `cannot_add_to_cart` and `extensions.extra` lists `needsVariant` and `notBuyable` product ids, so the app can ask for a size. Taste signal is not trained from closet activity; the app sends a `save` swipe once.
+- Error codes added in Phase 4: `closet_limit`, `closet_full`, `too_many_invites`, `not_owner`, `quantity_limit`, `cart_full`, `not_buyable`, `cannot_add_to_cart`, `signup_required`, `rate_limited` (closet writes 60 per minute, joins 10 per minute, cart writes 120 per minute).
 - **`orderPlace` is one core transaction:** it checks the signed-in user, address, pincode and cart; reads prices and the vendor's commission rate from the catalog copy and stores the catalog versions used; locks the variant `inventory` rows in ascending id order and reserves stock; creates one order per vendor with items, reservations, status events and outbox rows; for `ONLINE` it also creates the Razorpay order and returns the `payment` payload; then clears the cart and records an `order` swipe. It returns `stock_unavailable` for any variant that is short, and `online_payments_disabled` when the switch is off. **It never calls the vendor-admin service**, so checkout works while that service is down.
 - `orderCancel` is handled in core: allowed from `placed` or `confirmed`, it releases the reservation and, if the payment was captured, creates a refund; after `shipped` it returns `not_cancellable`.
 - `orders` and `order` read core's own order tables.

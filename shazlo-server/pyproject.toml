@@ -83,7 +83,7 @@ name = "Domain layers only depend downward"
 type = "layers"
 layers = [
     "shazlo.api",
-    "shazlo.orders | shazlo.feed",
+    "shazlo.orders | shazlo.feed | shazlo.closets",
     "shazlo.catalog",
     "shazlo.auth",
     "shazlo.users",
