@@ -6,6 +6,7 @@ only. An item reaches the feed only once it has an embedding (`feed_eligible`).
 See docs/04-database-design.md tables 8 and 9 and docs/04b-database-notes.md section 3.
 """
 
+from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 from django.db.models import F, Q
 from pgvector.django import HnswIndex, VectorField
@@ -90,6 +91,11 @@ class CatalogItem(BaseModel):
             ),
             models.Index(fields=["vendor_id"], name="catalog_item_vendor_idx"),
             models.Index(fields=["status"], name="catalog_item_status_idx"),
+            # cartAdd knows only a variant id, which lives inside this JSON list. This index
+            # lets "the product holding variant X" use `variants @> [{"id": X}]` without a scan.
+            GinIndex(
+                fields=["variants"], opclasses=["jsonb_path_ops"], name="catalog_item_variants_gin"
+            ),
         ]
 
     def __str__(self) -> str:

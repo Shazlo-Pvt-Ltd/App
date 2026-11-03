@@ -40,6 +40,9 @@ The architecture is settled (`docs/architecture.md`): **Core (Django, `shazlo-se
 | --- | --- | --- |
 | 0. Foundation | **Done locally, 2026-10-22** | 0.1 pgvector compose (by hand), 0.2 vendors and Pinecone removed, 0.3 CI workflow (runs on GitHub once pushed), 0.4 import-linter plus mypy in pre-commit, 0.5 test foundation, 0.6 settings hardening. 10 tests, ruff, mypy, import-linter and the schema-drift check all green locally. Remaining gate: CI green on a pull request after the first push |
 | 1. Identity and auth | **Built locally, 2026-10-25 (on Firebase, ADR 0009)** | Firebase ID token verifier with a cached key set, Redis revocation marker and identity cache, `startSession`, `completeSignUp`, `accountDelete`, devices, addresses, rate limits. About 400 tests, ruff, mypy, import-linter and the schema-drift check green. Open: Firebase console setup, Android end-to-end test with a test phone number, Identity Platform before launch |
+| 2. Catalog and embeddings | **Built locally** (2.2 skipped) | 2.1, 2.3, 2.4 done: models, filtered selectors, `product` query, public preview, inbox events, embedding job. 2.2 (legacy item import) skipped for now |
+| 3. Feed | **Built locally** | 3.1 to 3.4 done: pure taste and mix, swipe events and clusters, feed query on pgvector, benchmark with a recorded baseline (`docs/feed-baseline.md`) |
+| 4. Closets, cart | **Built locally** | Closets, invites, public preview, cart under a row lock, `closetAddToCart`. 689 tests in all, ruff, mypy, import-linter, migrations and the schema-drift check green |
 
 Deviations from the plan: MinIO was dropped from the local compose (its community image is no longer published); `.pre-commit-config.yaml` moved to the monorepo root with hooks scoped to `shazlo-server/`; the `/internal/*` Caddy rule moves to Phase 6 with the internal API.
 
@@ -84,6 +87,17 @@ Deviations from the plan: MinIO was dropped from the local compose (its communit
 
 ### Phase 4: Closets, cart, addresses (Nov 6 to 8)
 Models, services, GraphQL, revocable invite tokens, public closet preview, parity tests against old behaviour on seeded data.
+
+| ID | Task | Status |
+| --- | --- | --- |
+| 4.1 | Closet models (closet, member, item, invite with hashed token), services and selectors, GraphQL (`closets`, `closet`, create, add and remove item, invite, revoke, join, leave) | **Done** |
+| 4.2 | Public closet preview by invite token, `GET /api/v1/public/closet-invites/{token}` | **Done** (the old closet-id link from `06-mvp-slice-and-migration.md` is not added; decision open) |
+| 4.3 | Cart models and services under a row lock, `cart`, `cartAdd`, `cartSetQuantity`, `cartRemove`, server-side totals | **Done** (includes a threaded concurrency test) |
+| 4.4 | `closetAddToCart`, in `shazlo.api` because closets and orders are sibling layers | **Done** |
+| 4.5 | Addresses | Already built in Phase 1 (1.4) |
+| 4.6 | Parity tests on seeded old data | **Skipped with 2.2**: no legacy closet or cart data is imported |
+
+Known gaps: closets and carts of deleted users are not cleaned up; the public preview has no rate limit.
 
 ### Phase 5: Commerce (Nov 8 to 15)
 | ID | Task | Done when |

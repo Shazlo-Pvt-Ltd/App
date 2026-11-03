@@ -24,6 +24,37 @@ input AddressInput {
   isDefault: Boolean = null
 }
 
+type Cart {
+  lines: [CartLine!]!
+  subtotalPaise: Int!
+}
+
+type CartLine {
+  id: UUID!
+  variant: Variant!
+  product: Product!
+  quantity: Int!
+}
+
+type Closet {
+  id: UUID!
+  name: String!
+  members: [ClosetMember!]!
+  items: [Product!]!
+  itemCount: Int!
+}
+
+type ClosetMember {
+  id: UUID!
+  firstName: String!
+  role: ClosetRole!
+}
+
+enum ClosetRole {
+  OWNER
+  EDITOR
+}
+
 input CompleteSignUpInput {
   termsVersion: String!
   privacyVersion: String!
@@ -71,6 +102,17 @@ type Mutation {
   deviceUnregister(pushToken: String!): Boolean!
   swipeRecord(input: SwipeInput!): Boolean!
   swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!
+  closetCreate(name: String!): Closet!
+  closetAddItem(closetIds: [UUID!]!, productId: UUID!): [Closet!]!
+  closetRemoveItem(closetId: UUID!, productId: UUID!): Closet!
+  closetInvite(closetId: UUID!): String!
+  closetInviteRevoke(closetId: UUID!): Boolean!
+  closetJoin(token: String!): Closet!
+  closetLeave(closetId: UUID!): Boolean!
+  cartAdd(variantId: UUID!, quantity: Int!): Cart!
+  cartSetQuantity(lineId: UUID!, quantity: Int!): Cart!
+  cartRemove(lineId: UUID!): Cart!
+  closetAddToCart(closetId: UUID!, productIds: [UUID!]!): Cart!
 }
 
 type Product {
@@ -114,6 +156,9 @@ type Query {
   addresses: [Address!]!
   product(id: UUID!): Product
   feed(input: FeedInput!): FeedBatch!
+  closets: [Closet!]!
+  closet(id: UUID!): Closet
+  cart: Cart!
 }
 
 enum Role {
