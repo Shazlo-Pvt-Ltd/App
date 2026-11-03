@@ -1,1 +1,82 @@
-"""candidates_from_pgvector."""
+"""Feed reads: a person's taste and the catalog's average embedding."""
+
+from collections.abc import Sequence
+
+from django.db.models import Aggregate, Exists, OuterRef, QuerySet
+from pgvector.django import CosineDistance, VectorField
+
+from shazlo.catalog.models import EMBEDDING_DIMENSIONS, CatalogItem, ProductEmbedding
+from shazlo.catalog.selectors import ProductFilters, product_list
+from shazlo.feed.models import SwipeEvent, UserTasteCluster
+from shazlo.feed.taste import Vector
+from shazlo.users.models import User
+
+MAIN_CLUSTER = 0
+POOL_SIZE = 60  # nearest candidates fetched and re-ranked to fill a slate of 10
+EXPLORE_POOL = 20  # nearest candidates from outside the strongest category, for the "3 others"
+
+
+class VectorAvg(Aggregate):
+    """AVG over a vector column (pgvector supports it; its Django package has no wrapper)."""
+
+    function = "AVG"
+    name = "VectorAvg"
+    output_field = VectorField(dimensions=EMBEDDING_DIMENSIONS)
+
+
+def taste_get(user: User) -> tuple[Vector, int] | None:
+    """The person's taste vector and how many swipes shaped it, or None if they have none yet."""
+    cluster = UserTasteCluster.objects.filter(user=user, cluster_index=MAIN_CLUSTER).first()
+    if cluster is None:
+        return None
+    return _as_vector(cluster.centroid), cluster.updates_count
+
+
+def candidates_nearest(
+    user: User,
+    filters: ProductFilters,
+    taste: Vector,
+    limit: int = POOL_SIZE,
+    exclude_category: str | None = None,
+) -> list[CatalogItem]:
+    """The `limit` unseen products closest to the taste (by cosine), best first.
+
+    Taste lives in "centred" space but the stored embeddings are raw. Because every embedding
+    has length 1, the raw ordering equals the centred ordering up to each product's distance
+    from the catalog mean, so this is a good shortlist; `feed_get` re-ranks it exactly.
+    """
+    items = _unseen(user, filters)
+    if exclude_category:
+        items = items.exclude(category_slug=exclude_category)
+    return list(
+        items.select_related("embedding")
+        .annotate(distance=CosineDistance("embedding__embedding", list(taste)))
+        .order_by("distance", "id")[:limit]
+    )
+
+
+def candidates_random(
+    user: User, filters: ProductFilters, limit: int = POOL_SIZE
+) -> list[CatalogItem]:
+    """A random sample of unseen products, for someone with no taste yet."""
+    return list(_unseen(user, filters).order_by("?")[:limit])
+
+
+def _unseen(user: User, filters: ProductFilters) -> QuerySet[CatalogItem]:
+    """Feed-eligible products matching the filters that the person has never swiped on."""
+    swiped = SwipeEvent.objects.filter(user=user, product=OuterRef("pk"))
+    return product_list(filters).filter(~Exists(swiped))
+
+
+def catalog_mean_embedding() -> Vector | None:
+    """The average embedding of every product that has one, or None for an empty catalog.
+
+    A scan of the whole table, fine for a few thousand products. Task 3.4 benchmarks it; if
+    it shows up, cache it (it barely moves between swipes).
+    """
+    mean = ProductEmbedding.objects.aggregate(mean=VectorAvg("embedding"))["mean"]
+    return None if mean is None else _as_vector(mean)
+
+
+def _as_vector(values: Sequence[float]) -> Vector:
+    return tuple(float(v) for v in values)

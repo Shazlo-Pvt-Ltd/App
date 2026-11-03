@@ -36,6 +36,23 @@ enum DevicePlatform {
   WEB
 }
 
+type FeedBatch {
+  slateId: UUID!
+  products: [Product!]!
+  category: String
+  explanation: String
+}
+
+input FeedInput {
+  gender: ProductGender = null
+  minPricePaise: Int = null
+  maxPricePaise: Int = null
+  fabric: [String!] = null
+  categories: [String!] = null
+  vendorIds: [UUID!] = null
+  source: String = null
+}
+
 type Me {
   id: UUID!
   role: Role!
@@ -52,6 +69,37 @@ type Mutation {
   addressDelete(id: UUID!): Boolean!
   deviceRegister(pushToken: String!, platform: DevicePlatform!, appVersion: String = null): Boolean!
   deviceUnregister(pushToken: String!): Boolean!
+  swipeRecord(input: SwipeInput!): Boolean!
+  swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!
+}
+
+type Product {
+  id: UUID!
+  title: String!
+  description: String
+  vendor: Vendor
+  brandName: String
+  fabric: String
+  gender: String!
+  images: [ProductImage!]!
+  variants: [Variant!]!
+  minPricePaise: Int!
+  returnable: Boolean!
+  returnWindowDays: Int!
+  buyable: Boolean!
+  externalUrl: String
+}
+
+enum ProductGender {
+  WOMEN
+  MEN
+  UNISEX
+}
+
+type ProductImage {
+  url: String!
+  angle: String!
+  position: Int!
 }
 
 type PublicConfig {
@@ -64,6 +112,8 @@ type Query {
   me: Me!
   serviceability(pincode: String!): Boolean!
   addresses: [Address!]!
+  product(id: UUID!): Product
+  feed(input: FeedInput!): FeedBatch!
 }
 
 enum Role {
@@ -78,4 +128,34 @@ enum SignInMethod {
   PHONE
 }
 
+enum SwipeAction {
+  LIKE
+  DISLIKE
+  SAVE
+  CART
+  ORDER
+}
+
+input SwipeInput {
+  productId: UUID!
+  action: SwipeAction!
+  clientEventId: UUID!
+  dwellMs: Int = null
+  slateId: UUID = null
+  position: Int = null
+}
+
 scalar UUID
+
+type Variant {
+  id: UUID!
+  size: String
+  color: String
+  pricePaise: Int!
+  mrpPaise: Int!
+}
+
+type Vendor {
+  id: UUID!
+  name: String!
+}

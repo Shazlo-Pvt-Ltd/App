@@ -107,12 +107,13 @@ type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: Strin
 type PublicConfig { minAppVersion: String!  onlinePaymentsEnabled: Boolean!
                     paymentMethods: [PaymentMethod!]!  launchCities: [String!]! }
 
-type Vendor { id: UUID!  name: String!  slug: String!  logoUrl: String }
+type Vendor { id: UUID!  name: String! }  # slug and logoUrl come when the catalog copy stores them
 type ProductImage { url: String!  angle: String!  position: Int! }
-type Variant { id: UUID!  size: String  color: String  pricePaise: Int!  mrpPaise: Int!  inStock: Boolean! }
+type Variant { id: UUID!  size: String  color: String  pricePaise: Int!  mrpPaise: Int! }  # inStock arrives with inventory (Phase 5)
 type Product { id: UUID!  title: String!  description: String  vendor: Vendor  fabric: String
                gender: String!  images: [ProductImage!]!  variants: [Variant!]!
-               minPricePaise: Int!  returnPolicy: String  buyable: Boolean!  externalUrl: String }
+               minPricePaise: Int!  brandName: String  returnable: Boolean!  returnWindowDays: Int
+               buyable: Boolean!  externalUrl: String }
 
 type FeedBatch { slateId: UUID!  products: [Product!]!  category: String  explanation: String }
 
@@ -135,8 +136,9 @@ type Order { id: UUID!  number: String!  status: OrderStatus!  paymentMethod: Pa
 type PaymentIntent { provider: String!  razorpayOrderId: String!  amountPaise: Int!  keyId: String! }
 type OrderPlacePayload { orders: [Order!]!  payment: PaymentIntent }   # payment only for ONLINE
 
-input FeedInput { gender: Gender  minPricePaise: Int  maxPricePaise: Int  fabric: [String!]
-                  categories: [String!]  vendorIds: [UUID!]  source: String  closetId: UUID }
+enum ProductGender { WOMEN MEN UNISEX }   # what a product is for; the profile `Gender` enum above is the person's
+input FeedInput { gender: ProductGender  minPricePaise: Int  maxPricePaise: Int  fabric: [String!]
+                  categories: [String!]  vendorIds: [UUID!]  source: String }   # closetId arrives with closets (Phase 4)
 input SwipeInput { productId: UUID!  action: SwipeAction!  dwellMs: Int  slateId: UUID
                    position: Int  clientEventId: UUID! }
 input CompleteSignUpInput { termsVersion: String!  privacyVersion: String!  firstName: String = "" }

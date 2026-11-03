@@ -13,6 +13,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",  # GinIndex and pgvector's HnswIndex refuse to work without it
     "corsheaders",
     "strawberry_django",
     "shazlo.core",
