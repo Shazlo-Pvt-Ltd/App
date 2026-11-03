@@ -1,7 +1,22 @@
+import uuid
+from typing import Any
+
 import factory
 from factory.django import DjangoModelFactory
 
 from shazlo.catalog.models import EMBEDDING_DIMENSIONS, CatalogItem, ProductEmbedding
+
+
+def variant(price_paise: int = 79900, **extra: Any) -> dict[str, Any]:
+    """One entry for CatalogItem.variants, with a fresh id."""
+    return {
+        "id": str(uuid.uuid4()),
+        "size": "M",
+        "color": "Red",
+        "price_paise": price_paise,
+        "mrp_paise": price_paise,
+        **extra,
+    }
 
 
 def unit_vector(position: int) -> list[float]:

@@ -22,6 +22,7 @@ INSTALLED_APPS = [
     "shazlo.auth",
     "shazlo.catalog",
     "shazlo.feed",
+    "shazlo.closets",
     "shazlo.orders",
 ]
 

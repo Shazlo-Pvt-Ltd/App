@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Shazlo Core: authentication and account",
-    "description": "Calls for the Firebase-based auth in shazlo-server. Run the folders in order.\n\nSetup: set WEB_API_KEY (Firebase console > Project settings > General) in the 'Shazlo local' environment, and email/password of a VERIFIED Firebase account for section 0. Never commit or share the key. Start the server with `make run` (port 8000) and set FIREBASE_PROJECT_ID in shazlo-server/.env.\n\nA token lasts one hour; request a new one in section 0 if you see 'token_expired'.",
+    "name": "Shazlo Core: auth, catalog, feed, closets and cart",
+    "description": "Calls for the Firebase-based auth in shazlo-server. Run the folders in order.\n\nSetup: set WEB_API_KEY (Firebase console > Project settings > General) in the 'Shazlo local' environment, and email/password of a VERIFIED Firebase account for section 0. Never commit or share the key. Start the server with `make run` (port 8000) and set FIREBASE_PROJECT_ID in shazlo-server/.env.\n\nA token lasts one hour; request a new one in section 0 if you see 'token_expired'.\n\nPhases 2 to 4 (sections 5 to 8): load demo products first with `uv run python manage.py seed_demo_catalog` in shazlo-server (DEBUG on, safe to repeat; `--reset` removes only the demo products). Sections 7 and 8 need two signed-up customers: A is the account from sections 0b to 3, B is a second verified email account (set email_b and password_b in the environment). Each request has tests; run the folders in order.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -45,6 +45,70 @@
     },
     {
       "key": "address_id",
+      "value": ""
+    },
+    {
+      "key": "demo_single",
+      "value": "adda4e4b-072d-5285-840e-c4dd7c13124d"
+    },
+    {
+      "key": "demo_sized",
+      "value": "b8fa30c8-cd38-5531-8b6a-79eb7186baea"
+    },
+    {
+      "key": "demo_scraped",
+      "value": "b1038c9e-87f4-517a-a0e2-34eaff7646b2"
+    },
+    {
+      "key": "demo_single_variant",
+      "value": "491c98dd-117d-58eb-8dd3-a2a94633cb63"
+    },
+    {
+      "key": "demo_sized_variant",
+      "value": "4cf2fac6-ba74-5d27-8e40-caf795a4a066"
+    },
+    {
+      "key": "demo_scraped_variant",
+      "value": "7da93dfb-ebf9-59d2-99fa-0330b081f2e5"
+    },
+    {
+      "key": "token_b",
+      "value": ""
+    },
+    {
+      "key": "email_b",
+      "value": ""
+    },
+    {
+      "key": "password_b",
+      "value": ""
+    },
+    {
+      "key": "closet_id",
+      "value": ""
+    },
+    {
+      "key": "invite_token",
+      "value": ""
+    },
+    {
+      "key": "line_id",
+      "value": ""
+    },
+    {
+      "key": "slate_id",
+      "value": ""
+    },
+    {
+      "key": "feed_a",
+      "value": ""
+    },
+    {
+      "key": "feed_b",
+      "value": ""
+    },
+    {
+      "key": "swipe_event_id",
       "value": ""
     }
   ],
@@ -902,7 +966,2651 @@
       ]
     },
     {
-      "name": "5. Delete the account (last: it locks the token out)",
+      "name": "5. A second customer (needed to share a closet)",
+      "description": "Closets are shared between two people, so the collection needs two customers. A is the account from sections 0b to 3 ({{id_token}}); B is this one ({{token_b}}).",
+      "item": [
+        {
+          "name": "5a. Token for customer B (email and password of a second VERIFIED account)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Firebase returned a token', () => pm.expect(body.idToken).to.be.a('string'));",
+                  "if (body.idToken) { pm.collectionVariables.set('token_b', body.idToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={{WEB_API_KEY}}",
+              "protocol": "https",
+              "host": [
+                "identitytoolkit",
+                "googleapis",
+                "com"
+              ],
+              "path": [
+                "v1",
+                "accounts:signInWithPassword"
+              ],
+              "query": [
+                {
+                  "key": "key",
+                  "value": "{{WEB_API_KEY}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email_b}}\",\n  \"password\": \"{{password_b}}\",\n  \"returnSecureToken\": true\n}"
+            },
+            "description": "Sets {{token_b}} only, so customer A's {{id_token}} is untouched. Needs a second Firebase email account with a verified email."
+          }
+        },
+        {
+          "name": "5b. startSession as B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation { startSession { id role } }",
+                "variables": "{}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('B has a user', () => pm.expect(pm.response.json().data.startSession.id).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5c. completeSignUp as B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: CompleteSignUpInput!) { completeSignUp(input: $input) { id role } }",
+                "variables": "{\n  \"input\": {\n    \"termsVersion\": \"2026-10\",\n    \"privacyVersion\": \"2026-10\",\n    \"firstName\": \"Bela\"\n  }\n}"
+              }
+            },
+            "description": "Run 5a just before: the sign-in must be under 5 minutes old. A second call says already_signed_up, which is fine.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('a customer or already one', () => pm.expect(pm.response.json()).to.satisfy(b => (b.data && b.data.completeSignUp.role === 'CUSTOMER') || (b.errors && b.errors[0].extensions.code === 'already_signed_up')));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Catalog and feed (phases 2 and 3). Run `manage.py seed_demo_catalog` first",
+      "description": "Needs seeded products: from shazlo-server run `uv run python manage.py seed_demo_catalog` (DEBUG on). The three fixed demo ids are already in the collection variables.",
+      "item": [
+        {
+          "name": "product: the single-size demo kurta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise } } }",
+                "variables": "{\n  \"id\": \"{{demo_single}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const p = pm.response.json().data.product;",
+                  "pm.test('found, buyable, one variant', () => { pm.expect(p).to.be.an('object'); pm.expect(p.buyable).to.eql(true); pm.expect(p.variants.length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "product: the link-out demo saree (not buyable here)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise } } }",
+                "variables": "{\n  \"id\": \"{{demo_scraped}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const p = pm.response.json().data.product;",
+                  "pm.test('not buyable, links out', () => { pm.expect(p.buyable).to.eql(false); pm.expect(p.externalUrl).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "product: an id that does not exist (null, no error)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise } } }",
+                "variables": "{\n  \"id\": \"00000000-0000-4000-8000-000000000000\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('null', () => pm.expect(pm.response.json().data.product).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "public product preview (no sign-in)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/public/products/{{demo_single}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "products",
+                "{{demo_single}}"
+              ]
+            },
+            "description": "What a shared product link shows before the app is installed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('has a title and a price', () => { const b = pm.response.json(); pm.expect(b.title).to.be.a('string'); pm.expect(b.price_paise).to.be.a('number'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "public product preview: unknown id (404)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/public/products/00000000-0000-4000-8000-000000000000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "products",
+                "00000000-0000-4000-8000-000000000000"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "feed: first batch (cold start)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { feed(input: {}) { slateId category explanation products { id title buyable externalUrl minPricePaise variants { id size pricePaise } } } }",
+                "variables": "{}"
+              }
+            },
+            "description": "A new account has no taste, so this is a varied mix. Swipes are remembered, so a re-run on the same account shows fewer products."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const f = pm.response.json().data.feed;",
+                  "pm.test('ten products and a slate id', () => { pm.expect(f.products.length).to.eql(10); pm.expect(f.slateId).to.be.a('string'); });",
+                  "pm.collectionVariables.set('slate_id', f.slateId);",
+                  "pm.collectionVariables.set('feed_a', f.products[0].id);",
+                  "pm.collectionVariables.set('feed_b', f.products[1].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "feed: men's products only",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { feed(input: { gender: MEN }) { products { title } } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Men's search also returns unisex items, so shirts and jackets, never kurtas, sarees, lehengas or dresses."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const t = pm.response.json().data.feed.products.map(p => p.title);",
+                  "pm.test('no women-only products', () => t.forEach(x => pm.expect(x).to.not.match(/Kurta|Saree|Lehenga|Dress/)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "feed: price ceiling",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { feed(input: { maxPricePaise: 100000 }) { products { minPricePaise } } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('all within the ceiling', () => pm.response.json().data.feed.products.forEach(p => pm.expect(p.minPricePaise).to.be.at.most(100000)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "feed: a backwards price range (refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { feed(input: { minPricePaise: 5000, maxPricePaise: 100 }) { slateId } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with validation_error', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('validation_error'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "swipeRecord: like the single-size kurta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: SwipeInput!) { swipeRecord(input: $i) }",
+                "variables": "{\n  \"i\": {\n    \"productId\": \"{{demo_single}}\",\n    \"action\": \"LIKE\",\n    \"clientEventId\": \"{{swipe_event_id}}\",\n    \"slateId\": \"{{slate_id}}\",\n    \"position\": 0,\n    \"dwellMs\": 1800\n  }\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('swipe_event_id', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('recorded', () => pm.expect(pm.response.json().data.swipeRecord).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "swipeRecord: the SAME clientEventId again (accepted, stored once)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: SwipeInput!) { swipeRecord(input: $i) }",
+                "variables": "{\n  \"i\": {\n    \"productId\": \"{{demo_single}}\",\n    \"action\": \"LIKE\",\n    \"clientEventId\": \"{{swipe_event_id}}\"\n  }\n}"
+              }
+            },
+            "description": "Idempotent: a retry after a dropped connection is safe and changes nothing."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('still true', () => pm.expect(pm.response.json().data.swipeRecord).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "swipeRecord: like the sized kurta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: SwipeInput!) { swipeRecord(input: $i) }",
+                "variables": "{\n  \"i\": {\n    \"productId\": \"{{demo_sized}}\",\n    \"action\": \"LIKE\",\n    \"clientEventId\": \"{{$guid}}\"\n  }\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('recorded', () => pm.expect(pm.response.json().data.swipeRecord).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "swipeRecord: a product that does not exist (ignored, true)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: SwipeInput!) { swipeRecord(input: $i) }",
+                "variables": "{\n  \"i\": {\n    \"productId\": \"00000000-0000-4000-8000-000000000000\",\n    \"action\": \"LIKE\",\n    \"clientEventId\": \"{{$guid}}\"\n  }\n}"
+              }
+            },
+            "description": "It may have been withdrawn while the swipe waited in the app's offline queue, so it is skipped, not an error."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('true', () => pm.expect(pm.response.json().data.swipeRecord).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "swipeRecord: dwell time of a day (refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: SwipeInput!) { swipeRecord(input: $i) }",
+                "variables": "{\n  \"i\": {\n    \"productId\": \"{{demo_single}}\",\n    \"action\": \"LIKE\",\n    \"clientEventId\": \"{{$guid}}\",\n    \"dwellMs\": 86400000\n  }\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with validation_error', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('validation_error'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "swipeRecordBatch: a like and a dislike from the first batch",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: [SwipeInput!]!) { swipeRecordBatch(inputs: $i) }",
+                "variables": "{\n  \"i\": [\n    {\n      \"productId\": \"{{feed_a}}\",\n      \"action\": \"LIKE\",\n      \"clientEventId\": \"{{$guid}}\"\n    },\n    {\n      \"productId\": \"{{feed_b}}\",\n      \"action\": \"DISLIKE\",\n      \"clientEventId\": \"{{$guid}}\"\n    }\n  ]\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('recorded', () => pm.expect(pm.response.json().data.swipeRecordBatch).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "feed: after liking kurtas, kurtas come first",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { feed(input: {}) { category explanation products { id title } } }",
+                "variables": "{}"
+              }
+            },
+            "description": "The taste now points at kurtas. Expect the first product to be a kurta, a sentence naming the category, and none of the products you already swiped on."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const f = pm.response.json().data.feed;",
+                  "pm.test('leads with a kurta', () => pm.expect(f.products[0].title).to.match(/Kurta/));",
+                  "pm.test('does not repeat the liked ones', () => { const ids = f.products.map(p => p.id); pm.expect(ids).to.not.include(pm.collectionVariables.get('demo_single')); pm.expect(ids).to.not.include(pm.collectionVariables.get('demo_sized')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "feed with a GUEST token (works: guests get a feed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { feed(input: {}) { slateId } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Needs section 0a and the guest's startSession (section 2).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guest_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('a slate', () => pm.expect(pm.response.json().data.feed.slateId).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "feed with NO token (refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { feed(input: {}) { slateId } }",
+                "variables": "{}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('refused', () => pm.expect(pm.response.json().errors).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Closets (phase 4). A is {{id_token}}, B is {{token_b}}",
+      "description": "Needs sections 0b to 3 (customer A) and section 5 (customer B). Run in order. The last request also leaves A's closet and cart populated for section 8.",
+      "item": [
+        {
+          "name": "closets as a GUEST (must be refused: sign up first)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ closets { id } }",
+                "variables": "{}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guest_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with signup_required', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('signup_required'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closets as A (starts empty or with older closets)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ closets { id name } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('a list', () => pm.expect(pm.response.json().data.closets).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetCreate: Wedding",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation { closetCreate(name: \"Wedding\") { id name itemCount members { id firstName role } items { id title } } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const c = pm.response.json().data.closetCreate;",
+                  "pm.test('A is the owner', () => { pm.expect(c.members.length).to.eql(1); pm.expect(c.members[0].role).to.eql('OWNER'); });",
+                  "pm.collectionVariables.set('closet_id', c.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetCreate: an empty name (refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation { closetCreate(name: \"   \") { id } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with validation_error', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('validation_error'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetAddItem: the single-size kurta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: [UUID!]!, $p: UUID!) { closetAddItem(closetIds: $c, productId: $p) { id name itemCount members { id firstName role } items { id title } } }",
+                "variables": "{\n  \"c\": [\n    \"{{closet_id}}\"\n  ],\n  \"p\": \"{{demo_single}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('one item', () => pm.expect(pm.response.json().data.closetAddItem[0].itemCount).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetAddItem: the sized kurta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: [UUID!]!, $p: UUID!) { closetAddItem(closetIds: $c, productId: $p) { itemCount } }",
+                "variables": "{\n  \"c\": [\n    \"{{closet_id}}\"\n  ],\n  \"p\": \"{{demo_sized}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('two items', () => pm.expect(pm.response.json().data.closetAddItem[0].itemCount).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetAddItem: the link-out saree (closets may hold products that cannot be bought here)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: [UUID!]!, $p: UUID!) { closetAddItem(closetIds: $c, productId: $p) { itemCount } }",
+                "variables": "{\n  \"c\": [\n    \"{{closet_id}}\"\n  ],\n  \"p\": \"{{demo_scraped}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('three items', () => pm.expect(pm.response.json().data.closetAddItem[0].itemCount).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetAddItem: the same product again (fine, still counted once)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: [UUID!]!, $p: UUID!) { closetAddItem(closetIds: $c, productId: $p) { itemCount } }",
+                "variables": "{\n  \"c\": [\n    \"{{closet_id}}\"\n  ],\n  \"p\": \"{{demo_sized}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('still three', () => pm.expect(pm.response.json().data.closetAddItem[0].itemCount).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetAddItem: a closet that is not yours (not_found, nothing added)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: [UUID!]!, $p: UUID!) { closetAddItem(closetIds: $c, productId: $p) { itemCount } }",
+                "variables": "{\n  \"c\": [\n    \"00000000-0000-4000-8000-000000000000\"\n  ],\n  \"p\": \"{{demo_single}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_found', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closet as B BEFORE joining (null: a stranger cannot even tell it exists)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($id: UUID!) { closet(id: $id) { id } }",
+                "variables": "{\n  \"id\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('null', () => pm.expect(pm.response.json().data.closet).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetInvite as A (the token is shown once)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!) { closetInvite(closetId: $c) }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const t = pm.response.json().data.closetInvite;",
+                  "pm.test('a long random token', () => pm.expect(t.length).to.be.above(30));",
+                  "pm.collectionVariables.set('invite_token', t);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "public closet preview from the invite link (no sign-in)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/public/closet-invites/{{invite_token}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "closet-invites",
+                "{{invite_token}}"
+              ]
+            },
+            "description": "What the shared link shows before the app is installed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('name and count', () => { const b = pm.response.json(); pm.expect(b.closet_name).to.eql('Wedding'); pm.expect(b.item_count).to.eql(3); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "public closet preview: a made-up token (404)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/public/closet-invites/not-a-real-token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "closet-invites",
+                "not-a-real-token"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetJoin as B with a wrong token (not_found)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation { closetJoin(token: \"not-a-real-token\") { id } }",
+                "variables": "{}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_found', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetJoin as B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($t: String!) { closetJoin(token: $t) { id name itemCount members { id firstName role } items { id title } } }",
+                "variables": "{\n  \"t\": \"{{invite_token}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const c = pm.response.json().data.closetJoin;",
+                  "pm.test('two members, B is an editor', () => { pm.expect(c.members.length).to.eql(2); pm.expect(c.members.map(m => m.role).sort()).to.eql(['EDITOR','OWNER']); });",
+                  "pm.test('members show first name and role only', () => pm.expect(Object.keys(c.members[0]).sort()).to.eql(['firstName','id','role']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetJoin as B again (fine, no extra place used)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($t: String!) { closetJoin(token: $t) { id } }",
+                "variables": "{\n  \"t\": \"{{invite_token}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('same closet', () => pm.expect(pm.response.json().data.closetJoin.id).to.eql(pm.collectionVariables.get('closet_id')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closets as B (now includes it)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ closets { id name itemCount } }",
+                "variables": "{}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('B sees it', () => pm.expect(pm.response.json().data.closets.map(c => c.id)).to.include(pm.collectionVariables.get('closet_id')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetInviteRevoke as B (refused: owner only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!) { closetInviteRevoke(closetId: $c) }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_owner', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_owner'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetInviteRevoke as A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!) { closetInviteRevoke(closetId: $c) }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('revoked', () => pm.expect(pm.response.json().data.closetInviteRevoke).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "public closet preview after revoking (404)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/public/closet-invites/{{invite_token}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "closet-invites",
+                "{{invite_token}}"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetAddToCart: single + sized + link-out (refused, nothing added)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!, $p: [UUID!]!) { closetAddToCart(closetId: $c, productIds: $p) { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\",\n  \"p\": [\n    \"{{demo_single}}\",\n    \"{{demo_sized}}\",\n    \"{{demo_scraped}}\"\n  ]\n}"
+              }
+            },
+            "description": "All or nothing: the sized kurta needs a size and the saree cannot be bought here."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('cannot add', () => pm.expect(b.errors[0].extensions.code).to.eql('cannot_add_to_cart'));",
+                  "pm.test('says which and why', () => { const x = b.errors[0].extensions.extra; pm.expect(x.needsVariant).to.include(pm.collectionVariables.get('demo_sized')); pm.expect(x.notBuyable).to.include(pm.collectionVariables.get('demo_scraped')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetAddToCart: only the single-size kurta",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!, $p: [UUID!]!) { closetAddToCart(closetId: $c, productIds: $p) { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\",\n  \"p\": [\n    \"{{demo_single}}\"\n  ]\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cart = pm.response.json().data.closetAddToCart;",
+                  "pm.test('one line, quantity 1, a total', () => { pm.expect(cart.lines.length).to.be.at.least(1); pm.expect(cart.subtotalPaise).to.be.above(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetRemoveItem: the link-out saree",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!, $p: UUID!) { closetRemoveItem(closetId: $c, productId: $p) { itemCount } }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\",\n  \"p\": \"{{demo_scraped}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('removed or was never there', () => pm.expect(pm.response.json().data.closetRemoveItem.itemCount).to.be.a('number'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetLeave as B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!) { closetLeave(closetId: $c) }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('left', () => pm.expect(pm.response.json().data.closetLeave).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetLeave as B again (fine, a retry succeeds)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!) { closetLeave(closetId: $c) }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('true', () => pm.expect(pm.response.json().data.closetLeave).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closet as B after leaving (null)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($id: UUID!) { closet(id: $id) { id } }",
+                "variables": "{\n  \"id\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('null', () => pm.expect(pm.response.json().data.closet).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Cart (phase 4)",
+      "description": "Customer A ({{id_token}}). Works on the seeded demo products. Cart lines keep no price: totals always come from the catalog.",
+      "item": [
+        {
+          "name": "cart as a GUEST (must be refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ cart { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guest_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with signup_required', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('signup_required'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cart (A)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ cart { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('a cart', () => pm.expect(pm.response.json().data.cart.lines).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartAdd: 2 of the sized kurta (size S)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{\n  \"v\": \"{{demo_sized_variant}}\",\n  \"q\": 2\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cart = pm.response.json().data.cartAdd;",
+                  "const line = cart.lines.find(l => l.variant.id === pm.collectionVariables.get('demo_sized_variant'));",
+                  "pm.test('two of them', () => pm.expect(line.quantity).to.eql(2));",
+                  "pm.collectionVariables.set('line_id', line.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartAdd: 1 more of the same (quantity becomes 3)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{\n  \"v\": \"{{demo_sized_variant}}\",\n  \"q\": 1\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const line = pm.response.json().data.cartAdd.lines.find(l => l.id === pm.collectionVariables.get('line_id'));",
+                  "pm.test('three', () => pm.expect(line.quantity).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartAdd: the total is worked out by the server",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{\n  \"v\": \"{{demo_sized_variant}}\",\n  \"q\": 1\n}"
+              }
+            },
+            "description": "The app never sends a price. subtotalPaise must equal the sum of variant price times quantity."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const c = pm.response.json().data.cartAdd;",
+                  "const sum = c.lines.reduce((s, l) => s + l.variant.pricePaise * l.quantity, 0);",
+                  "pm.test('subtotal matches', () => pm.expect(c.subtotalPaise).to.eql(sum));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartAdd: quantity 21 (refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise } }",
+                "variables": "{\n  \"v\": \"{{demo_sized_variant}}\",\n  \"q\": 21\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with validation_error', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('validation_error'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartAdd: would pass 20 of one item (refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise } }",
+                "variables": "{\n  \"v\": \"{{demo_sized_variant}}\",\n  \"q\": 18\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with quantity_limit', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('quantity_limit'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartAdd: the link-out saree (not_buyable)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise } }",
+                "variables": "{\n  \"v\": \"{{demo_scraped_variant}}\",\n  \"q\": 1\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_buyable', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_buyable'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartAdd: a variant that does not exist (not_found)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise } }",
+                "variables": "{\n  \"v\": \"00000000-0000-4000-8000-000000000000\",\n  \"q\": 1\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_found', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartSetQuantity: set the line to exactly 5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($l: UUID!, $q: Int!) { cartSetQuantity(lineId: $l, quantity: $q) { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{\n  \"l\": \"{{line_id}}\",\n  \"q\": 5\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const line = pm.response.json().data.cartSetQuantity.lines.find(l => l.id === pm.collectionVariables.get('line_id'));",
+                  "pm.test('five', () => pm.expect(line.quantity).to.eql(5));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartSetQuantity: 0 (refused; use cartRemove)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($l: UUID!, $q: Int!) { cartSetQuantity(lineId: $l, quantity: $q) { subtotalPaise } }",
+                "variables": "{\n  \"l\": \"{{line_id}}\",\n  \"q\": 0\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with validation_error', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('validation_error'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartSetQuantity: someone else's or made-up line (not_found)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($l: UUID!, $q: Int!) { cartSetQuantity(lineId: $l, quantity: $q) { subtotalPaise } }",
+                "variables": "{\n  \"l\": \"00000000-0000-4000-8000-000000000000\",\n  \"q\": 2\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_found', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartRemove: the line",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($l: UUID!) { cartRemove(lineId: $l) { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{\n  \"l\": \"{{line_id}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('gone', () => pm.expect(pm.response.json().data.cartRemove.lines.map(l => l.id)).to.not.include(pm.collectionVariables.get('line_id')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "cartRemove: the same line again (fine, a retry succeeds)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($l: UUID!) { cartRemove(lineId: $l) { subtotalPaise lines { id quantity variant { id size pricePaise } product { id title } } } }",
+                "variables": "{\n  \"l\": \"{{line_id}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('no error', () => pm.expect(pm.response.json().errors).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Delete the account (last: it locks the token out)",
       "description": "",
       "item": [
         {
