@@ -1,3 +1,5 @@
+from kombu import Queue
+
 from config.env import env
 
 # Broker lives on redis-state (noeviction): queued tasks must never be evicted.
@@ -10,4 +12,27 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_TIMEZONE = "Asia/Kolkata"
-CELERY_BEAT_SCHEDULE: dict = {}
+
+# Three queues, so a slow kind of job cannot hold up an urgent one. Production runs a worker
+# for default and notifications, and a separate one for embeddings (deploy/docker-compose.prod.yml).
+#   default        everything not routed elsewhere (timers, sweeps, webhook follow-ups)
+#   notifications  push messages to customers
+#   embeddings     calls to the embedding service, which can be slow or unavailable
+CELERY_TASK_DEFAULT_QUEUE = "default"
+CELERY_TASK_QUEUES = (Queue("default"), Queue("notifications"), Queue("embeddings"))
+CELERY_TASK_ROUTES = {
+    "shazlo.catalog.tasks.embed_product": {"queue": "embeddings"},
+}
+
+# Rules for every task (they are acknowledged late and redelivered if a worker dies):
+# - safe to run twice: check the current state first, and write with a guard or a constraint;
+# - give a time limit and retry with backoff only on errors that may pass (not on bad input);
+# - queue it with transaction.on_commit, so it can never run before the data it needs exists;
+# - something that must happen (not just "would be nice") also needs a sweep that finds what
+#   was missed, because a queued message can be lost.
+CELERY_BEAT_SCHEDULE = {
+    "finish-pending-firebase-deletions": {
+        "task": "shazlo.auth.tasks.sweep_firebase_deletions",
+        "schedule": 600.0,  # seconds
+    },
+}

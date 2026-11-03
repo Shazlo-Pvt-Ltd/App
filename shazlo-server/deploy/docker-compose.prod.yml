@@ -20,7 +20,12 @@ services:
 
   worker:
     <<: *app
-    command: ["celery", "-A", "config", "worker", "--loglevel=INFO"]
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "default,notifications"]
+
+  # Its own worker: a slow or failing embedding service must not delay timers or push messages.
+  worker-embeddings:
+    <<: *app
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "embeddings", "--concurrency=2"]
 
   beat:
     <<: *app

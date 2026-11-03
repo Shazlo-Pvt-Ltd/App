@@ -46,7 +46,7 @@ Not in this phase: the signed HTTP endpoints that let the vendor-admin service c
 | # | Commit | Contents | You review |
 | --- | --- | --- | --- |
 | 0 | Plan | This document | The plan and the defaults above |
-| 1 | Celery flow | Worker and beat in the local compose; queues (`default`, `notifications`, `embeddings`); beat schedule wired for the deletion sweep; remove the broken `consume_swipes` service from the production compose; task conventions; a test with a real worker | Compose and settings |
+| 1 | Celery flow | Three queues (`default`, `notifications`, `embeddings`) with routing; a beat schedule with the Firebase deletion sweep every 10 minutes (new task `shazlo/auth/tasks.py`); one log line per task run; `make worker` runs every queue locally (`WORKER_POOL=solo` on Windows); production gets a separate `worker-embeddings`; tests for the configuration and a real worker running a real task. Local workers run natively, not in the local compose (see the commit note) | Settings, tasks, compose, tests |
 | 2 | Pure logic | State machine, money maths, stock maths, golden tests | Rules and numbers |
 | 3 | Models | `Inventory`, `StockReservation`, `Order`, `OrderItem`, `OrderStatusEvent`, `OutboxEvent`, migration, constraint tests | Tables and constraints |
 | 4 | Stock | `stock_set`, reserve, release, commit services; demo stock in the seed; **concurrency test** | Locking |

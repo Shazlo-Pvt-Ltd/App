@@ -1,0 +1,75 @@
+"""The Celery set-up: queues, routing, the beat schedule and the per-task log line."""
+
+import logging
+
+import pytest
+from celery import Celery, shared_task
+
+from config.celery import app
+
+
+def registered_tasks() -> set[str]:
+    app.loader.import_default_modules()
+    return set(app.tasks)
+
+
+def test_there_are_three_queues() -> None:
+    assert {q.name for q in app.conf.task_queues} == {"default", "notifications", "embeddings"}
+    assert app.conf.task_default_queue == "default"
+
+
+def test_embedding_jobs_go_to_their_own_queue_and_everything_else_to_default() -> None:
+    route = app.amqp.router.route
+    assert route({}, "shazlo.catalog.tasks.embed_product")["queue"].name == "embeddings"
+    assert route({}, "shazlo.auth.tasks.sweep_firebase_deletions")["queue"].name == "default"
+
+
+def test_every_route_and_schedule_entry_names_a_task_that_exists() -> None:
+    tasks = registered_tasks()
+    for name in app.conf.task_routes:
+        assert name in tasks, f"route for a task that does not exist: {name}"
+    for entry in app.conf.beat_schedule.values():
+        assert entry["task"] in tasks, f"scheduled task that does not exist: {entry['task']}"
+
+
+def test_the_firebase_deletion_sweep_runs_every_ten_minutes() -> None:
+    entry = app.conf.beat_schedule["finish-pending-firebase-deletions"]
+    assert entry["schedule"] == 600.0
+
+
+@shared_task
+def _ok() -> str:
+    return "fine"
+
+
+@shared_task
+def _broken() -> None:
+    raise ValueError("boom")
+
+
+def messages(caplog: pytest.LogCaptureFixture, logger: str = "shazlo.tasks") -> list[dict]:
+    return [r.msg for r in caplog.records if r.name == logger and isinstance(r.msg, dict)]
+
+
+def test_a_task_that_succeeds_logs_its_name_outcome_and_duration(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO):
+        _ok.apply()
+    (line,) = [m for m in messages(caplog) if m.get("task", "").endswith("_ok")]
+    assert line["outcome"] == "succeeded"
+    assert isinstance(line["duration_ms"], int)
+    assert line["task_id"]
+
+
+def test_a_task_that_fails_logs_the_error_type(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        _broken.apply()
+    (line,) = [m for m in messages(caplog) if m.get("task", "").endswith("_broken")]
+    assert line["outcome"] == "failed"
+    assert line["error"] == "ValueError"
+
+
+def test_the_celery_app_in_use_is_the_projects_one() -> None:
+    assert isinstance(app, Celery)
+    assert app.main == "shazlo"
