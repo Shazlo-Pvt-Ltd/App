@@ -65,3 +65,15 @@ Not in this phase: the signed HTTP endpoints that let the vendor-admin service c
 - A price can change between cart and order: the order stores the catalog version it was priced at.
 - The `order` swipe touches the feed's taste code: it gets its own test.
 - The pull request will be large. The checkpoints exist so each commit can be read on its own.
+
+## 7. Rules fixed in checkpoint 2 (please confirm; each is one line to change)
+
+1. **Who may move an order where** is the table in `shazlo/orders/states.py`, repeated in `tests/test_states.py`. Customer: cancel from `placed` or `confirmed`, ask for a return after `delivered`. Vendor: confirm, ship, cancel, decide a return. Admin: all vendor steps plus `delivered` and refunds. System (timers, webhook): auto-cancel `placed`, finish a refund.
+2. **No way out after `shipped` except `delivered`.** A delivery that fails (customer refuses cash on delivery, wrong address) has no move yet. Decide whether `shipped -> cancelled` should exist, for admin only.
+3. **A declined return** puts the order back to `delivered`.
+4. **Online orders** can be confirmed only when paid. Cash and UPI on delivery can be confirmed at once.
+5. **Commission** is worked out once on the goods subtotal (not line by line, not on the delivery fee), rounded half up to the paisa. The vendor's net is the subtotal minus commission. The delivery fee is not the vendor's.
+6. **Delivery fee** applies once per order, so a cart with two vendors pays it twice (two deliveries). Starts at 0.
+7. **One vendor's lines must all carry the same commission rate.** If they differ (a rate change still travelling through the catalog copy) the pricing function refuses. Checkpoint 5 decides what the checkout does then.
+8. **Stock** can never be counted below what is reserved. An order is all or nothing: if any line is short, none is reserved, and every short line is reported.
+9. **Return window** is open to the second, `delivered_at + window days`. A product with a window of 0 cannot be returned.

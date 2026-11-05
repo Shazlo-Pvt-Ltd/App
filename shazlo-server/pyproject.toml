@@ -94,5 +94,12 @@ layers = [
 [[tool.importlinter.contracts]]
 name = "Pure logic stays framework free"
 type = "forbidden"
-source_modules = ["shazlo.feed.taste", "shazlo.feed.mix"]
+source_modules = [
+    "shazlo.feed.taste",
+    "shazlo.feed.mix",
+    "shazlo.orders.states",
+    "shazlo.orders.pricing",
+    "shazlo.orders.stock",
+    "shazlo.orders.numbers",
+]
 forbidden_modules = ["django", "strawberry", "strawberry_django", "redis", "celery", "ninja"]
