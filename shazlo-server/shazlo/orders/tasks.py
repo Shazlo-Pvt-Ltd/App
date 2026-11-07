@@ -9,8 +9,10 @@ import uuid
 
 from celery import shared_task
 
+from shazlo.integrations.fcm import FcmUnavailable
 from shazlo.integrations.razorpay import RazorpayUnavailable
-from shazlo.orders import online, timers
+from shazlo.orders import notifications, online, timers
+from shazlo.orders.notifications import Kind
 
 logger = logging.getLogger(__name__)
 
@@ -52,3 +54,22 @@ def release_orphan_reservations() -> None:
 def send_online_refund(refund_id: str) -> None:
     """Send an online refund to Razorpay. Safe to run twice; retries while Razorpay is down."""
     online.online_refund_send(uuid.UUID(refund_id))
+
+
+@shared_task(time_limit=60)
+def notify_order(order_id: str, kind: str) -> None:
+    """Tell the customer about an order event: queues one send_push per phone they have."""
+    notifications.fan_out(uuid.UUID(order_id), Kind(kind))
+
+
+@shared_task(
+    autoretry_for=(FcmUnavailable,),
+    retry_backoff=15,  # 15 s, 30 s, 1 min, ...
+    retry_backoff_max=900,
+    retry_jitter=True,
+    max_retries=6,  # a notification that is hours late is worse than none
+    time_limit=60,
+)
+def send_push(order_id: str, kind: str, device_id: str) -> None:
+    """One message to one phone. Retries while FCM is down; each phone retries on its own."""
+    notifications.send_to_device(uuid.UUID(order_id), Kind(kind), uuid.UUID(device_id))

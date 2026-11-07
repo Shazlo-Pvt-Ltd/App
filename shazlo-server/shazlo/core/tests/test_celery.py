@@ -24,6 +24,12 @@ def test_embedding_jobs_go_to_their_own_queue_and_everything_else_to_default() -
     assert route({}, "shazlo.auth.tasks.sweep_firebase_deletions")["queue"].name == "default"
 
 
+def test_push_messages_have_their_own_queue_so_a_backlog_elsewhere_cannot_delay_them() -> None:
+    route = app.amqp.router.route
+    assert route({}, "shazlo.orders.tasks.notify_order")["queue"].name == "notifications"
+    assert route({}, "shazlo.orders.tasks.send_push")["queue"].name == "notifications"
+
+
 def test_every_route_and_schedule_entry_names_a_task_that_exists() -> None:
     tasks = registered_tasks()
     for name in app.conf.task_routes:

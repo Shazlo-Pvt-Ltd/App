@@ -10,6 +10,7 @@ from django.test import Client
 from shazlo.auth.firebase import FetchedKeys, GoogleKeySource, get_verifier
 from shazlo.auth.tests import firebase_support
 from shazlo.core.redis import state
+from shazlo.orders.tests.fake_fcm import FakeFcm
 from shazlo.orders.tests.fake_razorpay import KEY_ID, WEBHOOK_SECRET, FakeRazorpay
 
 GraphQL = Callable[..., dict[str, Any]]
@@ -92,4 +93,12 @@ def razorpay(settings: Any, monkeypatch: pytest.MonkeyPatch) -> FakeRazorpay:
     settings.RAZORPAY_WEBHOOK_SECRET = WEBHOOK_SECRET
     fake = FakeRazorpay()
     monkeypatch.setattr("shazlo.orders.online.get_razorpay_client", lambda: fake)
+    return fake
+
+
+@pytest.fixture
+def fcm(monkeypatch: pytest.MonkeyPatch) -> FakeFcm:
+    """A fake Firebase Cloud Messaging in place of the real one (or the logging stand-in)."""
+    fake = FakeFcm()
+    monkeypatch.setattr("shazlo.orders.notifications.get_fcm_client", lambda: fake)
     return fake

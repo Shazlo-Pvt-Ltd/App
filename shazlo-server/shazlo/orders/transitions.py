@@ -29,6 +29,7 @@ from django.utils import timezone
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.inventory import stock_commit, stock_release
 from shazlo.orders.models import Order, OrderStatusEvent
+from shazlo.orders.notifications import Kind, notify_after_commit
 from shazlo.orders.outbox import outbox_add
 from shazlo.orders.payments import refund_for_cancelled_order
 from shazlo.orders.states import (
@@ -43,6 +44,19 @@ from shazlo.orders.states import (
 from shazlo.users.models import User
 
 MAX_REASON_LENGTH = 200
+
+# What the customer is told when an order makes each move. A move not listed says nothing.
+_NOTIFY: dict[tuple[OrderStatus, OrderStatus], Kind] = {
+    (OrderStatus.PLACED, OrderStatus.CONFIRMED): Kind.CONFIRMED,
+    (OrderStatus.CONFIRMED, OrderStatus.SHIPPED): Kind.SHIPPED,
+    (OrderStatus.SHIPPED, OrderStatus.DELIVERED): Kind.DELIVERED,
+    (OrderStatus.PLACED, OrderStatus.CANCELLED): Kind.CANCELLED,
+    (OrderStatus.CONFIRMED, OrderStatus.CANCELLED): Kind.CANCELLED,
+    (OrderStatus.DELIVERED, OrderStatus.RETURN_REQUESTED): Kind.RETURN_REQUESTED,
+    (OrderStatus.RETURN_REQUESTED, OrderStatus.RETURNED): Kind.RETURN_APPROVED,
+    (OrderStatus.RETURN_REQUESTED, OrderStatus.DELIVERED): Kind.RETURN_DECLINED,
+    (OrderStatus.RETURNED, OrderStatus.REFUNDED): Kind.REFUND_SENT,
+}
 
 
 def _not_found() -> ApplicationError:
@@ -114,6 +128,9 @@ def order_move(
             reason=reason,
         )
         outbox_add(order, "order.status_changed")
+        kind = _NOTIFY.get((current, to))
+        if kind is not None:
+            notify_after_commit(order, kind)
         return order
 
 

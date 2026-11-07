@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.models import Order, Refund
+from shazlo.orders.notifications import Kind, notify_after_commit
 from shazlo.orders.outbox import outbox_add
 from shazlo.orders.payments import refund_create, set_payment_status
 from shazlo.orders.states import Actor, OrderStatus, PaymentStatus, RefundStatus
@@ -96,6 +97,9 @@ def refund_process(
         )
 
         if OrderStatus(order.status) is OrderStatus.RETURNED:
-            # The returned goods have been paid for in full: the order is complete.
+            # The returned goods have been paid for in full: the order is complete (and the move
+            # to refunded tells the customer).
             order_move(order.pk, OrderStatus.REFUNDED, actor, actor_id=actor_id, now=when)
+        else:
+            notify_after_commit(order, Kind.REFUND_SENT)  # for example a cancelled paid order
         return refund

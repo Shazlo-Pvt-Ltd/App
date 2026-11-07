@@ -5,6 +5,7 @@ from typing import Any
 from django.conf import settings
 from django.core.checks import Error, register
 
+from shazlo.integrations.fcm import fcm_is_configured
 from shazlo.integrations.razorpay import online_payments_ready
 
 
@@ -21,6 +22,23 @@ def online_payments_are_configured(app_configs: Any, **kwargs: Any) -> list[Erro
                     "RAZORPAY_WEBHOOK_SECRET, or switch ONLINE_PAYMENTS_ENABLED off."
                 ),
                 id="orders.E001",
+            )
+        ]
+    return []
+
+
+@register()
+def push_is_configured(app_configs: Any, **kwargs: Any) -> list[Error]:
+    """USE_FCM on without a project and a service account would silently drop every message."""
+    if settings.USE_FCM and not fcm_is_configured():
+        return [
+            Error(
+                "USE_FCM is on but push cannot work.",
+                hint=(
+                    "Set FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_FILE, "
+                    "or turn USE_FCM off."
+                ),
+                id="orders.E002",
             )
         ]
     return []

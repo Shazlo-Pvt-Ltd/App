@@ -22,6 +22,8 @@ CELERY_TASK_DEFAULT_QUEUE = "default"
 CELERY_TASK_QUEUES = (Queue("default"), Queue("notifications"), Queue("embeddings"))
 CELERY_TASK_ROUTES = {
     "shazlo.catalog.tasks.embed_product": {"queue": "embeddings"},
+    "shazlo.orders.tasks.notify_order": {"queue": "notifications"},
+    "shazlo.orders.tasks.send_push": {"queue": "notifications"},
 }
 
 # Rules for every task (they are acknowledged late and redelivered if a worker dies):

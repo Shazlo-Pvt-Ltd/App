@@ -7,7 +7,7 @@ from django.core.checks import Error
 from django.core.management import call_command
 from django.core.management.base import SystemCheckError
 
-from shazlo.orders.checks import online_payments_are_configured
+from shazlo.orders.checks import online_payments_are_configured, push_is_configured
 
 
 def test_switched_off_there_is_nothing_to_check(settings: Any) -> None:
@@ -34,3 +34,22 @@ def test_the_server_refuses_to_start_misconfigured(settings: Any) -> None:
     settings.RAZORPAY_KEY_ID = ""
     with pytest.raises(SystemCheckError, match="orders.E001"):
         call_command("check")
+
+
+def test_push_switched_off_has_nothing_to_check(settings: Any) -> None:
+    settings.USE_FCM = False
+    assert push_is_configured(None) == []
+
+
+def test_push_switched_on_without_a_project_or_key_file_is_an_error(settings: Any) -> None:
+    settings.USE_FCM = True
+    settings.FIREBASE_SERVICE_ACCOUNT_FILE = ""
+    (error,) = push_is_configured(None)
+    assert error.id == "orders.E002"
+
+
+def test_push_switched_on_and_configured_is_fine(settings: Any) -> None:
+    settings.USE_FCM = True
+    settings.FIREBASE_PROJECT_ID = "shazlo-test"
+    settings.FIREBASE_SERVICE_ACCOUNT_FILE = "/secrets/key.json"
+    assert push_is_configured(None) == []

@@ -30,6 +30,7 @@ from shazlo.core.exceptions import ApplicationError
 from shazlo.integrations.razorpay import online_payments_ready
 from shazlo.orders.inventory import StockLocks, stock_check, stock_lock, stock_reserve
 from shazlo.orders.models import Cart, CartItem, Order, OrderItem, OrderStatusEvent
+from shazlo.orders.notifications import Kind, notify_after_commit
 from shazlo.orders.numbers import order_number
 from shazlo.orders.outbox import outbox_add
 from shazlo.orders.pricing import PricedLine, PricingError, price_order, split_by_vendor
@@ -304,4 +305,5 @@ def _create_order(
         expires_at=expires_at,
     )
     outbox_add(order, "order.placed", full=True)
+    notify_after_commit(order, Kind.PLACED)
     return order

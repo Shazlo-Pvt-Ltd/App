@@ -37,6 +37,7 @@ from shazlo.integrations.razorpay import (
     get_razorpay_client,
 )
 from shazlo.orders.models import Order, Payment, Refund, WebhookEvent
+from shazlo.orders.notifications import Kind, notify_after_commit
 from shazlo.orders.outbox import outbox_add
 from shazlo.orders.payments import refund_create, set_payment_status
 from shazlo.orders.refunds import refund_process
@@ -181,6 +182,8 @@ def payment_captured(
                 "payment.captured",
                 extra={"payment_id": str(locked.pk), "amount_paise": locked.amount_paise},
             )
+            if order.status != OrderStatus.CANCELLED.value:
+                notify_after_commit(order, Kind.PAYMENT_RECEIVED)
             if order.status == OrderStatus.CANCELLED.value:
                 # The timer cancelled it before the money arrived: send the money back.
                 logger.error(
