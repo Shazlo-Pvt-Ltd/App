@@ -4,45 +4,20 @@ These are the tests behind "two buyers cannot both get the last unit". Each thre
 database connection and its own transaction, as separate requests do.
 """
 
-import threading
 import uuid
 from collections.abc import Callable
-from typing import Any
 
 import pytest
-from django.db import connection, transaction
+from django.db import transaction
 
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.inventory import stock_lock, stock_reserve
 from shazlo.orders.models import Inventory, Order, StockReservation
 from shazlo.orders.tests.factories import InventoryFactory, OrderFactory
+from shazlo.orders.tests.parallel import in_parallel
 
 # transaction=True: the threads must see rows the test created, so they are really committed.
 pytestmark = pytest.mark.django_db(transaction=True)
-
-
-def in_parallel(jobs: list[Callable[[], Any]]) -> list[Any]:
-    """Run every job in its own thread, released together. A job's result, or the exception it
-    raised, ends up at the same position in the returned list."""
-    barrier = threading.Barrier(len(jobs))
-    results: list[Any] = [None] * len(jobs)
-
-    def run(index: int, job: Callable[[], Any]) -> None:
-        try:
-            barrier.wait(timeout=20)
-            results[index] = job()
-        except BaseException as error:  # noqa: BLE001 - the test inspects what happened
-            results[index] = error
-        finally:
-            connection.close()
-
-    threads = [threading.Thread(target=run, args=(i, job)) for i, job in enumerate(jobs)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=60)
-    assert not any(thread.is_alive() for thread in threads), "a thread is stuck (deadlock?)"
-    return results
 
 
 def reserver(order: Order, wanted: dict[uuid.UUID, int]) -> Callable[[], str]:

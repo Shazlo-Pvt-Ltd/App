@@ -95,6 +95,7 @@ from config.settings.firebase import *  # noqa: E402
 from config.settings.integrations import *  # noqa: E402
 from config.settings.internal import *  # noqa: E402
 from config.settings.observability import *  # noqa: E402
+from config.settings.orders import *  # noqa: E402
 from config.settings.rate_limit import *  # noqa: E402
 from config.settings.redis import *  # noqa: E402
 from config.settings.storages import *  # noqa: E402
