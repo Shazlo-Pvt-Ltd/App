@@ -21,6 +21,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 
 from shazlo.catalog.models import EMBEDDING_DIMENSIONS, CatalogItem, ProductEmbedding
+from shazlo.orders.models import Inventory
 
 NAMESPACE = uuid.UUID("6f3b2a10-5e7d-4c1a-9b8e-2d4f6a8c0e11")
 MODEL_VERSION = "demo-v1"
@@ -47,6 +48,11 @@ FIXED = {
     "sized": "sizes S, M and L: closetAddToCart reports needsVariant",
     "scraped": "link-out only: cannot be bought here",
 }
+
+
+# Units on hand for the fixed products, so every stock case can be tried by hand:
+# "single" has a few, "sized" has S nearly gone, M plenty and L sold out.
+FIXED_STOCK = {("single", "M"): 5, ("sized", "S"): 2, ("sized", "M"): 5, ("sized", "L"): 0}
 
 
 def demo_id(key: str) -> uuid.UUID:
@@ -129,6 +135,7 @@ class Command(BaseCommand):
     def _seed(self, count: int) -> None:
         rng = random.Random(42)  # noqa: S311 - repeatable demo data
         centres = {c[0]: _direction(rng) for c in CATEGORIES}
+        stock_rng = random.Random(99)  # noqa: S311 - its own generator: stock never shifts the rest
         vendor_ids = [demo_id(f"vendor:{name}") for name in VENDORS]
         for spec in build_specs(count):
             slug, name, gender, fabrics = spec.category
@@ -186,3 +193,11 @@ class Command(BaseCommand):
                     "source_image_url": str(images[0]["url"]),
                 },
             )
+            if item.vendor_id is not None:
+                for size in spec.sizes:
+                    on_hand = FIXED_STOCK.get((spec.key, size), stock_rng.randrange(5, 31))
+                    # Only a first run sets the count: a repeat must not undo live orders.
+                    Inventory.objects.get_or_create(
+                        variant_id=variant_id(spec.key, size),
+                        defaults={"product": item, "vendor_id": item.vendor_id, "on_hand": on_hand},
+                    )
