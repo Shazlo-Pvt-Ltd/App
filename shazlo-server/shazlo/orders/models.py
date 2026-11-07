@@ -445,6 +445,9 @@ class Refund(BaseModel):
     provider_refund_id = models.CharField(max_length=64, blank=True)
     reference = models.CharField(max_length=80, blank=True)
     processed_at = models.DateTimeField(null=True, blank=True)
+    # Set while one worker is sending this refund to the provider, so two workers never both
+    # send it. A claim older than a few minutes belongs to a worker that died.
+    send_claimed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import time
 from typing import Any
 
 from shazlo.integrations.razorpay import (
@@ -26,6 +27,8 @@ class FakeRazorpay:
         self.refuse_orders = False
         self.refuse_refunds = False
         self.refund_status = "pending"
+        self.order_delay = 0.0  # seconds create_order takes, so concurrent callers overlap
+        self.timeout_after_refund = False  # Razorpay accepts the refund, but the answer is lost
 
     def _check(self) -> None:
         if self.down:
@@ -33,6 +36,8 @@ class FakeRazorpay:
 
     def create_order(self, amount_paise: int, receipt: str, notes: dict[str, str]) -> ProviderOrder:
         self._check()
+        if self.order_delay:
+            time.sleep(self.order_delay)
         if self.refuse_orders:
             raise RazorpayRejected("pretend refusal")
         provider_id = f"order_{len(self.orders) + 1:04d}"
@@ -49,7 +54,17 @@ class FakeRazorpay:
         self.refunds.append(
             {"id": provider_id, "payment_id": payment_id, "amount": amount_paise, "notes": notes}
         )
-        return ProviderRefund(id=provider_id, status=self.refund_status)
+        if self.timeout_after_refund:
+            raise RazorpayUnavailable("pretend timeout after the refund was made")
+        return ProviderRefund(id=provider_id, status=self.refund_status, notes=notes)
+
+    def refunds_of_payment(self, payment_id: str) -> list[ProviderRefund]:
+        self._check()
+        return [
+            ProviderRefund(id=r["id"], status=self.refund_status, notes=r["notes"])
+            for r in self.refunds
+            if r["payment_id"] == payment_id
+        ]
 
     def payments_of_order(self, provider_order_id: str) -> list[ProviderPayment]:
         self._check()

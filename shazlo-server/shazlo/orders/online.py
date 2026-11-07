@@ -20,13 +20,15 @@ does. Every webhook is stored by its event id first, so a replay changes nothing
 """
 
 import logging
+import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
@@ -49,10 +51,17 @@ from shazlo.orders.states import (
     RefundStatus,
 )
 from shazlo.orders.transitions import order_cancel_by
+from shazlo.users.models import User
 
 logger = logging.getLogger(__name__)
 
 PROVIDER = "razorpay"
+
+# A worker sending a refund to Razorpay claims it for this long. A claim older than this belongs
+# to a worker that died, and the refund may be sent again (after asking Razorpay if it already was).
+REFUND_CLAIM_LEASE = timedelta(minutes=5)
+UNRECONCILED_OUTCOMES = ("amount_mismatch", "unknown_payment", "malformed")
+BATCH = 100
 
 
 @dataclass(frozen=True)
@@ -78,56 +87,70 @@ def _unavailable() -> ApplicationError:
 def online_payment_start(orders: list[Order]) -> PaymentIntentData | None:
     """The Razorpay order for these orders (one checkout), created once.
 
-    Returns None when there is nothing to pay (an order was already cancelled or paid): the app
-    reads that from the orders. Calling again returns the same intent without a second order.
+    Returns None when there is nothing to pay: an order is not an online order, was cancelled, or
+    is already paid. An attempt that failed can be tried again on the same Razorpay order, so
+    that still returns the intent. Calling again returns the same intent without a second order.
+
+    One start at a time per person: the person's row is locked while Razorpay is asked, which is a
+    deliberate exception to "no network call while holding a lock". Without it an app retry that
+    arrives while the first request waits for Razorpay would make a second Razorpay order and a
+    second set of payments for the same orders. The only thing it holds up is that same person's
+    own concurrent changes, for at most Razorpay's timeout.
     """
-    if any(
-        o.status != OrderStatus.PLACED.value or o.payment_status != PaymentStatus.PENDING.value
-        for o in orders
-    ):
-        return None
-    existing = list(
-        Payment.objects.filter(order__in=orders, provider=PROVIDER).exclude(provider_order_id="")
-    )
-    if existing:
-        return PaymentIntentData(
-            PROVIDER,
-            existing[0].provider_order_id,
-            sum(p.amount_paise for p in existing),
-            settings.RAZORPAY_KEY_ID,
-        )
-
-    total = sum(o.total_paise for o in orders)
-    group_id = orders[0].checkout_group_id
-    try:
-        client = get_razorpay_client()
-        provider_order = client.create_order(
-            total,
-            receipt=str(group_id),
-            notes={
-                "checkout_group_id": str(group_id),
-                "orders": ",".join(o.number for o in orders),
-            },
-        )
-    except (RazorpayNotConfigured, RazorpayUnavailable, RazorpayRejected):
-        logger.error("could not start an online payment for checkout %s", group_id, exc_info=True)
-        for order in orders:  # free the stock now rather than leave it held for 15 minutes
-            order_cancel_by(
-                order.pk, actor=Actor.SYSTEM, reason="Online payment could not be started"
-            )
-        raise _unavailable() from None
-
     with transaction.atomic():
-        for order in sorted(orders, key=lambda o: o.pk):
-            Payment.objects.create(
-                order=order,
-                method=PaymentMethod.ONLINE.value,
-                provider=PROVIDER,
-                provider_order_id=provider_order.id,
-                amount_paise=order.total_paise,
-                status=PaymentStatus.PENDING.value,
+        User.objects.select_for_update().get(pk=orders[0].customer_id)
+        fresh = list(Order.objects.filter(pk__in=[o.pk for o in orders]).order_by("pk"))
+        if any(
+            o.payment_method != PaymentMethod.ONLINE.value
+            or o.status != OrderStatus.PLACED.value
+            or o.payment_status not in (PaymentStatus.PENDING.value, PaymentStatus.FAILED.value)
+            for o in fresh
+        ):
+            return None
+        total = sum(o.total_paise for o in fresh)
+        existing = (
+            Payment.objects.filter(order__in=fresh, provider=PROVIDER)
+            .exclude(provider_order_id="")
+            .order_by("created_at", "pk")
+            .first()
+        )
+        if existing is not None:
+            return PaymentIntentData(
+                PROVIDER, existing.provider_order_id, total, settings.RAZORPAY_KEY_ID
             )
-    return PaymentIntentData(PROVIDER, provider_order.id, total, settings.RAZORPAY_KEY_ID)
+
+        group_id = fresh[0].checkout_group_id
+        try:
+            provider_order = get_razorpay_client().create_order(
+                total,
+                receipt=str(group_id),
+                notes={
+                    "checkout_group_id": str(group_id),
+                    "orders": ",".join(o.number for o in fresh),
+                },
+            )
+        except (RazorpayNotConfigured, RazorpayUnavailable, RazorpayRejected):
+            logger.error(
+                "could not start an online payment for checkout %s", group_id, exc_info=True
+            )
+            # (falls through to the cancellation below, outside this transaction)
+        else:
+            for order in fresh:
+                Payment.objects.create(
+                    order=order,
+                    method=PaymentMethod.ONLINE.value,
+                    provider=PROVIDER,
+                    provider_order_id=provider_order.id,
+                    amount_paise=order.total_paise,
+                    status=PaymentStatus.PENDING.value,
+                )
+            return PaymentIntentData(PROVIDER, provider_order.id, total, settings.RAZORPAY_KEY_ID)
+
+    # Outside the transaction, so the cancellations are kept: free the stock now rather than
+    # leave it held for 15 minutes with nothing to pay.
+    for order in fresh:
+        order_cancel_by(order.pk, actor=Actor.SYSTEM, reason="Online payment could not be started")
+    raise _unavailable()
 
 
 # --- money arriving -----------------------------------------------------------------------
@@ -167,8 +190,8 @@ def payment_captured(
         for payment in payments:  # ascending order id: the same order every change locks in
             order = Order.objects.select_for_update().get(pk=payment.order_id)
             locked = Payment.objects.select_for_update().get(pk=payment.pk)
-            if locked.status == PaymentStatus.PAID.value:
-                continue  # already recorded
+            if locked.status not in (PaymentStatus.PENDING.value, PaymentStatus.FAILED.value):
+                continue  # already recorded or refunded: a replay changes nothing
             locked.provider_payment_id = provider_payment_id
             locked.status = PaymentStatus.PAID.value
             locked.captured_at = when
@@ -199,8 +222,9 @@ def payment_captured(
 
 
 def payment_failed(provider_order_id: str, raw: dict[str, Any]) -> str:
-    """Razorpay says the customer's attempt failed. The order stays placed: it is cancelled by the
-    unpaid timer if no payment succeeds in time."""
+    """Razorpay says the customer's attempt failed. The order stays placed (and may be tried
+    again on the same Razorpay order); the unpaid timer cancels it if no payment succeeds in time.
+    An order that another attempt already paid keeps its status."""
     with transaction.atomic():
         for payment in Payment.objects.filter(
             provider=PROVIDER, provider_order_id=provider_order_id
@@ -212,8 +236,9 @@ def payment_failed(provider_order_id: str, raw: dict[str, Any]) -> str:
             locked.status = PaymentStatus.FAILED.value
             locked.raw = raw
             locked.save(update_fields=["status", "raw", "updated_at"])
-            set_payment_status(order, PaymentStatus.FAILED)
-            order.save(update_fields=["payment_status", "updated_at"])
+            if order.payment_status == PaymentStatus.PENDING.value:
+                set_payment_status(order, PaymentStatus.FAILED)
+                order.save(update_fields=["payment_status", "updated_at"])
     return "processed"
 
 
@@ -238,33 +263,62 @@ def late_capture_found(order: Order) -> bool:
             outcome = payment_captured(
                 payment.provider_order_id, found.id, found.amount_paise, {"id": found.id}
             )
-            return outcome == "processed"
+            # "amount_mismatch": money was taken but not for what we asked. A person has to look
+            # (it is logged as an error), and the order must not be cancelled meanwhile.
+            return outcome in ("processed", "amount_mismatch")
     return False
 
 
 # --- refunds to the customer --------------------------------------------------------------
 
 
-def online_refund_send(refund_id: uuid.UUID) -> None:
-    """Send a pending online refund to Razorpay. Safe to run twice. Raises RazorpayUnavailable so
-    the Celery task retries; a refund Razorpay refuses is marked failed and logged as an error."""
+def online_refund_send(refund_id: uuid.UUID, now: datetime | None = None) -> None:
+    """Send a pending online refund to Razorpay, once.
+
+    Safe to run twice and to run at the same moment as itself: the refund is claimed first, and
+    before sending we ask Razorpay whether it already holds a refund carrying our refund id (a
+    call that timed out after Razorpay accepted it, or a task run again after a crash). Raises
+    RazorpayUnavailable so the Celery task retries. A refund Razorpay refuses is marked failed
+    and logged as an error.
+    """
+    now = now or timezone.now()
     refund = Refund.objects.select_related("payment").filter(pk=refund_id).first()
     if refund is None or refund.payment.provider != PROVIDER:
         return
     if refund.status != RefundStatus.PENDING.value or refund.provider_refund_id:
         return  # already sent, finished or failed
-    try:
-        result = get_razorpay_client().refund(
-            refund.payment.provider_payment_id,
-            refund.amount_paise,
-            notes={"refund_id": str(refund.pk), "order_id": str(refund.order_id)},
+    claimed = (
+        Refund.objects.filter(
+            pk=refund.pk, status=RefundStatus.PENDING.value, provider_refund_id=""
         )
+        .filter(Q(send_claimed_at__isnull=True) | Q(send_claimed_at__lt=now - REFUND_CLAIM_LEASE))
+        .update(send_claimed_at=now)
+    )
+    if not claimed:
+        return  # another worker is sending it
+
+    notes = {"refund_id": str(refund.pk), "order_id": str(refund.order_id)}
+    payment_id = refund.payment.provider_payment_id
+    try:
+        client = get_razorpay_client()
+        already = next(
+            (
+                r
+                for r in client.refunds_of_payment(payment_id)
+                if r.notes.get("refund_id") == notes["refund_id"]
+            ),
+            None,
+        )
+        result = already or client.refund(payment_id, refund.amount_paise, notes)
     except RazorpayRejected:
         logger.error("razorpay refused refund %s", refund.pk, exc_info=True)
         Refund.objects.filter(pk=refund.pk, status=RefundStatus.PENDING.value).update(
             status=RefundStatus.FAILED.value
         )
         return
+    except BaseException:
+        Refund.objects.filter(pk=refund.pk).update(send_claimed_at=None)  # let the retry go
+        raise
     Refund.objects.filter(pk=refund.pk, provider_refund_id="").update(provider_refund_id=result.id)
     if result.status == "processed":
         refund_process(refund.pk, provider_refund_id=result.id, actor=Actor.SYSTEM)
@@ -329,3 +383,58 @@ def webhook_handle(event_id: str, payload: dict[str, Any]) -> str:
         outcome = _dispatch(event_type, payload)
         WebhookEvent.objects.filter(pk=event_id).update(outcome=outcome)
         return outcome
+
+
+# --- sweeps: what must happen, even if a message was lost ---------------------------------
+
+
+def resend_pending_refunds(now: datetime | None = None) -> int:
+    """Send online refunds that were asked for but never reached Razorpay: the broker was down
+    when the commit happened, the task ran out of retries, or a worker died. Returns how many
+    were looked at. A refund pending for over a day is logged as an error (someone must look)."""
+    now = now or timezone.now()
+    stale = list(
+        Refund.objects.filter(
+            status=RefundStatus.PENDING.value,
+            provider_refund_id="",
+            payment__provider=PROVIDER,
+            created_at__lt=now - REFUND_CLAIM_LEASE,
+        )
+        .order_by("created_at")
+        .values_list("pk", flat=True)[:BATCH]
+    )
+    deadline = time.monotonic() + 150
+    for refund_id in stale:
+        if time.monotonic() > deadline:
+            break  # the rest next time
+        try:
+            online_refund_send(refund_id, now)
+        except Exception:
+            logger.warning("refund %s still cannot be sent", refund_id, exc_info=True)
+    stuck = Refund.objects.filter(
+        status__in=[RefundStatus.PENDING.value, RefundStatus.FAILED.value],
+        payment__provider=PROVIDER,
+        created_at__lt=now - timedelta(days=1),
+    ).count()
+    if stuck:
+        logger.error("%d online refunds have been pending or failed for over a day", stuck)
+    return len(stale)
+
+
+def report_unreconciled_payments(now: datetime | None = None) -> int:
+    """Log an error for payment webhooks that Razorpay will not send again but that were not
+    understood: money taken for an amount we did not ask, a payment for an order we do not know,
+    a message we could not read. Returns how many in the last week."""
+    now = now or timezone.now()
+    events = list(
+        WebhookEvent.objects.filter(
+            outcome__in=UNRECONCILED_OUTCOMES, received_at__gte=now - timedelta(days=7)
+        ).values_list("event_id", "outcome")
+    )
+    if events:
+        logger.error(
+            "%d payment webhooks need a person to look at them: %s",
+            len(events),
+            ", ".join(f"{event_id} ({outcome})" for event_id, outcome in events[:20]),
+        )
+    return len(events)

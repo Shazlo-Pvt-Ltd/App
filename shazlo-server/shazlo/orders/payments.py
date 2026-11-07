@@ -188,7 +188,9 @@ def refund_create(
         requested_by=actor.value,
     )
     if payment.provider:  # an online payment: the provider sends the money back
-        transaction.on_commit(lambda: _send_online_refund_later(refund.pk))
+        # robust: if queueing fails (the broker is down) the error is logged and the refund stays
+        # pending for the sweep (online.resend_pending_refunds) to send; the commit is not broken.
+        transaction.on_commit(lambda: _send_online_refund_later(refund.pk), robust=True)
     return refund
 
 

@@ -13,7 +13,7 @@ turning the switch on. Only this file knows the HTTP details.
 
 import hashlib
 import hmac
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import httpx
@@ -45,6 +45,7 @@ class ProviderOrder:
 class ProviderRefund:
     id: str
     status: str
+    notes: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,8 @@ class RazorpayClient(Protocol):
     def refund(
         self, payment_id: str, amount_paise: int, notes: dict[str, str]
     ) -> ProviderRefund: ...
+
+    def refunds_of_payment(self, payment_id: str) -> list[ProviderRefund]: ...
 
     def payments_of_order(self, provider_order_id: str) -> list[ProviderPayment]: ...
 
@@ -120,6 +123,25 @@ class HttpRazorpayClient:
             return ProviderRefund(id=str(body["id"]), status=str(body.get("status", "")))
         except (KeyError, TypeError) as error:
             raise RazorpayRejected("razorpay sent a refund we cannot read") from error
+
+    def refunds_of_payment(self, payment_id: str) -> list[ProviderRefund]:
+        """The refunds Razorpay already holds for a payment, with the notes we sent. Used before
+        sending one, so a call that timed out after Razorpay accepted it is not sent twice."""
+        body = self._request("GET", f"/payments/{payment_id}/refunds")
+        try:
+            found = []
+            for item in body.get("items", []):
+                notes = item.get("notes")  # Razorpay sends [] when there are none
+                found.append(
+                    ProviderRefund(
+                        id=str(item["id"]),
+                        status=str(item.get("status", "")),
+                        notes=notes if isinstance(notes, dict) else {},
+                    )
+                )
+            return found
+        except (KeyError, TypeError) as error:
+            raise RazorpayRejected("razorpay sent refunds we cannot read") from error
 
     def payments_of_order(self, provider_order_id: str) -> list[ProviderPayment]:
         body = self._request("GET", f"/orders/{provider_order_id}/payments")

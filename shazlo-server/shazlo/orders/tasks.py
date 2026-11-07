@@ -43,6 +43,18 @@ def release_orphan_reservations() -> None:
     timers.release_orphan_reservations()
 
 
+@shared_task(time_limit=300)
+def resend_pending_online_refunds() -> None:
+    """Send online refunds that never reached Razorpay (a lost message, a dead worker)."""
+    online.resend_pending_refunds()
+
+
+@shared_task(time_limit=60)
+def report_unreconciled_payments() -> None:
+    """Log an error for payment webhooks that need a person to look at them."""
+    online.report_unreconciled_payments()
+
+
 @shared_task(
     autoretry_for=(RazorpayUnavailable,),
     retry_backoff=30,  # 30 s, 60 s, 2 min, ... doubling

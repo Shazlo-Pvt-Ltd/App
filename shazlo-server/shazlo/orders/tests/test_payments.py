@@ -292,19 +292,38 @@ def test_an_approved_return_ends_in_refunded_when_the_money_goes_back() -> None:
     assert (last.from_status, last.to_status) == ("returned", "refunded")
 
 
-def test_a_partial_refund_of_a_returned_order_still_completes_it() -> None:
+def test_a_refund_smaller_than_the_returned_goods_does_not_close_the_return() -> None:
     user = customer()
-    order, _ = delivered_order(user, returnable=True, return_window_days=7)
+    order, _ = delivered_order(user, returnable=True, return_window_days=7)  # goods: Rs 1598
     payment_collect(order.pk, TOTAL)
     (item,) = order.items.all()
     return_request(user, order.pk, [item.pk], "x")
     return_decide(order.returns.get().pk, approve=True)
 
-    refund_process(refund_issue(order.pk, 100000, "the goods, not the fee").pk)
+    refund_process(refund_issue(order.pk, 100000, "part of the goods").pk)
+    assert reload(order).status == "returned"  # Rs 598 of the goods are still owed
+
+    refund_process(refund_issue(order.pk, 59800, "the rest").pk)
+    final = reload(order)
+    assert (final.status, final.payment_status) == ("refunded", "refunded")
+
+
+def test_refunding_the_goods_but_not_the_delivery_fee_completes_the_return(
+    settings: Any,
+) -> None:
+    settings.ORDER_DELIVERY_FEE_PAISE = 4900
+    user = customer()
+    order, _ = delivered_order(user, returnable=True, return_window_days=7)
+    payment_collect(order.pk, order.total_paise)  # goods 159800 + fee 4900
+    (item,) = order.items.all()
+    return_request(user, order.pk, [item.pk], "x")
+    return_decide(order.returns.get().pk, approve=True)
+
+    refund_process(refund_issue(order.pk, 159800, "the goods, not the fee").pk)
 
     final = reload(order)
     assert final.status == "refunded"
-    assert final.payment_status == "paid"  # part of the money was kept
+    assert final.payment_status == "paid"  # the delivery fee was kept
 
 
 # --- cancelling an order that was already paid ----------------------------------------------

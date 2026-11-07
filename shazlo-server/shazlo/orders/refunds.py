@@ -13,11 +13,11 @@ import uuid
 from datetime import datetime
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
-from shazlo.orders.models import Order, Refund
+from shazlo.orders.models import Order, Payment, Refund, ReturnItem
 from shazlo.orders.notifications import Kind, notify_after_commit
 from shazlo.orders.outbox import outbox_add
 from shazlo.orders.payments import refund_create, set_payment_status
@@ -63,9 +63,13 @@ def refund_process(
         # The order first, then the refund: the order every other change to an order does.
         order = Order.objects.select_for_update().get(pk=order_id)
         refund = Refund.objects.select_for_update().select_related("payment").get(pk=refund_id)
-        if RefundStatus(refund.status) is RefundStatus.PROCESSED:
+        status = RefundStatus(refund.status)
+        if status is RefundStatus.PROCESSED:
             return refund
-        if RefundStatus(refund.status) is not RefundStatus.PENDING:
+        # A failed refund that the provider now confirms did go out: record it. Without the
+        # provider's confirmation a failed one stays failed.
+        confirmed = bool(provider_refund_id)
+        if status is not RefundStatus.PENDING and not (status is RefundStatus.FAILED and confirmed):
             raise ApplicationError(
                 "This refund cannot be completed",
                 {"code": "refund_not_pending", "status": refund.status},
@@ -96,10 +100,63 @@ def refund_process(
             extra={"refund_id": str(refund.pk), "amount_paise": refund.amount_paise},
         )
 
-        if OrderStatus(order.status) is OrderStatus.RETURNED:
-            # The returned goods have been paid for in full: the order is complete (and the move
-            # to refunded tells the customer).
+        if OrderStatus(order.status) is OrderStatus.RETURNED and _returned_goods_paid_back(order):
+            # The returned goods have been paid for: the order is complete (and the move to
+            # refunded tells the customer).
             order_move(order.pk, OrderStatus.REFUNDED, actor, actor_id=actor_id, now=when)
         else:
-            notify_after_commit(order, Kind.REFUND_SENT)  # for example a cancelled paid order
+            # A partial refund of a return, or a refund for a cancelled paid order.
+            notify_after_commit(order, Kind.REFUND_SENT)
         return refund
+
+
+def _returned_goods_paid_back(order: Order) -> bool:
+    """Has at least the value of the returned goods gone back to the customer? A small goodwill
+    refund must not close a return whose goods are still owed for."""
+    owed = (
+        ReturnItem.objects.filter(
+            return_request__order=order, return_request__status="approved"
+        ).aggregate(total=Sum(F("order_item__line_total_paise")))["total"]
+        or 0
+    )
+    paid_back = (
+        Refund.objects.filter(order=order, status=RefundStatus.PROCESSED.value).aggregate(
+            total=Sum("amount_paise")
+        )["total"]
+        or 0
+    )
+    return int(paid_back) >= int(owed)
+
+
+def order_close_returned(
+    order_id: uuid.UUID,
+    *,
+    actor: Actor = Actor.ADMIN,
+    actor_id: uuid.UUID | None = None,
+    now: datetime | None = None,
+) -> Order:
+    """Close a returned order when there is no money to send back, for example a cash order that
+    was returned before anyone recorded the cash as collected. Without this such an order would
+    sit in `returned` for ever, because only a finished refund moves it on.
+
+    Refused (refund_due) while paid money is still owed back: refund it instead. Repeating it
+    on a closed order changes nothing.
+    """
+    when = now or timezone.now()
+    with transaction.atomic():
+        order = Order.objects.select_for_update().filter(pk=order_id).first()
+        if order is None:
+            raise _not_found()
+        if OrderStatus(order.status) is OrderStatus.REFUNDED:
+            return order
+        if OrderStatus(order.status) is not OrderStatus.RETURNED:
+            raise ApplicationError(
+                "Only a returned order can be closed this way",
+                {"code": "invalid_transition", "from": order.status, "to": "refunded"},
+            )
+        payment = Payment.objects.filter(order=order, status=PaymentStatus.PAID.value).first()
+        if payment is not None and not _returned_goods_paid_back(order):
+            raise ApplicationError(
+                "Money is still owed back for this return", {"code": "refund_due"}
+            )
+        return order_move(order.pk, OrderStatus.REFUNDED, actor, actor_id=actor_id, now=when)

@@ -55,4 +55,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "shazlo.orders.tasks.release_orphan_reservations",
         "schedule": 3600.0,
     },
+    # Money must not be lost with a message: resend online refunds that never reached
+    # Razorpay, and shout about payments no one has understood.
+    "resend-pending-online-refunds": {
+        "task": "shazlo.orders.tasks.resend_pending_online_refunds",
+        "schedule": 600.0,
+    },
+    "report-unreconciled-payments": {
+        "task": "shazlo.orders.tasks.report_unreconciled_payments",
+        "schedule": 3600.0,
+    },
 }

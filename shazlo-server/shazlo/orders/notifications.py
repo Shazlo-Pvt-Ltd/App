@@ -84,7 +84,8 @@ def notify_after_commit(order: Order, kind: Kind) -> None:
     """Queue the notification once the surrounding transaction has committed. If it rolls back,
     nothing is sent."""
     order_id = order.pk
-    transaction.on_commit(lambda: _queue(order_id, kind))
+    # robust: a failure to queue one message is logged and does not stop the rest
+    transaction.on_commit(lambda: _queue(order_id, kind), robust=True)
 
 
 def _queue(order_id: uuid.UUID, kind: Kind) -> None:
