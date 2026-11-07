@@ -66,6 +66,10 @@ Not in this phase: the signed HTTP endpoints that let the vendor-admin service c
 - The `order` swipe touches the feed's taste code: it gets its own test.
 - The pull request will be large. The checkpoints exist so each commit can be read on its own.
 
+## Status
+
+All checkpoints are done and pushed to draft PR 67, followed by a commit that fixes what an independent review found. The numbers, the assumptions, what is unverified and the review findings are in `docs/phase-5-report.md`. Section 7 below is superseded in one place: a returned order is now closed once the value of the returned goods has been refunded, not by any refund (rule 3 of the report's decisions).
+
 ## 7. Rules fixed in checkpoint 2 (please confirm; each is one line to change)
 
 1. **Who may move an order where** is the table in `shazlo/orders/states.py`, repeated in `tests/test_states.py`. Customer: cancel from `placed` or `confirmed`, ask for a return after `delivered`. Vendor: confirm, ship, cancel, decide a return. Admin: all vendor steps plus `delivered` and refunds. System (timers, webhook): auto-cancel `placed`, finish a refund.
