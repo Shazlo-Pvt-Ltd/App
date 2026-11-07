@@ -10,6 +10,7 @@ from django.test import Client
 from shazlo.auth.firebase import FetchedKeys, GoogleKeySource, get_verifier
 from shazlo.auth.tests import firebase_support
 from shazlo.core.redis import state
+from shazlo.orders.tests.fake_razorpay import KEY_ID, WEBHOOK_SECRET, FakeRazorpay
 
 GraphQL = Callable[..., dict[str, Any]]
 
@@ -79,3 +80,16 @@ def graphql(client: Client) -> GraphQL:
         return body
 
     return run
+
+
+@pytest.fixture
+def razorpay(settings: Any, monkeypatch: pytest.MonkeyPatch) -> FakeRazorpay:
+    """Online payment switched on, with a fake Razorpay in place of the real one."""
+    settings.ONLINE_PAYMENTS_ENABLED = True
+    settings.USE_RAZORPAY = True
+    settings.RAZORPAY_KEY_ID = KEY_ID
+    settings.RAZORPAY_KEY_SECRET = "secret"  # noqa: S105 - a fake key for tests
+    settings.RAZORPAY_WEBHOOK_SECRET = WEBHOOK_SECRET
+    fake = FakeRazorpay()
+    monkeypatch.setattr("shazlo.orders.online.get_razorpay_client", lambda: fake)
+    return fake

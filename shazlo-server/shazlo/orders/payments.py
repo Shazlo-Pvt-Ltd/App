@@ -180,13 +180,22 @@ def refund_create(
             "That is more than can still be refunded",
             {"code": "refund_too_large", "refundable": refundable},
         )
-    return Refund.objects.create(
+    refund = Refund.objects.create(
         payment=payment,
         order=order,
         amount_paise=amount_paise,
         reason=reason,
         requested_by=actor.value,
     )
+    if payment.provider:  # an online payment: the provider sends the money back
+        transaction.on_commit(lambda: _send_online_refund_later(refund.pk))
+    return refund
+
+
+def _send_online_refund_later(refund_id: uuid.UUID) -> None:
+    from shazlo.orders.tasks import send_online_refund  # tasks import this module's callers
+
+    send_online_refund.delay(str(refund_id))
 
 
 def refund_for_cancelled_order(order: Order) -> Refund | None:

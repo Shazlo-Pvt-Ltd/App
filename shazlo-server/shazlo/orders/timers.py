@@ -21,8 +21,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
+from shazlo.integrations.razorpay import RazorpayUnavailable
 from shazlo.orders.inventory import stock_release
 from shazlo.orders.models import Order, StockReservation
+from shazlo.orders.online import late_capture_found
 from shazlo.orders.outbox import outbox_add
 from shazlo.orders.states import Actor, OrderStatus, PaymentMethod, PaymentStatus
 from shazlo.orders.transitions import order_cancel_by
@@ -92,10 +94,19 @@ def cancel_unpaid_online(now: datetime | None = None) -> int:
     due = Order.objects.filter(
         status=OrderStatus.PLACED.value,
         payment_method=PaymentMethod.ONLINE.value,
-        payment_status=PaymentStatus.PENDING.value,
+        payment_status__in=[PaymentStatus.PENDING.value, PaymentStatus.FAILED.value],
         placed_at__lte=_older_than(now, minutes=settings.ONLINE_PAYMENT_TIMEOUT_MINUTES),
-    ).values_list("pk", flat=True)[:BATCH]
-    return _cancel_due(list(due), "Payment was not completed in time")
+    )[:BATCH]
+    to_cancel: list[uuid.UUID] = []
+    for order in list(due):
+        try:
+            if late_capture_found(order):
+                continue  # the customer did pay: it is recorded, so it is not cancelled
+        except RazorpayUnavailable:
+            logger.warning("cannot ask razorpay about %s; not cancelling it yet", order.number)
+            continue
+        to_cancel.append(order.pk)
+    return _cancel_due(to_cancel, "Payment was not completed in time")
 
 
 def release_orphan_reservations() -> int:

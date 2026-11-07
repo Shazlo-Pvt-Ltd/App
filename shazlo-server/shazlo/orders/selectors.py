@@ -71,6 +71,11 @@ def order_get(user: User, order_id: uuid.UUID) -> Order | None:
     return _orders().filter(pk=order_id, customer=user).first()
 
 
+def order_list_by_ids(user: User, ids: list[uuid.UUID]) -> list[Order]:
+    """These orders of the person, with their items and history loaded."""
+    return list(_orders().filter(customer=user, pk__in=ids))
+
+
 def order_cursor(order: Order) -> str:
     """An opaque marker meaning "after this order" in the person's list, newest first."""
     return base64.urlsafe_b64encode(f"{order.placed_at.isoformat()}|{order.pk}".encode()).decode()

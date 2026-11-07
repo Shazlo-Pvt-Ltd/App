@@ -469,3 +469,22 @@ class Refund(BaseModel):
 
     def __str__(self) -> str:
         return f"refund {self.amount_paise} of {self.order_id} ({self.status})"
+
+
+class WebhookEvent(models.Model):
+    """A webhook from a payment provider that has already been handled.
+
+    The provider's event id is the primary key, so a replay (providers retry until they get an
+    answer) fails to insert and is recognised as a duplicate, even when two copies arrive at the
+    same moment."""
+
+    event_id = models.CharField(max_length=80, primary_key=True)
+    provider = models.CharField(max_length=20)
+    type = models.CharField(max_length=60)
+    payload = models.JSONField()
+    # processed, ignored, malformed, unknown_payment, unknown_refund, amount_mismatch
+    outcome = models.CharField(max_length=30, blank=True)
+    received_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    def __str__(self) -> str:
+        return f"{self.provider} {self.type} {self.event_id}"

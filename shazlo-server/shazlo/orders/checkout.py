@@ -27,6 +27,7 @@ from django.utils import timezone
 from shazlo.catalog.graphql import Variant, images_of, variants_of
 from shazlo.catalog.models import CatalogItem
 from shazlo.core.exceptions import ApplicationError
+from shazlo.integrations.razorpay import online_payments_ready
 from shazlo.orders.inventory import StockLocks, stock_check, stock_lock, stock_reserve
 from shazlo.orders.models import Cart, CartItem, Order, OrderItem, OrderStatusEvent
 from shazlo.orders.numbers import order_number
@@ -61,10 +62,14 @@ def _payment_method(value: str) -> PaymentMethod:
     except ValueError:
         raise _invalid("paymentMethod", "Unknown payment method") from None
     if method is PaymentMethod.ONLINE:
-        # Arrives with the Razorpay checkpoint; until then (and while the switch is off) refused.
-        raise ApplicationError(
-            "Online payment is not available", {"code": "online_payments_disabled"}
-        )
+        if not settings.ONLINE_PAYMENTS_ENABLED:
+            raise ApplicationError(
+                "Online payment is not available", {"code": "online_payments_disabled"}
+            )
+        if not online_payments_ready():  # on, but a key is missing: fail before touching stock
+            raise ApplicationError(
+                "Online payment is not available right now", {"code": "payment_unavailable"}
+            )
     return method
 
 

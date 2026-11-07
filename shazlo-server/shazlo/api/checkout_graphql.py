@@ -20,7 +20,9 @@ from shazlo.feed.models import SwipeEvent
 from shazlo.feed.services import SwipeData, swipe_record
 from shazlo.orders.checkout import order_place
 from shazlo.orders.models import Order as OrderModel
+from shazlo.orders.online import online_payment_start
 from shazlo.orders.order_graphql import Order, PaymentMethodType
+from shazlo.orders.selectors import order_list_by_ids
 from shazlo.users.models import User
 
 logger = logging.getLogger(__name__)
@@ -69,6 +71,11 @@ def _record_order_swipes(user: User, orders: list[OrderModel]) -> None:
                 logger.exception("could not record the order swipe for item %s", item.pk)
 
 
+def _reload(user: User, orders: list[OrderModel]) -> list[OrderModel]:
+    by_id = {o.pk: o for o in order_list_by_ids(user, [o.pk for o in orders])}
+    return [by_id[o.pk] for o in orders]
+
+
 def _place(user: User, data: OrderPlaceInput, idempotency_key: str) -> OrderPlacePayload:
     orders = order_place(
         user,
@@ -78,7 +85,19 @@ def _place(user: User, data: OrderPlaceInput, idempotency_key: str) -> OrderPlac
         note=data.note or "",
     )
     _record_order_swipes(user, orders)
-    return OrderPlacePayload(orders=[Order.from_model(o) for o in orders], payment=None)
+    intent = None
+    if data.payment_method is PaymentMethodType.ONLINE:
+        started = online_payment_start(orders)
+        if started is not None:
+            intent = PaymentIntent(
+                provider=started.provider,
+                razorpay_order_id=started.razorpay_order_id,
+                amount_paise=started.amount_paise,
+                key_id=started.key_id,
+            )
+        # Reload: starting the payment may have cancelled the orders.
+    fresh = [Order.from_model(o) for o in _reload(user, orders)]
+    return OrderPlacePayload(orders=fresh, payment=intent)
 
 
 @strawberry.type
