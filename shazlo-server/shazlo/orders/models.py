@@ -105,6 +105,7 @@ class Order(BaseModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders"
     )
     vendor_id = models.UUIDField()
+    vendor_name = models.CharField(max_length=120, blank=True)  # as it was when ordered
     checkout_group_id = models.UUIDField(db_index=True)
     # The app's key for this checkout. A repeat of the same key returns the same orders.
     idempotency_key = models.CharField(max_length=64)

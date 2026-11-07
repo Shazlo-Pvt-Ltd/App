@@ -36,6 +36,7 @@ class OrderFactory(DjangoModelFactory[Order]):
     number = factory.Sequence(lambda n: f"SHZ-2026-{n + 1:06d}")
     customer = factory.SubFactory(UserFactory)
     vendor_id = factory.LazyFunction(uuid.uuid4)
+    vendor_name = "Asha Textiles"
     checkout_group_id = factory.LazyFunction(uuid.uuid4)
     idempotency_key = factory.LazyFunction(lambda: uuid.uuid4().hex)
     payment_method = "cod"

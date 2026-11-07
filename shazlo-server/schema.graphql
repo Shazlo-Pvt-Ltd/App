@@ -61,6 +61,9 @@ input CompleteSignUpInput {
   firstName: String! = ""
 }
 
+"""Date with time (isoformat)"""
+scalar DateTime
+
 enum DevicePlatform {
   ANDROID
   IOS
@@ -113,6 +116,77 @@ type Mutation {
   cartSetQuantity(lineId: UUID!, quantity: Int!): Cart!
   cartRemove(lineId: UUID!): Cart!
   closetAddToCart(closetId: UUID!, productIds: [UUID!]!): Cart!
+  orderPlace(input: OrderPlaceInput!, idempotencyKey: String!): OrderPlacePayload!
+}
+
+type Order {
+  id: UUID!
+  number: String!
+  status: OrderStatus!
+  paymentMethod: PaymentMethod!
+  paymentStatus: PaymentStatus!
+  vendor: Vendor!
+  items: [OrderItem!]!
+  subtotalPaise: Int!
+  deliveryFeePaise: Int!
+  totalPaise: Int!
+  placedAt: DateTime!
+  paymentDueAt: DateTime
+  eta: DateTime
+  history: [StatusStep!]!
+  cursor: String!
+}
+
+type OrderItem {
+  id: UUID!
+  title: String!
+  size: String
+  color: String
+  imageUrl: String
+  unitPricePaise: Int!
+  quantity: Int!
+}
+
+input OrderPlaceInput {
+  addressId: UUID!
+  paymentMethod: PaymentMethod!
+  note: String = null
+}
+
+type OrderPlacePayload {
+  orders: [Order!]!
+  payment: PaymentIntent
+}
+
+enum OrderStatus {
+  PLACED
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURN_REQUESTED
+  RETURNED
+  REFUNDED
+}
+
+type PaymentIntent {
+  provider: String!
+  razorpayOrderId: String!
+  amountPaise: Int!
+  keyId: String!
+}
+
+enum PaymentMethod {
+  COD
+  UPI_ON_DELIVERY
+  ONLINE
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
 }
 
 type Product {
@@ -159,6 +233,8 @@ type Query {
   closets: [Closet!]!
   closet(id: UUID!): Closet
   cart: Cart!
+  orders(cursor: String = null, limit: Int = null): [Order!]!
+  order(id: UUID!): Order
 }
 
 enum Role {
@@ -171,6 +247,11 @@ enum SignInMethod {
   GOOGLE
   EMAIL_PASSWORD
   PHONE
+}
+
+type StatusStep {
+  status: OrderStatus!
+  at: DateTime!
 }
 
 enum SwipeAction {

@@ -247,6 +247,7 @@ def _create_order(
         number=_next_number(placed_at),
         customer=user,
         vendor_id=uuid.UUID(group[0].vendor_id),
+        vendor_name=lines[0].product.vendor_name,
         checkout_group_id=checkout_group_id,
         idempotency_key=key,
         status=OrderStatus.PLACED.value,

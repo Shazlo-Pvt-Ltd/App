@@ -16,6 +16,7 @@ def order_snapshot(order: Order, *, full: bool = False) -> dict[str, Any]:
         "order_id": str(order.pk),
         "number": order.number,
         "vendor_id": str(order.vendor_id),
+        "vendor_name": order.vendor_name,
         "customer_id": str(order.customer_id),
         "checkout_group_id": str(order.checkout_group_id),
         "status": order.status,
