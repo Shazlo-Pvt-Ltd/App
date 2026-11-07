@@ -35,4 +35,22 @@ CELERY_BEAT_SCHEDULE = {
         "task": "shazlo.auth.tasks.sweep_firebase_deletions",
         "schedule": 600.0,  # seconds
     },
+    # Order timers (shazlo/orders/timers.py). The unpaid-online window is 15 minutes, so that
+    # one runs every minute; the others work in hours and run every ten.
+    "remind-vendors-of-unconfirmed-orders": {
+        "task": "shazlo.orders.tasks.send_confirmation_reminders",
+        "schedule": 600.0,
+    },
+    "cancel-orders-the-vendor-never-confirmed": {
+        "task": "shazlo.orders.tasks.cancel_unconfirmed_orders",
+        "schedule": 600.0,
+    },
+    "cancel-unpaid-online-orders": {
+        "task": "shazlo.orders.tasks.cancel_unpaid_online_orders",
+        "schedule": 60.0,
+    },
+    "release-stock-held-for-cancelled-orders": {
+        "task": "shazlo.orders.tasks.release_orphan_reservations",
+        "schedule": 3600.0,
+    },
 }
