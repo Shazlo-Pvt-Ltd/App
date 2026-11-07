@@ -15,7 +15,14 @@ from django.utils import timezone
 
 from shazlo.catalog.models import CatalogItem
 from shazlo.core.models import BaseModel
-from shazlo.orders.states import Actor, OrderStatus, PaymentMethod, PaymentStatus, ReservationStatus
+from shazlo.orders.states import (
+    Actor,
+    OrderStatus,
+    PaymentMethod,
+    PaymentStatus,
+    ReservationStatus,
+    ReturnStatus,
+)
 
 MAX_QUANTITY = 20  # per line
 
@@ -314,3 +321,59 @@ class OutboxEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.type} {self.aggregate_id} v{self.version}"
+
+
+class Return(BaseModel):
+    """A customer's request to send items back after delivery, and what the vendor decided."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="returns")
+    status = models.CharField(
+        max_length=10, choices=_choices(ReturnStatus), default=ReturnStatus.REQUESTED.value
+    )
+    reason = models.CharField(max_length=300)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    decline_reason = models.CharField(max_length=300, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=_one_of("status", ReturnStatus), name="return_status_is_known"
+            ),
+            # A decided return has a time; a declined one says why.
+            models.CheckConstraint(
+                condition=Q(status="requested", resolved_at__isnull=True)
+                | Q(status__in=["approved", "declined"], resolved_at__isnull=False),
+                name="return_resolved_only_when_decided",
+            ),
+            models.CheckConstraint(
+                condition=~Q(status="declined") | ~Q(decline_reason=""),
+                name="return_declined_has_a_reason",
+            ),
+        ]
+        indexes = [models.Index(fields=["order"], name="return_order_idx")]
+
+    def __str__(self) -> str:
+        return f"return of {self.order_id} ({self.status})"
+
+
+class ReturnItem(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    return_request = models.ForeignKey(Return, on_delete=models.CASCADE, related_name="items")
+    order_item = models.ForeignKey(OrderItem, on_delete=models.PROTECT, related_name="+")
+    quantity = models.PositiveSmallIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["return_request", "order_item"], name="return_item_one_per_order_item"
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity__gte=1), name="return_item_quantity_positive"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.quantity} x {self.order_item_id}"

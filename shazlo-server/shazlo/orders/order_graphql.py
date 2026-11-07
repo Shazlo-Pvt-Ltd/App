@@ -15,11 +15,18 @@ from strawberry.types import Info
 
 from shazlo.auth.graphql import current_user
 from shazlo.auth.permissions import IsCustomer
+from shazlo.auth.rate_limits import enforce_per_uid
 from shazlo.catalog.graphql import Vendor
+from shazlo.core.exceptions import ApplicationError
+from shazlo.core.rate_limit import Rule
 from shazlo.orders.models import Order as OrderModel
 from shazlo.orders.models import OrderItem as ItemModel
+from shazlo.orders.returns import return_request
 from shazlo.orders.selectors import order_cursor, order_get, order_list
+from shazlo.orders.transitions import order_cancel
 from shazlo.users.models import User
+
+ORDER_WRITE_PER_USER = Rule("order_write_user", limit=30, window_seconds=60)
 
 
 # The GraphQL enums repeat the pure ones by value; test_order_api.py checks they stay in step.
@@ -152,3 +159,38 @@ class OrderQuery:
         """One of your orders, or null if it does not exist or is not yours."""
         user = await current_user(info)
         return await sync_to_async(_one)(user, id)
+
+
+def _fresh(user: User, order_id: uuid.UUID) -> Order:
+    found = order_get(user, order_id)
+    if found is None:  # cannot happen right after a successful change
+        raise ApplicationError("Not found", {"code": "not_found"})
+    return Order.from_model(found)
+
+
+def _cancel(user: User, order_id: uuid.UUID, reason: str | None) -> Order:
+    return _fresh(user, order_cancel(user, order_id, reason or "").pk)
+
+
+def _return(user: User, order_id: uuid.UUID, item_ids: list[uuid.UUID], reason: str) -> Order:
+    return _fresh(user, return_request(user, order_id, item_ids, reason).pk)
+
+
+@strawberry.type
+class OrderMutation:
+    @strawberry.mutation(permission_classes=[IsCustomer])
+    async def order_cancel(self, info: Info, id: uuid.UUID, reason: str | None = None) -> Order:  # noqa: A002
+        """Cancel your order while it is placed or confirmed. Cancelling again is fine."""
+        user = await current_user(info)
+        await enforce_per_uid(ORDER_WRITE_PER_USER, str(user.pk))
+        return await sync_to_async(_cancel)(user, id, reason)
+
+    @strawberry.mutation(permission_classes=[IsCustomer])
+    async def return_request(
+        self, info: Info, order_id: uuid.UUID, item_ids: list[uuid.UUID], reason: str
+    ) -> Order:
+        """Ask to send delivered items back. Only for items that allow returns, inside their
+        return window. The vendor then approves or declines."""
+        user = await current_user(info)
+        await enforce_per_uid(ORDER_WRITE_PER_USER, str(user.pk))
+        return await sync_to_async(_return)(user, order_id, item_ids, reason)

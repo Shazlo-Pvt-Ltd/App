@@ -15,7 +15,7 @@ from shazlo.catalog.graphql import CatalogQuery
 from shazlo.closets.graphql import ClosetMutation, ClosetQuery
 from shazlo.feed.graphql import FeedMutation, FeedQuery
 from shazlo.orders.graphql import CartMutation, CartQuery
-from shazlo.orders.order_graphql import OrderQuery
+from shazlo.orders.order_graphql import OrderMutation, OrderQuery
 
 
 @strawberry.type
@@ -49,6 +49,7 @@ Mutation = merge_types(
         CartMutation,
         ClosetCartMutation,
         CheckoutMutation,
+        OrderMutation,
     ),
 )
 

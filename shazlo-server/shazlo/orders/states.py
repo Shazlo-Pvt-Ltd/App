@@ -45,6 +45,12 @@ class ReservationStatus(enum.Enum):
     RELEASED = "released"
 
 
+class ReturnStatus(enum.Enum):
+    REQUESTED = "requested"
+    APPROVED = "approved"
+    DECLINED = "declined"
+
+
 class Actor(enum.Enum):
     CUSTOMER = "customer"
     VENDOR = "vendor"

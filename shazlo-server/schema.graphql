@@ -117,6 +117,8 @@ type Mutation {
   cartRemove(lineId: UUID!): Cart!
   closetAddToCart(closetId: UUID!, productIds: [UUID!]!): Cart!
   orderPlace(input: OrderPlaceInput!, idempotencyKey: String!): OrderPlacePayload!
+  orderCancel(id: UUID!, reason: String = null): Order!
+  returnRequest(orderId: UUID!, itemIds: [UUID!]!, reason: String!): Order!
 }
 
 type Order {
