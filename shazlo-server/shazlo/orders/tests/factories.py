@@ -3,6 +3,7 @@
 import uuid
 
 import factory
+from django.utils import timezone
 from factory.django import DjangoModelFactory
 
 from shazlo.orders.models import (
@@ -11,6 +12,8 @@ from shazlo.orders.models import (
     OrderItem,
     OrderStatusEvent,
     OutboxEvent,
+    Payment,
+    Refund,
     StockReservation,
 )
 from shazlo.users.tests.factories import UserFactory
@@ -92,3 +95,26 @@ class OutboxEventFactory(DjangoModelFactory[OutboxEvent]):
     aggregate_id = factory.LazyFunction(uuid.uuid4)
     version = 1
     payload = factory.LazyFunction(dict)
+
+
+class PaymentFactory(DjangoModelFactory[Payment]):
+    """A paid cash-on-delivery payment of the default order's total."""
+
+    class Meta:
+        model = Payment
+
+    order = factory.SubFactory(OrderFactory)
+    method = "cod"
+    amount_paise = 159800
+    status = "paid"
+    captured_at = factory.LazyFunction(timezone.now)
+
+
+class RefundFactory(DjangoModelFactory[Refund]):
+    class Meta:
+        model = Refund
+
+    payment = factory.SubFactory(PaymentFactory)
+    order = factory.SelfAttribute("payment.order")
+    amount_paise = 50000
+    requested_by = "admin"

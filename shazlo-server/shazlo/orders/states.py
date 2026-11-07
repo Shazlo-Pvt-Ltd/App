@@ -45,6 +45,12 @@ class ReservationStatus(enum.Enum):
     RELEASED = "released"
 
 
+class RefundStatus(enum.Enum):
+    PENDING = "pending"  # asked for, money not yet sent back
+    PROCESSED = "processed"
+    FAILED = "failed"
+
+
 class ReturnStatus(enum.Enum):
     REQUESTED = "requested"
     APPROVED = "approved"
@@ -108,6 +114,22 @@ def can_transition(source: OrderStatus, target: OrderStatus, actor: Actor) -> bo
 def check_transition(source: OrderStatus, target: OrderStatus, actor: Actor) -> None:
     if not can_transition(source, target, actor):
         raise InvalidTransition(source, target, actor)
+
+
+_PAYMENT_MOVES: frozenset[tuple[PaymentStatus, PaymentStatus]] = frozenset(
+    {
+        (PaymentStatus.PENDING, PaymentStatus.PAID),
+        (PaymentStatus.PENDING, PaymentStatus.FAILED),
+        (PaymentStatus.FAILED, PaymentStatus.PAID),  # the customer tries again and it works
+        (PaymentStatus.PAID, PaymentStatus.REFUNDED),
+    }
+)
+
+
+def can_move_payment(source: PaymentStatus, target: PaymentStatus) -> bool:
+    """Money only goes forward: pending to paid or failed, paid to refunded. A refunded payment
+    is final, and a paid one never goes back to pending."""
+    return (source, target) in _PAYMENT_MOVES
 
 
 # --- rules that depend on payment, not only on the status -----------------------------------

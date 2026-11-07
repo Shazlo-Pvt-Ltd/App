@@ -20,6 +20,7 @@ from shazlo.orders.states import (
     OrderStatus,
     PaymentMethod,
     PaymentStatus,
+    RefundStatus,
     ReservationStatus,
     ReturnStatus,
 )
@@ -377,3 +378,94 @@ class ReturnItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.quantity} x {self.order_item_id}"
+
+
+class Payment(BaseModel):
+    """Money taken for an order: cash or UPI collected on delivery, or an online payment.
+
+    Cash and UPI rows are written by an admin marking the payment collected (`reference` is the
+    receipt or UPI transaction). Online rows carry the provider's ids. A checkout with several
+    vendors has one Razorpay order and one Payment row per order, all with the same
+    provider_order_id."""
+
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="payments")
+    method = models.CharField(max_length=20, choices=_choices(PaymentMethod))
+    provider = models.CharField(max_length=20, blank=True)  # "razorpay", or empty for manual
+    provider_order_id = models.CharField(max_length=64, blank=True, db_index=True)
+    provider_payment_id = models.CharField(max_length=64, blank=True)
+    reference = models.CharField(max_length=80, blank=True)
+    amount_paise = models.PositiveIntegerField()
+    status = models.CharField(
+        max_length=20, choices=_choices(PaymentStatus), default=PaymentStatus.PENDING.value
+    )
+    captured_at = models.DateTimeField(null=True, blank=True)
+    raw = models.JSONField(default=dict, blank=True)  # the provider's last message, for support
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=_one_of("status", PaymentStatus), name="payment_status_is_known"
+            ),
+            models.CheckConstraint(
+                condition=_one_of("method", PaymentMethod), name="payment_method_is_known"
+            ),
+            # A provider payment id is used once per order: a replayed webhook finds it.
+            models.UniqueConstraint(
+                fields=["provider_payment_id", "order"],
+                condition=~Q(provider_payment_id=""),
+                name="payment_provider_id_once_per_order",
+            ),
+            # At most one payment counts as paid per order: two admins cannot both collect.
+            models.UniqueConstraint(
+                fields=["order"], condition=Q(status="paid"), name="payment_one_paid_per_order"
+            ),
+            models.CheckConstraint(
+                condition=~Q(status="paid") | Q(captured_at__isnull=False),
+                name="payment_paid_has_a_time",
+            ),
+        ]
+        indexes = [models.Index(fields=["order"], name="payment_order_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.method} {self.amount_paise} for {self.order_id} ({self.status})"
+
+
+class Refund(BaseModel):
+    """Money going back to the customer. Cash and UPI refunds are paid by hand and marked
+    processed; online ones are sent through the provider."""
+
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="refunds")
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="refunds")
+    amount_paise = models.PositiveIntegerField()
+    status = models.CharField(
+        max_length=10, choices=_choices(RefundStatus), default=RefundStatus.PENDING.value
+    )
+    reason = models.CharField(max_length=300, blank=True)
+    requested_by = models.CharField(max_length=10, choices=_choices(Actor))
+    provider_refund_id = models.CharField(max_length=64, blank=True)
+    reference = models.CharField(max_length=80, blank=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_paise__gt=0), name="refund_amount_positive"),
+            models.CheckConstraint(
+                condition=_one_of("status", RefundStatus), name="refund_status_is_known"
+            ),
+            models.CheckConstraint(
+                condition=~Q(status="processed") | Q(processed_at__isnull=False),
+                name="refund_processed_has_a_time",
+            ),
+            models.UniqueConstraint(
+                fields=["provider_refund_id"],
+                condition=~Q(provider_refund_id=""),
+                name="refund_provider_id_unique",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["order"], name="refund_order_idx"),
+            models.Index(fields=["payment"], name="refund_payment_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"refund {self.amount_paise} of {self.order_id} ({self.status})"

@@ -10,7 +10,15 @@ from django.db.models import ProtectedError
 
 from shazlo.orders import models
 from shazlo.orders.models import Inventory, Order, OrderItem, OutboxEvent, StockReservation
-from shazlo.orders.states import Actor, OrderStatus, PaymentMethod, PaymentStatus, ReservationStatus
+from shazlo.orders.states import (
+    Actor,
+    OrderStatus,
+    PaymentMethod,
+    PaymentStatus,
+    RefundStatus,
+    ReservationStatus,
+    ReturnStatus,
+)
 from shazlo.orders.tests.factories import (
     InventoryFactory,
     OrderFactory,
@@ -203,6 +211,11 @@ def test_an_outbox_event_starts_unpublished() -> None:
         (StockReservation, "status", ReservationStatus),
         (models.OrderStatusEvent, "to_status", OrderStatus),
         (models.OrderStatusEvent, "actor_type", Actor),
+        (models.Payment, "method", PaymentMethod),
+        (models.Payment, "status", PaymentStatus),
+        (models.Refund, "status", RefundStatus),
+        (models.Refund, "requested_by", Actor),
+        (models.Return, "status", ReturnStatus),
     ],
 )
 def test_every_choice_in_the_model_is_a_state_the_pure_rules_know(

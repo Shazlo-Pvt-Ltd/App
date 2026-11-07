@@ -4,7 +4,8 @@ Every move goes through `order_move`, which, inside one transaction:
 
     1. locks the order row            two changes to one order take turns
     2. checks who may do it           the table in states.py (check_transition)
-    3. does what the new state needs  cancel frees the stock, ship takes it off the shelf
+    3. does what the new state needs  cancel frees the stock and refunds money already paid,
+                                      ship takes the stock off the shelf
     4. stamps the order               timestamps, who and why, version + 1
     5. writes the history and the outbox fact
 
@@ -29,6 +30,7 @@ from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.inventory import stock_commit, stock_release
 from shazlo.orders.models import Order, OrderStatusEvent
 from shazlo.orders.outbox import outbox_add
+from shazlo.orders.payments import refund_for_cancelled_order
 from shazlo.orders.states import (
     Actor,
     InvalidTransition,
@@ -139,6 +141,7 @@ def _apply(
         order.cancelled_by = actor.value
         order.cancel_reason = reason
         stock_release(order)  # the held units go back on sale
+        refund_for_cancelled_order(order)  # money already taken goes back, in full
 
 
 # --- the customer ---------------------------------------------------------------------------

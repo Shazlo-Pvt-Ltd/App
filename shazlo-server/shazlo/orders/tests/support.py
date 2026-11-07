@@ -9,6 +9,7 @@ from shazlo.orders.checkout import order_place
 from shazlo.orders.models import Order
 from shazlo.orders.services import cart_add
 from shazlo.orders.tests.factories import InventoryFactory
+from shazlo.orders.transitions import order_confirm, order_deliver, order_ship
 from shazlo.users.models import ServiceablePincode, User
 from shazlo.users.tests.factories import AddressFactory, UserFactory
 
@@ -70,3 +71,12 @@ def place_order(
         idempotency_key=key or uuid.uuid4().hex,
     )
     return order, variant_id
+
+
+def delivered_order(user: User | None = None, **kwargs: Any) -> tuple[Order, uuid.UUID]:
+    """An order that has been confirmed, shipped and delivered."""
+    order, variant_id = place_order(user, **kwargs)
+    order_confirm(order.pk)
+    order_ship(order.pk)
+    order_deliver(order.pk)
+    return Order.objects.get(pk=order.pk), variant_id

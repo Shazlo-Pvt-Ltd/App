@@ -53,10 +53,13 @@ def order_snapshot(order: Order, *, full: bool = False) -> dict[str, Any]:
     return snapshot
 
 
-def outbox_add(order: Order, event_type: str, *, full: bool = False) -> OutboxEvent:
+def outbox_add(
+    order: Order, event_type: str, *, full: bool = False, extra: dict[str, Any] | None = None
+) -> OutboxEvent:
+    """`extra` adds fields that belong to this event only (a payment's amount, a refund's id)."""
     return OutboxEvent.objects.create(
         type=event_type,
         aggregate_id=order.pk,
         version=order.version,
-        payload=order_snapshot(order, full=full),
+        payload={**order_snapshot(order, full=full), **(extra or {})},
     )
