@@ -2,6 +2,9 @@ from .base import *
 
 DEBUG = False
 
+# Fake embeddings would make the feed recommend nonsense: refuse to start without the real model.
+EMBEDDINGS_REQUIRE_REAL_MODEL = True
+
 # Cloudflare → Caddy → gunicorn: trust the proxy's scheme header.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=True)
