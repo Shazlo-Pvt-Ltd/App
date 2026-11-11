@@ -36,6 +36,8 @@ COLLECTION = json.loads((ROOT / "postman/shazlo-core.postman_collection.json").r
 SHIM = Path(__file__).with_name("postman_shim.js")
 FOLDERS = ("1.", "6.", "7.", "8.", "9.")
 SKIPPED_REQUESTS = ("publicConfig",)
+# The message every unexpected server error is masked with (shazlo/api/extensions.py).
+UNEXPECTED = '"message": "Unexpected error"'
 
 pytestmark = [
     pytest.mark.django_db,
@@ -108,6 +110,11 @@ def test_the_collections_own_scripts_pass_against_the_real_server(
                 continue
             before = run_script(script_of(request, "prerequest"), 0, "", variables)
             variables.update(before["variables"])
+            failures += [  # a broken pre-request script (it sets variables) must not go unseen
+                f"{folder['name'][:3]} {request['name']}: pre-request: {t['name']}: {t['error']}"
+                for t in before["tests"]
+                if not t["passed"]
+            ]
 
             spec = request["request"]
             auth = spec.get("auth", COLLECTION["auth"])
@@ -130,6 +137,10 @@ def test_the_collections_own_scripts_pass_against_the_real_server(
                 response = client.get(path, **headers)
 
             body = response.content.decode()
+            # A crash is a failure whatever the request's own script checks: a script asserting
+            # `data.order === null` would otherwise pass on a field that failed with a 500 inside.
+            if response.status_code >= 500 or UNEXPECTED in body:
+                failures.append(f"{folder['name'][:3]} {request['name']}: server error: {body}")
             result = run_script(script_of(request, "test"), response.status_code, body, variables)
             variables.update(result["variables"])
             ran += 1
@@ -142,3 +153,30 @@ def test_the_collections_own_scripts_pass_against_the_real_server(
 
     assert ran > 80 and tests_run > 90, (ran, tests_run)
     assert not failures, "\n" + "\n".join(failures)
+
+
+def test_the_shim_never_passes_an_assertion_it_cannot_check() -> None:
+    """The stand-in used to read an unknown assertion (.true, .ok, .exist, .empty) as
+    `undefined`, which never throws, so a false assertion passed; and `.not.include` on
+    undefined passed too. Real Chai fails all of these."""
+    false_ones = [
+        "pm.expect(false).to.be.true",
+        "pm.expect(null).to.be.ok",
+        "pm.expect(undefined).to.exist",
+        "pm.expect([]).to.not.be.empty",
+        "pm.expect(undefined).to.not.include(1)",
+        "pm.expect(undefined).to.not.match(/x/)",
+    ]
+    true_ones = [
+        "pm.expect({a: 1}).to.eql({a: 1})",
+        "pm.expect([1]).to.not.include(2)",
+        "pm.expect('abc').to.match(/b/)",
+        "pm.expect(3).to.be.a('number')",
+        "pm.expect(undefined).to.be.undefined",
+    ]
+    script = "\n".join(
+        f"pm.test({json.dumps(line)}, () => {line});" for line in false_ones + true_ones
+    )
+    result = run_script(script, 200, "{}", {})
+    passed = {t["name"] for t in result["tests"] if t["passed"]}
+    assert passed == set(true_ones)
