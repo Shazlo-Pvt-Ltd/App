@@ -485,7 +485,8 @@ def test_a_second_capture_event_after_the_money_was_refunded_changes_nothing(
     assert intent is not None
     payment_captured(intent.razorpay_order_id, "pay_1", order.total_paise, {})
     order_cancel(user, order.pk)
-    refund_process(Refund.objects.get().pk)
+    # What the refund.processed webhook does: an online refund is finished by Razorpay.
+    refund_process(Refund.objects.get().pk, provider_refund_id="rfnd_1")
     assert reload(order).payment_status == "refunded"
     version = reload(order).version
 
