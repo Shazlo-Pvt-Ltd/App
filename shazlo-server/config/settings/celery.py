@@ -50,6 +50,7 @@ CELERY_BEAT_SCHEDULE = {
     "embed-products-that-have-none": {
         "task": "shazlo.catalog.tasks.embed_missing_products",
         "schedule": 300.0,
+        "options": {"expires": 300.0},
     },
     # Order timers (shazlo/orders/timers.py). The unpaid-online window is 15 minutes, so that
     # one runs every minute; the others work in hours and run every ten.
