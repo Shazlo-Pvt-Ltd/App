@@ -17,6 +17,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    ignore:
+      # pyproject.toml requires Python 3.13, so a newer python image cannot install the lock.
+      # Moving to a new Python is done by hand, all at once: requires-python, uv.lock, this
+      # image and python-version in core-ci.yml.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   # The pinned action commits in .github/workflows.
   - package-ecosystem: github-actions
