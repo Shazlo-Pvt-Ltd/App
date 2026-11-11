@@ -2,7 +2,8 @@
 webhook signature.
 
 Online payment is off until the business account is approved (ONLINE_PAYMENTS_ENABLED). Nothing
-here runs unless it is on, and the tests use a fake client, so no test touches the network.
+here runs unless Razorpay is configured (the switch only stops new payments), and the tests use a
+fake client, so no test touches the network.
 
 The shapes follow Razorpay's public API (https://razorpay.com/docs/api/): orders are created with
 an amount in paise, the customer pays through Razorpay's checkout, and Razorpay then tells us
@@ -76,7 +77,9 @@ def verify_webhook_signature(body: bytes, signature: str, secret: str) -> bool:
     if not secret or not signature:
         return False
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature)
+    # Bytes, not str: compare_digest raises TypeError on a str with non-ASCII characters, and
+    # the signature header is whatever the caller sent.
+    return hmac.compare_digest(expected.encode(), signature.encode("utf-8", "replace"))
 
 
 class HttpRazorpayClient:
@@ -127,7 +130,9 @@ class HttpRazorpayClient:
     def refunds_of_payment(self, payment_id: str) -> list[ProviderRefund]:
         """The refunds Razorpay already holds for a payment, with the notes we sent. Used before
         sending one, so a call that timed out after Razorpay accepted it is not sent twice."""
-        body = self._request("GET", f"/payments/{payment_id}/refunds")
+        # count=100, Razorpay's largest page: the default page of 10 could leave out our own
+        # earlier refund, which would then be sent again.
+        body = self._request("GET", f"/payments/{payment_id}/refunds", params={"count": 100})
         try:
             found = []
             for item in body.get("items", []):
@@ -159,18 +164,26 @@ class HttpRazorpayClient:
             raise RazorpayRejected("razorpay sent payments we cannot read") from error
 
 
-def online_payments_ready() -> bool:
-    """On, and able to work: the switch, the integration and every key are set."""
+def razorpay_configured() -> bool:
+    """The integration and every key are set, whatever ONLINE_PAYMENTS_ENABLED says.
+
+    The switch only stops NEW online payments. Money for payments already started must still be
+    recorded and refunded after it is turned off, so webhooks, the late-capture check and refunds
+    need only this."""
     return bool(
-        settings.ONLINE_PAYMENTS_ENABLED
-        and settings.USE_RAZORPAY
+        settings.USE_RAZORPAY
         and settings.RAZORPAY_KEY_ID
         and settings.RAZORPAY_KEY_SECRET
         and settings.RAZORPAY_WEBHOOK_SECRET
     )
 
 
+def online_payments_ready() -> bool:
+    """On, and able to work: the switch is on and Razorpay is configured."""
+    return bool(settings.ONLINE_PAYMENTS_ENABLED and razorpay_configured())
+
+
 def get_razorpay_client() -> RazorpayClient:
-    if not online_payments_ready():
-        raise RazorpayNotConfigured("online payment is not switched on or the keys are missing")
+    if not razorpay_configured():
+        raise RazorpayNotConfigured("razorpay is not configured: a key is missing")
     return HttpRazorpayClient(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)

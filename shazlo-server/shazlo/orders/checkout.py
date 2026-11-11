@@ -42,6 +42,11 @@ from shazlo.users.selectors import pincode_is_serviceable
 
 MAX_KEY_LENGTH = 64
 MAX_NOTE_LENGTH = 300
+# Money columns are 32-bit integers, and so is GraphQL's Int: an order above this (about
+# Rs 2.1 crore) is refused cleanly instead of failing in the database.
+MAX_ORDER_PAISE = 2**31 - 1
+# OrderItem.size and .color hold this many characters; the catalog does not bound them.
+MAX_LABEL_LENGTH = 40
 
 
 class _Line:
@@ -59,9 +64,14 @@ def _invalid(field: str, message: str) -> ApplicationError:
 
 def _payment_method(value: str) -> PaymentMethod:
     try:
-        method = PaymentMethod(value)
+        return PaymentMethod(value)
     except ValueError:
         raise _invalid("paymentMethod", "Unknown payment method") from None
+
+
+def _check_available(method: PaymentMethod) -> None:
+    """Refuse a method that cannot be used now. Checked after the key lookup, so a repeat of a
+    checkout made before online payment was switched off still returns its orders."""
     if method is PaymentMethod.ONLINE:
         if not settings.ONLINE_PAYMENTS_ENABLED:
             raise ApplicationError(
@@ -71,7 +81,6 @@ def _payment_method(value: str) -> PaymentMethod:
             raise ApplicationError(
                 "Online payment is not available right now", {"code": "payment_unavailable"}
             )
-    return method
 
 
 def order_place(
@@ -89,21 +98,26 @@ def order_place(
     retry after a dropped connection without ordering twice.
     """
     key = idempotency_key.strip()
-    if not key or len(key) > MAX_KEY_LENGTH:
+    if not key or len(key) > MAX_KEY_LENGTH or "\x00" in key:
         raise _invalid("idempotencyKey", f"Use 1 to {MAX_KEY_LENGTH} characters")
     if len(note) > MAX_NOTE_LENGTH:
         raise _invalid("note", f"At most {MAX_NOTE_LENGTH} characters")
+    if "\x00" in note:  # Postgres text cannot hold it: refuse rather than fail with a 500
+        raise _invalid("note", "Remove the control characters")
     method = _payment_method(payment_method)
     placed_at = now or timezone.now()
 
     with transaction.atomic():
         # 1. One checkout at a time per person. This also makes the repeat check below safe.
-        User.objects.select_for_update().get(pk=user.pk)
+        # NO KEY UPDATE serialises checkouts just the same, but does not block rows that only
+        # reference the person (a swipe from another device) for the length of the checkout.
+        User.objects.select_for_update(no_key=True).get(pk=user.pk)
 
         # 2. A repeat of this key returns what it made.
         existing = _orders_for_key(user, key)
         if existing:
             return existing
+        _check_available(method)
 
         # 3. The address must be theirs, and in an area we deliver to.
         address = Address.objects.filter(pk=address_id, user=user).first()
@@ -242,6 +256,10 @@ def _create_order(
             "Prices are being updated, please try again in a moment",
             {"code": "catalog_updating"},
         ) from error
+    if max(totals.subtotal_paise, totals.total_paise) > MAX_ORDER_PAISE:
+        raise ApplicationError(
+            "This order is too large to place at once", {"code": "order_too_large"}
+        )
 
     lines = [by_variant[line.variant_id] for line in group]
     expires_at = (
@@ -279,8 +297,8 @@ def _create_order(
                 variant_id=line.variant.id,
                 product_id=line.product.pk,
                 title=line.product.title,
-                size=line.variant.size or "",
-                color=line.variant.color or "",
+                size=(line.variant.size or "")[:MAX_LABEL_LENGTH],
+                color=(line.variant.color or "")[:MAX_LABEL_LENGTH],
                 image_url=_first_image_url(line.product),
                 unit_price_paise=line.variant.price_paise,
                 quantity=line.quantity,

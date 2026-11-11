@@ -1,5 +1,6 @@
 """System checks for the orders app: refuse to start in a configuration that cannot work."""
 
+from pathlib import Path
 from typing import Any
 
 from django.conf import settings
@@ -29,8 +30,10 @@ def online_payments_are_configured(app_configs: Any, **kwargs: Any) -> list[Erro
 
 @register()
 def push_is_configured(app_configs: Any, **kwargs: Any) -> list[Error]:
-    """USE_FCM on without a project and a service account would silently drop every message."""
-    if settings.USE_FCM and not fcm_is_configured():
+    """USE_FCM on without a project and a service account would silently drop every message.
+    A key file that is not there would make every send fail, and without a retry."""
+    key_file = settings.FIREBASE_SERVICE_ACCOUNT_FILE
+    if settings.USE_FCM and (not fcm_is_configured() or not Path(key_file).is_file()):
         return [
             Error(
                 "USE_FCM is on but push cannot work.",

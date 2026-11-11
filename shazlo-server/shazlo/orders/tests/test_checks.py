@@ -1,5 +1,6 @@
 """Online payments cannot be switched on half-configured."""
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -48,8 +49,20 @@ def test_push_switched_on_without_a_project_or_key_file_is_an_error(settings: An
     assert error.id == "orders.E002"
 
 
-def test_push_switched_on_and_configured_is_fine(settings: Any) -> None:
+def test_push_switched_on_and_configured_is_fine(settings: Any, tmp_path: Path) -> None:
+    key = tmp_path / "key.json"
+    key.write_text("{}", encoding="utf-8")
     settings.USE_FCM = True
     settings.FIREBASE_PROJECT_ID = "shazlo-test"
-    settings.FIREBASE_SERVICE_ACCOUNT_FILE = "/secrets/key.json"
+    settings.FIREBASE_SERVICE_ACCOUNT_FILE = str(key)
     assert push_is_configured(None) == []
+
+
+def test_push_switched_on_with_a_key_file_that_is_not_there_is_an_error(settings: Any) -> None:
+    """The check only looked at the setting: a path to no file passed, and then every send failed
+    with FileNotFoundError, which is not retried, so every push was dropped."""
+    settings.USE_FCM = True
+    settings.FIREBASE_PROJECT_ID = "shazlo-test"
+    settings.FIREBASE_SERVICE_ACCOUNT_FILE = "/no/such/key.json"
+    (error,) = push_is_configured(None)
+    assert error.id == "orders.E002"

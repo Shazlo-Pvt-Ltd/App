@@ -11,11 +11,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from django.db import models
+from django.db.models import Prefetch
 
 from shazlo.catalog.graphql import Variant, variants_of
 from shazlo.catalog.models import CatalogItem
 from shazlo.core.exceptions import ApplicationError
-from shazlo.orders.models import CartItem, Order
+from shazlo.orders.models import CartItem, Order, OrderStatusEvent
 from shazlo.users.models import User
 
 
@@ -63,7 +64,10 @@ MAX_PAGE = 50
 
 
 def _orders() -> "models.QuerySet[Order]":
-    return Order.objects.prefetch_related("items", "events")
+    # The history in the order it happened (ids only go up); without ORDER BY Postgres may
+    # return the rows in any order.
+    events = Prefetch("events", queryset=OrderStatusEvent.objects.order_by("id"))
+    return Order.objects.prefetch_related("items", events)
 
 
 def order_get(user: User, order_id: uuid.UUID) -> Order | None:

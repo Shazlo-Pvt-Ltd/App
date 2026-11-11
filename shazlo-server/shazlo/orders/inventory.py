@@ -161,14 +161,15 @@ def stock_reserve(
         except InsufficientStock as error:  # unreachable after stock_check; kept as a guard
             raise ApplicationError("Not enough stock", {"code": "stock_unavailable"}) from error
         held.append(
-            StockReservation.objects.create(
+            StockReservation(
                 order=order,
                 variant_id=uuid.UUID(variant_id),
                 quantity=quantity,
                 expires_at=expires_at,
             )
         )
-    return held
+    # One INSERT for every line: this runs while the person, the cart and the stock are locked.
+    return StockReservation.objects.bulk_create(held)
 
 
 def _held(order: Order) -> list[StockReservation]:
@@ -209,10 +210,16 @@ def stock_commit(order: Order) -> int:
 
 
 @transaction.atomic
-def stock_restock(variant_id: uuid.UUID, quantity: int) -> None:
-    """Units come back (an accepted return) and go back on the shelf."""
-    locks = stock_lock([variant_id])
-    row = locks.get(str(variant_id))
-    if row is None:
-        return  # the vendor stopped tracking this variant; nothing to add to
-    _save(row, restock(_stock_of(row), quantity))
+def stock_restock(quantities: Mapping[uuid.UUID, int]) -> None:
+    """Units come back (an accepted return) and go back on the shelf.
+
+    Every row is locked at once, in ascending order, like every other stock change: locking
+    them one by one in the order the customer listed the returned items could deadlock with a
+    checkout locking the same variants in ascending order.
+    """
+    locks = stock_lock(quantities)
+    for variant_id in lock_order(str(v) for v in quantities):
+        row = locks.get(variant_id)
+        if row is None:
+            continue  # the vendor stopped tracking this variant; nothing to add to
+        _save(row, restock(_stock_of(row), quantities[uuid.UUID(variant_id)]))

@@ -299,7 +299,8 @@ def test_a_refund_for_a_cancelled_paid_order_tells_the_customer_when_it_is_sent(
     from shazlo.orders.models import Refund
 
     with django_capture_on_commit_callbacks(execute=True):
-        refund_process(Refund.objects.get().pk)
+        # What the refund.processed webhook does: an online refund is finished by Razorpay.
+        refund_process(Refund.objects.get().pk, provider_refund_id="rfnd_1")
 
     assert fcm.kinds() == ["refund_sent"]
 

@@ -1393,8 +1393,11 @@
                   "const f = pm.response.json().data.feed;",
                   "pm.test('ten products and a slate id', () => { pm.expect(f.products.length).to.eql(10); pm.expect(f.slateId).to.be.a('string'); });",
                   "pm.collectionVariables.set('slate_id', f.slateId);",
-                  "pm.collectionVariables.set('feed_a', f.products[0].id);",
-                  "pm.collectionVariables.set('feed_b', f.products[1].id);"
+                  "// Like a kurta and dislike something else: the batch is random, and liking whatever came first (a dress, say) could pull the taste away from the kurtas a later request expects to lead.",
+                  "const kurta = f.products.find(p => /Kurta/.test(p.title) && p.id !== pm.collectionVariables.get('demo_single') && p.id !== pm.collectionVariables.get('demo_sized'));",
+                  "const other = f.products.find(p => !/Kurta/.test(p.title));",
+                  "pm.collectionVariables.set('feed_a', kurta ? kurta.id : pm.collectionVariables.get('demo_single'));",
+                  "pm.collectionVariables.set('feed_b', (other || f.products[1]).id);"
                 ]
               }
             }

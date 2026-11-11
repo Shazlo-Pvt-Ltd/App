@@ -153,9 +153,12 @@ def return_decide(
 
         if approve:
             order = order_move(order.pk, OrderStatus.RETURNED, actor, actor_id=actor_id, now=when)
+            # Assumption (architecture 6.6): returned goods are resaleable.
+            back: dict[uuid.UUID, int] = {}
             for line in request.items.select_related("order_item"):
-                # Assumption (architecture 6.6): returned goods are resaleable.
-                stock_restock(line.order_item.variant_id, line.quantity)
+                variant_id = line.order_item.variant_id
+                back[variant_id] = back.get(variant_id, 0) + line.quantity
+            stock_restock(back)  # all rows at once, in lock order
         else:
             order = order_move(
                 order.pk,

@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
@@ -70,12 +71,15 @@ def _remind_one(order_id: uuid.UUID, now: datetime) -> bool:
         return True
 
 
-def _cancel_due(orders: list[uuid.UUID], reason: str) -> int:
-    """Cancel each of these as the system. One that has moved on is left alone."""
+def _cancel_due(orders: list[uuid.UUID], reason: str, *, only_if_unpaid: bool = False) -> int:
+    """Cancel each of these as the system. One that has moved on (or, with `only_if_unpaid`,
+    been paid since it was looked at) is left alone."""
     cancelled = 0
     for order_id in orders:
         try:
-            order_cancel_by(order_id, actor=Actor.SYSTEM, reason=reason)
+            order_cancel_by(
+                order_id, actor=Actor.SYSTEM, reason=reason, only_if_unpaid=only_if_unpaid
+            )
             cancelled += 1
         except ApplicationError as error:
             if error.extra.get("code") != "invalid_transition":
@@ -111,20 +115,28 @@ def cancel_unpaid_online(now: datetime | None = None) -> int:
         payment_method=PaymentMethod.ONLINE.value,
         payment_status__in=[PaymentStatus.PENDING.value, PaymentStatus.FAILED.value],
         placed_at__lte=_older_than(now, minutes=settings.ONLINE_PAYMENT_TIMEOUT_MINUTES),
-    ).order_by("placed_at")[:BATCH]
+    ).order_by(F("payment_checked_at").asc(nulls_first=True), "placed_at")[:BATCH]
     to_cancel: list[uuid.UUID] = []
+    left_alone: list[uuid.UUID] = []
     deadline = time.monotonic() + ASK_RAZORPAY_BUDGET_SECONDS
     for order in list(due):
         if time.monotonic() > deadline:
             break  # asking Razorpay is slow; the rest are looked at next time
         try:
             if late_capture_found(order):
-                continue  # the customer did pay (or something needs a person): not cancelled
+                # The customer did pay (or something needs a person): not cancelled.
+                left_alone.append(order.pk)
+                continue
         except (RazorpayUnavailable, RazorpayRejected):
             logger.warning("cannot ask razorpay about %s; not cancelling it yet", order.number)
+            left_alone.append(order.pk)
             continue
         to_cancel.append(order.pk)
-    return _cancel_due(to_cancel, "Payment was not completed in time")
+    if left_alone:  # to the back of the queue, behind orders not yet asked about
+        Order.objects.filter(pk__in=left_alone).update(payment_checked_at=now)
+    # only_if_unpaid: a payment.captured webhook can land between asking Razorpay about an order
+    # and cancelling it; the payment status is looked at again under the order's lock.
+    return _cancel_due(to_cancel, "Payment was not completed in time", only_if_unpaid=True)
 
 
 def release_orphan_reservations() -> int:

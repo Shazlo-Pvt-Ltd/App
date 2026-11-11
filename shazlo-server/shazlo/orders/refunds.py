@@ -9,6 +9,7 @@
 Both lock the order first. Finishing the same refund twice changes nothing.
 """
 
+import logging
 import uuid
 from datetime import datetime
 
@@ -23,6 +24,8 @@ from shazlo.orders.outbox import outbox_add
 from shazlo.orders.payments import refund_create, set_payment_status
 from shazlo.orders.states import Actor, OrderStatus, PaymentStatus, RefundStatus
 from shazlo.orders.transitions import order_move
+
+logger = logging.getLogger(__name__)
 
 
 def _not_found() -> ApplicationError:
@@ -74,11 +77,18 @@ def refund_process(
                 "This refund cannot be completed",
                 {"code": "refund_not_pending", "status": refund.status},
             )
+        if refund.payment.provider and not confirmed:
+            # An online refund is sent by the provider and finished by its webhook. Marking it
+            # done by hand would stop it being sent, and no money would go back.
+            raise ApplicationError(
+                "An online refund is completed by the payment provider",
+                {"code": "refund_sent_by_provider"},
+            )
 
         refund.status = RefundStatus.PROCESSED.value
         refund.processed_at = when
         refund.reference = reference.strip()[:80]
-        refund.provider_refund_id = provider_refund_id
+        refund.provider_refund_id = provider_refund_id or refund.provider_refund_id
         refund.save()
 
         payment = refund.payment
@@ -107,6 +117,27 @@ def refund_process(
         else:
             # A partial refund of a return, or a refund for a cancelled paid order.
             notify_after_commit(order, Kind.REFUND_SENT)
+        return refund
+
+
+def refund_fail(refund_id: uuid.UUID, *, provider_refund_id: str = "") -> Refund:
+    """The provider could not send this refund (for example the customer's bank account is
+    closed). A pending refund becomes failed, which frees its amount for a replacement
+    (refund_issue); a person has to issue one, so the sweep keeps reporting it until they do.
+    A refund already processed or failed is returned unchanged."""
+    order_id = Refund.objects.filter(pk=refund_id).values_list("order_id", flat=True).first()
+    if order_id is None:
+        raise _not_found()
+    with transaction.atomic():
+        Order.objects.select_for_update().get(pk=order_id)  # the order first, as everywhere
+        refund = Refund.objects.select_for_update().get(pk=refund_id)
+        if refund.status != RefundStatus.PENDING.value:
+            return refund
+        refund.status = RefundStatus.FAILED.value
+        if provider_refund_id and not refund.provider_refund_id:
+            refund.provider_refund_id = provider_refund_id
+        refund.save(update_fields=["status", "provider_refund_id", "updated_at"])
+        logger.error("refund %s failed at the provider: issue a replacement", refund.pk)
         return refund
 
 

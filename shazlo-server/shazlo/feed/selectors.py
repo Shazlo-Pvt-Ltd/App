@@ -1,5 +1,6 @@
 """Feed reads: a person's taste and the catalog's average embedding."""
 
+import uuid
 from collections.abc import Sequence
 
 from django.db.models import Aggregate, Exists, OuterRef, QuerySet
@@ -22,6 +23,12 @@ class VectorAvg(Aggregate):
     function = "AVG"
     name = "VectorAvg"
     output_field = VectorField(dimensions=EMBEDDING_DIMENSIONS)
+
+
+def swipe_client_ids_recorded(user: User, client_event_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these client event ids this person's swipes already carry (one query)."""
+    found = SwipeEvent.objects.filter(user=user, client_event_id__in=client_event_ids)
+    return {event_id for event_id in found.values_list("client_event_id", flat=True) if event_id}
 
 
 def taste_get(user: User) -> tuple[Vector, int] | None:

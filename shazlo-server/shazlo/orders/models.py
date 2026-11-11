@@ -95,7 +95,6 @@ class Inventory(models.Model):
             ),
         ]
         indexes = [
-            models.Index(fields=["product"], name="inventory_product_idx"),
             models.Index(fields=["vendor_id"], name="inventory_vendor_idx"),
         ]
 
@@ -151,6 +150,10 @@ class Order(BaseModel):
     cancelled_by = models.CharField(max_length=10, choices=_choices(Actor), blank=True)
     cancel_reason = models.CharField(max_length=200, blank=True)
     reminder_sent_at = models.DateTimeField(null=True, blank=True)
+    # When the unpaid-online timer last asked Razorpay about this order and left it alone (it
+    # could not tell, or the money needs a person). It looks at the least recently asked first,
+    # so such orders cannot block every newer one behind them.
+    payment_checked_at = models.DateTimeField(null=True, blank=True)
     courier = models.CharField(max_length=60, blank=True)
     tracking_ref = models.CharField(max_length=80, blank=True)
     # Bumped on every change. Events carry it, so a receiver ignores one that arrives late.
@@ -284,7 +287,6 @@ class StockReservation(models.Model):
             ),
         ]
         indexes = [
-            models.Index(fields=["order"], name="reservation_order_idx"),
             models.Index(
                 fields=["expires_at"],
                 condition=Q(status="held"),
@@ -354,7 +356,6 @@ class Return(BaseModel):
                 name="return_declined_has_a_reason",
             ),
         ]
-        indexes = [models.Index(fields=["order"], name="return_order_idx")]
 
     def __str__(self) -> str:
         return f"return of {self.order_id} ({self.status})"
@@ -424,7 +425,6 @@ class Payment(BaseModel):
                 name="payment_paid_has_a_time",
             ),
         ]
-        indexes = [models.Index(fields=["order"], name="payment_order_idx")]
 
     def __str__(self) -> str:
         return f"{self.method} {self.amount_paise} for {self.order_id} ({self.status})"
@@ -464,10 +464,6 @@ class Refund(BaseModel):
                 condition=~Q(provider_refund_id=""),
                 name="refund_provider_id_unique",
             ),
-        ]
-        indexes = [
-            models.Index(fields=["order"], name="refund_order_idx"),
-            models.Index(fields=["payment"], name="refund_payment_idx"),
         ]
 
     def __str__(self) -> str:

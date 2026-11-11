@@ -17,6 +17,7 @@ from shazlo.auth.permissions import IsCustomer
 from shazlo.auth.rate_limits import enforce_per_uid
 from shazlo.core.rate_limit import Rule
 from shazlo.feed.models import SwipeEvent
+from shazlo.feed.selectors import swipe_client_ids_recorded
 from shazlo.feed.services import SwipeData, swipe_record
 from shazlo.orders.checkout import order_place
 from shazlo.orders.models import Order as OrderModel
@@ -55,20 +56,30 @@ class OrderPlacePayload:
 
 
 def _record_order_swipes(user: User, orders: list[OrderModel]) -> None:
-    """Tell the feed what was bought. The order is already saved, so this must never fail it."""
-    for order in orders:
-        for item in order.items.all():
-            try:
-                swipe_record(
-                    user,
-                    SwipeData(
-                        product_id=item.product_id,
-                        action=SwipeEvent.Action.ORDER,
-                        client_event_id=uuid.uuid5(_SWIPE_NAMESPACE, str(item.pk)),
-                    ),
-                )
-            except Exception:
-                logger.exception("could not record the order swipe for item %s", item.pk)
+    """Tell the feed what was bought. The order is already saved, so this must never fail it.
+
+    Swipes already recorded (a repeat of the same idempotency key) are found in one query and
+    skipped, so a retried checkout does no per-item work."""
+    wanted = [
+        (item, uuid.uuid5(_SWIPE_NAMESPACE, str(item.pk)))
+        for order in orders
+        for item in order.items.all()
+    ]
+    recorded = swipe_client_ids_recorded(user, [event_id for _, event_id in wanted])
+    for item, event_id in wanted:
+        if event_id in recorded:
+            continue
+        try:
+            swipe_record(
+                user,
+                SwipeData(
+                    product_id=item.product_id,
+                    action=SwipeEvent.Action.ORDER,
+                    client_event_id=event_id,
+                ),
+            )
+        except Exception:
+            logger.exception("could not record the order swipe for item %s", item.pk)
 
 
 def _reload(user: User, orders: list[OrderModel]) -> list[OrderModel]:

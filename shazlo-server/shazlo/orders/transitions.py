@@ -75,12 +75,17 @@ def order_move(
     courier: str = "",
     tracking_ref: str = "",
     refused_code: str = "invalid_transition",
+    only_from: OrderStatus | None = None,
+    only_if_unpaid: bool = False,
     now: datetime | None = None,
 ) -> Order:
     """Move an order to `to`, as `actor`. Returns the order.
 
     `customer_id` / `vendor_id`, when given, must match the order's: a mismatch looks exactly
     like a missing order. `refused_code` is the error code when the rules refuse the move.
+    `only_from` refuses the move unless the order is in that state (checked under the lock), for
+    a command that means one particular move. `only_if_unpaid` refuses it once the order's money
+    has arrived (checked under the lock: a payment recorded a moment ago wins).
     """
     reason = reason.strip()
     if len(reason) > MAX_REASON_LENGTH:
@@ -102,6 +107,13 @@ def order_move(
         if current is to:
             return order  # already there: a repeat changes nothing
         try:
+            if only_from is not None and current is not only_from:
+                raise InvalidTransition(current, to, actor)
+            if only_if_unpaid and PaymentStatus(order.payment_status) not in (
+                PaymentStatus.PENDING,
+                PaymentStatus.FAILED,
+            ):
+                raise InvalidTransition(current, to, actor)
             check_transition(current, to, actor)
         except InvalidTransition:
             raise ApplicationError(
@@ -213,8 +225,16 @@ def order_ship(
 
 
 def order_deliver(order_id: uuid.UUID, *, actor_id: uuid.UUID | None = None) -> Order:
-    """Operations marks the order delivered, after the courier confirms."""
-    return order_move(order_id, OrderStatus.DELIVERED, Actor.ADMIN, actor_id=actor_id)
+    """Operations marks the order delivered, after the courier confirms. Only a shipped order
+    moves: the same command sent again after the customer asked for a return must not take the
+    order back to delivered (that move means "return declined", and is return_decide's)."""
+    return order_move(
+        order_id,
+        OrderStatus.DELIVERED,
+        Actor.ADMIN,
+        actor_id=actor_id,
+        only_from=OrderStatus.SHIPPED,
+    )
 
 
 def order_cancel_by(
@@ -224,8 +244,10 @@ def order_cancel_by(
     reason: str,
     actor_id: uuid.UUID | None = None,
     vendor_id: uuid.UUID | None = None,
+    only_if_unpaid: bool = False,
 ) -> Order:
-    """A vendor, an admin or a timer cancels an order, always with a reason."""
+    """A vendor, an admin or a timer cancels an order, always with a reason. `only_if_unpaid`
+    (the unpaid-online timer) refuses if the money has arrived since the order was looked at."""
     if actor is Actor.CUSTOMER:
         raise ValueError("a customer cancels through order_cancel")
     if not reason.strip():
@@ -240,4 +262,5 @@ def order_cancel_by(
         actor_id=actor_id,
         reason=reason,
         vendor_id=vendor_id,
+        only_if_unpaid=only_if_unpaid,
     )

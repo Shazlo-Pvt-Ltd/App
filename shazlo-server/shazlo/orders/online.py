@@ -28,7 +28,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
@@ -37,12 +37,13 @@ from shazlo.integrations.razorpay import (
     RazorpayRejected,
     RazorpayUnavailable,
     get_razorpay_client,
+    online_payments_ready,
 )
 from shazlo.orders.models import Order, Payment, Refund, WebhookEvent
 from shazlo.orders.notifications import Kind, notify_after_commit
 from shazlo.orders.outbox import outbox_add
 from shazlo.orders.payments import refund_create, set_payment_status
-from shazlo.orders.refunds import refund_process
+from shazlo.orders.refunds import refund_fail, refund_process
 from shazlo.orders.states import (
     Actor,
     OrderStatus,
@@ -98,7 +99,7 @@ def online_payment_start(orders: list[Order]) -> PaymentIntentData | None:
     own concurrent changes, for at most Razorpay's timeout.
     """
     with transaction.atomic():
-        User.objects.select_for_update().get(pk=orders[0].customer_id)
+        User.objects.select_for_update(no_key=True).get(pk=orders[0].customer_id)
         fresh = list(Order.objects.filter(pk__in=[o.pk for o in orders]).order_by("pk"))
         if any(
             o.payment_method != PaymentMethod.ONLINE.value
@@ -121,6 +122,8 @@ def online_payment_start(orders: list[Order]) -> PaymentIntentData | None:
 
         group_id = fresh[0].checkout_group_id
         try:
+            if not online_payments_ready():  # switched off: no new Razorpay orders
+                raise RazorpayNotConfigured("online payments are switched off")
             provider_order = get_razorpay_client().create_order(
                 total,
                 receipt=str(group_id),
@@ -256,8 +259,10 @@ def late_capture_found(order: Order) -> bool:
         return False
     try:
         client = get_razorpay_client()
-    except RazorpayNotConfigured:
-        return False
+    except RazorpayNotConfigured as error:
+        # A Razorpay order exists, so the customer may have paid: without the keys we cannot
+        # tell, and an order we are not sure is unpaid must not be cancelled.
+        raise RazorpayUnavailable(str(error)) from error
     for found in client.payments_of_order(payment.provider_order_id):
         if found.status == "captured":
             outcome = payment_captured(
@@ -322,19 +327,41 @@ def online_refund_send(refund_id: uuid.UUID, now: datetime | None = None) -> Non
     Refund.objects.filter(pk=refund.pk, provider_refund_id="").update(provider_refund_id=result.id)
     if result.status == "processed":
         refund_process(refund.pk, provider_refund_id=result.id, actor=Actor.SYSTEM)
+    elif result.status == "failed":
+        refund_fail(refund.pk, provider_refund_id=result.id)
+
+
+def _find_refund(entity: dict[str, Any]) -> Refund | None:
+    """Our refund for a Razorpay refund entity: by Razorpay's id, else by the id we put in its
+    notes (the webhook can beat the answer to our refund call). A note that is not one of our ids
+    (a refund made by hand in Razorpay's dashboard, say) finds nothing."""
+    refund = Refund.objects.filter(provider_refund_id=str(entity.get("id", ""))).first()
+    notes = entity.get("notes") or {}
+    if refund is None and isinstance(notes, dict) and notes.get("refund_id"):
+        try:
+            ours = uuid.UUID(str(notes["refund_id"]))
+        except ValueError:
+            return None
+        refund = Refund.objects.filter(pk=ours).first()
+    return refund
 
 
 def _refund_processed(entity: dict[str, Any]) -> str:
-    notes = entity.get("notes") or {}
-    refund = Refund.objects.filter(provider_refund_id=str(entity.get("id", ""))).first()
-    if refund is None and isinstance(notes, dict) and notes.get("refund_id"):
-        # The webhook can beat the answer to our refund call; our own id travels in the notes.
-        refund = Refund.objects.filter(pk=notes["refund_id"]).first()
+    refund = _find_refund(entity)
     if refund is None:
         logger.error("a processed refund arrived that we do not know: %s", entity.get("id"))
         return "unknown_refund"
     refund_process(refund.pk, provider_refund_id=str(entity["id"]), actor=Actor.SYSTEM)
     return "processed"
+
+
+def _refund_failed(entity: dict[str, Any]) -> str:
+    refund = _find_refund(entity)
+    if refund is None:
+        logger.error("a failed refund arrived that we do not know: %s", entity.get("id"))
+        return "unknown_refund"
+    refund_fail(refund.pk, provider_refund_id=str(entity["id"]))
+    return "refund_failed"
 
 
 # --- the webhook --------------------------------------------------------------------------
@@ -359,6 +386,8 @@ def _dispatch(event_type: str, payload: dict[str, Any]) -> str:
             return payment_failed(str(payment["order_id"]), payment)
         if event_type == "refund.processed":
             return _refund_processed(_entity(payload, "refund"))
+        if event_type == "refund.failed":
+            return _refund_failed(_entity(payload, "refund"))
     except (KeyError, TypeError, ValueError):
         logger.error("malformed %s webhook", event_type, exc_info=True)
         return "malformed"
@@ -391,7 +420,8 @@ def webhook_handle(event_id: str, payload: dict[str, Any]) -> str:
 def resend_pending_refunds(now: datetime | None = None) -> int:
     """Send online refunds that were asked for but never reached Razorpay: the broker was down
     when the commit happened, the task ran out of retries, or a worker died. Returns how many
-    were looked at. A refund pending for over a day is logged as an error (someone must look)."""
+    were looked at. A refund pending for over a day, or failed and not yet replaced by another,
+    is logged as an error (someone must look)."""
     now = now or timezone.now()
     stale = list(
         Refund.objects.filter(
@@ -411,13 +441,24 @@ def resend_pending_refunds(now: datetime | None = None) -> int:
             online_refund_send(refund_id, now)
         except Exception:
             logger.warning("refund %s still cannot be sent", refund_id, exc_info=True)
-    stuck = Refund.objects.filter(
-        status__in=[RefundStatus.PENDING.value, RefundStatus.FAILED.value],
-        payment__provider=PROVIDER,
-        created_at__lt=now - timedelta(days=1),
+    online = Refund.objects.filter(payment__provider=PROVIDER)
+    pending = online.filter(
+        status=RefundStatus.PENDING.value, created_at__lt=now - timedelta(days=1)
     ).count()
-    if stuck:
-        logger.error("%d online refunds have been pending or failed for over a day", stuck)
+    # A failed refund needs a person until a later refund of at least its amount replaces it.
+    replaced = Refund.objects.filter(
+        payment=OuterRef("payment"),
+        created_at__gt=OuterRef("created_at"),
+        status__in=[RefundStatus.PENDING.value, RefundStatus.PROCESSED.value],
+        amount_paise__gte=OuterRef("amount_paise"),
+    )
+    failed = online.filter(status=RefundStatus.FAILED.value).exclude(Exists(replaced)).count()
+    if pending or failed:
+        logger.error(
+            "online refunds need a person: %d pending for over a day, %d failed and not replaced",
+            pending,
+            failed,
+        )
     return len(stale)
 
 

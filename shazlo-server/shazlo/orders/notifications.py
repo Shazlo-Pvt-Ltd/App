@@ -20,6 +20,7 @@ import enum
 import logging
 import uuid
 
+from django.core.cache import cache
 from django.db import transaction
 
 from shazlo.integrations.fcm import (
@@ -32,6 +33,10 @@ from shazlo.orders.models import Order
 from shazlo.users.models import Device
 
 logger = logging.getLogger(__name__)
+
+# How long a sent push is remembered, so a redelivered task does not send it again. Longer than
+# any retry or redelivery can take (Celery's visibility timeout).
+PUSH_DEDUPE_SECONDS = 24 * 3600
 
 
 class Kind(enum.Enum):
@@ -118,8 +123,16 @@ def send_to_device(order_id: uuid.UUID, kind: Kind, device_id: uuid.UUID) -> Sen
     """Send one message to one phone. Raises FcmUnavailable so the task retries. Returns None
     when there was nothing to do (the order or phone is gone)."""
     order = Order.objects.filter(pk=order_id).first()
-    device = Device.objects.filter(pk=device_id).first()
+    # Still this customer's phone: device_register moves a phone's row to whoever signs in on it
+    # next, so a send queued (or retrying) from before must not reach the new person.
+    device = (
+        Device.objects.filter(pk=device_id, user_id=order.customer_id).first() if order else None
+    )
     if order is None or device is None:
+        return None
+    # A redelivered task (acks_late) or a repeated fan-out must not push the same news twice.
+    sent_key = f"push-sent:{order.pk}:{kind.value}:{device.pk}"
+    if cache.get(sent_key):
         return None
     try:
         result = get_fcm_client().send(device.push_token, message_for(kind, order))
@@ -130,4 +143,6 @@ def send_to_device(order_id: uuid.UUID, kind: Kind, device_id: uuid.UUID) -> Sen
         return None
     if result is SendResult.INVALID_TOKEN:
         Device.objects.filter(pk=device.pk).delete()  # the phone is gone
+    else:
+        cache.set(sent_key, 1, timeout=PUSH_DEDUPE_SECONDS)
     return result

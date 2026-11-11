@@ -88,34 +88,64 @@ class HttpFcmClient:
                 )
         except Exception as error:  # the token provider can fail in many ways
             raise FcmUnavailable(f"could not call FCM: {error}") from error
+        if response.status_code == 401:
+            # Our access token was refused although its clock says it is still good (revoked,
+            # or the key was rotated): make the retry fetch a new one.
+            invalidate = getattr(self._access_token, "invalidate", None)
+            if callable(invalidate):
+                invalidate()
         return self._read(response)
 
     @staticmethod
-    def _read(response: httpx.Response) -> SendResult:
+    def _error_codes(response: httpx.Response) -> set[str]:
+        """FCM's own error codes from an error answer (details[].errorCode), if it has any."""
+        try:
+            details = response.json()["error"].get("details", [])
+            return {
+                str(d["errorCode"]) for d in details if isinstance(d, dict) and "errorCode" in d
+            }
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return set()
+
+    @classmethod
+    def _read(cls, response: httpx.Response) -> SendResult:
         status = response.status_code
         if status == 200:
             return SendResult.SENT
-        text = response.text
-        if status == 404 or "UNREGISTERED" in text or "SENDER_ID_MISMATCH" in text:
-            return SendResult.INVALID_TOKEN  # the token is dead, or belongs to another project
+        if "UNREGISTERED" in cls._error_codes(response):
+            # Only this means the phone is gone. A plain 404 can be the whole project not being
+            # found, and SENDER_ID_MISMATCH a token from another Firebase project (staging and
+            # production mixed up): deleting phones then would wipe everyone's.
+            return SendResult.INVALID_TOKEN
         if status in (401, 429) or status >= 500:
-            # 401: our access token may have expired, a retry fetches a new one.
             raise FcmUnavailable(f"FCM answered {status}")
-        raise FcmRejected(f"FCM answered {status}: {text[:200]}")
+        raise FcmRejected(f"FCM answered {status}: {response.text[:200]}")
+
+
+class _ServiceAccountToken:
+    """An OAuth access token for FCM from a service account key, refreshed when it expires or
+    when FCM refuses it."""
+
+    def __init__(self, path: str) -> None:
+        from google.oauth2 import service_account
+
+        self._credentials = service_account.Credentials.from_service_account_file(
+            path, scopes=[SCOPE]
+        )
+
+    def __call__(self) -> str:
+        from google.auth.transport.requests import Request
+
+        if not self._credentials.valid:
+            self._credentials.refresh(Request())
+        return str(self._credentials.token)
+
+    def invalidate(self) -> None:
+        self._credentials.token = None  # not valid without a token: the next call refreshes
 
 
 def _service_account_token(path: str) -> Callable[[], str]:
-    from google.auth.transport.requests import Request
-    from google.oauth2 import service_account
-
-    credentials = service_account.Credentials.from_service_account_file(path, scopes=[SCOPE])
-
-    def token() -> str:
-        if not credentials.valid:
-            credentials.refresh(Request())
-        return str(credentials.token)
-
-    return token
+    return _ServiceAccountToken(path)
 
 
 def fcm_is_configured() -> bool:

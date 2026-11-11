@@ -109,7 +109,13 @@ class Order:
     @staticmethod
     def from_model(order: OrderModel) -> "Order":
         due = None
-        if order.payment_method == "online" and order.payment_status == "pending":
+        # The unpaid timer cancels a placed online order whose payment is pending or failed (a
+        # failed attempt can be tried again) at this time.
+        if (
+            order.payment_method == "online"
+            and order.status == "placed"
+            and order.payment_status in ("pending", "failed")
+        ):
             due = order.placed_at + datetime.timedelta(
                 minutes=settings.ONLINE_PAYMENT_TIMEOUT_MINUTES
             )

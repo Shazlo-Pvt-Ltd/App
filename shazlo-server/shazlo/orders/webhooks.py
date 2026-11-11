@@ -1,8 +1,10 @@
 """Webhooks from the payment provider: POST /api/v1/webhooks/razorpay.
 
 Nothing is trusted until the signature matches (Razorpay signs the raw body with the webhook
-secret). While online payments are switched off the endpoint answers 200 and does nothing, so
-a stray call changes no data and the provider does not keep retrying. A handled event is stored
+secret). While Razorpay is not configured the endpoint answers 200 and does nothing, so a stray
+call changes no data and the provider does not keep retrying. Switching ONLINE_PAYMENTS_ENABLED
+off does NOT stop it: payments started before the switch was turned off must still be recorded
+(and refunds finished), or money would be taken and never accounted for. A handled event is stored
 by its id first, so a replay is recognised and changes nothing. If handling fails the answer is
 500 and nothing is kept, so the provider's retry gets another go.
 """
@@ -14,7 +16,7 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from ninja import Router
 
-from shazlo.integrations.razorpay import verify_webhook_signature
+from shazlo.integrations.razorpay import razorpay_configured, verify_webhook_signature
 from shazlo.orders.online import webhook_handle
 
 logger = logging.getLogger(__name__)
@@ -28,7 +30,7 @@ def _reply(body: dict[str, str], status: int = 200) -> JsonResponse:
 
 @router.post("/razorpay", auth=None)
 def razorpay_webhook(request: HttpRequest) -> HttpResponse:
-    if not settings.ONLINE_PAYMENTS_ENABLED:
+    if not razorpay_configured():
         return _reply({"status": "ignored"})
 
     body = request.body

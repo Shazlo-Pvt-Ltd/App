@@ -227,12 +227,12 @@ def test_an_order_with_several_variants_releases_all_of_them() -> None:
 
 def test_restocking_puts_returned_units_back_on_the_shelf() -> None:
     variant_id = stocked(3)
-    stock_restock(variant_id, 2)
+    stock_restock({variant_id: 2})
     assert row(variant_id).on_hand == 5
 
 
 def test_restocking_a_variant_nobody_counts_is_a_quiet_no_op() -> None:
-    stock_restock(uuid.uuid4(), 2)
+    stock_restock({uuid.uuid4(): 2})
     assert not Inventory.objects.exists()
 
 
@@ -241,5 +241,5 @@ def test_every_change_bumps_the_version() -> None:
     assert row(variant_id).version == 1
     order = place(variant_id, 2)  # reserve
     stock_commit(order)  # commit
-    stock_restock(variant_id, 1)  # restock
+    stock_restock({variant_id: 1})  # restock
     assert row(variant_id).version == 4
