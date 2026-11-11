@@ -152,6 +152,9 @@ jobs:
         with:
           version: "0.13.3"
           python-version: "3.13"
+          # uv audit installs nothing, so there is no uv cache, and setup-uv (v10 at least) fails
+          # the job when it is asked to save a cache that does not exist.
+          enable-cache: false
 
       - name: Audit uv.lock
         env:
