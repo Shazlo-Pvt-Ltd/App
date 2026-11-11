@@ -254,6 +254,9 @@ class OrderStatusEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        # The history in the order it happened (ids only go up). Without it a read that forgets
+        # ORDER BY gets the rows in whatever order Postgres returns them.
+        ordering = ["id"]
         indexes = [models.Index(fields=["order", "id"], name="order_event_order_idx")]
 
     def __str__(self) -> str:

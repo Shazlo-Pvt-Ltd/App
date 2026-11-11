@@ -137,3 +137,13 @@ def test_no_two_indexes_on_the_order_tables_cover_the_same_columns() -> None:
         )
         duplicates = cursor.fetchall()
     assert not duplicates, duplicates
+
+
+def test_the_order_history_is_always_read_in_the_order_it_happened() -> None:
+    """OrderStatusEvent had no ordering, so a read without ORDER BY (a test helper here,
+    Order.from_model on an order loaded without the prefetch) got the steps in whatever order
+    Postgres returned them: test_transitions failed now and then."""
+    from shazlo.orders.models import OrderStatusEvent
+
+    sql = str(OrderStatusEvent.objects.filter(order_id=uuid.uuid4()).query)
+    assert 'ORDER BY "orders_orderstatusevent"."id" ASC' in sql
