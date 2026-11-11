@@ -8,7 +8,10 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
 COPY . .
 
 FROM python:3.13-slim
-RUN useradd --create-home --uid 1000 app
+# /var/lib/shazlo is the one place the app user may write (beat keeps its schedule there; /app
+# belongs to root). A named volume mounted on it keeps the image's ownership.
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /var/lib/shazlo && chown app:app /var/lib/shazlo
 WORKDIR /app
 COPY --from=build --chown=app:app /app /app
 ARG GIT_SHA=dev
@@ -16,9 +19,14 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     DJANGO_SETTINGS_MODULE=config.django.production \
     APP_VERSION=$GIT_SHA
-# Dummy values: collectstatic only needs settings to import.
-RUN DJANGO_SECRET_KEY=build DATABASE_URL=postgres://x@localhost/x JWT_SIGNING_KEY=build \
+# Dummy values: collectstatic only needs the settings to import, and the production settings
+# refuse to import without these (config/django/production.py). They exist only for this one
+# command; none of them is kept in the image's environment.
+RUN DJANGO_SECRET_KEY=build DATABASE_URL=postgres://x@localhost/x \
     REDIS_STATE_URL=redis://localhost REDIS_CACHE_URL=redis://localhost CELERY_BROKER_URL=redis://localhost \
+    FIREBASE_PROJECT_ID=build CLIENT_IP_HEADER=REMOTE_ADDR \
+    INTERNAL_HMAC_SECRET_INBOUND=build-only-not-a-secret-0000000000000000 \
+    INTERNAL_HMAC_SECRET_OUTBOUND=build-only-not-a-secret-0000000000000000 \
     python manage.py collectstatic --noinput
 USER app
 EXPOSE 8000

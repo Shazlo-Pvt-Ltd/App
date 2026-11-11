@@ -62,7 +62,12 @@ def setup_logging(level: str = "INFO") -> None:
             ],
         )
     )
-    _listener = logging.handlers.QueueListener(q, logging.StreamHandler(sys.stdout))
+    # sys.__stdout__, not sys.stdout: a Celery worker replaces sys.stdout with a proxy that logs
+    # what is written to it, so a handler writing there would feed every record back into
+    # logging, for ever (a pool child spun on its own log lines and never finished a task).
+    _listener = logging.handlers.QueueListener(
+        q, logging.StreamHandler(sys.__stdout__ or sys.stdout)
+    )
     _listener.start()
 
     root = logging.getLogger()

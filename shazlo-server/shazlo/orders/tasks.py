@@ -8,6 +8,7 @@ import logging
 import uuid
 
 from celery import shared_task
+from django.core.cache import cache
 
 from shazlo.integrations.fcm import FcmUnavailable
 from shazlo.integrations.razorpay import RazorpayUnavailable
@@ -31,9 +32,21 @@ def cancel_unconfirmed_orders() -> None:
         logger.info("cancelled %d orders the vendor never confirmed", cancelled)
 
 
+UNPAID_TIMER_LOCK = "lock:cancel-unpaid-online-orders"
+
+
 @shared_task(time_limit=300)
 def cancel_unpaid_online_orders() -> None:
-    cancelled = timers.cancel_unpaid_online()
+    # Beat sends this every minute, but one run may ask Razorpay for up to 200 s. Overlapping
+    # runs would ask about the same orders again and fill the worker; the second one skips.
+    # (A lock lost to cache eviction only allows an overlap, which is safe: timers are idempotent.)
+    if not cache.add(UNPAID_TIMER_LOCK, 1, timeout=300):
+        logger.info("the unpaid-online timer is still running; skipping this run")
+        return
+    try:
+        cancelled = timers.cancel_unpaid_online()
+    finally:
+        cache.delete(UNPAID_TIMER_LOCK)
     if cancelled:
         logger.info("cancelled %d unpaid online orders", cancelled)
 
