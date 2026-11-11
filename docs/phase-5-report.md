@@ -133,3 +133,77 @@ After the code was finished, a reviewer that had not seen my conclusions read th
 The reviewer also noted two things it considered design choices, which I left: there is no "expected total" check, so a price that changes between the cart and the checkout is applied silently (the order stores the catalog version it was priced at), and `orderPlace` with a reused key returns the first checkout even if the request differs (decision 4).
 
 What it did not cover: the cart and closet GraphQL beyond the cart lock, the Postman collection, the push message content, and performance. It found no lock-ordering or deadlock problem, no access leak, and no way to refund more than was paid. A human review is still needed; this was one reader.
+
+## 10. Second audit before merge (2026-11-11)
+
+Three reviewers read the PR independently: placing orders and stock; order states and money; and the API, push, Celery and deploy. Each proved a finding with a probe test that failed on the PR code. A new smoke test of the production image (`deploy/smoke-test.sh`) found the deploy problems, which unit tests cannot see. Every fix below has a regression test. Of the 24 new order tests, 21 fail on the code before the fixes; the other 3 check that existing behaviour is kept.
+
+**Production would not have worked.** Each of these was already on `main`, or became critical with this PR:
+
+| # | Problem | Fix |
+| --- | --- | --- |
+| 1 | The image did not build. `collectstatic` imports the production settings, which refuse to load without the HMAC secrets, `FIREBASE_PROJECT_ID` and `CLIENT_IP_HEADER` | Build-only dummy values in the Dockerfile |
+| 2 | Every Celery task in a prefork worker hung until its hard time limit. Celery swaps `sys.stdout` for a proxy that logs whatever is written to it, and our log handler wrote to that proxy, so each log line became another one, for ever. No timer, refund, push or embedding job would ever have finished | Log to `sys.__stdout__`; `CELERY_WORKER_REDIRECT_STDOUTS = False` |
+| 3 | Beat crash-looped. It writes its schedule file into `/app`, which the `app` user cannot write, so no timer would ever have been scheduled | `/var/lib/shazlo`, owned by `app`, on a named volume (`--schedule`) |
+| 4 | The web healthcheck always failed with 400, because `localhost` is not an allowed host and plain http is redirected. `compose up --wait` and any health-gated deploy therefore failed | The healthcheck asks as the proxy does: an allowed host, over https |
+
+**Money and order state:**
+
+| # | Problem | Severity | Fix |
+| --- | --- | --- | --- |
+| 5 | `refund.failed` was ignored. The refund stayed pending for ever, and a replacement was refused (`refund_too_large`) | high | `refund_fail`. The webhook and the send both handle a failed refund, and its amount is freed for a replacement |
+| 6 | Switching `ONLINE_PAYMENTS_ENABLED` off made the webhook drop captures, and the timer then cancelled paid orders. Money was taken and never recorded | medium | The switch now stops new payments only. Webhooks, refunds and the late-capture check need only the keys; without keys, the timer leaves orders alone |
+| 7 | The unpaid timer cancelled an order whose payment landed while it was asking Razorpay about other orders | medium | The payment status is checked again under the order lock (`only_if_unpaid`) |
+| 8 | A repeated `order_deliver` undid an open return and told the customer it was declined | medium | Deliver moves only a shipped order (`only_from`) |
+| 9 | Approving a return locked stock rows in the order the customer listed them, which deadlocked with a checkout of the same variants | medium | `stock_restock` locks every row at once, in ascending order |
+| 10 | An admin could mark an online refund processed before Razorpay had it, so no money went back | low | Refused (`refund_sent_by_provider`), and the provider's id is never overwritten |
+| 11 | Orders the timer must leave alone kept their place at the head of the batch and starved newer ones | low | `Order.payment_checked_at` (migration 0008): the least recently asked go first |
+| 12 | The refund sweep reported failed refunds every ten minutes for ever, even after they were replaced | low | It reports pending refunds over a day old and failed refunds not yet replaced |
+| 13 | Each of these gave a 500: a non-ASCII webhook signature; a refund note that is not our id, which Razorpay then retried for ever; a colour or size over 40 characters; an order over 2^31 paise; a NUL in the note or key | low | Each is refused or handled cleanly |
+| 14 | A retry of an online checkout's key failed once the switch was off | low | The method's availability is checked after the key lookup |
+| 15 | Only the first page (10) of a payment's refunds was read before sending one, so an earlier refund could be missed and sent twice | low | `count=100` |
+
+**Push, Celery and the API:**
+
+| # | Problem | Fix |
+| --- | --- | --- |
+| 16 | A push still retrying for person A went to person B after B signed in on the same phone | The phone must still belong to the customer |
+| 17 | A redelivered task pushed the same news twice | Sent pushes are remembered for a day |
+| 18 | Any 404, or `SENDER_ID_MISMATCH`, from FCM deleted the phone, so a wrong project id would delete everyone's | Only `UNREGISTERED` means the phone is gone |
+| 19 | After a 401, every retry reused the refused access token | The token is dropped, so the retry fetches a new one |
+| 20 | `orders.E002` accepted a key file that does not exist, after which every push failed without a retry | The file must exist |
+| 21 | `paymentDueAt` disappeared after a failed attempt, although the timer still cancels at that time | It is shown while the order is placed and its payment is pending or failed |
+| 22 | The test settings did not switch the paid services off, so `USE_MODAL=true` in `.env` made `make test` call the live service | They are pinned off in `config/django/test.py` |
+| 23 | The unpaid timer runs every minute but can take five, so runs overlapped. A worker outage left a backlog, and a retry waiting close to an hour could run twice | A lock, `expires` on every beat entry, and a `visibility_timeout` of 2 h |
+| 24 | The Postman runner passed a request that failed with a server error, passed assertions the stand-in did not implement, and hid pre-request failures | All three now fail the run |
+| 25 | The Postman feed check failed about one run in three, because it liked whichever product led a random cold-start batch | It likes a kurta and dislikes something else |
+
+**Performance:**
+
+- The checkout writes all its reservations in one statement.
+- A retried `orderPlace` finds the swipes already recorded in one query. Before, it did work per item: 88 queries for ten lines.
+- Six indexes that repeated the foreign-key indexes are dropped (migration 0009).
+- Checkout and payment start lock the person with `FOR NO KEY UPDATE`, so a swipe from another device is not blocked.
+- The order history is read in the order it happened.
+
+**Dependencies:** `uv audit` found known vulnerabilities in `certifi`, `graphql-core`, `pyasn1` and `virtualenv`. They are upgraded in `uv.lock`.
+
+**CI** (`.github/workflows/core-ci.yml`) now has:
+
+- action versions pinned to commits;
+- a dependency audit, run on PRs that change the lock, on `main` and weekly;
+- a breaking-change check of `schema.graphql` against the base branch (the README said CI did this, but it did not);
+- a round trip of the PR's migrations on the base branch's schema with demo data in it, and back;
+- the production image build and its smoke test;
+- test reports kept for 14 days;
+- a weekly run.
+
+Dependabot covers uv, the Dockerfile and the actions. CodeQL, which the vendor portal runs, is not available here: this repository is private without GitHub Advanced Security. Ruff's `S` rules already cover the Python security lint.
+
+**Not fixed, needs a decision:**
+
+- **Account deletion leaves the name, phone and address on orders.** The model comment and `docs/04b-database-notes.md` section 6 say these are blanked and that a `customer.deleted` event goes out. Blanking an order that is still on its way would lose its delivery address, so live orders need a rule first (cancel them, or blank once delivered). The retention period also needs counsel.
+- If Razorpay is down when an online checkout starts, the orders are cancelled and the cart is already empty. A retry with the same key returns the cancelled orders. Online payment is off, so this waits for the Razorpay test-mode run.
+- The `orders.E00x` and `catalog.E00x` checks stop `manage.py` commands, so they stop `migrate` in the deploy. They do not stop gunicorn or Celery on their own.
+- `seed_demo_catalog --reset` with live demo orders leaves their reservations unreleasable. This affects demo data only.
+- Phase 6 must pass `vendor_id` to every vendor action, because `None` skips the ownership check. It must also scope `stock_set` to the vendor.
