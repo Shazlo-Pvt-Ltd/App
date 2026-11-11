@@ -7,11 +7,12 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from shazlo.api.management.commands.seed_demo_catalog import demo_id, variant_id
 from shazlo.catalog.graphql import variants_of
-from shazlo.catalog.management.commands.seed_demo_catalog import demo_id, variant_id
 from shazlo.catalog.models import CatalogItem, ProductEmbedding
 from shazlo.catalog.selectors import product_list
 from shazlo.catalog.tests.factories import CatalogItemFactory
+from shazlo.orders.models import Inventory
 
 pytestmark = pytest.mark.django_db
 
@@ -78,3 +79,40 @@ def test_the_printed_ids_match_the_rows() -> None:
     for key in ("single", "sized", "scraped"):
         assert str(demo_id(key)) in out
     assert isinstance(demo_id("single"), uuid.UUID)
+
+
+def test_every_vendor_variant_has_stock_and_link_out_products_have_none() -> None:
+    seed("--count", "30")
+    vendor_variants = sum(
+        len(variants_of(item))
+        for item in CatalogItem.objects.filter(source=CatalogItem.Source.VENDOR)
+    )
+    assert Inventory.objects.count() == vendor_variants
+    assert not Inventory.objects.filter(product__source=CatalogItem.Source.SCRAPED).exists()
+
+
+def test_the_fixed_products_have_the_stock_the_manual_tests_rely_on() -> None:
+    seed("--count", "10")
+    on_hand = {
+        (key, size): Inventory.objects.get(pk=variant_id(key, size)).on_hand
+        for key, size in [("single", "M"), ("sized", "S"), ("sized", "M"), ("sized", "L")]
+    }
+    assert on_hand == {("single", "M"): 5, ("sized", "S"): 2, ("sized", "M"): 5, ("sized", "L"): 0}
+
+
+def test_running_it_again_does_not_undo_live_stock() -> None:
+    seed("--count", "10")
+    Inventory.objects.filter(pk=variant_id("single", "M")).update(on_hand=5, reserved=3)
+    seed("--count", "10")
+    row = Inventory.objects.get(pk=variant_id("single", "M"))
+    assert (row.on_hand, row.reserved) == (5, 3)
+
+
+def test_reset_removes_the_demo_stock_with_the_demo_products() -> None:
+    seed("--count", "10")
+    seed("--count", "3", "--reset")
+    assert (
+        Inventory.objects.filter(product__attributes__demo=True).count()
+        == Inventory.objects.count()
+    )
+    assert Inventory.objects.count() <= 5  # only the three fixed products' variants

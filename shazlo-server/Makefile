@@ -16,8 +16,10 @@ down:
 run:         ## ASGI dev server with reload
 	uv run uvicorn config.asgi:application --reload --port 8000
 
-worker:
-	uv run celery -A config worker --loglevel=INFO
+# Windows cannot fork, so use the single-process pool there: make worker WORKER_POOL=solo
+WORKER_POOL ?= prefork
+worker:      ## one worker for every queue (local); production runs them separately
+	uv run celery -A config worker --loglevel=INFO --pool=$(WORKER_POOL) -Q default,notifications,embeddings
 
 beat:
 	uv run celery -A config beat --loglevel=INFO

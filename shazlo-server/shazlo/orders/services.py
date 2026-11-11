@@ -35,7 +35,7 @@ def _check_quantity(quantity: int) -> None:
         )
 
 
-def _locked_cart(user: User) -> Cart:
+def locked_cart(user: User) -> Cart:
     cart, _ = Cart.objects.get_or_create(user=user)
     return Cart.objects.select_for_update().get(pk=cart.pk)
 
@@ -63,7 +63,7 @@ def cart_add(user: User, variant_id: uuid.UUID, quantity: int) -> None:
     """Add this many of a variant. Adding one already in the cart increases its quantity."""
     _check_quantity(quantity)
     product, _ = _find_variant(variant_id)
-    cart = _locked_cart(user)
+    cart = locked_cart(user)
     line = CartItem.objects.filter(cart=cart, variant_id=variant_id).first()
     if line is not None:
         if line.quantity + quantity > MAX_QUANTITY:
@@ -83,7 +83,7 @@ def cart_add(user: User, variant_id: uuid.UUID, quantity: int) -> None:
 def cart_set_quantity(user: User, line_id: uuid.UUID, quantity: int) -> None:
     """Set a line to exactly this quantity. Use cart_remove to take it out."""
     _check_quantity(quantity)
-    cart = _locked_cart(user)
+    cart = locked_cart(user)
     if not CartItem.objects.filter(cart=cart, pk=line_id).update(quantity=quantity):
         raise _not_found()
 
@@ -92,7 +92,7 @@ def cart_set_quantity(user: User, line_id: uuid.UUID, quantity: int) -> None:
 def cart_remove(user: User, line_id: uuid.UUID) -> None:
     """Take a line out. Removing one that is already gone is fine, so a retry after a dropped
     connection succeeds (and another person's line id behaves like any unknown id)."""
-    cart = _locked_cart(user)
+    cart = locked_cart(user)
     CartItem.objects.filter(cart=cart, pk=line_id).delete()
 
 
@@ -126,7 +126,7 @@ def cart_add_products(user: User, products: Sequence[CatalogItem]) -> None:
                 "notBuyable": not_buyable,
             },
         )
-    cart = _locked_cart(user)
+    cart = locked_cart(user)
     existing = set(CartItem.objects.filter(cart=cart).values_list("variant_id", flat=True))
     new = [(p, v) for p, v in chosen if v.id not in existing]
     if len(existing) + len(new) > MAX_LINES:

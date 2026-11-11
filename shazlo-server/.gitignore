@@ -8,3 +8,6 @@ __pycache__/
 staticfiles/
 deploy/certs/
 .DS_Store
+
+# Celery beat keeps its schedule state here when run locally
+celerybeat-schedule*

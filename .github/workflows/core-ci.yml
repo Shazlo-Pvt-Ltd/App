@@ -6,6 +6,10 @@ on:
     paths: ["shazlo-server/**", ".github/workflows/core-ci.yml"]
   pull_request:
     paths: ["shazlo-server/**", ".github/workflows/core-ci.yml"]
+  schedule:
+    # New advisories and flaky tests show up on main here, instead of failing unrelated PRs.
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: core-ci-${{ github.ref }}
@@ -18,10 +22,18 @@ defaults:
   run:
     working-directory: shazlo-server
 
+env:
+  DJANGO_SETTINGS_MODULE: config.django.test
+  DJANGO_SECRET_KEY: ci-only-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJ
+  DATABASE_URL: postgres://shazlo:shazlo@localhost:5432/shazlo
+  REDIS_STATE_URL: redis://localhost:6379/0
+  REDIS_CACHE_URL: redis://localhost:6379/2
+  CELERY_BROKER_URL: redis://localhost:6379/1
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -45,18 +57,14 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-    env:
-      DJANGO_SETTINGS_MODULE: config.django.test
-      DJANGO_SECRET_KEY: ci-only-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJ
-      DATABASE_URL: postgres://shazlo:shazlo@localhost:5432/shazlo
-      REDIS_STATE_URL: redis://localhost:6379/0
-      REDIS_CACHE_URL: redis://localhost:6379/2
-      CELERY_BROKER_URL: redis://localhost:6379/1
-
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0 # the base branch's schema.graphql, for the breaking-change check
+          persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: "0.13.3"
           python-version: "3.13"
@@ -90,10 +98,184 @@ jobs:
           INTERNAL_HMAC_SECRET_OUTBOUND: ci-only-hmac-outbound-0123456789-012345678
         run: uv run python manage.py check --deploy --fail-level WARNING
 
+      - name: Record tested source and environment
+        run: |
+          mkdir -p reports
+          git rev-parse HEAD > reports/source-sha.txt
+          uv run python --version > reports/python-version.txt
+          node --version > reports/node-version.txt
+
       - name: Tests
-        run: uv run pytest -q
+        run: uv run pytest -q -p no:cacheprovider --junitxml=reports/pytest.xml
 
       - name: GraphQL schema is committed and current
         run: |
           uv run python manage.py export_schema shazlo.api.schema --path schema.graphql
           git diff --exit-code -- schema.graphql
+
+      # README, GraphQL contract: app builds already in people's hands must keep working.
+      # Deprecate a field first; remove it once old app versions are gone.
+      - name: No breaking GraphQL changes against the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if ! git cat-file -e "origin/$BASE_REF:shazlo-server/schema.graphql" 2>/dev/null; then
+            echo "The base branch has no schema.graphql yet: nothing to compare."
+            exit 0
+          fi
+          git show "origin/$BASE_REF:shazlo-server/schema.graphql" > "$RUNNER_TEMP/base.graphql"
+          uv run python -m shazlo.api.schema_compat "$RUNNER_TEMP/base.graphql" schema.graphql
+
+      - name: Retain test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-tests-${{ github.sha }}
+          path: shazlo-server/reports/
+          retention-days: 14
+          if-no-files-found: warn
+
+  audit:
+    # Known vulnerabilities in the locked dependencies. A PR must leave them clean only when it
+    # changes them; main, the weekly run and a manual run always check.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.13.3"
+          python-version: "3.13"
+
+      - name: Audit uv.lock
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" = "pull_request" ] && git diff --quiet "origin/$BASE_REF...HEAD" -- uv.lock pyproject.toml; then
+            echo "This PR does not change the dependencies: main and the weekly run audit them."
+            exit 0
+          fi
+          uv audit --locked --preview-features audit-command
+
+  migrations:
+    # The PR's migrations on a database that already holds the base branch's schema and demo
+    # data, then back to the base schema and forward again: the unit tests only ever migrate an
+    # empty database forward.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: shazlo
+          POSTGRES_PASSWORD: shazlo
+          POSTGRES_DB: shazlo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U shazlo -d shazlo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.13.3"
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: shazlo-server/uv.lock
+
+      - name: The base branch's schema, with demo data in it
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE_REF"
+          cd "$RUNNER_TEMP/base/shazlo-server"
+          uv sync --locked
+          uv run python manage.py migrate --noinput
+          uv run python manage.py seed_demo_catalog --allow-non-debug --count 40
+          uv run python manage.py showmigrations --list > "$RUNNER_TEMP/base-migrations.txt"
+
+      - name: This branch's migrations on that data
+        run: |
+          uv sync --locked
+          uv run python manage.py migrate --noinput
+          uv run python manage.py migrate --check
+          uv run python manage.py seed_demo_catalog --allow-non-debug --count 40
+
+      - name: Back to the base branch's schema, then forward again
+        run: |
+          uv run python manage.py showmigrations --list > "$RUNNER_TEMP/head-migrations.txt"
+          targets=$(uv run python - "$RUNNER_TEMP/base-migrations.txt" "$RUNNER_TEMP/head-migrations.txt" <<'PY'
+          import sys
+
+          def leaves(path):
+              """{app label: its last applied migration} from `showmigrations --list`."""
+              found, app = {}, None
+              for line in open(path, encoding="utf-8"):
+                  if line and not line[0].isspace():
+                      app = line.strip()
+                      found.setdefault(app, "zero")
+                  elif line.strip().startswith("[X]"):
+                      found[app] = line.strip()[4:].strip()
+              return found
+
+          base, head = leaves(sys.argv[1]), leaves(sys.argv[2])
+          for app, leaf in sorted(head.items()):
+              if base.get(app, "zero") != leaf:
+                  print(app, base.get(app, "zero"))
+          PY
+          )
+          echo "Unapplying to: ${targets:-nothing (no new migrations)}"
+          while read -r app target; do
+            [ -n "$app" ] && uv run python manage.py migrate "$app" "$target" --noinput
+          done <<< "$targets"
+          uv run python manage.py migrate --noinput
+          uv run python manage.py migrate --check
+
+  image:
+    # The unit tests never build the image or start gunicorn, Celery or beat. This builds the
+    # production image and runs deploy/smoke-test.sh with the production compose file: settings
+    # load, migrations apply, the web healthcheck passes, both workers run every beat task, and
+    # nothing crash-loops.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Build the production image
+        env:
+          GIT_SHA: ${{ github.sha }}
+        run: docker build -f deploy/Dockerfile --build-arg GIT_SHA="$GIT_SHA" -t shazlo-server:ci .
+
+      - name: Smoke test with the production compose file
+        env:
+          IMAGE: shazlo-server
+          IMAGE_TAG: ci
+        run: deploy/smoke-test.sh

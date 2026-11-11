@@ -13,18 +13,30 @@ services:
     <<: *app
     expose: ["8000"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      # Production settings refuse a Host that is not in DJANGO_ALLOWED_HOSTS (400) and redirect
+      # plain http to https (301), so ask as the proxy would: an allowed host, over https.
+      test: ["CMD", "python", "-c", "import os, urllib.request as u; u.urlopen(u.Request('http://localhost:8000/healthz', headers={'Host': os.environ['DJANGO_ALLOWED_HOSTS'].split(',')[0], 'X-Forwarded-Proto': 'https'}), timeout=2)"]
       interval: 15s
       timeout: 3s
       retries: 3
 
   worker:
     <<: *app
-    command: ["celery", "-A", "config", "worker", "--loglevel=INFO"]
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "default,notifications"]
+
+  # Its own worker: a slow or failing embedding service must not delay timers or push messages.
+  worker-embeddings:
+    <<: *app
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "embeddings", "--concurrency=2"]
 
   beat:
     <<: *app
-    command: ["celery", "-A", "config", "beat", "--loglevel=INFO"]
+    # The schedule file must be writable by the app user (/app is not), and is kept in a volume
+    # so a restart does not reset every interval (an hourly job would never run if deploys come
+    # more often than hourly).
+    command: ["celery", "-A", "config", "beat", "--loglevel=INFO",
+              "--schedule=/var/lib/shazlo/celerybeat-schedule"]
+    volumes: ["beat-state:/var/lib/shazlo"]
     deploy: { replicas: 1 }  # never run two schedulers
 
   consumer:
@@ -74,3 +86,4 @@ services:
 volumes:
   redis-state:
   caddy-data:
+  beat-state:

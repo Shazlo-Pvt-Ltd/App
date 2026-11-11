@@ -40,9 +40,10 @@ The architecture is settled (`docs/architecture.md`): **Core (Django, `shazlo-se
 | --- | --- | --- |
 | 0. Foundation | **Done locally, 2026-10-22** | 0.1 pgvector compose (by hand), 0.2 vendors and Pinecone removed, 0.3 CI workflow (runs on GitHub once pushed), 0.4 import-linter plus mypy in pre-commit, 0.5 test foundation, 0.6 settings hardening. 10 tests, ruff, mypy, import-linter and the schema-drift check all green locally. Remaining gate: CI green on a pull request after the first push |
 | 1. Identity and auth | **Built locally, 2026-10-25 (on Firebase, ADR 0009)** | Firebase ID token verifier with a cached key set, Redis revocation marker and identity cache, `startSession`, `completeSignUp`, `accountDelete`, devices, addresses, rate limits. About 400 tests, ruff, mypy, import-linter and the schema-drift check green. Open: Firebase console setup, Android end-to-end test with a test phone number, Identity Platform before launch |
-| 2. Catalog and embeddings | **Built locally** (2.2 skipped) | 2.1, 2.3, 2.4 done: models, filtered selectors, `product` query, public preview, inbox events, embedding job. 2.2 (legacy item import) skipped for now |
-| 3. Feed | **Built locally** | 3.1 to 3.4 done: pure taste and mix, swipe events and clusters, feed query on pgvector, benchmark with a recorded baseline (`docs/feed-baseline.md`) |
-| 4. Closets, cart | **Built locally** | Closets, invites, public preview, cart under a row lock, `closetAddToCart`. 689 tests in all, ruff, mypy, import-linter, migrations and the schema-drift check green |
+| 2. Catalog and embeddings | **Done, on main (#64)** (2.2 skipped) | 2.1, 2.3, 2.4 done: models, filtered selectors, `product` query, public preview, inbox events, embedding job. 2.2 (legacy item import) skipped for now |
+| 3. Feed | **Done, on main (#64)** | 3.1 to 3.4 done: pure taste and mix, swipe events and clusters, feed query on pgvector, benchmark with a recorded baseline (`docs/feed-baseline.md`) |
+| 4. Closets, cart | **Done, on main (#66)** | Closets, invites, public preview, cart under a row lock, `closetAddToCart`, a demo seed command and Postman requests |
+| 5. Commerce | **Built, in review (draft PR #67)** | Stock and reservations, `orderPlace` in one transaction with idempotency, cancel, returns, timers, cash and UPI payments, refunds, Razorpay behind a switch (not run against a real account), push notifications (not run against a real Firebase project). See `docs/phase-5-report.md` for the numbers, the assumptions and what is unverified |
 
 Deviations from the plan: MinIO was dropped from the local compose (its community image is no longer published); `.pre-commit-config.yaml` moved to the monorepo root with hooks scoped to `shazlo-server/`; the `/internal/*` Caddy rule moves to Phase 6 with the internal API.
 
@@ -100,6 +101,8 @@ Models, services, GraphQL, revocable invite tokens, public closet preview, parit
 Known gaps: closets and carts of deleted users are not cleaned up; the public preview has no rate limit.
 
 ### Phase 5: Commerce (Nov 8 to 15)
+Built on branch `core/phase-5-commerce` (draft PR #67), one reviewed commit per checkpoint: see `docs/phase-5-plan.md` and `docs/phase-5-report.md`. All five tasks are done locally; 5.4 and 5.5 are tested against fakes only.
+
 | ID | Task | Done when |
 | --- | --- | --- |
 | 5.1 | `Inventory`, `StockReservation`; pure order state machine; `Order`, `OrderItem`, `OrderStatusEvent` with paise money, commission and price-version snapshot | State machine tests |

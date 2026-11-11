@@ -6,7 +6,7 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 
-from shazlo.catalog.management.commands.seed_demo_catalog import demo_id
+from shazlo.api.management.commands.seed_demo_catalog import demo_id
 from shazlo.catalog.models import CatalogItem
 from shazlo.feed.models import SwipeEvent
 from shazlo.feed.services import SwipeData, feed_get, swipe_record

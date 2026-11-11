@@ -66,8 +66,8 @@ def sweep_pending_deletions(
 def enqueue_firebase_deletion(user_id: uuid.UUID) -> None:
     """Called right after an account deletion commits.
 
-    There is no background worker yet (it arrives with Phase 2), so this only records that a
-    deletion is waiting; the sweep command does the work and can run from a scheduler. When
-    Celery is wired in, this becomes a task that calls finish_firebase_deletion with retries.
+    It only records that a deletion is waiting. The Celery beat task `sweep_firebase_deletions`
+    (shazlo/auth/tasks.py) finishes it within ten minutes, retrying on later runs if Firebase
+    was unavailable; `manage.py finish_firebase_deletions` does the same by hand.
     """
     logger.info("Firebase deletion waiting for the sweep", extra={"user": str(user_id)})

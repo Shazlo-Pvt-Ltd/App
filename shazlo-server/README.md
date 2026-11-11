@@ -61,8 +61,19 @@ deploy/            Dockerfile, prod compose, gunicorn, Caddy, Redis confs, OTel 
 ## GraphQL contract (client repo)
 
 - `schema.graphql` is committed; CI fails if it is stale (`make schema`).
-- CI runs graphql-inspector against `main` on PRs: no breaking changes. Deprecate, then remove once old app versions are gone.
+- On PRs, CI checks `schema.graphql` for breaking changes against the base branch (`python -m shazlo.api.schema_compat <old> <new>`, built on graphql-core). Deprecate a field first, then remove it once old app versions are gone.
 - Release order: server first, then the app build that uses it.
+
+## Smoke test of the production image
+
+Unit tests never build the image or start gunicorn, Celery or beat. CI (`image` job) does, and you can run the same thing locally with Docker:
+
+```bash
+docker build -f deploy/Dockerfile -t shazlo-server:smoke .
+IMAGE=shazlo-server IMAGE_TAG=smoke deploy/smoke-test.sh
+```
+
+It starts web, both workers and beat from `deploy/docker-compose.prod.yml`, plus a throwaway Postgres. It then checks that `check --deploy` passes, migrations apply, the web healthcheck passes, both workers run every beat task, and nothing restarts.
 
 ## Deploy
 

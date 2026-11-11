@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Shazlo Core: auth, catalog, feed, closets and cart",
-    "description": "Calls for the Firebase-based auth in shazlo-server. Run the folders in order.\n\nSetup: set WEB_API_KEY (Firebase console > Project settings > General) in the 'Shazlo local' environment, and email/password of a VERIFIED Firebase account for section 0. Never commit or share the key. Start the server with `make run` (port 8000) and set FIREBASE_PROJECT_ID in shazlo-server/.env.\n\nA token lasts one hour; request a new one in section 0 if you see 'token_expired'.\n\nPhases 2 to 4 (sections 5 to 8): load demo products first with `uv run python manage.py seed_demo_catalog` in shazlo-server (DEBUG on, safe to repeat; `--reset` removes only the demo products). Sections 7 and 8 need two signed-up customers: A is the account from sections 0b to 3, B is a second verified email account (set email_b and password_b in the environment). Each request has tests; run the folders in order.",
+    "name": "Shazlo Core: auth, catalog, feed, closets, cart and orders",
+    "description": "Calls for the Firebase-based auth in shazlo-server. Run the folders in order.\n\nSetup: set WEB_API_KEY (Firebase console > Project settings > General) in the 'Shazlo local' environment, and email/password of a VERIFIED Firebase account for section 0. Never commit or share the key. Start the server with `make run` (port 8000) and set FIREBASE_PROJECT_ID in shazlo-server/.env.\n\nA token lasts one hour; request a new one in section 0 if you see 'token_expired'.\n\nPhases 2 to 4 (sections 5 to 8): load demo products first with `uv run python manage.py seed_demo_catalog` in shazlo-server (DEBUG on, safe to repeat; `--reset` removes only the demo products). Sections 7 and 8 need two signed-up customers: A is the account from sections 0b to 3, B is a second verified email account (set email_b and password_b in the environment). Each request has tests; run the folders in order.\n\nPhase 5 (section 9): orders. Cancelling and the error cases can be tried here; confirming, shipping and delivering are done by the vendor-admin service (phase 6).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -109,6 +109,42 @@
     },
     {
       "key": "swipe_event_id",
+      "value": ""
+    },
+    {
+      "key": "demo_sized_variant_l",
+      "value": "e4b1ff86-9efe-58cb-be3a-b5ca3174fb72"
+    },
+    {
+      "key": "checkout_address_id",
+      "value": ""
+    },
+    {
+      "key": "far_address_id",
+      "value": ""
+    },
+    {
+      "key": "order_key",
+      "value": ""
+    },
+    {
+      "key": "order_id",
+      "value": ""
+    },
+    {
+      "key": "order_number",
+      "value": ""
+    },
+    {
+      "key": "order_item_id",
+      "value": ""
+    },
+    {
+      "key": "cart_line_l",
+      "value": ""
+    },
+    {
+      "key": "cart_line_far",
       "value": ""
     }
   ],
@@ -1357,8 +1393,11 @@
                   "const f = pm.response.json().data.feed;",
                   "pm.test('ten products and a slate id', () => { pm.expect(f.products.length).to.eql(10); pm.expect(f.slateId).to.be.a('string'); });",
                   "pm.collectionVariables.set('slate_id', f.slateId);",
-                  "pm.collectionVariables.set('feed_a', f.products[0].id);",
-                  "pm.collectionVariables.set('feed_b', f.products[1].id);"
+                  "// Like a kurta and dislike something else: the batch is random, and liking whatever came first (a dress, say) could pull the taste away from the kurtas a later request expects to lead.",
+                  "const kurta = f.products.find(p => /Kurta/.test(p.title) && p.id !== pm.collectionVariables.get('demo_single') && p.id !== pm.collectionVariables.get('demo_sized'));",
+                  "const other = f.products.find(p => !/Kurta/.test(p.title));",
+                  "pm.collectionVariables.set('feed_a', kurta ? kurta.id : pm.collectionVariables.get('demo_single'));",
+                  "pm.collectionVariables.set('feed_b', (other || f.products[1]).id);"
                 ]
               }
             }
@@ -3610,7 +3649,1084 @@
       ]
     },
     {
-      "name": "9. Delete the account (last: it locks the token out)",
+      "name": "9. Orders (phase 5). Run sections 0b to 5 and 6 first",
+      "description": "Customer A ({{id_token}}) places, reads and cancels orders; B ({{token_b}}) checks that another person's order cannot be seen or changed. Needs the demo catalog with its stock (`manage.py seed_demo_catalog`) and the pincode list (`manage.py load_serviceable_pincodes`).\n\nConfirming, shipping, delivering and collecting payment are done by the vendor and operations through the vendor-admin service (phase 6), so an order cannot be taken past 'placed' from here. Cancelling and the error cases can be tried.\n\nOnline payment is switched off by default (ONLINE_PAYMENTS_ENABLED), so ONLINE is refused.",
+      "item": [
+        {
+          "name": "9a. Save a delivery address in a serviceable area (Satellite, 380015)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: AddressInput!) { addressSave(input: $i) { id pincode } }",
+                "variables": "{\n  \"i\": {\n    \"recipientName\": \"Asha Patel\",\n    \"phone\": \"+919876543210\",\n    \"line1\": \"12 Test Road\",\n    \"city\": \"Ahmedabad\",\n    \"state\": \"Gujarat\",\n    \"pincode\": \"380015\",\n    \"isDefault\": false\n  }\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const a = pm.response.json().data.addressSave;",
+                  "pm.collectionVariables.set('checkout_address_id', a.id);",
+                  "pm.test('saved', () => pm.expect(a.pincode).to.eql('380015'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9b. Put 2 of the single-size kurta in the cart",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise lines { id quantity variant { id } } } }",
+                "variables": "{\n  \"v\": \"{{demo_single_variant}}\",\n  \"q\": 2\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('in the cart', () => pm.expect(pm.response.json().data.cartAdd.lines.length).to.be.at.least(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9c. orderPlace: cash on delivery",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: OrderPlaceInput!, $key: String!) { orderPlace(input: $input, idempotencyKey: $key) { payment { provider razorpayOrderId amountPaise keyId } orders { id number status paymentMethod paymentStatus subtotalPaise deliveryFeePaise totalPaise placedAt paymentDueAt vendor { name } items { id title size quantity unitPricePaise } history { status } } } }",
+                "variables": "{\n  \"input\": {\n    \"addressId\": \"{{checkout_address_id}}\",\n    \"paymentMethod\": \"COD\",\n    \"note\": \"Postman test\"\n  },\n  \"key\": \"{{order_key}}\"\n}"
+              }
+            },
+            "description": "The app sends only an address, a payment method and a key. Prices, commission and the delivery fee are worked out by the server."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('order_key', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('no errors', () => pm.expect(body.errors).to.be.undefined);",
+                  "const p = body.data.orderPlace;",
+                  "const o = p.orders[0];",
+                  "pm.test('one order, placed, cash, no payment intent', () => { pm.expect(p.orders.length).to.eql(1); pm.expect(o.status).to.eql('PLACED'); pm.expect(o.paymentMethod).to.eql('COD'); pm.expect(o.paymentStatus).to.eql('PENDING'); pm.expect(p.payment).to.eql(null); });",
+                  "pm.test('the order number looks right', () => pm.expect(o.number).to.match(/^SHZ-\\d{4}-\\d{6,}$/));",
+                  "pm.test('the total adds up', () => { const goods = o.items.reduce((s, i) => s + i.unitPricePaise * i.quantity, 0); pm.expect(o.subtotalPaise).to.eql(goods); pm.expect(o.totalPaise).to.eql(o.subtotalPaise + o.deliveryFeePaise); });",
+                  "pm.test('history starts with PLACED', () => pm.expect(o.history.map(h => h.status)).to.eql(['PLACED']));",
+                  "pm.collectionVariables.set('order_id', o.id);",
+                  "pm.collectionVariables.set('order_number', o.number);",
+                  "pm.collectionVariables.set('order_item_id', o.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9d. orderPlace with the SAME key (returns the same order, orders nothing new)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: OrderPlaceInput!, $key: String!) { orderPlace(input: $input, idempotencyKey: $key) { payment { provider razorpayOrderId amountPaise keyId } orders { id number status paymentMethod paymentStatus subtotalPaise deliveryFeePaise totalPaise placedAt paymentDueAt vendor { name } items { id title size quantity unitPricePaise } history { status } } } }",
+                "variables": "{\n  \"input\": {\n    \"addressId\": \"{{checkout_address_id}}\",\n    \"paymentMethod\": \"COD\",\n    \"note\": \"Postman test\"\n  },\n  \"key\": \"{{order_key}}\"\n}"
+              }
+            },
+            "description": "A retry after a dropped connection is safe: the same idempotency key returns the same order."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const o = pm.response.json().data.orderPlace.orders;",
+                  "pm.test('the same single order', () => { pm.expect(o.length).to.eql(1); pm.expect(o[0].id).to.eql(pm.collectionVariables.get('order_id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9e. The cart is empty after ordering",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ cart { subtotalPaise lines { id quantity variant { id } } } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('empty', () => pm.expect(pm.response.json().data.cart.lines.length).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9f. orderPlace with an empty cart (refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: OrderPlaceInput!, $key: String!) { orderPlace(input: $input, idempotencyKey: $key) { payment { provider razorpayOrderId amountPaise keyId } orders { id number status paymentMethod paymentStatus subtotalPaise deliveryFeePaise totalPaise placedAt paymentDueAt vendor { name } items { id title size quantity unitPricePaise } history { status } } } }",
+                "variables": "{\n  \"input\": {\n    \"addressId\": \"{{checkout_address_id}}\",\n    \"paymentMethod\": \"COD\",\n    \"note\": \"Postman test\"\n  },\n  \"key\": \"{{order_key}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('order_key', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with cart_empty', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('cart_empty'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9g. orders: yours, newest first",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { orders(limit: 5) { id number status cursor } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json().data.orders;",
+                  "pm.test('the new order is first', () => pm.expect(list[0].id).to.eql(pm.collectionVariables.get('order_id')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9h. order: one of yours",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($id: UUID!) { order(id: $id) { id number status paymentMethod paymentStatus subtotalPaise deliveryFeePaise totalPaise placedAt paymentDueAt vendor { name } items { id title size quantity unitPricePaise } history { status } } }",
+                "variables": "{\n  \"id\": \"{{order_id}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('found', () => pm.expect(pm.response.json().data.order.number).to.eql(pm.collectionVariables.get('order_number')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9i. order as B (null: someone else's order does not exist for you)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($id: UUID!) { order(id: $id) { id } }",
+                "variables": "{\n  \"id\": \"{{order_id}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('null', () => pm.expect(pm.response.json().data.order).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9j. Put the SOLD OUT size L in the cart",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise lines { id quantity variant { id } } } }",
+                "variables": "{\n  \"v\": \"e4b1ff86-9efe-58cb-be3a-b5ca3174fb72\",\n  \"q\": 1\n}"
+              }
+            },
+            "description": "The cart does not check stock; checkout does."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const line = pm.response.json().data.cartAdd.lines.find(l => l.variant.id === pm.collectionVariables.get('demo_sized_variant_l'));",
+                  "pm.test('in the cart', () => pm.expect(line).to.be.an('object'));",
+                  "pm.collectionVariables.set('cart_line_l', line.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9k. orderPlace with it (refused: not enough stock, and which line)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: OrderPlaceInput!, $key: String!) { orderPlace(input: $input, idempotencyKey: $key) { payment { provider razorpayOrderId amountPaise keyId } orders { id number status paymentMethod paymentStatus subtotalPaise deliveryFeePaise totalPaise placedAt paymentDueAt vendor { name } items { id title size quantity unitPricePaise } history { status } } } }",
+                "variables": "{\n  \"input\": {\n    \"addressId\": \"{{checkout_address_id}}\",\n    \"paymentMethod\": \"COD\",\n    \"note\": \"Postman test\"\n  },\n  \"key\": \"{{order_key}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('order_key', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('stock_unavailable', () => pm.expect(b.errors[0].extensions.code).to.eql('stock_unavailable'));",
+                  "const line = b.errors[0].extensions.extra.lines[0];",
+                  "pm.test('names the variant and what is left', () => { pm.expect(line.variantId).to.eql(pm.collectionVariables.get('demo_sized_variant_l')); pm.expect(line.wanted).to.eql(1); pm.expect(line.available).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9l. The cart is untouched after the refusal (the sold out line is still there)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ cart { subtotalPaise lines { id quantity variant { id } } } }",
+                "variables": "{}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('still there', () => pm.expect(pm.response.json().data.cart.lines.some(l => l.id === pm.collectionVariables.get('cart_line_l'))).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9m. Take the sold out line out again",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($l: UUID!) { cartRemove(lineId: $l) { subtotalPaise lines { id quantity variant { id } } } }",
+                "variables": "{\n  \"l\": \"{{cart_line_l}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('gone', () => pm.expect(pm.response.json().data.cartRemove.lines.length).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9n. Save an address OUTSIDE the delivery area (Delhi, 110001)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: AddressInput!) { addressSave(input: $i) { id } }",
+                "variables": "{\n  \"i\": {\n    \"recipientName\": \"Asha Patel\",\n    \"phone\": \"+919876543210\",\n    \"line1\": \"1 Far Road\",\n    \"city\": \"New Delhi\",\n    \"state\": \"Delhi\",\n    \"pincode\": \"110001\",\n    \"isDefault\": false\n  }\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('far_address_id', pm.response.json().data.addressSave.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9o. Put one kurta in the cart again",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise lines { id quantity variant { id } } } }",
+                "variables": "{\n  \"v\": \"{{demo_single_variant}}\",\n  \"q\": 1\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const line = pm.response.json().data.cartAdd.lines[0]; pm.collectionVariables.set('cart_line_far', line.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9p. orderPlace to the far address (refused: not serviceable)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: OrderPlaceInput!, $key: String!) { orderPlace(input: $input, idempotencyKey: $key) { payment { provider razorpayOrderId amountPaise keyId } orders { id number status paymentMethod paymentStatus subtotalPaise deliveryFeePaise totalPaise placedAt paymentDueAt vendor { name } items { id title size quantity unitPricePaise } history { status } } } }",
+                "variables": "{\n  \"input\": {\n    \"addressId\": \"{{far_address_id}}\",\n    \"paymentMethod\": \"COD\"\n  },\n  \"key\": \"{{order_key}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('order_key', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_serviceable', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_serviceable'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9q. orderPlace to an address that is not yours (not_found)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: OrderPlaceInput!, $key: String!) { orderPlace(input: $input, idempotencyKey: $key) { payment { provider razorpayOrderId amountPaise keyId } orders { id number status paymentMethod paymentStatus subtotalPaise deliveryFeePaise totalPaise placedAt paymentDueAt vendor { name } items { id title size quantity unitPricePaise } history { status } } } }",
+                "variables": "{\n  \"input\": {\n    \"addressId\": \"00000000-0000-4000-8000-000000000000\",\n    \"paymentMethod\": \"COD\"\n  },\n  \"key\": \"{{order_key}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('order_key', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_found', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9r. orderPlace ONLINE (refused while online payment is switched off)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($input: OrderPlaceInput!, $key: String!) { orderPlace(input: $input, idempotencyKey: $key) { payment { provider razorpayOrderId amountPaise keyId } orders { id number status paymentMethod paymentStatus subtotalPaise deliveryFeePaise totalPaise placedAt paymentDueAt vendor { name } items { id title size quantity unitPricePaise } history { status } } } }",
+                "variables": "{\n  \"input\": {\n    \"addressId\": \"{{checkout_address_id}}\",\n    \"paymentMethod\": \"ONLINE\"\n  },\n  \"key\": \"{{order_key}}\"\n}"
+              }
+            },
+            "description": "If you have switched ONLINE_PAYMENTS_ENABLED on (with Razorpay test keys) this instead returns a payment intent."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('order_key', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with online_payments_disabled', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('online_payments_disabled'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9s. Take that kurta out of the cart",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($l: UUID!) { cartRemove(lineId: $l) { subtotalPaise lines { id quantity variant { id } } } }",
+                "variables": "{\n  \"l\": \"{{cart_line_far}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('cart empty', () => pm.expect(pm.response.json().data.cartRemove.lines.length).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9t. returnRequest on an order that is not delivered (refused)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($o: UUID!, $i: [UUID!]!, $r: String!) { returnRequest(orderId: $o, itemIds: $i, reason: $r) { id } }",
+                "variables": "{\n  \"o\": \"{{order_id}}\",\n  \"i\": [\n    \"{{order_item_id}}\"\n  ],\n  \"r\": \"too small\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with invalid_transition', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('invalid_transition'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9u. orderCancel as B (not_found)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($id: UUID!) { orderCancel(id: $id) { id } }",
+                "variables": "{\n  \"id\": \"{{order_id}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_found', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9v. orderCancel: you cancel your own order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($id: UUID!, $r: String) { orderCancel(id: $id, reason: $r) { id number status paymentMethod paymentStatus subtotalPaise deliveryFeePaise totalPaise placedAt paymentDueAt vendor { name } items { id title size quantity unitPricePaise } history { status } } }",
+                "variables": "{\n  \"id\": \"{{order_id}}\",\n  \"r\": \"changed my mind\"\n}"
+              }
+            },
+            "description": "Allowed while the order is placed or confirmed. The stock goes back on sale."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const o = pm.response.json().data.orderCancel;",
+                  "pm.test('cancelled, history shows it', () => { pm.expect(o.status).to.eql('CANCELLED'); pm.expect(o.history.map(h => h.status)).to.eql(['PLACED', 'CANCELLED']); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9w. orderCancel again (fine: still cancelled, nothing happens twice)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($id: UUID!) { orderCancel(id: $id) { status history { status } } }",
+                "variables": "{\n  \"id\": \"{{order_id}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const o = pm.response.json().data.orderCancel; pm.test('still cancelled, one cancel in the history', () => { pm.expect(o.status).to.eql('CANCELLED'); pm.expect(o.history.length).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9x. A GUEST cannot place or read orders",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ orders { id } }",
+                "variables": "{}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{guest_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with signup_required', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('signup_required'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Delete the account (last: it locks the token out)",
       "description": "",
       "item": [
         {
