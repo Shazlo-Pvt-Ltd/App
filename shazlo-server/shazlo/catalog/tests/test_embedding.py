@@ -46,7 +46,11 @@ def test_it_embeds_the_first_photo_and_lets_the_product_into_the_feed(
     assert embedding_store(item.pk) is True
     assert embedded_urls == ["https://img.test/a.jpg"]
     stored = ProductEmbedding.objects.get(product=item)
-    assert (stored.source_image_url, stored.model_version) == ("https://img.test/a.jpg", "clip-v1")
+    # The service is off in tests, so the vector is a stand-in and says so.
+    assert (stored.source_image_url, stored.model_version) == (
+        "https://img.test/a.jpg",
+        "stand-in",
+    )
     item.refresh_from_db()
     assert item.feed_eligible is True
 
@@ -189,16 +193,34 @@ class TestRealClient:
         monkeypatch.setattr(modal.httpx, "post", post)
         return seen
 
-    def test_a_good_answer_is_returned_and_the_request_is_authenticated(
+    def test_a_good_answer_is_returned_and_the_photo_goes_in_the_query_string(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         good = httpx.Response(200, json={"embedding": unit_vector(3)})
         seen = self.answer(monkeypatch, good)
         assert embed_image("https://img.test/a.jpg") == unit_vector(3)
         assert seen["url"] == "https://modal.test/embed"
-        assert seen["json"] == {"image_url": "https://img.test/a.jpg"}
-        assert seen["headers"] == {"Authorization": "Bearer secret-token"}
+        assert seen["params"] == {"image_url": "https://img.test/a.jpg"}
+        assert "json" not in seen and "data" not in seen  # the live service reads no body
         assert seen["timeout"] == modal.TIMEOUT_SECONDS
+
+    def test_the_token_is_sent_as_a_bearer_token_when_there_is_one(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen = self.answer(monkeypatch, httpx.Response(200, json={"embedding": unit_vector(3)}))
+        embed_image("https://img.test/a.jpg")
+        assert seen["headers"] == {"Authorization": "Bearer secret-token"}
+
+    def test_no_authorization_header_is_sent_when_there_is_no_token(
+        self, monkeypatch: pytest.MonkeyPatch, settings: Any
+    ) -> None:
+        settings.MODAL_TOKEN = ""
+        seen = self.answer(monkeypatch, httpx.Response(200, json={"embedding": unit_vector(3)}))
+        embed_image("https://img.test/a.jpg")
+        assert seen["headers"] == {}
+
+    def test_the_timeout_leaves_room_for_a_cold_start(self) -> None:
+        assert modal.TIMEOUT_SECONDS >= 30  # a cold start took 10 s on the live service
 
     @pytest.mark.parametrize("status", [429, 500, 503])
     def test_overload_and_server_errors_are_worth_retrying(
@@ -230,3 +252,39 @@ class TestRealClient:
         self.answer(monkeypatch, response)
         with pytest.raises(EmbeddingRejected):
             embed_image("https://img.test/a.jpg")
+
+    # The live service reports failures as HTTP 200 and a list: [{"error": "..."}, code].
+    # These bodies were recorded from it on 2026-11-10.
+
+    def test_a_file_that_is_not_an_image_is_rejected_even_though_the_status_is_200(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        body = [{"error": "cannot identify image file <_io.BytesIO object at 0x2b08>"}, 500]
+        self.answer(monkeypatch, httpx.Response(200, json=body))
+        with pytest.raises(EmbeddingRejected, match="not an image"):
+            embed_image("https://img.test/a.jpg")
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            [{"error": "None: Max retries exceeded with url: /x.jpg (NameResolutionError)"}, 500],
+            [{"error": "HTTPSConnectionPool: Read timed out."}, 500],
+            {"error": "something else went wrong"},
+        ],
+    )
+    def test_any_other_reported_failure_is_worth_retrying(
+        self, monkeypatch: pytest.MonkeyPatch, body: Any
+    ) -> None:
+        self.answer(monkeypatch, httpx.Response(200, json=body))
+        with pytest.raises(EmbeddingUnavailable, match="reported"):
+            embed_image("https://img.test/a.jpg")
+
+
+# --- which model made a vector --------------------------------------------------------------
+
+
+def test_the_stand_in_and_the_real_model_have_different_labels(settings: Any) -> None:
+    settings.USE_MODAL = False
+    assert modal.current_model_version() == "stand-in"
+    settings.USE_MODAL = True
+    assert modal.current_model_version() == "clip-v1"

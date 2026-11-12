@@ -45,6 +45,13 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 600.0,  # seconds
         "options": {"expires": 600.0},
     },
+    # A product with no embedding never reaches the feed, and the publish event that queues it
+    # can be lost. This finds those (and vectors from the stand-in or an older model).
+    "embed-products-that-have-none": {
+        "task": "shazlo.catalog.tasks.embed_missing_products",
+        "schedule": 300.0,
+        "options": {"expires": 300.0},
+    },
     # Order timers (shazlo/orders/timers.py). The unpaid-online window is 15 minutes, so that
     # one runs every minute; the others work in hours and run every ten.
     "remind-vendors-of-unconfirmed-orders": {

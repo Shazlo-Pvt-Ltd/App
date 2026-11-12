@@ -4,7 +4,10 @@ from config.env import env
 
 USE_MODAL = env.bool("USE_MODAL", default=False)
 MODAL_EMBED_URL = env("MODAL_EMBED_URL", default="")
-MODAL_TOKEN = env("MODAL_TOKEN", default="")
+MODAL_TOKEN = env("MODAL_TOKEN", default="")  # sent as a bearer token when set; optional today
+# True where fake embeddings would be a mistake (production sets it): the server then refuses to
+# start unless USE_MODAL is on. Local development and tests leave it off and get stand-ins.
+EMBEDDINGS_REQUIRE_REAL_MODEL = env.bool("EMBEDDINGS_REQUIRE_REAL_MODEL", default=False)
 
 USE_RAZORPAY = env.bool("USE_RAZORPAY", default=False)
 RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", default="")

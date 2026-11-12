@@ -7,11 +7,20 @@ also have an embedding (`feed_eligible`), which `product_list` enforces.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
 
 from shazlo.catalog.models import CatalogItem
+from shazlo.integrations.modal import current_model_version
+
+# The publish event queues the embedding itself, so the sweep leaves a product alone for a while
+# before deciding that event was lost.
+EMBEDDING_GRACE = timedelta(minutes=10)
+# After the job gives up on a product, how long the sweep waits before trying it again.
+EMBEDDING_RETRY_AFTER = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -61,3 +70,29 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
     if filters.source:
         items = items.filter(source=filters.source)
     return items.order_by("-created_at", "id")
+
+
+def embedding_candidates(now: datetime, limit: int) -> list[CatalogItem]:
+    """Approved products whose embedding is missing or due a redo, oldest first.
+
+    Due a redo means the vector came from the stand-in or an older model. That is only checked
+    while the real service is on: with it off, every vector is a stand-in and there is nothing
+    better to replace it with (and the demo data keeps its hand-made vectors).
+    Left out: products touched in the last few minutes (their own event is still working), and
+    products the job gave up on within the last day.
+    """
+    needs_embedding = Q(feed_eligible=False)
+    if settings.USE_MODAL:
+        needs_embedding |= ~Q(embedding__model_version=current_model_version())
+    items = (
+        CatalogItem.objects.filter(
+            status=CatalogItem.Status.APPROVED, updated_at__lte=now - EMBEDDING_GRACE
+        )
+        .filter(needs_embedding)
+        .filter(
+            Q(embedding_failed_at__isnull=True)
+            | Q(embedding_failed_at__lte=now - EMBEDDING_RETRY_AFTER)
+        )
+        .order_by("updated_at", "id")
+    )
+    return list(items[:limit])

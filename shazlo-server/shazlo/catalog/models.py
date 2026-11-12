@@ -59,6 +59,10 @@ class CatalogItem(BaseModel):
     status = models.CharField(max_length=10, choices=Status, default=Status.APPROVED)
     # True only for an approved item that has an embedding. Set by the embedding job.
     feed_eligible = models.BooleanField(default=False)
+    # When the embedding job last gave up on this item (a photo that is not an image, or a
+    # service that stayed down through every retry). The sweep leaves it alone for a day, so one
+    # bad photo cannot make us call the service every five minutes for ever.
+    embedding_failed_at = models.DateTimeField(null=True, blank=True)
     # The vendor-admin version that produced this copy; older publishes are ignored.
     version = models.PositiveIntegerField(default=1)
     source_updated_at = models.DateTimeField(null=True, blank=True)
