@@ -1,20 +1,33 @@
 """Regression tests for the audit of the embedding job and its sweep, done after #68 merged.
 
-Grouped by finding. Unless a test says otherwise, it fails on the code as #68 merged it.
+Grouped by finding, then the problems the independent reviews of the first fix found. Unless a
+test says otherwise, it fails on the code as #68 merged it.
 """
 
+import contextlib
+import gzip
+import json
+import math
 import re
+import threading
+import tracemalloc
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 from typing import Any
+from unittest.mock import Mock
 
 import httpx
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from django.core.management import call_command
-from django.db import DataError, connection
+from django.db import DataError, InterfaceError, OperationalError, connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from shazlo.catalog import tasks
 from shazlo.catalog.graphql import images_of
 from shazlo.catalog.models import CatalogItem, ProductEmbedding
 from shazlo.catalog.selectors import EMBEDDING_JOB_WINDOW, embedding_candidates
@@ -22,7 +35,7 @@ from shazlo.catalog.services import _first_image_url, embedding_store, embedding
 from shazlo.catalog.tasks import embed_missing_products, embed_product
 from shazlo.catalog.tests.factories import CatalogItemFactory, ProductEmbeddingFactory, unit_vector
 from shazlo.integrations import modal
-from shazlo.integrations.modal import EmbeddingRejected, EmbeddingUnavailable, embed_image
+from shazlo.integrations.modal import EmbeddingUnavailable, embed_image
 
 pytestmark = pytest.mark.django_db
 
@@ -77,11 +90,12 @@ def answer_with(monkeypatch: pytest.MonkeyPatch, response: httpx.Response) -> li
     """Make the real client's HTTP call answer `response`; records each call."""
     calls: list[str] = []
 
-    def post(url: str, **kwargs: Any) -> httpx.Response:
+    @contextmanager
+    def stream(method: str, url: str, **kwargs: Any) -> Iterator[httpx.Response]:
         calls.append(kwargs["params"]["image_url"])
-        return response
+        yield response
 
-    monkeypatch.setattr(modal.httpx, "post", post)
+    monkeypatch.setattr(modal.httpx, "stream", stream)
     return calls
 
 
@@ -328,17 +342,21 @@ def test_noting_a_failure_that_itself_fails_is_logged_not_raised(
     assert "could not note the embedding failure" in caplog.text
 
 
+def vector_text(first: str, rest: str = "0.0") -> bytes:
+    """A success answer whose first number is `first` (as JSON text) and the other 511 `rest`."""
+    return ('{"embedding": [' + ", ".join([first] + [rest] * 511) + "]}").encode()
+
+
 @pytest.mark.parametrize("bad", ["NaN", "Infinity", "-Infinity"])
-def test_numbers_that_are_not_finite_are_rejected_before_they_reach_the_database(
+def test_numbers_that_are_not_finite_never_reach_the_database(
     monkeypatch: pytest.MonkeyPatch, live: None, bad: str
 ) -> None:
-    body = '{"embedding": [' + ", ".join([bad] + ["0.0"] * 511) + "]}"
-    answer_with(monkeypatch, httpx.Response(200, content=body.encode()))
-    with pytest.raises(EmbeddingRejected):
+    answer_with(monkeypatch, httpx.Response(200, content=vector_text(bad)))
+    with pytest.raises(EmbeddingUnavailable):
         embed_image(A)
 
     item = product()
-    assert embed_product.apply(args=(str(item.pk),)).successful()
+    assert not embed_product.apply(args=(str(item.pk),)).successful()  # retried, then held
     item.refresh_from_db()
     assert item.embedding_failed_at is not None
     assert not ProductEmbedding.objects.filter(product=item).exists()
@@ -378,7 +396,7 @@ def test_one_product_with_a_broken_photo_list_does_not_stop_the_sweep() -> None:
 # --- 6. a status about the service does not blame the photo -------------------------------
 
 
-@pytest.mark.parametrize("status", [401, 403, 404, 408])
+@pytest.mark.parametrize("status", [401, 403, 404, 408, 301, 302, 307, 308])
 def test_a_misconfigured_service_is_retried_instead_of_holding_the_product_for_a_day(
     monkeypatch: pytest.MonkeyPatch, live: None, status: int
 ) -> None:
@@ -403,3 +421,245 @@ def test_both_tasks_have_a_time_limit() -> None:
         if e["task"].endswith("embed_missing_products")
     )
     assert sweep.time_limit and sweep.time_limit < schedule
+
+
+# === after the independent reviews of the first fix ========================================
+# --- the embed_missing command sees products whose job is stuck in a queue ---------------
+
+
+def _sweep_while_the_embeddings_worker_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(embed_product, "delay", lambda product_id: None)  # sits in the queue
+    assert embed_missing_products.apply().result == 1
+
+
+def test_a_dry_run_counts_products_whose_job_is_queued_but_not_done(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    product()
+    _sweep_while_the_embeddings_worker_is_down(monkeypatch)
+    out = StringIO()
+    call_command("embed_missing", "--dry-run", stdout=out)
+    assert "0 product(s) waiting" in out.getvalue()
+    assert "1 more with a job queued in the last 3 h" in out.getvalue()
+
+
+def test_inline_embeds_a_product_whose_job_is_stuck_in_the_queue(
+    monkeypatch: pytest.MonkeyPatch, service: list[str]
+) -> None:
+    item = product()
+    _sweep_while_the_embeddings_worker_is_down(monkeypatch)
+    call_command("embed_missing", "--inline", stdout=StringIO(), stderr=StringIO())
+    item.refresh_from_db()
+    assert item.feed_eligible is True
+    assert service == [A]
+
+
+def test_inline_goes_on_past_a_product_that_fails_unexpectedly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bad = product(age=timedelta(hours=5), images=[{"url": B, "position": 0}])
+    good = product(age=timedelta(hours=1))
+
+    def service(url: str) -> list[float]:
+        # Past the client's own checks on purpose: pgvector refuses a number this large.
+        return [1e39] + [0.0] * 511 if url == B else unit_vector(7)
+
+    monkeypatch.setattr("shazlo.catalog.services.embed_image", service)
+    err = StringIO()
+    call_command("embed_missing", "--inline", stdout=StringIO(), stderr=err)
+    good.refresh_from_db()
+    bad.refresh_from_db()
+    assert good.feed_eligible is True
+    assert bad.embedding_failed_at is not None
+    assert f"{bad.pk}: failed: DataError" in err.getvalue()
+
+
+# --- a slow try or a database blip is retried, not held for a day --------------------------
+
+
+def _first_try_fails_with(monkeypatch: pytest.MonkeyPatch, error: Exception) -> list[str]:
+    tries: list[str] = []
+    real: Callable[..., bool] = tasks.embedding_store
+
+    def flaky(product_id: Any) -> bool:
+        tries.append(str(product_id))
+        if len(tries) == 1:
+            raise error
+        return real(product_id)
+
+    monkeypatch.setattr("shazlo.catalog.tasks.embedding_store", flaky)
+    return tries
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        SoftTimeLimitExceeded(),
+        OperationalError("server closed the connection unexpectedly"),
+        InterfaceError("connection already closed"),
+    ],
+)
+def test_a_try_that_fails_for_a_passing_reason_is_retried(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    item = product()
+    tries = _first_try_fails_with(monkeypatch, error)
+    assert embed_product.apply(args=(str(item.pk),)).successful()
+    assert len(tries) == 2
+    item.refresh_from_db()
+    assert (item.feed_eligible, item.embedding_failed_at) == (True, None)
+
+
+def test_the_soft_time_limit_comes_before_the_hard_one() -> None:
+    """A hard kill skips on_failure and every retry; the soft limit turns a slow try into one."""
+    task: Any = embed_product
+    assert SoftTimeLimitExceeded in task.autoretry_for
+    assert modal.TIMEOUT_SECONDS < task.soft_time_limit < task.time_limit
+
+
+def test_a_worker_killed_mid_job_does_not_get_the_same_message_straight_back() -> None:
+    """Out of memory, say: redelivering at once, with no backoff and no count, could loop for
+    ever. The message is dropped and the sweep finds the product after EMBEDDING_JOB_WINDOW."""
+    from billiard.einfo import ExceptionInfo
+    from billiard.exceptions import WorkerLostError
+    from celery.contrib.testing.mocks import TaskMessage
+    from celery.worker.request import Request
+
+    from config.celery import app
+
+    message = TaskMessage(embed_product.name, args=("00000000-0000-0000-0000-000000000001",))
+    on_reject, on_ack = Mock(), Mock()
+    request = Request(message, app=app, task=embed_product, on_reject=on_reject, on_ack=on_ack)
+    try:
+        raise WorkerLostError("Worker exited prematurely: signal 9 (SIGKILL)")
+    except WorkerLostError:
+        request.on_failure(ExceptionInfo())
+    assert not any(call.args[-1] is True for call in on_reject.call_args_list)  # not requeued
+    assert on_ack.called
+
+
+# --- two sweep runs at once queue a product once -------------------------------------------
+
+
+def test_two_sweep_runs_that_looked_at_the_same_moment_queue_a_product_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    item = product()
+    seen_by_both = embedding_candidates(timezone.now(), 100)
+    monkeypatch.setattr(
+        "shazlo.catalog.services.embedding_candidates", lambda *a, **k: list(seen_by_both)
+    )
+    first: list[str] = []
+    second: list[str] = []
+    embeddings_requeue(first.append)
+    embeddings_requeue(second.append)
+    assert (first, second) == ([str(item.pk)], [])
+
+
+# --- an answer the feed could not use is never stored --------------------------------------
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "1e39",  # finite, but too large for pgvector's 4-byte floats
+        "1" + "0" * 400,  # an integer too large to be a float at all
+        "true",
+        "null",
+        '"0.5"',
+        "10000.0",  # a vector of length 10000: it would pull the catalog's average its way
+        "0.0",  # length 0: no direction at all
+    ],
+)
+def test_an_answer_the_feed_could_not_use_is_refused(
+    monkeypatch: pytest.MonkeyPatch, live: None, first: str
+) -> None:
+    answer_with(monkeypatch, httpx.Response(200, content=vector_text(first)))
+    with pytest.raises(EmbeddingUnavailable):
+        embed_image(A)
+
+
+def test_a_vector_a_hair_off_length_one_is_stored_at_length_one(
+    monkeypatch: pytest.MonkeyPatch, live: None
+) -> None:
+    """The service's float32 rounding is not an error; the stored vector is exactly unit."""
+    answer_with(monkeypatch, httpx.Response(200, content=vector_text("1.005")))
+    vector = embed_image(A)
+    assert math.isclose(math.sqrt(math.fsum(x * x for x in vector)), 1.0)
+    assert vector[0] == pytest.approx(1.0)
+
+
+# --- the answer is read with a cap, from a real socket -------------------------------------
+
+
+@pytest.fixture
+def local_service(settings: Any) -> Iterator[dict[str, Any]]:
+    """A real HTTP server on 127.0.0.1 standing in for the embedding service. Set "answer" to
+    (status, headers, body); "asked" collects each request's path and headers."""
+    state: dict[str, Any] = {"asked": []}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802 (the name http.server calls)
+            state["asked"].append((self.path, dict(self.headers)))
+            status, headers, body = state["answer"]
+            self.send_response(status)
+            for name, value in {**headers, "Content-Length": str(len(body))}.items():
+                self.send_header(name, value)
+            self.end_headers()
+            # The client may stop reading part way: that is the point of some tests.
+            with contextlib.suppress(OSError):
+                self.wfile.write(body)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    settings.USE_MODAL = True
+    settings.MODAL_EMBED_URL = f"http://127.0.0.1:{server.server_address[1]}/embed"
+    settings.MODAL_TOKEN = ""
+    try:
+        yield state
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def peak_memory_of(call: Callable[[], object]) -> int:
+    tracemalloc.start()
+    try:
+        call()
+    except EmbeddingUnavailable:
+        pass
+    finally:
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+    return peak
+
+
+def test_a_good_answer_arrives_over_a_real_socket(local_service: dict[str, Any]) -> None:
+    """Passes on #68 too, apart from the header: the streaming read still returns the vector."""
+    body = json.dumps({"embedding": unit_vector(3)}).encode()
+    local_service["answer"] = (200, {"Content-Type": "application/json"}, body)
+    assert embed_image(A) == unit_vector(3)
+    ((path, headers),) = local_service["asked"]
+    assert path.startswith("/embed?image_url=https%3A%2F%2Fimg.test%2Fa.jpg")
+    assert headers.get("Accept-Encoding") == "identity"
+
+
+def test_a_huge_answer_is_not_read_into_memory(local_service: dict[str, Any]) -> None:
+    body = b'{"embedding": [' + b"0.0," * 1_999_999 + b"0.0]}"  # 8 MB
+    local_service["answer"] = (200, {"Content-Type": "application/json"}, body)
+    with pytest.raises(EmbeddingUnavailable, match="bytes"):
+        embed_image(A)
+    assert peak_memory_of(lambda: embed_image(A)) < 4_000_000  # #68's client: about 90 MB
+
+
+def test_a_compressed_answer_is_refused_unopened(local_service: dict[str, Any]) -> None:
+    """A few kilobytes of gzip can unpack into gigabytes."""
+    body = gzip.compress(b'{"embedding": [' + b"0.0," * 3_999_999 + b"0.0]}")  # 16 MB unpacked
+    headers = {"Content-Type": "application/json", "Content-Encoding": "gzip"}
+    local_service["answer"] = (200, headers, body)
+    with pytest.raises(EmbeddingUnavailable, match="gzip"):
+        embed_image(A)
+    assert peak_memory_of(lambda: embed_image(A)) < 4_000_000  # #68's client: about 180 MB

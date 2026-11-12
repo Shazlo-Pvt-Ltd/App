@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from shazlo.catalog.models import CatalogItem, ProductEmbedding
-from shazlo.catalog.selectors import embedding_candidates
+from shazlo.catalog.selectors import embedding_candidates, no_job_running
 from shazlo.integrations.modal import current_model_version, embed_image
 
 logger = logging.getLogger(__name__)
@@ -78,7 +78,7 @@ def embeddings_requeue(
     limit: int = SWEEP_BATCH,
     now: datetime | None = None,
     *,
-    mark_queued: bool = True,
+    queue_jobs: bool = True,
 ) -> int:
     """Hand every product that needs an embedding to `enqueue`, up to `limit`. Returns how many.
 
@@ -86,23 +86,34 @@ def embeddings_requeue(
     broker is wiped), and a product with no embedding never reaches the feed. The sweep finds
     those, and also the ones whose vector came from the stand-in or an older model. A product
     with no usable photo is marked as failed instead of queued, so it is not found again at once.
-    What was handed over is marked as queued (unless `mark_queued` is off: `enqueue` did the work
-    right here and nothing is left running), so the next runs leave it to its job.
+
+    With `queue_jobs` (the sweep), each product is claimed before it is handed over: marked as
+    queued, but only if no job is running for it, in one conditional update. A second sweep run
+    at the same moment then cannot queue it again, and the next runs leave it to its job. If
+    `enqueue` fails (the broker is down) the claim is taken back. Without it (`enqueue` does the
+    work right here, `embed_missing --inline`), products with a job queued are included too, since
+    that job may be stuck in a queue no worker reads, and nothing is marked.
     """
     now = now or timezone.now()
-    handed: list[uuid.UUID] = []
-    try:
-        for item in embedding_candidates(now, limit):
-            if not _first_image_url(item):
-                embedding_failure_record(item.pk, now)
-                continue
+    handed = 0
+    for item in embedding_candidates(now, limit, include_queued=not queue_jobs):
+        if not _first_image_url(item):
+            embedding_failure_record(item.pk, now)
+            continue
+        if queue_jobs:
+            mine = CatalogItem.objects.filter(no_job_running(now), pk=item.pk)
+            if not mine.update(embedding_queued_at=now):
+                continue  # another run claimed it after we looked
+        try:
             enqueue(str(item.pk))
-            handed.append(item.pk)
-    finally:
-        # Also when enqueue fails part way (the broker is down): what did go out is marked.
-        if mark_queued and handed:
-            CatalogItem.objects.filter(pk__in=handed).update(embedding_queued_at=now)
-    return len(handed)
+        except Exception:
+            if queue_jobs:
+                CatalogItem.objects.filter(pk=item.pk, embedding_queued_at=now).update(
+                    embedding_queued_at=None
+                )
+            raise
+        handed += 1
+    return handed
 
 
 def _first_image_url(item: CatalogItem | None) -> str:

@@ -76,29 +76,47 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
     return items.order_by("-created_at", "id")
 
 
-def embedding_candidates(now: datetime, limit: int) -> list[CatalogItem]:
+def no_job_running(now: datetime) -> Q:
+    """Products with no embedding job queued or retrying: never marked, or marked long enough
+    ago that the job is surely over (EMBEDDING_JOB_WINDOW)."""
+    return Q(embedding_queued_at__isnull=True) | Q(
+        embedding_queued_at__lte=now - EMBEDDING_JOB_WINDOW
+    )
+
+
+def embedding_candidates(
+    now: datetime, limit: int, *, include_queued: bool = False
+) -> list[CatalogItem]:
     """Approved products whose embedding is missing or due a redo, oldest first.
 
     Due a redo means the vector came from the stand-in or an older model. That is only checked
     while the real service is on: with it off, every vector is a stand-in and there is nothing
     better to replace it with (and the demo data keeps its hand-made vectors).
     Left out: products touched in the last few minutes (their own event is still working),
-    products with a job queued or retrying (EMBEDDING_JOB_WINDOW), and products the job gave up
-    on within the last day.
+    products the job gave up on within the last day, and (unless `include_queued`, for work done
+    right here rather than queued) products with a job queued or retrying.
+    Not looked for: a product in the feed with no vector row at all. No code makes one; finding
+    it would need a read of the whole catalog. Removing vectors by hand must also set
+    feed_eligible to false.
 
     Two small queries rather than one with an OR: "not in the feed" is served by a partial index
     and "made by another model" by the index on model_version, so a catalog where everything is
     embedded costs two empty index scans instead of a read of every product. The top `limit` of
     both together is always among the top `limit` of each, so merging them loses nothing.
+    Only the columns the sweep reads are loaded.
     """
-    waiting = CatalogItem.objects.filter(
-        status=CatalogItem.Status.APPROVED, updated_at__lte=now - EMBEDDING_GRACE
-    ).filter(
-        Q(embedding_failed_at__isnull=True)
-        | Q(embedding_failed_at__lte=now - EMBEDDING_RETRY_AFTER),
-        Q(embedding_queued_at__isnull=True)
-        | Q(embedding_queued_at__lte=now - EMBEDDING_JOB_WINDOW),
+    waiting = (
+        CatalogItem.objects.filter(
+            status=CatalogItem.Status.APPROVED, updated_at__lte=now - EMBEDDING_GRACE
+        )
+        .filter(
+            Q(embedding_failed_at__isnull=True)
+            | Q(embedding_failed_at__lte=now - EMBEDDING_RETRY_AFTER)
+        )
+        .only("id", "images", "updated_at")
     )
+    if not include_queued:
+        waiting = waiting.filter(no_job_running(now))
     oldest = ("updated_at", "id")
     found = list(waiting.filter(feed_eligible=False).order_by(*oldest)[:limit])
     if settings.USE_MODAL:

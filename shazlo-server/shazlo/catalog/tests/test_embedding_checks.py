@@ -41,6 +41,23 @@ def test_the_real_model_with_an_address_is_fine(settings: Any) -> None:
     assert embeddings_are_configured(None) == []
 
 
+def test_the_real_model_must_be_reached_over_https(settings: Any) -> None:
+    """Over plain http the bearer token can be read on the way, and an answer swapped."""
+    settings.DEBUG = False
+    settings.USE_MODAL = True
+    settings.MODAL_EMBED_URL = "http://modal.test/embed"
+    (error,) = embeddings_are_configured(None)
+    assert error.id == "catalog.E003"
+
+
+def test_plain_http_is_allowed_while_debugging_against_a_local_service(settings: Any) -> None:
+    settings.DEBUG = True
+    settings.EMBEDDINGS_REQUIRE_REAL_MODEL = False
+    settings.USE_MODAL = True
+    settings.MODAL_EMBED_URL = "http://127.0.0.1:8001/embed"
+    assert embeddings_are_configured(None) == []
+
+
 def test_the_server_refuses_to_start_with_stand_ins_where_they_are_not_allowed(
     settings: Any,
 ) -> None:

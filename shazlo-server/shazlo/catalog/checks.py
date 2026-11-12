@@ -27,4 +27,15 @@ def embeddings_are_configured(app_configs: Any, **kwargs: Any) -> list[Error]:
                 id="catalog.E002",
             )
         )
+    url = settings.MODAL_EMBED_URL
+    if settings.USE_MODAL and url and not settings.DEBUG and not url.lower().startswith("https://"):
+        # Over plain http the bearer token can be read on the way, and an answer can be swapped
+        # for one that skews every product's place in the feed.
+        errors.append(
+            Error(
+                "MODAL_EMBED_URL must use https.",
+                hint="Use the service's https:// address.",
+                id="catalog.E003",
+            )
+        )
     return errors
