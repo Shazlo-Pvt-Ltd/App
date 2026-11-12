@@ -44,20 +44,22 @@ updates:
         update-types: [patch]
       npm-minor-and-patch:
         update-types: [minor, patch]
+    # These rules only stop version updates; security updates still come.
     ignore:
       # A React Native minor (0.80 -> 0.81) is an upgrade, done by hand with the upgrade helper:
       # react-native, the @react-native/* packages, the CLI, React and the native project files
-      # change together. React is pinned to the version each React Native release requires.
+      # change together.
       - dependency-name: react-native
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "@react-native/*"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "@react-native-community/cli*"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # No React updates at all, not even patches: React Native's renderer refuses to start with
+      # any React but the exact version it was built for (19.1.0 for 0.80), and the bundle still
+      # builds. app-ci's "React is the version React Native requires" step checks it.
       - dependency-name: react
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: react-test-renderer
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   # The pinned action commits in .github/workflows.
   - package-ecosystem: github-actions
