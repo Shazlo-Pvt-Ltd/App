@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "customer.deleted.schema.json",
+  "title": "customer.deleted payload",
+  "description": "Sent from core to vendor. A customer deleted their account. The receiver blanks name, phone and address on that customer's orders.",
+  "type": "object",
+  "properties": {
+    "customer_id": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "customer_id"
+  ],
+  "additionalProperties": true,
+  "examples": [
+    {
+      "customer_id": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c03"
+    }
+  ]
+}

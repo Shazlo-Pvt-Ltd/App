@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vendor.status_changed.schema.json",
+  "title": "vendor.status_changed payload",
+  "description": "Sent from vendor to core. A vendor's status changed. Core hides the items of a vendor that is not approved and refuses their cart lines and orders (vendor_not_approved).",
+  "type": "object",
+  "properties": {
+    "vendor_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "enum": [
+        "applied",
+        "under_review",
+        "approved",
+        "rejected",
+        "suspended"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "vendor_id",
+    "status",
+    "version"
+  ],
+  "additionalProperties": true,
+  "examples": [
+    {
+      "vendor_id": "0b7c1d3e-2a4f-4e6b-8c9d-1f3a5b7c9d02",
+      "status": "suspended",
+      "version": 3
+    }
+  ]
+}
