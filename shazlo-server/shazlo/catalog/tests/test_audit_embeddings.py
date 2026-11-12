@@ -589,6 +589,7 @@ def test_two_sweep_runs_that_looked_at_the_same_moment_queue_a_product_once(
         '"0.5"',
         "10000.0",  # a vector of length 10000: it would pull the catalog's average its way
         "0.0",  # length 0: no direction at all
+        "1.02",  # 2% off length 1: more than float32 rounding, so the contract changed
     ],
 )
 def test_an_answer_the_feed_could_not_use_is_refused(
@@ -847,3 +848,62 @@ def test_a_number_that_is_not_finite_at_the_end_is_refused_too(
     answer_with(monkeypatch, httpx.Response(200, content=body.encode()))
     with pytest.raises(EmbeddingUnavailable):
         embed_image(A)
+
+
+def test_an_answer_nested_too_deep_to_parse_is_unreadable_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch, live: None
+) -> None:
+    answer_with(monkeypatch, httpx.Response(200, content=b"[" * 50_000))  # under the 64 KB cap
+    with pytest.raises(EmbeddingUnavailable, match="unreadable"):
+        embed_image(A)
+
+
+def test_a_redirect_is_refused_even_when_its_body_looks_like_an_answer(
+    monkeypatch: pytest.MonkeyPatch, live: None
+) -> None:
+    body = ('{"embedding": [' + ", ".join(map(str, unit_vector(3))) + "]}").encode()
+    answer_with(monkeypatch, httpx.Response(302, content=body))
+    with pytest.raises(EmbeddingUnavailable, match="302"):
+        embed_image(A)
+
+
+def test_a_long_reported_reason_is_cut_short(monkeypatch: pytest.MonkeyPatch, live: None) -> None:
+    """The service's text goes into errors and log lines; it must not fill them."""
+    answer_with(monkeypatch, httpx.Response(200, json=[{"error": "x" * 10_000}, 500]))
+    with pytest.raises(EmbeddingUnavailable) as caught:
+        embed_image(A)
+    assert len(str(caught.value)) < 300
+
+
+def test_a_number_pgvector_cannot_store_is_reported_as_such(
+    monkeypatch: pytest.MonkeyPatch, live: None
+) -> None:
+    answer_with(monkeypatch, httpx.Response(200, content=vector_text("1e39")))
+    with pytest.raises(EmbeddingUnavailable, match="cannot be stored"):
+        embed_image(A)
+
+
+def test_inline_does_not_hold_a_product_over_a_passing_database_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    item = product()
+
+    def blip(url: str) -> list[float]:
+        raise OperationalError("server closed the connection unexpectedly")
+
+    monkeypatch.setattr("shazlo.catalog.services.embed_image", blip)
+    call_command("embed_missing", "--inline", stdout=StringIO(), stderr=StringIO())
+    item.refresh_from_db()
+    assert item.embedding_failed_at is None
+
+
+def test_the_sweep_loads_only_the_columns_it_reads() -> None:
+    """Not the description and JSON columns of up to 100 rows every five minutes. Reading another
+    field in embeddings_requeue means adding it to .only() (or each item costs a query)."""
+    product()
+    with CaptureQueriesContext(connection) as captured:
+        embedding_candidates(timezone.now(), 100)
+    table = CatalogItem._meta.db_table
+    for query in captured.captured_queries:
+        selected = query["sql"].split(" FROM ")[0]
+        assert set(re.findall(rf'"{table}"\."(\w+)"', selected)) == {"id", "images", "updated_at"}
