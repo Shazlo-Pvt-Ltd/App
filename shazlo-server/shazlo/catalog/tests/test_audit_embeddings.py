@@ -266,15 +266,33 @@ def test_with_the_real_service_on_both_kinds_come_back_oldest_first_together(liv
 TABLES = (CatalogItem._meta.db_table, ProductEmbedding._meta.db_table)
 
 
+# Every other index on the two tables except the primary keys. Which index the planner prefers
+# depends on table statistics, and those differ from run to run (a tiny test table can make a
+# bitmap scan on the status index plus a sort look cheapest; ANALYZE's page counts even survive a
+# rolled-back test). Whether a query *can* use its index does not: with these dropped, inside the
+# test's transaction so they come back after, and sequential scans priced out, a query its index
+# cannot serve shows a Seq Scan or a full primary-key scan instead.
+COMPETING_INDEXES = (
+    "catalog_item_status_idx",
+    "catalog_item_vendor_idx",
+    "catalog_item_feed_idx",
+    "catalog_item_variants_gin",
+    "product_embedding_hnsw",
+)
+
+
 def _plans(live_on: bool, settings: Any) -> list[str]:
-    """The query plans of one sweep lookup, with sequential scans priced out: any table the
-    query can only read in full still shows a Seq Scan."""
+    """The query plans of one sweep lookup, with only the sweep's own indexes to choose from."""
     settings.USE_MODAL = live_on
     settings.MODAL_EMBED_URL = "https://modal.test/embed"
     for _ in range(30):
         product()
         embedded(modal.MODEL_VERSION)
     with connection.cursor() as cursor:
+        for index in COMPETING_INDEXES:
+            cursor.execute(f"DROP INDEX {index}")
+        # Real statistics for these rows (every vector current), not the planner's default guess
+        # that two thirds of rows match "any other model".
         for table in TABLES:
             cursor.execute(f"ANALYZE {table}")
     with CaptureQueriesContext(connection) as captured:
@@ -788,3 +806,44 @@ def test_a_failed_redo_is_queued_once_although_two_queries_find_it(live: None) -
         embedding_failed_at=timezone.now() - timedelta(days=2)
     )
     assert [i.pk for i in embedding_candidates(timezone.now(), 100)] == [item.pk]
+
+
+# --- from the mutation passes: each one guards a change no other test noticed --------------
+
+
+def test_a_product_back_from_hidden_with_an_old_vector_is_queued_once(live: None) -> None:
+    """Out of the feed and with a stand-in vector, it matches more than one of the queries."""
+    item = embedded("stand-in")
+    CatalogItem.objects.filter(pk=item.pk).update(feed_eligible=False)
+    assert [i.pk for i in embedding_candidates(timezone.now(), 100)] == [item.pk]
+
+
+def test_each_sweep_query_reads_no_more_than_the_limit(live: None) -> None:
+    """Without a limit, the query for another model's vectors reads the catalog at a switch."""
+    with CaptureQueriesContext(connection) as captured:
+        embedding_candidates(timezone.now(), 7)
+    assert len(captured.captured_queries) == 3
+    assert all(query["sql"].endswith("LIMIT 7") for query in captured.captured_queries)
+
+
+def test_the_sweep_indexes_stay_partial() -> None:
+    """Each holds only the few rows the sweep wants; without the condition it is the catalog."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT indexname, indexdef FROM pg_indexes WHERE indexname IN "
+            "('catalog_item_needs_embed_idx', 'catalog_item_embed_failed_idx')"
+        )
+        definitions = dict(cursor.fetchall())
+    assert "NOT feed_eligible" in definitions["catalog_item_needs_embed_idx"]
+    assert "'approved'" in definitions["catalog_item_needs_embed_idx"]
+    assert "IS NOT NULL" in definitions["catalog_item_embed_failed_idx"]
+
+
+def test_a_number_that_is_not_finite_at_the_end_is_refused_too(
+    monkeypatch: pytest.MonkeyPatch, live: None
+) -> None:
+    """Every number is checked, not only the first."""
+    body = '{"embedding": [' + ", ".join(["0.0"] * 511 + ["NaN"]) + "]}"
+    answer_with(monkeypatch, httpx.Response(200, content=body.encode()))
+    with pytest.raises(EmbeddingUnavailable):
+        embed_image(A)
