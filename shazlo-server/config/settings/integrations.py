@@ -3,8 +3,10 @@ from config.env import env
 # Every integration is off unless explicitly enabled.
 
 USE_MODAL = env.bool("USE_MODAL", default=False)
-MODAL_EMBED_URL = env("MODAL_EMBED_URL", default="")
-MODAL_TOKEN = env("MODAL_TOKEN", default="")  # sent as a bearer token when set; optional today
+MODAL_EMBED_URL = env("MODAL_EMBED_URL", default="").strip()
+# Sent as a bearer token when set; optional today. Stripped: a value pasted with a newline
+# would otherwise fail every call (catalog.E005 refuses whatever else a header cannot carry).
+MODAL_TOKEN = env("MODAL_TOKEN", default="").strip()
 # True where fake embeddings would be a mistake (production sets it): the server then refuses to
 # start unless USE_MODAL is on. Local development and tests leave it off and get stand-ins.
 EMBEDDINGS_REQUIRE_REAL_MODEL = env.bool("EMBEDDINGS_REQUIRE_REAL_MODEL", default=False)

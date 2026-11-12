@@ -29,6 +29,14 @@ class Migration(migrations.Migration):
             ),
         ),
         AddIndexConcurrently(
+            model_name="catalogitem",
+            index=models.Index(
+                condition=models.Q(("embedding_failed_at__isnull", False)),
+                fields=["embedding_failed_at"],
+                name="catalog_item_embed_failed_idx",
+            ),
+        ),
+        AddIndexConcurrently(
             model_name="productembedding",
             index=models.Index(fields=["model_version"], name="product_embedding_model_idx"),
         ),

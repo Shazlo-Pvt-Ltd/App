@@ -50,6 +50,38 @@ def test_the_real_model_must_be_reached_over_https(settings: Any) -> None:
     assert error.id == "catalog.E003"
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://modal.test:443x/embed",  # a typo in the port
+        "https://modal.test/emb\x7fed",  # a control character
+        "https://xn--/embed",  # a host that is not a name
+        "modal.test/embed",  # no scheme, so no host
+        "ftp://modal.test/embed",
+    ],
+)
+def test_an_address_that_could_never_work_stops_the_server(settings: Any, url: str) -> None:
+    """Every product would fail on it; better to fail the deploy's migrate."""
+    settings.USE_MODAL = True
+    settings.MODAL_EMBED_URL = url
+    assert [error.id for error in embeddings_are_configured(None)] == ["catalog.E004"]
+
+
+@pytest.mark.parametrize("token", ["sk live", "sk-live\n", "sk-live-’quoted’", "\tsk"])
+def test_a_token_a_request_header_cannot_carry_stops_the_server(settings: Any, token: str) -> None:
+    settings.USE_MODAL = True
+    settings.MODAL_EMBED_URL = "https://modal.test/embed"
+    settings.MODAL_TOKEN = token
+    assert [error.id for error in embeddings_are_configured(None)] == ["catalog.E005"]
+
+
+def test_a_normal_token_is_fine(settings: Any) -> None:
+    settings.USE_MODAL = True
+    settings.MODAL_EMBED_URL = "https://modal.test/embed"
+    settings.MODAL_TOKEN = "sk-live_0123456789.ABC~xyz"
+    assert embeddings_are_configured(None) == []
+
+
 def test_plain_http_is_allowed_while_debugging_against_a_local_service(settings: Any) -> None:
     settings.DEBUG = True
     settings.EMBEDDINGS_REQUIRE_REAL_MODEL = False

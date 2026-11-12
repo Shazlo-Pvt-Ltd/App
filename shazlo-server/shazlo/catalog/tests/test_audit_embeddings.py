@@ -290,18 +290,20 @@ def _plans(live_on: bool, settings: Any) -> list[str]:
 
 def test_the_sweep_reads_through_its_indexes(settings: Any) -> None:
     plans = _plans(True, settings)
-    assert len(plans) == 2
-    missing, other_model = plans
+    assert len(plans) == 3
+    missing, failed, other_model = plans
     assert "catalog_item_needs_embed_idx" in missing
+    assert "catalog_item_embed_failed_idx" in failed
     assert "product_embedding_model_idx" in other_model
     for plan in plans:
         assert not re.search(rf"Seq Scan on ({'|'.join(TABLES)})", plan), plan
 
 
-def test_with_the_service_off_the_sweep_is_one_indexed_query(settings: Any) -> None:
+def test_with_the_service_off_the_sweep_is_two_indexed_queries(settings: Any) -> None:
     plans = _plans(False, settings)
-    assert len(plans) == 1
+    assert len(plans) == 2
     assert "catalog_item_needs_embed_idx" in plans[0]
+    assert "catalog_item_embed_failed_idx" in plans[1]
 
 
 # --- 4. a failure nobody planned for is remembered ----------------------------------------
@@ -677,6 +679,112 @@ def test_the_sweep_indexes_are_built_without_blocking_the_catalog() -> None:
     column = import_module("shazlo.catalog.migrations.0005_catalogitem_embedding_queued_at")
     indexes = import_module("shazlo.catalog.migrations.0006_embedding_sweep_indexes")
     assert indexes.Migration.atomic is False
-    assert len(indexes.Migration.operations) == 2
+    assert len(indexes.Migration.operations) == 3
     assert all(isinstance(op, AddIndexConcurrently) for op in indexes.Migration.operations)
     assert "lock_timeout" in column.Migration.operations[0].sql  # fail fast, not queue everyone
+
+
+# === after the final review ===============================================================
+# --- the token never reaches an error message or a log line --------------------------------
+
+TOKEN = "sk-live-must-not-be-logged"
+
+
+@pytest.mark.parametrize("token", [TOKEN + " ", TOKEN + "\n", TOKEN + "\r"])
+def test_a_token_a_header_cannot_carry_is_not_quoted_in_the_error_or_the_log(
+    local_service: dict[str, Any],
+    settings: Any,
+    caplog: pytest.LogCaptureFixture,
+    token: str,
+) -> None:
+    """The HTTP library refuses such a header and quotes it, token included, in its message."""
+    local_service["answer"] = (200, {}, json.dumps({"embedding": unit_vector(3)}).encode())
+    settings.MODAL_TOKEN = token
+    with pytest.raises(EmbeddingUnavailable) as caught:
+        embed_image(A)
+    assert TOKEN not in str(caught.value)
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__
+
+    item = product()
+    assert not embed_product.apply(args=(str(item.pk),)).successful()
+    assert TOKEN not in caplog.text
+
+
+# --- a malformed address or token is retried like an outage --------------------------------
+
+
+@pytest.mark.parametrize(
+    "url", ["https://modal.test:443x/embed", "https://modal.test/emb\x7fed", "https://xn--/embed"]
+)
+def test_a_malformed_service_address_is_retried_not_held_for_a_day(
+    monkeypatch: pytest.MonkeyPatch, settings: Any, url: str
+) -> None:
+    settings.USE_MODAL = True
+    settings.MODAL_EMBED_URL = url
+    settings.MODAL_TOKEN = ""
+    with pytest.raises(EmbeddingUnavailable):
+        embed_image(A)
+
+    tries: list[str] = []
+    real_stream = modal.httpx.stream
+
+    def counting(*args: Any, **kwargs: Any) -> Any:
+        tries.append(url)
+        return real_stream(*args, **kwargs)
+
+    monkeypatch.setattr(modal.httpx, "stream", counting)
+    item = product()
+    result = embed_product.apply(args=(str(item.pk),))
+    assert (len(tries), type(result.result).__name__) == (9, "EmbeddingUnavailable")
+
+
+def test_a_token_with_characters_outside_ascii_is_retried_and_not_quoted(settings: Any) -> None:
+    settings.USE_MODAL = True
+    settings.MODAL_EMBED_URL = "https://127.0.0.1:9/embed"
+    settings.MODAL_TOKEN = "sk-live-’quoted’"
+    with pytest.raises(EmbeddingUnavailable) as caught:
+        embed_image(A)
+    assert "quoted" not in str(caught.value)
+
+
+# --- a product whose new photo never got a vector is tried again ----------------------------
+
+
+def test_a_product_shown_on_its_old_photo_after_a_failed_job_is_tried_again_after_a_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    item = embedded("stand-in", url=A)
+    CatalogItem.objects.filter(pk=item.pk).update(images=[{"url": B, "position": 0}])
+
+    def down(url: str) -> list[float]:
+        raise EmbeddingUnavailable("503")
+
+    monkeypatch.setattr("shazlo.catalog.services.embed_image", down)
+    embed_product.apply(args=(str(item.pk),))
+    item.refresh_from_db()
+    assert item.embedding_failed_at is not None and item.feed_eligible is True
+    assert found(timezone.now() + timedelta(hours=23)) == set()  # held for a day
+    assert found(timezone.now() + timedelta(hours=25)) == {str(item.pk)}
+
+
+def test_retrying_a_failure_whose_vector_is_current_costs_no_call(service: list[str]) -> None:
+    """Passes on #68 too, given the shortcut: the retry only clears the failure."""
+    item = embedded("stand-in", url=A)
+    CatalogItem.objects.filter(pk=item.pk).update(
+        embedding_failed_at=timezone.now() - timedelta(days=2)
+    )
+    queued: list[str] = []
+    embeddings_requeue(queued.append)
+    assert queued == [str(item.pk)]
+    assert embed_product.apply(args=(str(item.pk),)).successful()
+    assert service == []
+    item.refresh_from_db()
+    assert item.embedding_failed_at is None
+
+
+def test_a_failed_redo_is_queued_once_although_two_queries_find_it(live: None) -> None:
+    item = embedded("stand-in")  # due a redo with the real service on
+    CatalogItem.objects.filter(pk=item.pk).update(
+        embedding_failed_at=timezone.now() - timedelta(days=2)
+    )
+    assert [i.pk for i in embedding_candidates(timezone.now(), 100)] == [item.pk]

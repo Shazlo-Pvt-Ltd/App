@@ -102,8 +102,20 @@ def _call_modal(image_url: str) -> list[float]:
                 # is stopped), 408 (it timed out). Each can pass, so it is retried.
                 raise EmbeddingUnavailable(f"embedding service answered {response.status_code}")
             body = _read_capped(response)
+    except httpx.LocalProtocolError as error:
+        # We could not even send the request: a header value it refuses. Its message (and so the
+        # chained exception in a logged traceback) quotes the header, token included, so neither
+        # is kept. catalog.E005 stops such a token at start-up.
+        refused = f"request refused before sending ({type(error).__name__})"
+        raise EmbeddingUnavailable(refused) from None
     except httpx.HTTPError as error:  # timeouts, connection failures, a broken stream
-        raise EmbeddingUnavailable(str(error)) from error
+        raise EmbeddingUnavailable(f"{type(error).__name__}: {error}") from error
+    except (httpx.InvalidURL, UnicodeError) as error:
+        # A malformed MODAL_EMBED_URL or a token with characters a header cannot carry: the
+        # service's configuration, not the photo, so retried like an outage (catalog.E004 and
+        # E005 stop both at start-up). The token is not quoted.
+        malformed = f"service address or token is malformed ({type(error).__name__})"
+        raise EmbeddingUnavailable(malformed) from None
     try:
         answer = json.loads(body)
     except (ValueError, RecursionError) as error:  # not JSON, or nested too deep to parse

@@ -106,6 +106,13 @@ class CatalogItem(BaseModel):
                 condition=Q(status="approved", feed_eligible=False),
                 name="catalog_item_needs_embed_idx",
             ),
+            # The same sweep also retries, after a day, products whose last job failed. Only
+            # those have a value here, so this index stays tiny too.
+            models.Index(
+                fields=["embedding_failed_at"],
+                condition=Q(embedding_failed_at__isnull=False),
+                name="catalog_item_embed_failed_idx",
+            ),
             # cartAdd knows only a variant id, which lives inside this JSON list. This index
             # lets "the product holding variant X" use `variants @> [{"id": X}]` without a scan.
             GinIndex(
