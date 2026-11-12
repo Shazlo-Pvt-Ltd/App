@@ -18,9 +18,16 @@ The service's contract, as recorded against the live endpoint on 2026-11-10:
   (10 seconds seen).
 
 Only `_call_modal` and its helpers know any of this.
+
+Whose fault a failure is decides what happens next. Only a request the service refuses (400, 414,
+422) or a photo it reports is not an image is the photo's fault: retrying cannot help, so the
+product is held for a day at once. Everything else (no answer, an error status, a redirect, an
+answer that breaks the contract above) is the service's fault and is retried, so a misconfigured
+or broken service does not keep the whole catalog out of the feed.
 """
 
 import hashlib
+import json
 import math
 from typing import Any
 
@@ -31,14 +38,24 @@ EMBEDDING_DIMENSIONS = 512
 MODEL_VERSION = "clip-v1"  # what real vectors are labelled with
 STAND_IN_VERSION = "stand-in"  # what the local stand-in's vectors are labelled with
 TIMEOUT_SECONDS = 60.0  # a cold start took 10 s; leave room for a slow photo host as well
+# The only error statuses that are about this request (its photo URL is the whole request), so
+# sending it again cannot help. Every other error status is about the service.
+REQUEST_PROBLEMS = frozenset({400, 414, 422})
+# A real answer (512 numbers as JSON) is about 12 KB. Anything much bigger is not one, and is not
+# read into memory. Compressed answers are refused: a small one can unpack into gigabytes.
+MAX_ANSWER_BYTES = 64 * 1024
+FLOAT4_MAX = 3.4028234663852886e38  # pgvector stores 4-byte floats; anything larger is refused
+UNIT_TOLERANCE = 1e-2  # the service sends unit-length vectors; the feed's averages rely on it
 
 
 class EmbeddingUnavailable(Exception):
-    """The service could not be reached, is overloaded or could not fetch the photo. Retry later."""
+    """The service could not be reached, is overloaded or misconfigured, could not fetch the photo,
+    or sent an answer that breaks its contract. Not the photo's fault: retry later."""
 
 
 class EmbeddingRejected(Exception):
-    """The service will never embed this image (not an image, bad request). Do not retry."""
+    """The service will never embed this photo (not an image, a request it refuses). Do not
+    retry."""
 
 
 def current_model_version() -> str:
@@ -66,28 +83,61 @@ def _fake_embedding(image_url: str) -> list[float]:
 
 
 def _call_modal(image_url: str) -> list[float]:
-    headers = {"Authorization": f"Bearer {settings.MODAL_TOKEN}"} if settings.MODAL_TOKEN else {}
+    headers = {"Accept-Encoding": "identity"}
+    if settings.MODAL_TOKEN:
+        headers["Authorization"] = f"Bearer {settings.MODAL_TOKEN}"
     try:
-        response = httpx.post(
+        with httpx.stream(
+            "POST",
             settings.MODAL_EMBED_URL,
             params={"image_url": image_url},
             headers=headers,
             timeout=TIMEOUT_SECONDS,
-        )
-    except httpx.HTTPError as error:  # timeouts, connection failures
-        raise EmbeddingUnavailable(str(error)) from error
-    if response.status_code == 429 or response.status_code >= 500:
-        raise EmbeddingUnavailable(f"embedding service answered {response.status_code}")
-    if response.status_code >= 400:
-        raise EmbeddingRejected(f"embedding service answered {response.status_code}")
+        ) as response:
+            if response.status_code in REQUEST_PROBLEMS:
+                raise EmbeddingRejected(f"embedding service answered {response.status_code}")
+            if response.status_code != 200:
+                # Overload, a server error, a redirect, or a status about the service and not the
+                # photo: 401/403 (it wants a key), 404/405 (MODAL_EMBED_URL is wrong, or the app
+                # is stopped), 408 (it timed out). Each can pass, so it is retried.
+                raise EmbeddingUnavailable(f"embedding service answered {response.status_code}")
+            body = _read_capped(response)
+    except httpx.LocalProtocolError as error:
+        # We could not even send the request: a header value it refuses. Its message (and so the
+        # chained exception in a logged traceback) quotes the header, token included, so neither
+        # is kept. catalog.E005 stops such a token at start-up.
+        refused = f"request refused before sending ({type(error).__name__})"
+        raise EmbeddingUnavailable(refused) from None
+    except httpx.HTTPError as error:  # timeouts, connection failures, a broken stream
+        raise EmbeddingUnavailable(f"{type(error).__name__}: {error}") from error
+    except (httpx.InvalidURL, UnicodeError) as error:
+        # A malformed MODAL_EMBED_URL or a token with characters a header cannot carry: the
+        # service's configuration, not the photo, so retried like an outage (catalog.E004 and
+        # E005 stop both at start-up). The token is not quoted.
+        malformed = f"service address or token is malformed ({type(error).__name__})"
+        raise EmbeddingUnavailable(malformed) from None
     try:
-        body = response.json()
-    except ValueError as error:
-        raise EmbeddingRejected("embedding service sent an unreadable answer") from error
-    reason = _error_reason(body)
+        answer = json.loads(body)
+    except (ValueError, RecursionError) as error:  # not JSON, or nested too deep to parse
+        raise EmbeddingUnavailable("embedding service sent an unreadable answer") from error
+    reason = _error_reason(answer)
     if reason is not None:
         _raise_for_reported_error(reason)
-    return _vector_from(body)
+    return _vector_from(answer)
+
+
+def _read_capped(response: httpx.Response) -> bytes:
+    """The answer's bytes as sent, refusing compressed answers and anything over the size cap."""
+    encoding = response.headers.get("content-encoding", "identity").strip().lower()
+    if encoding not in ("", "identity"):
+        raise EmbeddingUnavailable(f"embedding service sent a {encoding!r}-encoded answer")
+    body = bytearray()
+    # With no Content-Encoding (checked above) httpx's decoder passes the bytes through as sent.
+    for chunk in response.iter_bytes():
+        body += chunk
+        if len(body) > MAX_ANSWER_BYTES:
+            raise EmbeddingUnavailable(f"embedding service sent over {MAX_ANSWER_BYTES} bytes")
+    return bytes(body)
 
 
 def _error_reason(body: Any) -> str | None:
@@ -95,7 +145,7 @@ def _error_reason(body: Any) -> str | None:
     if isinstance(body, list) and body:
         body = body[0]
     if isinstance(body, dict) and "error" in body:
-        return str(body["error"])
+        return str(body["error"])[:200]
     return None
 
 
@@ -112,10 +162,23 @@ def _raise_for_reported_error(reason: str) -> None:
 
 
 def _vector_from(body: Any) -> list[float]:
+    """The vector in a success answer, checked against the contract and scaled to length 1.
+
+    The feed averages vectors and compares directions, so one vector of the wrong length would
+    pull every comparison its way; one pgvector cannot store would fail on every try.
+    """
+    raw = body.get("embedding") if isinstance(body, dict) else None
+    if not isinstance(raw, list) or len(raw) != EMBEDDING_DIMENSIONS:
+        raise EmbeddingUnavailable(f"embedding service did not send {EMBEDDING_DIMENSIONS} numbers")
+    if not all(type(x) in (int, float) for x in raw):  # not str, not bool, not null
+        raise EmbeddingUnavailable("embedding service sent something that is not a number")
     try:
-        vector = [float(x) for x in body["embedding"]]
-    except (ValueError, KeyError, TypeError) as error:
-        raise EmbeddingRejected("embedding service sent an unreadable answer") from error
-    if len(vector) != EMBEDDING_DIMENSIONS:
-        raise EmbeddingRejected(f"expected {EMBEDDING_DIMENSIONS} numbers, got {len(vector)}")
-    return vector
+        vector = [float(x) for x in raw]
+    except OverflowError as error:  # an integer with hundreds of digits
+        raise EmbeddingUnavailable("embedding service sent a number too large to use") from error
+    if not all(math.isfinite(x) and abs(x) <= FLOAT4_MAX for x in vector):
+        raise EmbeddingUnavailable("embedding service sent a number that cannot be stored")
+    length = math.sqrt(math.fsum(x * x for x in vector))
+    if not math.isfinite(length) or abs(length - 1.0) > UNIT_TOLERANCE:
+        raise EmbeddingUnavailable(f"embedding service sent a vector of length {length:.6g}, not 1")
+    return [x / length for x in vector]
