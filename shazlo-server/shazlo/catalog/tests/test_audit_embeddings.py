@@ -663,3 +663,20 @@ def test_a_compressed_answer_is_refused_unopened(local_service: dict[str, Any]) 
     with pytest.raises(EmbeddingUnavailable, match="gzip"):
         embed_image(A)
     assert peak_memory_of(lambda: embed_image(A)) < 4_000_000  # #68's client: about 180 MB
+
+
+# --- the migration does not block the catalog ----------------------------------------------
+
+
+def test_the_sweep_indexes_are_built_without_blocking_the_catalog() -> None:
+    """A plain CREATE INDEX blocked catalog reads and writes for 1.3 s at 200,000 products."""
+    from importlib import import_module
+
+    from django.contrib.postgres.operations import AddIndexConcurrently
+
+    column = import_module("shazlo.catalog.migrations.0005_catalogitem_embedding_queued_at")
+    indexes = import_module("shazlo.catalog.migrations.0006_embedding_sweep_indexes")
+    assert indexes.Migration.atomic is False
+    assert len(indexes.Migration.operations) == 2
+    assert all(isinstance(op, AddIndexConcurrently) for op in indexes.Migration.operations)
+    assert "lock_timeout" in column.Migration.operations[0].sql  # fail fast, not queue everyone
