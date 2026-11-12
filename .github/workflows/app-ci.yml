@@ -1,0 +1,149 @@
+name: app-ci
+
+# The React Native app in app/. This checks the JavaScript side only: nothing here builds the
+# Android or iOS apps, so native changes (a native module update, Podfile, Gradle) still need a
+# device build before merging.
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/app-ci.yml", ".github/scripts/**"]
+  pull_request:
+    paths: ["app/**", ".github/workflows/app-ci.yml", ".github/scripts/**"]
+  schedule:
+    # New npm advisories show up on main here, instead of failing unrelated PRs.
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: app-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  bundle:
+    # The release JavaScript bundle for both platforms, as a release build makes it: every import
+    # resolves and Babel and Metro can build what ships. The source maps show which packages are
+    # in the app.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # No install scripts: nothing below needs them, and a compromised package cannot run code
+      # here at install time.
+      - name: Install dependencies (locked)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Release bundle (Android)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bundle/android"
+          npx react-native bundle --platform android --dev false --entry-file index.js \
+            --bundle-output "$RUNNER_TEMP/bundle/android/index.android.bundle" \
+            --sourcemap-output "$RUNNER_TEMP/bundle/android/index.android.bundle.map" \
+            --assets-dest "$RUNNER_TEMP/assets/android"
+
+      - name: Release bundle (iOS)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bundle/ios"
+          npx react-native bundle --platform ios --dev false --entry-file index.js \
+            --bundle-output "$RUNNER_TEMP/bundle/ios/main.jsbundle" \
+            --sourcemap-output "$RUNNER_TEMP/bundle/ios/main.jsbundle.map" \
+            --assets-dest "$RUNNER_TEMP/assets/ios"
+
+      - name: Retain bundles and source maps
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-bundles-${{ github.sha }}
+          path: ${{ runner.temp }}/bundle/
+          retention-days: 14
+          if-no-files-found: error
+
+  lint-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies (locked)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # `npm run lint` fails on main (94 errors when this workflow was added), so this fails only
+      # when the error count goes up. Lower MAX_ERRORS as errors are fixed; the job prints a
+      # notice when it can go down. Warnings are reported, never enforced.
+      - name: ESLint (no more errors than MAX_ERRORS)
+        env:
+          MAX_ERRORS: "94"
+        run: |
+          set +e
+          npx eslint . --format json --output-file "$RUNNER_TEMP/eslint.json"
+          status=$?
+          set -e
+          # 1 means lint errors, which the ratchet judges; anything higher means ESLint itself failed.
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+          node ../.github/scripts/eslint-ratchet.mjs "$RUNNER_TEMP/eslint.json"
+
+      # Not required yet. __tests__/App.test.tsx renders the whole app, and Jest cannot load it:
+      # the react-native preset does not transform .jsx (App.jsx), several dependencies ship
+      # untranspiled ESM (transformIgnorePatterns), and about fifteen native modules have no Jest
+      # mocks (Google Sign-In, Firebase, FBSDK, MMKV, NetInfo, Reanimated, ...). Remove
+      # continue-on-error once it passes.
+      - name: Jest (not required yet)
+        continue-on-error: true
+        run: npx jest --ci
+
+  audit:
+    # Known vulnerabilities in package-lock.json. A PR must pass only when it changes the npm
+    # dependencies; main, the weekly run and a manual run always check. High and critical
+    # advisories fail unless .github/scripts/npm-audit-gate.mjs lists them with the reason they
+    # cannot be fixed yet; moderate and low ones are listed in the job summary.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          # npm audit reads the lockfile and installs nothing, so there is nothing to cache.
+          package-manager-cache: false
+
+      - name: Audit package-lock.json
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" = "pull_request" ] && git diff --quiet "origin/$BASE_REF...HEAD" -- package.json package-lock.json ../.github/scripts/npm-audit-gate.mjs; then
+            echo "This PR does not change the npm dependencies: main and the weekly run audit them."
+            exit 0
+          fi
+          npm audit --json --package-lock-only > "$RUNNER_TEMP/audit.json" || true
+          node ../.github/scripts/npm-audit-gate.mjs < "$RUNNER_TEMP/audit.json"
