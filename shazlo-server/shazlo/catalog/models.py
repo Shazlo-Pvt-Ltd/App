@@ -63,6 +63,10 @@ class CatalogItem(BaseModel):
     # service that stayed down through every retry). The sweep leaves it alone for a day, so one
     # bad photo cannot make us call the service every five minutes for ever.
     embedding_failed_at = models.DateTimeField(null=True, blank=True)
+    # When an embedding job for this item was last queued by the sweep or started its first
+    # try. The job retries for about two hours while the service is down; the sweep leaves the
+    # item alone meanwhile, instead of starting another job every five minutes.
+    embedding_queued_at = models.DateTimeField(null=True, blank=True)
     # The vendor-admin version that produced this copy; older publishes are ignored.
     version = models.PositiveIntegerField(default=1)
     source_updated_at = models.DateTimeField(null=True, blank=True)
@@ -95,6 +99,13 @@ class CatalogItem(BaseModel):
             ),
             models.Index(fields=["vendor_id"], name="catalog_item_vendor_idx"),
             models.Index(fields=["status"], name="catalog_item_status_idx"),
+            # The embedding sweep runs every five minutes and asks for the oldest approved items
+            # that are not in the feed. Almost none are, so this index stays tiny.
+            models.Index(
+                fields=["updated_at", "id"],
+                condition=Q(status="approved", feed_eligible=False),
+                name="catalog_item_needs_embed_idx",
+            ),
             # cartAdd knows only a variant id, which lives inside this JSON list. This index
             # lets "the product holding variant X" use `variants @> [{"id": X}]` without a scan.
             GinIndex(
@@ -132,6 +143,8 @@ class ProductEmbedding(models.Model):
                 ef_construction=64,
                 opclasses=["vector_cosine_ops"],
             ),
+            # The sweep looks for vectors made by any model but the current one.
+            models.Index(fields=["model_version"], name="product_embedding_model_idx"),
         ]
 
     def __str__(self) -> str:

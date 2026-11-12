@@ -49,7 +49,7 @@ class Command(BaseCommand):
             self.stdout.write(f"{waiting} product(s) waiting (showing at most {limit})")
             return
         if options["inline"]:
-            attempted = embeddings_requeue(self._embed_here, limit)
+            attempted = embeddings_requeue(self._embed_here, limit, mark_queued=False)
             done = attempted - self.failed
             self.stdout.write(
                 self.style.SUCCESS(f"{done} product(s) embedded, {self.failed} failed")

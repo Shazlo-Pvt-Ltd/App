@@ -235,10 +235,20 @@ class TestRealClient:
         with pytest.raises(EmbeddingUnavailable):
             embed_image("https://img.test/a.jpg")
 
+    @pytest.mark.parametrize("status", [401, 403, 404, 405, 408, 410])
+    def test_a_status_about_the_service_and_not_the_photo_is_worth_retrying(
+        self, monkeypatch: pytest.MonkeyPatch, status: int
+    ) -> None:
+        """No key, a wrong MODAL_EMBED_URL, a stopped app, a timeout: none is the photo's fault."""
+        self.answer(monkeypatch, httpx.Response(status))
+        with pytest.raises(EmbeddingUnavailable):
+            embed_image("https://img.test/a.jpg")
+
     @pytest.mark.parametrize(
         "response",
         [
-            httpx.Response(404),
+            httpx.Response(400),
+            httpx.Response(414),  # the photo's URL is too long for the query string
             httpx.Response(422),
             httpx.Response(200, json={"embedding": [0.1, 0.2]}),  # wrong length
             httpx.Response(200, json={"nope": 1}),

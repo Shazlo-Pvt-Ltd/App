@@ -9,8 +9,13 @@ from typing import Any
 
 from celery import Task, shared_task
 
-from shazlo.catalog.services import embedding_failure_record, embedding_store, embeddings_requeue
-from shazlo.integrations.modal import EmbeddingRejected, EmbeddingUnavailable
+from shazlo.catalog.services import (
+    embedding_failure_record,
+    embedding_job_started,
+    embedding_store,
+    embeddings_requeue,
+)
+from shazlo.integrations.modal import TIMEOUT_SECONDS, EmbeddingRejected, EmbeddingUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -24,22 +29,37 @@ class _EmbedTask(Task):  # type: ignore[misc]
         kwargs: dict[str, Any],
         einfo: Any,
     ) -> None:
-        """Runs once the retries are used up. Note it, so the sweep does not start over at once."""
+        """Runs once the job has failed for good: the retries are used up, or something no retry
+        was meant for went wrong. Note it either way, so the sweep holds off for a day instead of
+        starting the same failing job every few minutes."""
         if isinstance(exc, EmbeddingUnavailable):
             logger.error("embedding service stayed unavailable for product %s", args[0])
+        else:
+            logger.error("embedding failed unexpectedly for product %s", args[0], exc_info=exc)
+        try:
             embedding_failure_record(uuid.UUID(args[0]))
+        except Exception:  # the database may be what failed; the log line above stays the alert
+            logger.exception("could not note the embedding failure for product %s", args[0])
 
 
 @shared_task(
     base=_EmbedTask,
+    bind=True,
     autoretry_for=(EmbeddingUnavailable,),
     retry_backoff=30,  # 30 s, 60 s, 2 min, ... doubling
     retry_backoff_max=3600,
     retry_jitter=True,
     max_retries=8,
+    # One try is one call to the service (its own timeout) and two short queries.
+    time_limit=int(TIMEOUT_SECONDS * 2.5),
 )
-def embed_product(product_id: str) -> None:
-    """Give a published product its embedding. Safe to run twice: it overwrites the same row."""
+def embed_product(self: Task, product_id: str) -> None:
+    """Give a published product its embedding. Safe to run twice: it overwrites the same row,
+    and skips the service when the stored vector is already of this photo and model."""
+    if not self.request.retries:
+        # The publish event queues this directly; the mark keeps the sweep from queueing a
+        # second job while this one retries.
+        embedding_job_started(uuid.UUID(product_id))
     try:
         embedding_store(uuid.UUID(product_id))
     except EmbeddingRejected:
@@ -49,7 +69,7 @@ def embed_product(product_id: str) -> None:
         embedding_failure_record(uuid.UUID(product_id))
 
 
-@shared_task
+@shared_task(time_limit=120)
 def embed_missing_products() -> int:
     """Queue an embedding for every approved product that has none (or a stand-in's).
 

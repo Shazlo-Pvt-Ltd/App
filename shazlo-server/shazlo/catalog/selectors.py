@@ -21,6 +21,10 @@ from shazlo.integrations.modal import current_model_version
 EMBEDDING_GRACE = timedelta(minutes=10)
 # After the job gives up on a product, how long the sweep waits before trying it again.
 EMBEDDING_RETRY_AFTER = timedelta(hours=24)
+# How long a queued job may still be working: waiting in the queue, then retrying with backoff
+# for about two hours (embed_product's retry settings; a test keeps this longer than those).
+# A queued message that is lost is found again after this, not after five minutes.
+EMBEDDING_JOB_WINDOW = timedelta(hours=3)
 
 
 @dataclass(frozen=True)
@@ -78,21 +82,31 @@ def embedding_candidates(now: datetime, limit: int) -> list[CatalogItem]:
     Due a redo means the vector came from the stand-in or an older model. That is only checked
     while the real service is on: with it off, every vector is a stand-in and there is nothing
     better to replace it with (and the demo data keeps its hand-made vectors).
-    Left out: products touched in the last few minutes (their own event is still working), and
-    products the job gave up on within the last day.
+    Left out: products touched in the last few minutes (their own event is still working),
+    products with a job queued or retrying (EMBEDDING_JOB_WINDOW), and products the job gave up
+    on within the last day.
+
+    Two small queries rather than one with an OR: "not in the feed" is served by a partial index
+    and "made by another model" by the index on model_version, so a catalog where everything is
+    embedded costs two empty index scans instead of a read of every product. The top `limit` of
+    both together is always among the top `limit` of each, so merging them loses nothing.
     """
-    needs_embedding = Q(feed_eligible=False)
-    if settings.USE_MODAL:
-        needs_embedding |= ~Q(embedding__model_version=current_model_version())
-    items = (
-        CatalogItem.objects.filter(
-            status=CatalogItem.Status.APPROVED, updated_at__lte=now - EMBEDDING_GRACE
-        )
-        .filter(needs_embedding)
-        .filter(
-            Q(embedding_failed_at__isnull=True)
-            | Q(embedding_failed_at__lte=now - EMBEDDING_RETRY_AFTER)
-        )
-        .order_by("updated_at", "id")
+    waiting = CatalogItem.objects.filter(
+        status=CatalogItem.Status.APPROVED, updated_at__lte=now - EMBEDDING_GRACE
+    ).filter(
+        Q(embedding_failed_at__isnull=True)
+        | Q(embedding_failed_at__lte=now - EMBEDDING_RETRY_AFTER),
+        Q(embedding_queued_at__isnull=True)
+        | Q(embedding_queued_at__lte=now - EMBEDDING_JOB_WINDOW),
     )
-    return list(items[:limit])
+    oldest = ("updated_at", "id")
+    found = list(waiting.filter(feed_eligible=False).order_by(*oldest)[:limit])
+    if settings.USE_MODAL:
+        version = current_model_version()
+        # "Any other model" as two ranges, which a btree index can serve; `<>` cannot use one.
+        other_model = Q(embedding__model_version__lt=version) | Q(
+            embedding__model_version__gt=version
+        )
+        found += waiting.filter(other_model, feed_eligible=True).order_by(*oldest)[:limit]
+        found.sort(key=lambda item: (item.updated_at, item.id))
+    return found[:limit]

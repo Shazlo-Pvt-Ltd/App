@@ -31,6 +31,9 @@ EMBEDDING_DIMENSIONS = 512
 MODEL_VERSION = "clip-v1"  # what real vectors are labelled with
 STAND_IN_VERSION = "stand-in"  # what the local stand-in's vectors are labelled with
 TIMEOUT_SECONDS = 60.0  # a cold start took 10 s; leave room for a slow photo host as well
+# The only error statuses that are about this request (its photo URL is the whole request), so
+# sending it again cannot help. Every other error status is about the service.
+REQUEST_PROBLEMS = frozenset({400, 414, 422})
 
 
 class EmbeddingUnavailable(Exception):
@@ -76,10 +79,13 @@ def _call_modal(image_url: str) -> list[float]:
         )
     except httpx.HTTPError as error:  # timeouts, connection failures
         raise EmbeddingUnavailable(str(error)) from error
-    if response.status_code == 429 or response.status_code >= 500:
-        raise EmbeddingUnavailable(f"embedding service answered {response.status_code}")
-    if response.status_code >= 400:
+    if response.status_code in REQUEST_PROBLEMS:
         raise EmbeddingRejected(f"embedding service answered {response.status_code}")
+    if response.status_code >= 400:
+        # Overload, a server error, or a status that is about the service and not the photo:
+        # 401/403 (it wants a key), 404/405 (MODAL_EMBED_URL is wrong, or the app is stopped),
+        # 408 (it timed out). Each can pass, so it is retried; the photo is not blamed.
+        raise EmbeddingUnavailable(f"embedding service answered {response.status_code}")
     try:
         body = response.json()
     except ValueError as error:
@@ -118,4 +124,7 @@ def _vector_from(body: Any) -> list[float]:
         raise EmbeddingRejected("embedding service sent an unreadable answer") from error
     if len(vector) != EMBEDDING_DIMENSIONS:
         raise EmbeddingRejected(f"expected {EMBEDDING_DIMENSIONS} numbers, got {len(vector)}")
+    if not all(math.isfinite(x) for x in vector):
+        # pgvector refuses NaN and infinity, so storing it would fail on every try.
+        raise EmbeddingRejected("embedding service sent a number that is not finite")
     return vector
