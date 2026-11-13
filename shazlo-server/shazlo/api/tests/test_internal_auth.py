@@ -9,10 +9,9 @@ from django.test import Client, RequestFactory
 
 from shazlo.api.internal import auth
 from shazlo.api.internal.errors import status_for
+from shazlo.api.tests.internal_support import SECRET, signed_headers
 from shazlo.core.rate_limit import Rule
-from shazlo.core.signing import sign
 
-SECRET = "inbound-secret-0123456789-0123456789"
 PING = "/internal/v1/ping"
 
 
@@ -20,23 +19,6 @@ PING = "/internal/v1/ping"
 def secret(settings: Any) -> None:
     settings.INTERNAL_HMAC_SECRET_INBOUND = SECRET
     settings.INTERNAL_HMAC_MAX_SKEW_SECONDS = 60
-
-
-def signed_headers(
-    body: bytes = b"",
-    *,
-    timestamp: int | None = None,
-    secret: str = SECRET,
-    service: str = "vendor",
-    signature: str | None = None,
-) -> dict[str, Any]:
-    stamp = int(time.time()) if timestamp is None else timestamp
-    return {
-        "HTTP_X_SERVICE": service,
-        "HTTP_X_TIMESTAMP": str(stamp),
-        "HTTP_X_SIGNATURE": signature if signature is not None else sign(secret, stamp, body),
-        "HTTP_X_REQUEST_ID": "req-1",
-    }
 
 
 def ping(client: Client, **headers: Any) -> Any:
@@ -157,18 +139,23 @@ def test_forged_calls_do_not_use_up_the_real_senders_budget(
 @pytest.mark.parametrize(
     ("code", "status"),
     [
-        ("validation_error", 400),
-        ("invalid_event", 400),
-        ("unknown_event_type", 400),
-        ("unauthenticated", 401),
-        ("forbidden", 403),
+        # The statuses docs/05-api-design.md section 2 names.
+        ("validation_error", 422),
         ("not_found", 404),
         ("invalid_transition", 409),
+        ("payment_pending", 409),
+        ("idempotency_conflict", 409),
+        ("vendor_not_approved", 403),
+        ("rate_limited", 429),
+        # The codes Core's services already use for what the design doc calls
+        # version_conflict and stock_below_reserved.
         ("stale_version", 409),
         ("below_reserved", 409),
-        ("payment_pending", 409),
-        ("vendor_not_approved", 409),
-        ("idempotency_key_reused", 409),
+        # Codes the design doc does not list.
+        ("invalid_event", 422),
+        ("unknown_event_type", 422),
+        ("unauthenticated", 401),
+        ("forbidden", 403),
         ("already_decided", 409),
         ("not_delivered", 409),
         ("amount_mismatch", 409),
@@ -179,9 +166,9 @@ def test_forged_calls_do_not_use_up_the_real_senders_budget(
         ("refund_not_pending", 409),
         ("conflict", 409),
         ("request_in_progress", 409),
-        ("rate_limited", 429),
-        ("some_code_nobody_mapped", 422),
-        ("", 422),
+        # A code nobody mapped keeps the 400 the public API gives every business error.
+        ("some_code_nobody_mapped", 400),
+        ("", 400),
     ],
 )
 def test_each_error_code_has_its_status(code: str, status: int) -> None:

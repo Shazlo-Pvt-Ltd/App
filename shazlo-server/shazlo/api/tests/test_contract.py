@@ -72,6 +72,16 @@ _PRODUCT = {
     "version",
 }
 _PAYMENT = {"order_ids", "amount_paise", "occurred_at"}
+# One code for each status the internal API can answer with (200 and 202 are successes).
+ALL_STATUS_CODES = (
+    "",  # 400: a code nobody mapped
+    "unauthenticated",
+    "forbidden",
+    "not_found",
+    "invalid_transition",
+    "validation_error",
+    "rate_limited",
+)
 EXPECTED_REQUIRED = {
     "product.published": _PRODUCT,
     "product.updated": _PRODUCT,
@@ -285,22 +295,7 @@ def test_every_error_code_a_command_can_return_has_a_status(path: str, code: str
 
 
 def test_every_status_the_description_offers_is_one_the_api_can_give() -> None:
-    possible = {
-        200,
-        202,
-        *(
-            status_for(code)
-            for code in (
-                "validation_error",
-                "unauthenticated",
-                "forbidden",
-                "not_found",
-                "invalid_transition",
-                "rate_limited",
-                "",
-            )
-        ),
-    }
+    possible = {200, 202, *(status_for(code) for code in ALL_STATUS_CODES)}
     for _, path, operation in _operations():
         offered = {int(status) for status in operation["responses"]}
         assert offered <= possible, f"{path} offers statuses the API never gives"

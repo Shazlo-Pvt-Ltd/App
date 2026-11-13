@@ -7,10 +7,11 @@ are in contracts/ at the repository root.
 
 from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI
-from ninja.errors import AuthenticationError
+from ninja.errors import AuthenticationError, HttpError, ValidationError
 
 from shazlo.api.internal.auth import InternalAuth
 from shazlo.api.internal.errors import status_for
+from shazlo.api.internal.events import router as events_router
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.rate_limit import RateLimited
 
@@ -30,6 +31,30 @@ def _unauthenticated(request: HttpRequest, exc: AuthenticationError) -> HttpResp
     return internal_api.create_response(request, body, status=status_for("unauthenticated"))
 
 
+@internal_api.exception_handler(HttpError)
+def _http_error(request: HttpRequest, exc: HttpError) -> HttpResponse:
+    """Errors Ninja raises itself, such as a body that is not JSON (400): put them in the same
+    shape as every other answer instead of Ninja's plain {"detail": ...}."""
+    codes = {400: "validation_error", 403: "forbidden", 404: "not_found"}
+    code = codes.get(exc.status_code, "error")
+    body = {"message": str(exc), "extra": {"code": code}}
+    return internal_api.create_response(request, body, status=status_for(code))
+
+
+@internal_api.exception_handler(ValidationError)
+def _invalid_request(request: HttpRequest, exc: ValidationError) -> HttpResponse:
+    """A request that does not match its schema: Ninja's own 422 becomes the contract's 400."""
+    problems = [
+        f"{'.'.join(str(part) for part in error.get('loc', ()))}: {error.get('msg', '')}"
+        for error in exc.errors
+    ]
+    body = {
+        "message": "Invalid request",
+        "extra": {"code": "validation_error", "problems": problems},
+    }
+    return internal_api.create_response(request, body, status=status_for("validation_error"))
+
+
 @internal_api.exception_handler(ApplicationError)
 def _application_error(request: HttpRequest, exc: ApplicationError) -> HttpResponse:
     code = str(exc.extra.get("code", ""))
@@ -39,6 +64,9 @@ def _application_error(request: HttpRequest, exc: ApplicationError) -> HttpRespo
     if isinstance(exc, RateLimited):
         response["Retry-After"] = str(exc.extra["retry_after"])
     return response
+
+
+internal_api.add_router("", events_router)
 
 
 @internal_api.get("/ping")

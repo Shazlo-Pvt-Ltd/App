@@ -92,7 +92,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -107,7 +107,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -170,7 +170,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -185,7 +185,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -267,7 +267,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -282,7 +282,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -375,7 +375,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -390,7 +390,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -465,7 +465,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -480,7 +480,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -559,7 +559,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -574,7 +574,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -651,7 +651,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -666,7 +666,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -739,7 +739,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -754,7 +754,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -834,7 +834,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -849,7 +849,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -925,7 +925,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -940,7 +940,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -1019,7 +1019,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -1034,7 +1034,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -1155,7 +1155,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -1170,7 +1170,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -1212,7 +1212,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/ValidationError"
+            "$ref": "#/components/responses/Unmapped"
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
@@ -1227,7 +1227,7 @@
             "$ref": "#/components/responses/Conflict"
           },
           "422": {
-            "$ref": "#/components/responses/Unmapped"
+            "$ref": "#/components/responses/ValidationError"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -1478,7 +1478,7 @@
         }
       },
       "ValidationError": {
-        "description": "The request is wrong (code validation_error or invalid_event).",
+        "description": "The request is wrong: a field is missing or malformed, the body is not JSON, an event has a bad payload or a type Core does not accept (codes validation_error, invalid_event, unknown_event_type).",
         "content": {
           "application/json": {
             "schema": {
@@ -1488,7 +1488,7 @@
         }
       },
       "Forbidden": {
-        "description": "The signature is fine but this caller may not do this: a vendor user called an admin-only command, or asked about another vendor (code forbidden).",
+        "description": "The signature is fine but this may not be done: a vendor user called an admin-only command (code forbidden), or the vendor is not approved (code vendor_not_approved).",
         "content": {
           "application/json": {
             "schema": {
@@ -1498,7 +1498,7 @@
         }
       },
       "Unmapped": {
-        "description": "An error code the status table does not list. The caller understood nothing wrong with the request but the call cannot be done.",
+        "description": "A business error whose code the status table does not list: the status the public API gives every business error. A code showing up here is a gap to fix in the table.",
         "content": {
           "application/json": {
             "schema": {
@@ -1518,7 +1518,7 @@
         }
       },
       "Conflict": {
-        "description": "The request is fine but the state forbids it (invalid_transition, stale_version, below_reserved, payment_pending, already_decided, vendor_not_approved, not_delivered, amount_mismatch, online_payment, invalid_payment_state, nothing_to_refund, refund_too_large, refund_not_pending, conflict, idempotency_key_reused, request_in_progress).",
+        "description": "The request is fine but the state forbids it (invalid_transition, stale_version, below_reserved, payment_pending, already_decided, not_delivered, amount_mismatch, online_payment, invalid_payment_state, nothing_to_refund, refund_too_large, refund_not_pending, conflict, idempotency_conflict, request_in_progress).",
         "content": {
           "application/json": {
             "schema": {

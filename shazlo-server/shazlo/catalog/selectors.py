@@ -1,11 +1,11 @@
-"""Catalog reads: product_get and product_list (with filters).
+"""Catalog reads: product_get and product_list (with filters), and which vendors are blocked.
 
-Only approved items are ever shown. The feed goes one step further and shows only items that
-also have an embedding (`feed_eligible`), which `product_list` enforces.
+Only approved items of approved vendors are ever shown. The feed goes one step further and
+shows only items that also have an embedding (`feed_eligible`), which `product_list` enforces.
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -13,7 +13,7 @@ from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
 
-from shazlo.catalog.models import CatalogItem
+from shazlo.catalog.models import CatalogItem, VendorState
 from shazlo.integrations.modal import current_model_version
 
 # The publish event queues the embedding itself, so the sweep leaves a product alone for a while
@@ -36,13 +36,35 @@ class ProductFilters:
     source: str | None = None  # "vendor" or "scraped"
 
 
+def _blocked_vendors() -> QuerySet[VendorState]:
+    return VendorState.objects.exclude(status=VendorState.Status.APPROVED)
+
+
+def vendor_ids_blocked(vendor_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these vendors may not sell: any status but approved. A vendor Core has never
+    heard of is not blocked (it could not have published a product if it were not approved)."""
+    return set(
+        _blocked_vendors().filter(vendor_id__in=list(vendor_ids)).values_list("pk", flat=True)
+    )
+
+
+def _sellable() -> QuerySet[CatalogItem]:
+    """Approved items, except those of a vendor that is not approved. Items with no vendor (the
+    scraped catalog) are never excluded: Django adds the IS NOT NULL that SQL's NOT IN needs."""
+    return CatalogItem.objects.filter(status=CatalogItem.Status.APPROVED).exclude(
+        vendor_id__in=_blocked_vendors().values("vendor_id")
+    )
+
+
 def product_get(product_id: uuid.UUID) -> CatalogItem | None:
-    """One approved item, or None. A hidden item looks exactly like one that does not exist."""
-    return CatalogItem.objects.filter(pk=product_id, status=CatalogItem.Status.APPROVED).first()
+    """One approved item of an approved vendor, or None. A hidden item, or one whose vendor is
+    blocked, looks exactly like one that does not exist."""
+    return _sellable().filter(pk=product_id).first()
 
 
 def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]:
-    """Items that can appear in the feed (approved, with an embedding) and match the filters.
+    """Items that can appear in the feed (approved, of an approved vendor, with an embedding)
+    and match the filters.
 
     - gender: an item for "unisex" matches a women's or a men's search too.
     - price: an item matches when any part of its price range falls inside the asked range
@@ -52,7 +74,7 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
     Ordered newest first, which is only a stable default: the feed ranks by similarity.
     """
     filters = filters or ProductFilters()
-    items = CatalogItem.objects.filter(feed_eligible=True, status=CatalogItem.Status.APPROVED)
+    items = _sellable().filter(feed_eligible=True)
     if filters.gender:
         items = items.filter(Q(gender=filters.gender) | Q(gender=CatalogItem.Gender.UNISEX))
     if filters.min_price_paise is not None:

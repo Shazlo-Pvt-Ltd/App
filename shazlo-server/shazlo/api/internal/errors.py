@@ -3,46 +3,51 @@
 The services raise `ApplicationError` with a `code` and know nothing about HTTP. The public
 Ninja API answers every one of them with 400, which is too blunt for a service calling a
 service: it needs to tell "retry later" (429) from "this will never work" (409) from "no such
-order" (404) without reading text. The table below is part of the contract (contracts/README.md).
+order" (404) without reading text.
+
+The statuses are the ones in docs/05-api-design.md section 2 (its table of error codes). Codes
+that table does not list are marked "not in the design doc". The table below is part of the
+contract (contracts/README.md).
 """
 
 from http import HTTPStatus
 
-UNMAPPED = HTTPStatus.UNPROCESSABLE_ENTITY
+# A code nobody mapped keeps the status the public API already gives every business error.
+UNMAPPED = HTTPStatus.BAD_REQUEST
 
 _STATUS_BY_CODE: dict[str, HTTPStatus] = {
     # The request is wrong.
-    "validation_error": HTTPStatus.BAD_REQUEST,
-    "invalid_event": HTTPStatus.BAD_REQUEST,
-    "unknown_event_type": HTTPStatus.BAD_REQUEST,
-    # Who is asking.
-    "unauthenticated": HTTPStatus.UNAUTHORIZED,
-    "forbidden": HTTPStatus.FORBIDDEN,
+    "validation_error": HTTPStatus.UNPROCESSABLE_ENTITY,
+    "invalid_event": HTTPStatus.UNPROCESSABLE_ENTITY,  # not in the design doc
+    "unknown_event_type": HTTPStatus.UNPROCESSABLE_ENTITY,  # not in the design doc
+    # Who is asking, and whether they may.
+    "unauthenticated": HTTPStatus.UNAUTHORIZED,  # not in the design doc
+    "forbidden": HTTPStatus.FORBIDDEN,  # not in the design doc
+    "vendor_not_approved": HTTPStatus.FORBIDDEN,
     # Missing, or not that vendor's: the same answer for both.
     "not_found": HTTPStatus.NOT_FOUND,
     # The request is fine but the state of things forbids it.
     "invalid_transition": HTTPStatus.CONFLICT,
     "payment_pending": HTTPStatus.CONFLICT,
-    "already_decided": HTTPStatus.CONFLICT,
-    "vendor_not_approved": HTTPStatus.CONFLICT,
-    "not_delivered": HTTPStatus.CONFLICT,
-    "amount_mismatch": HTTPStatus.CONFLICT,
-    "online_payment": HTTPStatus.CONFLICT,
-    "invalid_payment_state": HTTPStatus.CONFLICT,
-    "nothing_to_refund": HTTPStatus.CONFLICT,
-    "refund_too_large": HTTPStatus.CONFLICT,
-    "refund_not_pending": HTTPStatus.CONFLICT,
-    "stale_version": HTTPStatus.CONFLICT,
-    "below_reserved": HTTPStatus.CONFLICT,
-    "conflict": HTTPStatus.CONFLICT,
-    "idempotency_key_reused": HTTPStatus.CONFLICT,
-    "request_in_progress": HTTPStatus.CONFLICT,
+    "idempotency_conflict": HTTPStatus.CONFLICT,
+    "stale_version": HTTPStatus.CONFLICT,  # the design doc calls it version_conflict
+    "below_reserved": HTTPStatus.CONFLICT,  # the design doc calls it stock_below_reserved
+    "already_decided": HTTPStatus.CONFLICT,  # not in the design doc
+    "not_delivered": HTTPStatus.CONFLICT,  # not in the design doc
+    "amount_mismatch": HTTPStatus.CONFLICT,  # not in the design doc
+    "online_payment": HTTPStatus.CONFLICT,  # not in the design doc
+    "invalid_payment_state": HTTPStatus.CONFLICT,  # not in the design doc
+    "nothing_to_refund": HTTPStatus.CONFLICT,  # not in the design doc
+    "refund_too_large": HTTPStatus.CONFLICT,  # not in the design doc
+    "refund_not_pending": HTTPStatus.CONFLICT,  # not in the design doc
+    "conflict": HTTPStatus.CONFLICT,  # not in the design doc
+    "request_in_progress": HTTPStatus.CONFLICT,  # not in the design doc
     # Slow down.
     "rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
 }
 
 
 def status_for(code: str) -> int:
-    """The HTTP status for a business error code. A code nobody mapped is 422, which tells the
-    caller "I understood the request but cannot do it" without claiming a state conflict."""
+    """The HTTP status for a business error code. A code nobody mapped is 400, the status the
+    public API gives every business error, so an omission here is visible but not misleading."""
     return int(_STATUS_BY_CODE.get(code, UNMAPPED))

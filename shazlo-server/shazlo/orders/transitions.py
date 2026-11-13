@@ -26,7 +26,9 @@ from datetime import datetime
 from django.db import transaction
 from django.utils import timezone
 
+from shazlo.catalog.selectors import vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
+from shazlo.orders.errors import vendor_not_approved
 from shazlo.orders.inventory import stock_commit, stock_release
 from shazlo.orders.models import Order, OrderStatusEvent
 from shazlo.orders.notifications import Kind, notify_after_commit
@@ -120,6 +122,10 @@ def order_move(
                 "This order cannot be changed that way now",
                 {"code": refused_code, "from": current.value, "to": to.value},
             ) from None
+        if to is OrderStatus.CONFIRMED and order.vendor_id in vendor_ids_blocked([order.vendor_id]):
+            # Only taking on new work is refused: shipping, cancelling and returns still work, so
+            # a suspension never traps a customer's order.
+            raise vendor_not_approved()
         if to is OrderStatus.CONFIRMED and not can_confirm(
             PaymentMethod(order.payment_method), PaymentStatus(order.payment_status)
         ):

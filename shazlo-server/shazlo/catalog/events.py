@@ -1,11 +1,14 @@
-"""Events from the vendor-admin service: product.published, product.updated, product.unpublished.
+"""Events from the vendor-admin service: product.published, product.updated,
+product.unpublished, vendor.status_changed and vendor.commission_changed.
 
-`event_receive` is the one entry point. The signed HTTP endpoint (Phase 6) will call it after
-checking the signature; nothing here knows about HTTP. See docs/05-api-design.md section 8.
+`event_receive` is the one entry point. The signed HTTP endpoint (shazlo/api/internal/events.py)
+calls it after checking the signature; nothing here knows about HTTP.
+See docs/05-api-design.md section 8.
 
 Three rules keep it safe when the sender retries and events arrive out of order:
 - an event id already seen is a duplicate and changes nothing;
-- an event whose product `version` is not higher than the stored one is stale and changes nothing;
+- an event whose `version` is not higher than the stored one (the product's, or for a vendor the
+  version of that kind of news) is stale and changes nothing;
 - a bad payload is refused whole, never half applied.
 """
 
@@ -16,7 +19,7 @@ from typing import Any, Literal
 from django.db import IntegrityError, transaction
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from shazlo.catalog.models import CatalogItem, InboxEvent
+from shazlo.catalog.models import CatalogItem, InboxEvent, VendorState
 from shazlo.core.exceptions import ApplicationError
 
 Status = Literal["accepted", "duplicate", "stale"]
@@ -72,6 +75,19 @@ class ProductUnpublished(BaseModel):
     version: int = Field(ge=1)
 
 
+class VendorStatusChanged(BaseModel):
+    vendor_id: uuid.UUID
+    status: Literal["applied", "under_review", "approved", "rejected", "suspended"]
+    version: int = Field(ge=1)
+
+
+class VendorCommissionChanged(BaseModel):
+    vendor_id: uuid.UUID
+    commission_bps: int = Field(ge=0, le=10000)
+    effective_from: datetime
+    version: int = Field(ge=1)
+
+
 def event_receive(envelope: dict[str, Any]) -> Status:
     """Apply one event from the vendor-admin service and say what happened to it."""
     event_id = _event_id(envelope)
@@ -118,7 +134,7 @@ def _handle_published(payload: dict[str, Any], occurred_at: datetime | None) -> 
         "source": CatalogItem.Source.VENDOR,
         "vendor_id": data.vendor_id,
         "vendor_name": data.vendor_name,
-        "commission_bps": data.commission_bps,
+        "commission_bps": _commission_for(data.vendor_id, data.commission_bps),
         "title": data.title,
         "description": data.description,
         "category_slug": data.category_slug,
@@ -177,10 +193,72 @@ def _handle_unpublished(payload: dict[str, Any], occurred_at: datetime | None) -
     return True
 
 
+def _commission_for(vendor_id: uuid.UUID, rate_in_event: int) -> int:
+    """The rate a vendor's product carries. Once a commission event has set the vendor's rate, that
+    wins over the copy inside a product event: the copy was made when the event was written, and
+    an old one arriving late must not undo a newer change (a vendor's products would then carry
+    different rates, and checkout refuses a vendor whose lines do)."""
+    rate = VendorState.objects.filter(pk=vendor_id).values_list("commission_bps", flat=True).first()
+    return rate if rate is not None else rate_in_event
+
+
+def _locked_vendor_state(vendor_id: uuid.UUID) -> VendorState:
+    """The vendor's row, locked, created first if this is the first we hear of the vendor.
+
+    Two first events for the same vendor can arrive together: both try to insert, the loser's
+    insert fails on the primary key (inside a savepoint, so the surrounding transaction survives)
+    and it then locks the winner's row like any later event would.
+    """
+    state = VendorState.objects.select_for_update().filter(pk=vendor_id).first()
+    if state is not None:
+        return state
+    try:
+        with transaction.atomic():
+            VendorState.objects.create(vendor_id=vendor_id)
+    except IntegrityError:
+        pass  # someone else created it a moment ago
+    return VendorState.objects.select_for_update().get(pk=vendor_id)
+
+
+def _handle_vendor_status(payload: dict[str, Any], occurred_at: datetime | None) -> bool:
+    data = VendorStatusChanged.model_validate(payload)
+    state = _locked_vendor_state(data.vendor_id)
+    if data.version <= state.status_version:
+        return False
+    state.status = data.status
+    state.status_version = data.version
+    state.save(update_fields=["status", "status_version", "updated_at"])
+    return True
+
+
+def _handle_vendor_commission(payload: dict[str, Any], occurred_at: datetime | None) -> bool:
+    data = VendorCommissionChanged.model_validate(payload)
+    state = _locked_vendor_state(data.vendor_id)
+    if data.version <= state.commission_version:
+        return False
+    state.commission_bps = data.commission_bps
+    state.commission_effective_from = data.effective_from
+    state.commission_version = data.version
+    state.save(
+        update_fields=[
+            "commission_bps",
+            "commission_effective_from",
+            "commission_version",
+            "updated_at",
+        ]
+    )
+    # New orders read the rate from the product. Orders already placed keep the rate they were
+    # priced with (it is copied onto the order).
+    CatalogItem.objects.filter(vendor_id=data.vendor_id).update(commission_bps=data.commission_bps)
+    return True
+
+
 _HANDLERS = {
     "product.published": _handle_published,
     "product.updated": _handle_published,
     "product.unpublished": _handle_unpublished,
+    "vendor.status_changed": _handle_vendor_status,
+    "vendor.commission_changed": _handle_vendor_commission,
 }
 
 

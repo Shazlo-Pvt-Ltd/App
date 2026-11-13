@@ -159,3 +159,51 @@ class InboxEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.type} {self.event_id}"
+
+
+class VendorState(models.Model):
+    """What Core knows about a vendor, from the vendor-admin service's events.
+
+    Only vendors the service has said something about have a row. A vendor with no row counts
+    as approved: it could not have published a product otherwise. Status and commission each keep
+    their own version, because the two kinds of event may share one counter on the sender's side
+    and arrive out of order: a commission change made before a status change but delivered after
+    it is still the newest word on the commission.
+    """
+
+    class Status(models.TextChoices):
+        APPLIED = "applied"
+        UNDER_REVIEW = "under_review"
+        APPROVED = "approved"
+        REJECTED = "rejected"
+        SUSPENDED = "suspended"
+
+    # The vendor-admin service's id for the vendor: a plain id, not a foreign key.
+    vendor_id = models.UUIDField(primary_key=True)
+    status = models.CharField(max_length=12, choices=Status, default=Status.APPROVED)
+    status_version = models.PositiveIntegerField(default=0)  # 0: no status event seen yet
+    # Basis points (100 = 1%). Null until a commission event arrives; products carry their own
+    # copy until then.
+    commission_bps = models.PositiveSmallIntegerField(null=True, blank=True)
+    commission_effective_from = models.DateTimeField(null=True, blank=True)
+    commission_version = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(commission_bps__isnull=True) | Q(commission_bps__lte=10000),
+                name="vendor_state_commission_at_most_100_percent",
+            ),
+        ]
+        indexes = [
+            # The shop asks "which vendors are NOT approved" on every read: a short list.
+            models.Index(
+                fields=["vendor_id"],
+                condition=~Q(status="approved"),
+                name="vendor_state_blocked_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"vendor {self.vendor_id}: {self.status}"
