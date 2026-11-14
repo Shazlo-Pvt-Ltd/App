@@ -243,3 +243,36 @@ def test_every_change_bumps_the_version() -> None:
     stock_commit(order)  # commit
     stock_restock({variant_id: 1})  # restock
     assert row(variant_id).version == 4
+
+
+# --- a vendor can only count its own stock -------------------------------------------------
+
+
+def test_a_vendor_counts_its_own_variant() -> None:
+    product, variant_id = vendor_variant()
+    counted = stock_set(variant_id, 5, vendor_id=product.vendor_id)
+    assert (counted.on_hand, counted.vendor_id) == (5, product.vendor_id)
+
+
+def test_another_vendors_new_variant_looks_missing_and_nothing_is_created() -> None:
+    _, variant_id = vendor_variant()
+    with pytest.raises(ApplicationError) as caught:
+        stock_set(variant_id, 5, vendor_id=uuid.uuid4())
+    assert code_of(caught) == "not_found"
+    assert not Inventory.objects.filter(pk=variant_id).exists()
+
+
+def test_another_vendors_existing_stock_is_left_alone() -> None:
+    variant_id = stocked(10)
+    before = row(variant_id)
+    with pytest.raises(ApplicationError) as caught:
+        stock_set(variant_id, 3, vendor_id=uuid.uuid4())
+    assert code_of(caught) == "not_found"
+    after = row(variant_id)
+    assert (after.on_hand, after.version) == (before.on_hand, before.version)
+
+
+def test_the_owner_of_existing_stock_may_change_it() -> None:
+    variant_id = stocked(10)
+    owner = row(variant_id).vendor_id
+    assert stock_set(variant_id, 3, vendor_id=owner).on_hand == 3

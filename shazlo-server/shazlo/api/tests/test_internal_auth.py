@@ -165,7 +165,6 @@ def test_forged_calls_do_not_use_up_the_real_senders_budget(
         ("refund_too_large", 409),
         ("refund_not_pending", 409),
         ("conflict", 409),
-        ("request_in_progress", 409),
         # A code nobody mapped keeps the 400 the public API gives every business error.
         ("some_code_nobody_mapped", 400),
         ("", 400),

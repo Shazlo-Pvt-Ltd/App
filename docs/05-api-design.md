@@ -393,7 +393,7 @@ The receiver rejects a timestamp more than 60 seconds old or a bad signature wit
 | `GET /internal/v1/versions?kind=order,inventory&cursor=` | Current versions for reconciliation | filters | `{items [{kind, id, version}], next_cursor}` |
 | `POST /internal/v1/resend` | Ask core to re-emit order events | `kind`, `ids[]` | `202` |
 
-Every command carries an `Idempotency-Key` where repeating would matter (refund, stock bulk). Repeating a state change on an order that is already in that state returns the order with `200`. Timeouts: 3 seconds; on timeout vendor-admin returns `service_unavailable` to the portal and changes nothing.
+Every command carries an `Idempotency-Key` where repeating would matter (refund, payment collected, stock bulk); only successful answers are kept, for a week. Every command also carries `X-Actor`; a vendor user must send its `vendor_id` and is limited to that vendor's orders and stock. Repeating a state change on an order that is already in that state returns the order with `200`. `/resend` raises each order's version by one and sends a fresh full `order.placed`. Built in Phase 6 (the routes, the idempotency table `idempotency_keys` in the `api` app, and `shazlo/api/internal/`). Timeouts: 3 seconds; on timeout vendor-admin returns `service_unavailable` to the portal and changes nothing.
 
 ### 8.3 Event delivery
 

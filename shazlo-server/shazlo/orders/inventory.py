@@ -55,9 +55,16 @@ def _save(row: Inventory, stock: Stock) -> None:
 
 
 def stock_set(
-    variant_id: uuid.UUID, on_hand: int, *, expected_version: int | None = None
+    variant_id: uuid.UUID,
+    on_hand: int,
+    *,
+    expected_version: int | None = None,
+    vendor_id: uuid.UUID | None = None,
 ) -> Inventory:
     """The vendor counts the shelf: set how many units of a variant are on hand.
+
+    `vendor_id`, when given, must be the owner of the variant: another vendor's variant looks
+    exactly like one that does not exist.
 
     `expected_version` guards against a stale count: if the stock changed since the caller last
     looked (an order was placed, or another count came in), the call is refused and the caller
@@ -71,14 +78,18 @@ def stock_set(
     for _ in range(2):  # the second round only happens if two first-time counts collide
         try:
             with transaction.atomic():
-                return _stock_set(variant_id, on_hand, expected_version)
+                return _stock_set(variant_id, on_hand, expected_version, vendor_id)
         except IntegrityError:
             continue
     raise ApplicationError("Try again", {"code": "conflict"})
 
 
-def _stock_set(variant_id: uuid.UUID, on_hand: int, expected_version: int | None) -> Inventory:
+def _stock_set(
+    variant_id: uuid.UUID, on_hand: int, expected_version: int | None, vendor_id: uuid.UUID | None
+) -> Inventory:
     row = Inventory.objects.select_for_update().filter(pk=variant_id).first()
+    if row is not None and vendor_id is not None and row.vendor_id != vendor_id:
+        raise ApplicationError("Not found", {"code": "not_found"})
     if row is None:
         if expected_version not in (None, 0):
             raise ApplicationError("Stale stock count", {"code": "stale_version", "version": 0})
@@ -88,6 +99,8 @@ def _stock_set(variant_id: uuid.UUID, on_hand: int, expected_version: int | None
             vendor_id__isnull=False,
         ).first()
         if product is None or product.vendor_id is None:
+            raise ApplicationError("Not found", {"code": "not_found"})
+        if vendor_id is not None and product.vendor_id != vendor_id:
             raise ApplicationError("Not found", {"code": "not_found"})
         return Inventory.objects.create(
             variant_id=variant_id, product=product, vendor_id=product.vendor_id, on_hand=on_hand

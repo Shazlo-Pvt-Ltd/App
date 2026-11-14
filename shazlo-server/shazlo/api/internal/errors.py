@@ -41,7 +41,6 @@ _STATUS_BY_CODE: dict[str, HTTPStatus] = {
     "refund_too_large": HTTPStatus.CONFLICT,  # not in the design doc
     "refund_not_pending": HTTPStatus.CONFLICT,  # not in the design doc
     "conflict": HTTPStatus.CONFLICT,  # not in the design doc
-    "request_in_progress": HTTPStatus.CONFLICT,  # not in the design doc
     # Slow down.
     "rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
 }

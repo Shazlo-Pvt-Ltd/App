@@ -8,12 +8,14 @@ that sends and receives it.
 
 import copy
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator, ValidationError
 
+from shazlo.api.internal.api import internal_api
 from shazlo.api.internal.errors import UNMAPPED, status_for
 
 CONTRACTS = Path(__file__).resolve().parents[4] / "contracts"
@@ -299,3 +301,22 @@ def test_every_status_the_description_offers_is_one_the_api_can_give() -> None:
     for _, path, operation in _operations():
         offered = {int(status) for status in operation["responses"]}
         assert offered <= possible, f"{path} offers statuses the API never gives"
+
+
+def _normal(path: str) -> str:
+    """/orders/{id}/confirm and /orders/{order_id}/confirm are the same route."""
+    return re.sub(r"\{[^}]*\}", "{}", path)
+
+
+def test_the_api_serves_exactly_the_routes_the_contract_describes() -> None:
+    """A route in the contract that the code lacks is a promise broken; a route in the code that
+    the contract lacks is an undocumented way in. Either way, a test must say so."""
+    served = {
+        (method.upper(), _normal(path))
+        for path, item in internal_api.get_openapi_schema(path_prefix="/internal/v1")[
+            "paths"
+        ].items()
+        for method in item
+    }
+    described = {(method.upper(), _normal(path)) for method, path, _ in _operations()}
+    assert served == described

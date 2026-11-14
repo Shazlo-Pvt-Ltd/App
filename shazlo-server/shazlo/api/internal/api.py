@@ -12,6 +12,9 @@ from ninja.errors import AuthenticationError, HttpError, ValidationError
 from shazlo.api.internal.auth import InternalAuth
 from shazlo.api.internal.errors import status_for
 from shazlo.api.internal.events import router as events_router
+from shazlo.api.internal.order_commands import router as order_commands_router
+from shazlo.api.internal.reconcile import router as reconcile_router
+from shazlo.api.internal.stock_commands import router as stock_commands_router
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.rate_limit import RateLimited
 
@@ -67,6 +70,9 @@ def _application_error(request: HttpRequest, exc: ApplicationError) -> HttpRespo
 
 
 internal_api.add_router("", events_router)
+internal_api.add_router("", order_commands_router)
+internal_api.add_router("", stock_commands_router)
+internal_api.add_router("", reconcile_router)
 
 
 @internal_api.get("/ping")
