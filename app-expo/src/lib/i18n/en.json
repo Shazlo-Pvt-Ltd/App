@@ -1,0 +1,35 @@
+{
+  "common": {
+    "builtIn": "This screen is built in {{phase}}.",
+    "retry": "Try again"
+  },
+  "tabs": {
+    "discover": "Discover",
+    "liked": "Liked",
+    "bag": "Bag",
+    "profile": "Profile"
+  },
+  "screens": {
+    "welcome": "Welcome to Shazlo",
+    "signIn": "Sign in",
+    "signUp": "Join Shazlo",
+    "verifyEmail": "Check your email",
+    "profile": "Profile",
+    "deleteAccount": "Delete account",
+    "deck": "Discover",
+    "product": "Product",
+    "liked": "Liked",
+    "cart": "Your bag",
+    "addresses": "Addresses",
+    "addressEdit": "Address",
+    "checkoutAddress": "Delivery address",
+    "checkoutReview": "Review your order",
+    "checkoutResult": "Order placed",
+    "orders": "Your orders",
+    "orderDetail": "Order"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This link does not lead anywhere in Shazlo."
+  }
+}

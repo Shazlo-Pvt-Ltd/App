@@ -1,0 +1,57 @@
+/**
+ * Retry policy per GraphQL operation (architecture section 10).
+ *
+ * "Unknown outcome" means the request may have reached Core but no answer came back (network
+ * failure, timeout, 5xx). Only operations that Core makes safe to repeat may be resent then.
+ * A response that proves nothing ran (for example `unauthenticated`) is handled by the
+ * auth-recovery link and is safe for every operation.
+ *
+ * Every mutation document must have an entry here; `operationPolicies.test.ts` fails the build
+ * otherwise. An unregistered mutation is never retried.
+ */
+
+export interface OperationPolicy {
+  /** May the same request be resent when its outcome is unknown? */
+  readonly unknownOutcomeRetry: boolean;
+  /** Total attempts including the first. */
+  readonly maxAttempts: number;
+}
+
+export type OperationType = 'query' | 'mutation' | 'subscription';
+
+const QUERY_DEFAULT: OperationPolicy = { unknownOutcomeRetry: true, maxAttempts: 4 };
+const SAFE_MUTATION: OperationPolicy = { unknownOutcomeRetry: true, maxAttempts: 3 };
+const UNSAFE_MUTATION: OperationPolicy = { unknownOutcomeRetry: false, maxAttempts: 1 };
+/**
+ * Not safe to repeat after an unknown outcome, but safe to resend when Core refused before
+ * doing any work (rate_limited, service_unavailable).
+ */
+const REFUSAL_RETRY_ONLY: OperationPolicy = { unknownOutcomeRetry: false, maxAttempts: 3 };
+/** The swipe flusher owns these retries durably (section 12); Apollo sends once. */
+const DURABLE_OUTBOX: OperationPolicy = { unknownOutcomeRetry: false, maxAttempts: 1 };
+
+/**
+ * Keyed by the operation name in our documents (not Core's field name). Each entry states why
+ * repeating is or is not safe, from Core's verified behaviour.
+ */
+export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
+  // startSession is idempotent (shazlo/auth/services.py).
+  StartSession: SAFE_MUTATION,
+  // completeSignUp answers already_signed_up on a repeat, which the client treats as success.
+  CompleteSignUp: SAFE_MUTATION,
+  // accountDelete is not repeatable: a second call fails with account_deleted.
+  AccountDelete: UNSAFE_MUTATION,
+  // cartAdd adds to the quantity (shazlo/orders/services.py), so a resend after an unknown
+  // outcome could add twice; a rate-limit refusal ran nothing and may be resent.
+  CartAdd: REFUSAL_RETRY_ONLY,
+};
+
+/** Mutations the swipe flusher sends; registered separately so the intent is visible. */
+export const OUTBOX_MUTATIONS: Readonly<Record<string, OperationPolicy>> = {};
+
+export function policyFor(operationName: string, operationType: OperationType): OperationPolicy {
+  if (operationType === 'query') return QUERY_DEFAULT;
+  return OUTBOX_MUTATIONS[operationName] ?? MUTATION_POLICIES[operationName] ?? UNSAFE_MUTATION;
+}
+
+export { DURABLE_OUTBOX, REFUSAL_RETRY_ONLY, SAFE_MUTATION, UNSAFE_MUTATION };
