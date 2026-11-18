@@ -72,12 +72,24 @@ The P0 foundation is in place:
 - the link chain, error decoding and retry policies;
 - the per-user encrypted store and the preferences store;
 - the legacy cleanup;
-- the full MVP route tree, with design tokens and i18n.
+- the full MVP route tree, with design tokens and i18n;
+- Sentry (off until a build has `SENTRY_DSN`; personal data scrubbed);
+- CI (`.github/workflows/app-ci.yml`) and EAS build profiles (`eas.json`);
+- a diagnostics screen at `shazlo://diagnostics` (development and preview builds only) that calls
+  Core's public fields: the first thing to check on a phone.
 
 Screens not yet built show which phase builds them. Still missing from P0, because each needs an
 outside input:
 
-- React Native Firebase and the device spikes (needs the dev Firebase project and a reference phone);
-- Sentry;
-- CI;
-- the Play signing check (needs the upload keystore).
+- React Native Firebase (needs the dev Firebase project's `google-services.json`);
+- the nine device spikes (need a reference Android phone);
+- the Play signing check (needs the upload keystore imported into EAS and the live versionCode).
+
+## Build-time environment
+
+| Variable                                            | Used for                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------- |
+| `APP_VARIANT`                                       | `development`, `preview` or `production` (set by each `eas.json` profile) |
+| `SHAZLO_API_URL`                                    | Core's origin; required for `preview`, defaults otherwise                 |
+| `SENTRY_DSN`                                        | turns crash reporting on                                                  |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | source-map upload; without the token, uploads are skipped                 |

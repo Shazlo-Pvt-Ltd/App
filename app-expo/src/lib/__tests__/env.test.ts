@@ -7,7 +7,16 @@ describe('parseEnv', () => {
       apiUrl: 'https://api.shazlo.store',
       graphqlUrl: 'https://api.shazlo.store/graphql',
       appVersion: '4.0.0',
+      sentryDsn: null,
     });
+  });
+
+  it('accepts an https Sentry DSN and refuses anything else', () => {
+    const base = { variant: 'production', apiUrl: 'https://api.shazlo.store' };
+    expect(parseEnv({ ...base, sentryDsn: 'https://k@o1.ingest.sentry.io/1' }, '1').sentryDsn).toBe(
+      'https://k@o1.ingest.sentry.io/1',
+    );
+    expect(() => parseEnv({ ...base, sentryDsn: 'not-a-dsn' }, '1')).toThrow('Invalid sentryDsn');
   });
 
   it('allows plain http only in development', () => {

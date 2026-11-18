@@ -20,6 +20,30 @@ describe('scrub', () => {
   });
 });
 
+describe('scrub keeps operational fields readable', () => {
+  it('does not redact fields that merely contain a sensitive word', () => {
+    expect(scrub({ operationName: 'Cart', idempotencyKey: 'k1', variantId: 'v1', status: 'PLACED' })).toEqual({
+      operationName: 'Cart',
+      idempotencyKey: 'k1',
+      variantId: 'v1',
+      status: 'PLACED',
+    });
+  });
+
+  it('redacts the personal fields Core and the app use', () => {
+    expect(
+      scrub({ recipientName: 'R', deliveryAddress: 'x', line1: 'x', landmark: 'x', pushToken: 't', username: 'u' }),
+    ).toEqual({
+      recipientName: '[redacted]',
+      deliveryAddress: '[redacted]',
+      line1: '[redacted]',
+      landmark: '[redacted]',
+      pushToken: '[redacted]',
+      username: '[redacted]',
+    });
+  });
+});
+
 describe('logger', () => {
   afterEach(() => setLogSink(undefined));
 

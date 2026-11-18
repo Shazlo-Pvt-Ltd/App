@@ -7,8 +7,13 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type LogContext = Readonly<Record<string, unknown>>;
 export type LogSink = (level: LogLevel, message: string, context: LogContext) => void;
 
-/** Keys whose values are never logged, matched case-insensitively anywhere in a key. */
-const SENSITIVE_KEY = /token|authorization|password|secret|email|phone|name|address|pincode|key/i;
+/**
+ * Whole key names whose values are never logged (case-insensitive). Whole names, not
+ * substrings, so `operationName` or `idempotencyKey` stay readable while `firstName`,
+ * `recipientName`, `pushToken` or `deliveryAddress` are removed.
+ */
+const SENSITIVE_KEY =
+  /^(authorization|cookie|password|secret|.*token|.*email|.*phone|(first|last|full|recipient|customer|user)?name|username|address.*|.*address|line[12]|landmark|pincode|(db|api|secret|private|encryption)key)$/i;
 const REDACTED = '[redacted]';
 const MAX_DEPTH = 4;
 

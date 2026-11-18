@@ -48,6 +48,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: 'shazlo',
     version: '4.0.0',
     scheme: 'shazlo',
+    // An OTA update can only reach a binary built from the same native code (section 20).
+    runtimeVersion: { policy: 'fingerprint' },
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
@@ -85,11 +87,23 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Tier A of architecture section 7: per-user databases are encrypted. P0 spike 4 proves
       // it on a device; if it fails, Tier B (decision U16) turns the snapshot off instead.
       ['expo-sqlite', { useSQLCipher: true }],
+      // Crash reporting. Source maps upload only when a build has SENTRY_AUTH_TOKEN, so builds
+      // without a Sentry account still succeed (they just report unsymbolicated stacks).
+      [
+        '@sentry/react-native',
+        {
+          organization: process.env.SENTRY_ORG,
+          project: process.env.SENTRY_PROJECT,
+          disableAutoUpload: !process.env.SENTRY_AUTH_TOKEN,
+        },
+      ],
     ],
     experiments: { typedRoutes: true },
     extra: {
       variant,
       apiUrl: settings.apiUrl,
+      // Public by design (it only lets a client send events); absent means reporting is off.
+      sentryDsn: process.env.SENTRY_DSN ?? null,
     },
   };
 };

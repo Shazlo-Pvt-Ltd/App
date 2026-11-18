@@ -2,7 +2,7 @@
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 
-const FEATURES = ['account', 'feed', 'products', 'liked', 'cart', 'addresses', 'checkout', 'orders'];
+const FEATURES = ['account', 'feed', 'products', 'liked', 'cart', 'addresses', 'checkout', 'orders', 'diagnostics'];
 
 /** Each feature may not import any other feature. */
 const crossFeatureZones = FEATURES.map((feature) => ({

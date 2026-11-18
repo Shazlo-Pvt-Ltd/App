@@ -14,6 +14,8 @@ export interface Env {
   graphqlUrl: string;
   /** App version shown to Core in `X-App-Version`. */
   appVersion: string;
+  /** Sentry DSN, or null when crash reporting is off for this build. */
+  sentryDsn: string | null;
 }
 
 const VARIANTS: readonly Variant[] = ['development', 'preview', 'production'];
@@ -31,12 +33,21 @@ export function parseEnv(extra: unknown, appVersion: string | undefined): Env {
   if (variant !== 'development' && !apiUrl.startsWith('https://')) {
     throw new Error(`The ${variant} build must use https`);
   }
+  const sentryDsn = values.sentryDsn;
+  if (
+    sentryDsn !== undefined &&
+    sentryDsn !== null &&
+    (typeof sentryDsn !== 'string' || !sentryDsn.startsWith('https://'))
+  ) {
+    throw new Error('Invalid sentryDsn in app config');
+  }
   const origin = apiUrl.replace(/\/+$/, '');
   return {
     variant: variant as Variant,
     apiUrl: origin,
     graphqlUrl: `${origin}/graphql`,
     appVersion: appVersion ?? '0.0.0',
+    sentryDsn: typeof sentryDsn === 'string' ? sentryDsn : null,
   };
 }
 

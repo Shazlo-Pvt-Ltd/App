@@ -4,6 +4,9 @@ import { join } from 'path';
 
 const APP_DIR = join(__dirname, '..', 'app');
 
+// Each case mounts the whole app (router, Apollo, Sentry); the first pays the cold module load.
+jest.setTimeout(30_000);
+
 describe('route tree', () => {
   it.each([
     ['/', 'Discover'],
@@ -23,6 +26,7 @@ describe('route tree', () => {
     ['/addresses', 'Addresses'],
     ['/addresses/edit', 'Address'],
     ['/settings/delete-account', 'Delete account'],
+    ['/diagnostics', 'Diagnostics'],
   ])('%s shows "%s"', async (url, title) => {
     await renderRouter(APP_DIR, { initialUrl: url });
     expect(await screen.findByRole('header', { name: title })).toBeTruthy();

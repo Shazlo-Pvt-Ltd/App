@@ -31,5 +31,18 @@
   "notFound": {
     "title": "Page not found",
     "body": "This link does not lead anywhere in Shazlo."
+  },
+  "diagnostics": {
+    "title": "Diagnostics",
+    "variant": "Build",
+    "core": "Core address",
+    "appVersion": "App version",
+    "status": "Core",
+    "checking": "Checking…",
+    "reachable": "Reachable",
+    "unreachable": "Not reachable",
+    "serverVersion": "Core version",
+    "signInMethods": "Sign-in methods",
+    "error": "Error"
   }
 }
