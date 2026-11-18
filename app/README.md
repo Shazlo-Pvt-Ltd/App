@@ -82,6 +82,30 @@ You've successfully run and modified your React Native App. :partying_face:
 - If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
 - If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
 
+# CI
+
+`.github/workflows/app-ci.yml` runs on every pull request and push to `main` that touches `app/`, and every Monday:
+
+| Job | What it checks |
+| --- | --- |
+| `bundle` | the release JavaScript bundle builds for Android and iOS (`react-native bundle --dev false`); the bundles and source maps are kept as an artifact for 14 days |
+| `lint-test` | ESLint may not report more errors than `MAX_ERRORS` in the workflow (a ratchet: `npm run lint` already exits 1 on `main`). Jest runs and its result is shown, but it does not fail the job yet |
+| `npm-audit` | no new high or critical advisory in `package-lock.json`; the ones accepted for now, with the reason, are in `.github/scripts/npm-audit-gate.mjs` |
+
+It does **not** build the native apps. A change to a package with native code still needs an Android and an iOS build.
+
+Run the checks yourself, from `app/` after `npm ci`:
+
+```sh
+./node_modules/.bin/eslint . --format json --output-file /tmp/eslint.json
+MAX_ERRORS=94 node ../.github/scripts/eslint-ratchet.mjs /tmp/eslint.json   # use the limit from app-ci.yml
+
+npm audit --json --package-lock-only > /tmp/audit.json
+node ../.github/scripts/npm-audit-gate.mjs < /tmp/audit.json
+```
+
+When you fix lint errors, lower `MAX_ERRORS` in `app-ci.yml` to the new count (the job prints a notice when it can be lowered). When an accepted advisory is fixed, remove its entry from the `KNOWN` list (the audit job prints a notice for entries that are no longer reported).
+
 # Troubleshooting
 
 If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
