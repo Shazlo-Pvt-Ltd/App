@@ -7,11 +7,24 @@ also have an embedding (`feed_eligible`), which `product_list` enforces.
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.db.models.functions import Lower
 
 from shazlo.catalog.models import CatalogItem
+from shazlo.integrations.modal import current_model_version
+
+# The publish event queues the embedding itself, so the sweep leaves a product alone for a while
+# before deciding that event was lost.
+EMBEDDING_GRACE = timedelta(minutes=10)
+# After the job gives up on a product, how long the sweep waits before trying it again.
+EMBEDDING_RETRY_AFTER = timedelta(hours=24)
+# How long a queued job may still be working: waiting in the queue, then retrying with backoff
+# for about two hours (embed_product's retry settings; a test keeps this longer than those).
+# A queued message that is lost is found again after this, not after five minutes.
+EMBEDDING_JOB_WINDOW = timedelta(hours=3)
 
 
 @dataclass(frozen=True)
@@ -61,3 +74,62 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
     if filters.source:
         items = items.filter(source=filters.source)
     return items.order_by("-created_at", "id")
+
+
+def no_job_running(now: datetime) -> Q:
+    """Products with no embedding job queued or retrying: never marked, or marked long enough
+    ago that the job is surely over (EMBEDDING_JOB_WINDOW)."""
+    return Q(embedding_queued_at__isnull=True) | Q(
+        embedding_queued_at__lte=now - EMBEDDING_JOB_WINDOW
+    )
+
+
+def embedding_candidates(
+    now: datetime, limit: int, *, include_queued: bool = False
+) -> list[CatalogItem]:
+    """Approved products whose embedding is missing or due a redo, oldest first.
+
+    Due a redo means the vector came from the stand-in or an older model (only checked while the
+    real service is on: with it off, every vector is a stand-in and there is nothing better to
+    replace it with, and the demo data keeps its hand-made vectors), or the product is in the
+    feed but its last job failed: its photo changed and the new one was never embedded, so it is
+    still shown on the old photo's vector. Trying again is cheap when nothing changed (the job
+    finds its vector current and only clears the failure).
+    Left out: products touched in the last few minutes (their own event is still working),
+    products the job gave up on within the last day, and (unless `include_queued`, for work done
+    right here rather than queued) products with a job queued or retrying.
+    Not looked for: a product in the feed with no vector row and no failure noted. No code makes
+    one; finding it would need a read of the whole catalog. Removing vectors by hand must also
+    set feed_eligible to false.
+
+    Small queries rather than one with ORs, each served by its own index ("not in the feed", the
+    model version, a noted failure), so a catalog where everything is embedded costs a few empty
+    index scans instead of a read of every product. The top `limit` of the merged (and
+    de-duplicated) lists is always among the top `limit` of each, so merging loses nothing.
+    Only the columns the sweep reads are loaded.
+    """
+    waiting = (
+        CatalogItem.objects.filter(
+            status=CatalogItem.Status.APPROVED, updated_at__lte=now - EMBEDDING_GRACE
+        )
+        .filter(
+            Q(embedding_failed_at__isnull=True)
+            | Q(embedding_failed_at__lte=now - EMBEDDING_RETRY_AFTER)
+        )
+        .only("id", "images", "updated_at")
+    )
+    if not include_queued:
+        waiting = waiting.filter(no_job_running(now))
+    oldest = ("updated_at", "id")
+    in_feed = waiting.filter(feed_eligible=True)
+    found = list(waiting.filter(feed_eligible=False).order_by(*oldest)[:limit])
+    found += in_feed.filter(embedding_failed_at__isnull=False).order_by(*oldest)[:limit]
+    if settings.USE_MODAL:
+        version = current_model_version()
+        # "Any other model" as two ranges, which a btree index can serve; `<>` cannot use one.
+        other_model = Q(embedding__model_version__lt=version) | Q(
+            embedding__model_version__gt=version
+        )
+        found += in_feed.filter(other_model).order_by(*oldest)[:limit]
+    unique = {item.pk: item for item in found}  # a failed redo is in two of the lists
+    return sorted(unique.values(), key=lambda item: (item.updated_at, item.id))[:limit]

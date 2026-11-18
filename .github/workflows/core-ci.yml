@@ -94,6 +94,8 @@ jobs:
           DJANGO_ALLOWED_HOSTS: api.shazlo.store
           FIREBASE_PROJECT_ID: ci-only-project
           CLIENT_IP_HEADER: CF-Connecting-IP
+          USE_MODAL: "true"
+          MODAL_EMBED_URL: https://ci-only.invalid/embed
           INTERNAL_HMAC_SECRET_INBOUND: ci-only-hmac-inbound-0123456789-0123456789
           INTERNAL_HMAC_SECRET_OUTBOUND: ci-only-hmac-outbound-0123456789-012345678
         run: uv run python manage.py check --deploy --fail-level WARNING
@@ -152,6 +154,9 @@ jobs:
         with:
           version: "0.13.3"
           python-version: "3.13"
+          # uv audit installs nothing, so there is no uv cache, and setup-uv (v10 at least) fails
+          # the job when it is asked to save a cache that does not exist.
+          enable-cache: false
 
       - name: Audit uv.lock
         env:
