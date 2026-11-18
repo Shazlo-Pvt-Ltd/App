@@ -83,17 +83,18 @@ function main() {
   // itself and package names for the packages that only depend on it.
   const rows = new Map();
   for (const [vulnName, vuln] of Object.entries(vulnerabilities)) {
-    for (const via of Array.isArray(vuln?.via) ? vuln.via : []) {
+    if (!Array.isArray(vuln?.via)) return fail(`Unexpected audit entry for ${vulnName}: via is not a list.`);
+    for (const via of vuln.via) {
       if (!via || typeof via !== 'object') continue;
       const url = typeof via.url === 'string' ? via.url : '';
       const ghsa = /GHSA(?:-[0-9a-z]{4}){3}/i.exec(url)?.[0];
-      const id = ghsa ? `GHSA${ghsa.slice(4).toLowerCase()}` : `npm-advisory-${via.source ?? 'unknown'}`;
+      const id = ghsa ? `GHSA${ghsa.slice(4).toLowerCase()}` : cell(`npm-advisory-${via.source ?? 'unknown'}`);
       const name = String(via.name ?? vulnName);
       const severity = String(via.severity ?? 'unknown').toLowerCase();
       const key = `${id} ${name}`;
       const previous = rows.get(key);
       if (!previous || rank(severity) > rank(previous.severity)) {
-        rows.set(key, { id, name, severity, range: via.range, title: via.title, url: /^https:\/\//.test(url) ? url : '' });
+        rows.set(key, { id, name, severity, range: via.range, title: via.title, url: /^https:\/\/[^\s()<>]+$/.test(url) ? url : '' });
       }
     }
   }
@@ -155,4 +156,10 @@ function main() {
   return finish(0);
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  // A field of a type this script did not expect (an object where text belongs, say): refuse the
+  // input the way every other unusable input is refused, with exit code 2 and one clean line.
+  fail(`Unexpected report content (${error?.name ?? 'Error'}): treated as unusable input.`);
+}

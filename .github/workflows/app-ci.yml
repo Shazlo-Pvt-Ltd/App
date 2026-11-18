@@ -93,6 +93,7 @@ jobs:
           name: app-bundles-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/bundle/
           retention-days: 14
+          overwrite: true # a re-run of the same workflow run replaces the artifact
           if-no-files-found: error
 
   lint-test:
@@ -112,6 +113,10 @@ jobs:
 
       - name: Install dependencies (locked)
         run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # The two scripts below decide whether this workflow passes: they have their own tests.
+      - name: Test the CI scripts
+        run: node --test ../.github/scripts/ci-scripts.test.mjs
 
       # `npm run lint` fails on main (94 errors when this workflow was added), so this fails only
       # when the error count goes up. Lower MAX_ERRORS as errors are fixed; the job prints a
@@ -150,7 +155,7 @@ jobs:
             echo "::warning title=Jest (not required yet)::Jest exited with code $status. See this step's log."
           fi
 
-  audit:
+  npm-audit:
     # Known vulnerabilities in package-lock.json. A PR must pass only when it changes the npm
     # dependencies; main, the weekly run and a manual run always check. High and critical
     # advisories fail unless .github/scripts/npm-audit-gate.mjs lists them with the reason they

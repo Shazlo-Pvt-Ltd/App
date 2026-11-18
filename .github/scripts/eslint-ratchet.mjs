@@ -52,7 +52,7 @@ function main() {
   const errorLines = [];
   const parseErrors = [];
   for (const file of results) {
-    const path = relative(process.cwd(), file.filePath);
+    const path = oneLine(relative(process.cwd(), file.filePath));
     const fileErrors = file.messages.filter(m => m?.severity === 2);
     if (typeof file.errorCount === 'number' && file.errorCount !== fileErrors.length) {
       return fail(`${path}: errorCount is ${file.errorCount} but ${fileErrors.length} messages are errors. The report is inconsistent.`);
@@ -60,9 +60,9 @@ function main() {
     errors += fileErrors.length;
     warnings += file.messages.filter(m => m?.severity === 1).length;
     for (const m of fileErrors) {
-      const rule = m.fatal ? 'parse error' : m.ruleId ?? '(no rule)';
+      const rule = m.fatal ? 'parse error' : oneLine(m.ruleId ?? '(no rule)');
       byRule.set(rule, (byRule.get(rule) ?? 0) + 1);
-      const line = `${path}:${m.line ?? '?'}:${m.column ?? '?'} ${rule}: ${oneLine(m.message)}`;
+      const line = `- ${path}:${oneLine(m.line ?? '?')}:${oneLine(m.column ?? '?')} ${rule}: ${oneLine(m.message)}`;
       errorLines.push(line);
       if (m.fatal) parseErrors.push(line);
     }
@@ -104,4 +104,10 @@ function main() {
   return finish(0);
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  // A field of a type this script did not expect (an object where text belongs, say): refuse the
+  // input the way every other unusable input is refused, with exit code 2 and one clean line.
+  fail(`Unexpected report content (${error?.name ?? 'Error'}): treated as unusable input.`);
+}

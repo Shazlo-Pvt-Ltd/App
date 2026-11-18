@@ -44,7 +44,9 @@ updates:
         update-types: [patch]
       npm-minor-and-patch:
         update-types: [minor, patch]
-    # These rules only stop version updates; security updates still come.
+    # GitHub applies ignore rules to security updates as well: Dependabot opens no pull request
+    # for these packages, version or security. The Dependabot alert still shows, and app-ci's
+    # npm-audit job fails on any new high or critical advisory: fix those by hand.
     ignore:
       # A React Native minor (0.80 -> 0.81) is an upgrade, done by hand with the upgrade helper:
       # react-native, the @react-native/* packages, the CLI, React and the native project files
