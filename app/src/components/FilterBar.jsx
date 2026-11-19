@@ -72,10 +72,19 @@ const dispatch=useDispatch();
     useNativeDriver: true,
   }).start();
 
+  // The product lists differ between Women and Men, so drop that filter.
+  // SwipeUI refetches when gender changes; fetching here as well raced it.
+  setSelectedProducts([]);
   setGender(nextGender);
-  getitems(nextGender)
    dispatch(setUpdatedPreferenceGender(nextGender));
 };
+
+  // Every filter change starts a new deck with ALL active filters. Each
+  // dialog used to pass only its own value, so a brand pick dropped the
+  // product filter.
+  const applyFilters = ({ min = minPrice, max = maxPrice, brandList = selectedBrands, productList = selectedProducts } = {}) => {
+    getitems(gender, 'reset', min, max, brandList, productList);
+  };
 
   const formatPrice = (min, max) => {
     const toK = (val) => (parseFloat(val) / 1000).toFixed(1) + 'k';
@@ -218,11 +227,12 @@ const womenStyle = {
       <PriceFilterDialog
         visible={showPriceDialog}
         onClose={() => setShowPriceDialog(false)}
-        onClear={()=>{  getitems(gender,true,null, null,selectedBrands)}}
+        // Clear calls onApply('', '') right after, which refetches once.
+        onClear={() => {}}
         onApply={(min, max) => {
           setMinPrice(min);
           setMaxPrice(max);
-          getitems(gender,true,min, max,selectedBrands);
+          applyFilters({ min, max });
           setShowPriceDialog(false);
         }}
       />
@@ -230,10 +240,10 @@ const womenStyle = {
       <BrandFilterDialog
         visible={brandDialogVisible}
         onClose={() => setBrandDialogVisible(false)}
-        onClear={()=>{  setSelectedBrands([]);getitems(gender,true,minPrice, maxPrice,[])}}
+        onClear={()=>{  setSelectedBrands([]); applyFilters({ brandList: [] }); }}
         onApply={(brands) => {
           setSelectedBrands(brands);
-          getitems(gender,true,minPrice,maxPrice,brands)
+          applyFilters({ brandList: brands });
           setBrandDialogVisible(false);
         }}
         brandList={gender==='women'?['Zara', 'MnS', 'Bulbul Fashions', 'Bijoi', 'Bonkers Corner', 'Souled Store', 'Chimpanzee']
@@ -246,11 +256,11 @@ const womenStyle = {
   onClose={() => setShowProductDialog(false)}
   onClear={() => {
     setSelectedProducts([]);
-    getitems(gender,true, minPrice, maxPrice, selectedBrands, []);
+    applyFilters({ productList: [] });
   }}
   onApply={(products) => {
     setSelectedProducts(products);
-    getitems(gender,true, minPrice, maxPrice, selectedBrands, products);
+    applyFilters({ productList: products });
     setShowProductDialog(false);
   }}
   productList={gender==='women'?['dresses', 'tops', 'shirts', 'jeans', 'co-ords', 'saree', 'others']:['t-shirts', 'shirts','jeans','hoodies']}

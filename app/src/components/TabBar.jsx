@@ -185,7 +185,8 @@ const TabBar = ({ activeScreen, handleScreenChange }) => {
       iconSource={require('../assets/images/heart.png')}
       onPress={() => navigation.navigate('Liked')}
     /> */}
-      {/* <AnimatedTabButton 
+      {/* My Bag is back now that orders can be placed (cash on delivery). */}
+      <AnimatedTabButton
         style={styles.iconButton}
         onPress={() => {
           handleScreenChange('Cart');
@@ -213,7 +214,7 @@ const TabBar = ({ activeScreen, handleScreenChange }) => {
       )
     )}
         </View>
-      </AnimatedTabButton> */}
+      </AnimatedTabButton>
 
       {/* <AnimatedTabButton 
         style={styles.iconButton}

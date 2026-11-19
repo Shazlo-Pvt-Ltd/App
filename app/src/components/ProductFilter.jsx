@@ -11,6 +11,7 @@ import {
   Animated,
   Easing,
 } from 'react-native';
+import { DialogBackdrop, DialogCloseButton } from './filterboxes/DialogChrome';
 
 const { width, height } = Dimensions.get('window');
 
@@ -157,6 +158,7 @@ export default function ProductFilterDialog({
       }}
     >
       <View style={styles.overlay}>
+        <DialogBackdrop onClose={onClose} />
         <Animated.View
           pointerEvents="none"
           style={[
@@ -173,6 +175,7 @@ export default function ProductFilterDialog({
         />
 
         <Animated.View style={[styles.dialog, dialogAnimatedStyle]}>
+          <DialogCloseButton onClose={onClose} />
           <Text style={styles.title}>Select Product Types</Text>
 
           <TextInput

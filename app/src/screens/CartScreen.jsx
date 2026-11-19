@@ -12,274 +12,486 @@ import {
   TouchableWithoutFeedback,
   ActivityIndicator,
   TextInput,
-  Linking,
+  BackHandler,
+  ScrollView,
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import AddressList from '../components/AddressList';
-import { useCart, useAddToCart, useRemoveFromCart } from '../QueryHooks/Cart';
-import ComingSoonModal from '../components/ComingSoonModal';
-import { decrementCart, finishCartUpdate, startCartUpdate } from '../store/cartSlice';
+import { decrementCart, finishCartUpdate, setCartCount, startCartUpdate } from '../store/cartSlice';
 import ProductCard from '../components/Productcard';
 import TextIconPressButton from '../components/TextIconPressButton';
 import SelectClosetSheet from '../components/SelectClosetSheet';
 import { API_BASE_URL } from '../config/api';
-// import { useCart, useAddToCart, useRemoveFromCart} from "../QueryHooks/Cart"
+
+// Checkout steps, in order. Buying is cash on delivery: placing the order
+// emails each brand the address, phone, product and size.
+const STEPS = ['cart', 'address', 'review', 'placed'];
+
+// The server sends unit_price, the number the order is charged at. Older
+// servers only send display strings ("₹1,299", "RS. 5,900.00"): take the
+// first number in them. Stripping every non-digit turned "RS. 5,900.00"
+// into 0.59.
+const priceOf = (item) => {
+  const fromServer = parseFloat(item.unit_price);
+  if (!isNaN(fromServer)) return fromServer;
+  const match = String(item.price || '').match(/\d[\d,]*(?:\.\d+)?/);
+  const price = match ? parseFloat(match[0].replace(/,/g, '')) : NaN;
+  return isNaN(price) ? 0 : price;
+};
+
+const rupees = (amount) =>
+  `₹${Number(amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+const digitsOnly = (text) => String(text || '').replace(/\D/g, '');
+
 const CartScreen = ({closets, setClosets}) => {
   const user = useSelector((state) => state.auth.user);
+  const dispatch = useDispatch();
+  const navigation = useNavigation();
   const [cartItems, setCartItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [paying, setpaying]=useState(false);
-  const [step, setStep] = useState('cart'); // cart → address → (checkout triggered)
-  const [addresses,setaddresses]=useState([]);
-  const [addingnewadd,setaddingnewadd]=useState(false);
-  const [selectedAddress,setSelectedAddress]=useState(null);
-const [address, setAddress] = useState({
-  address_line: '',
-  landmark: '',
-  city: '',
-  state: '',
-  pincode: ''
-});
-const [showprod, setshowprod]=useState();
-   const closetRef = useRef();
-   const [saving,setsaving]=useState(null);
-const [showcomingsoon,setshowcomingsoon]=useState(false);
-useEffect(() => {
-  if (saving && closetRef.current) {
-    closetRef.current.open();
-  }
-}, [saving]);
+  const [step, setStep] = useState('cart');
+  const [addresses, setaddresses] = useState([]);
+  const [addingnewadd, setaddingnewadd] = useState(false);
+  const [selectedAddress, setSelectedAddress] = useState(null);
+  const [address, setAddress] = useState({
+    address_line: '',
+    landmark: '',
+    city: '',
+    state: '',
+    pincode: '',
+  });
+  const [phone, setPhone] = useState(user?.phone_number || '');
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [placedOrder, setPlacedOrder] = useState(null);
+  const [showprod, setshowprod] = useState();
+  const closetRef = useRef();
+  const [saving, setsaving] = useState(null);
 
-const closeSheet=()=>{
-  setsaving(null)
-}
-//  const { data, isLoading, error } = useCart(user.user_id);
-//  useEffect(() => {
-  
-//   if (data) {
-//     setCartItems(data);
-//     setLoading(false)
-//   }
-// }, [data]);
+  useEffect(() => {
+    if (saving && closetRef.current) {
+      closetRef.current.open();
+    }
+  }, [saving]);
+
+  const closeSheet = () => {
+    setsaving(null);
+  };
+
   const getCart = async () => {
-    const response = await fetch(`${API_BASE_URL}/v1/cart/${user.user_id}/`);
-    const returnedData = await response.json();
-    const itemsWithQty = returnedData.items.map((item) => ({ ...item, quantity: 1 }));
-    setCartItems(itemsWithQty);
-    console.log(cartItems)
-    setLoading(false);
+    try {
+      const response = await fetch(`${API_BASE_URL}/v1/cart/${user.user_id}/`);
+      const returnedData = await response.json();
+      const items = (returnedData.items || []).map((item) => ({ ...item, quantity: item.quantity || 1 }));
+      setCartItems(items);
+      dispatch(setCartCount(items.length));
+    } catch (error) {
+      console.log('Could not load the bag', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const getAddresses = async () => {
-    const response = await fetch(`${API_BASE_URL}/v1/address/${user.user_id}/`);
-    const returnedData = await response.json();
-    if(returnedData.addresses.length>0)
-      setaddingnewadd(false);
-    else
+    try {
+      const response = await fetch(`${API_BASE_URL}/v1/address/${user.user_id}/`);
+      const returnedData = await response.json();
+      const list = returnedData.addresses || [];
+      setaddresses(list);
+      setaddingnewadd(list.length === 0);
+    } catch (error) {
       setaddingnewadd(true);
-    // console.log(returnedData)
-    setaddresses(returnedData.addresses);
-
+    }
   };
-  const dispatch=useDispatch();
-  const removeItem = async (item_id) => {
-    dispatch(startCartUpdate())
-    setCartItems((prev) => prev.filter((item) => item.item_id !== item_id));
-    const response=await fetch(`${API_BASE_URL}/v1/cart/remove/`,{
-      method:'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({user_id:user.user_id, item_id:item_id}),
-    });
-    dispatch(decrementCart());
-    dispatch(finishCartUpdate())
-    // removeFromCart.mutate(item_id);
-  };
-
-  const increaseQty = (item_id) => {
-    setCartItems((prev) =>
-      prev.map((item) =>
-        item.item_id === item_id ? { ...item, quantity: item.quantity + 1 } : item
-      )
-    );
-  };
-
-  const decreaseQty = (item_id) => {
-    setCartItems((prev) =>
-      prev.map((item) =>
-        item.item_id === item_id && item.quantity > 1
-          ? { ...item, quantity: item.quantity - 1 }
-          : item
-      )
-    );
-  };
-  const navigation=useNavigation();
-  const handleCheckout=async()=>{ 
-    if(!user?.name)
-      {navigation.navigate("Auth");
-      return;}
-    if(step==="cart")
-      {setStep("address") 
-        return;}
-        if(step==="address")
-        {   try {
-      if (addingnewadd) {
-        const body = {
-          user_id: user.user_id,
-          address_line: address.address_line,
-          city: address.city,
-          state: address.state,
-          pincode: address.pincode,
-          landmark: address.landmark,
-        };
-
-        console.log("Sending address:", body);
-
-        const addressRes = await fetch(`${API_BASE_URL}/v1/address/`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-
-        if (!addressRes.ok) {
-          throw new Error(`Address creation failed: ${addressRes.status}`);
-        }
-
-        const addressData = await addressRes.json();
-        console.log("Address created:", addressData);
-
-        setSelectedAddress(addressData);
-      }
-      if(selectedAddress)
-      setStep("payment");
-    else
-      return;
-    } catch (err) {
-      console.error("Error creating address:", err);
-      // optional: showToast or alert
-    } 
-          if(selectedAddress)
-          {setStep("payment");}
-          else
-            return;
-           setpaying(false);
-           
-        }
-    setpaying(true);
-    const totalAmount = cartItems.reduce((total, item) => {
-      const cleaned = item.price.replace(/[₹,]/g, '').trim();
-      const price = parseFloat(cleaned);
-      return total + (isNaN(price) ? 0 : price * item.quantity);
-    }, 0);
-
-    const orderRes = await fetch(`${API_BASE_URL}/v1/order`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: Math.round(totalAmount * 100) }), // amount in paise
-    });
-    const { order_id, amount, razorpay_key_id } = await orderRes.json();
-
-    // Navigate to payment screen
-    navigation.navigate('Payment', {
-      order_id,
-      amount,
-      razorpay_key_id,
-      cartItems:cartItems,
-      address:selectedAddress,
-
-    });
-    setpaying(false)
-  }
 
   useEffect(() => {
     getCart();
-    getAddresses();
-  }, [])
-  console.log(cartItems)
-    const removeFromCart = useRemoveFromCart(user.user_id);
+    if (user?.name) getAddresses();
+    // Load once when the bag opens; both loaders are re-created every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Android back walks back through the checkout steps before leaving the bag.
+  const goBackRef = useRef(null);
+  useEffect(() => {
+    if (step === 'cart') return undefined;
+    const onBack = () => {
+      goBackRef.current?.();
+      return true;
+    };
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
+    return () => sub.remove();
+  }, [step]);
+
+  const goBack = () => {
+    setErrorMsg('');
+    if (step === 'placed') {
+      setPlacedOrder(null);
+      setStep('cart');
+      return;
+    }
+    const index = STEPS.indexOf(step);
+    setStep(STEPS[Math.max(0, index - 1)]);
+  };
+  goBackRef.current = goBack;
+
+  const removeItem = async (item_id) => {
+    dispatch(startCartUpdate());
+    setCartItems((prev) => prev.filter((item) => item.item_id !== item_id));
+    try {
+      await fetch(`${API_BASE_URL}/v1/cart/remove/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: user.user_id, item_id: item_id }),
+      });
+    } finally {
+      dispatch(decrementCart());
+      dispatch(finishCartUpdate());
+    }
+  };
+
+  const pickSize = async (item_id, size) => {
+    const previous = cartItems.find((item) => item.item_id === item_id)?.size;
+    setCartItems((prev) => prev.map((item) => (item.item_id === item_id ? { ...item, size } : item)));
+    try {
+      const response = await fetch(`${API_BASE_URL}/v1/cart/set-size/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: user.user_id, item_id, size }),
+      });
+      if (!response.ok) throw new Error(`set-size ${response.status}`);
+    } catch (error) {
+      console.log('Could not save the size', error);
+      setCartItems((prev) => prev.map((item) => (item.item_id === item_id ? { ...item, size: previous } : item)));
+    }
+  };
+
+  const total = cartItems.reduce((sum, item) => sum + priceOf(item) * (item.quantity || 1), 0);
+  const missingSizes = cartItems.filter((item) => !item.size).length;
+  const isGuest = !user?.name;
+
+  const saveNewAddress = async () => {
+    const body = {
+      user_id: user.user_id,
+      address_line: address.address_line.trim(),
+      city: address.city.trim(),
+      state: address.state.trim(),
+      pincode: address.pincode.trim(),
+      landmark: address.landmark.trim(),
+    };
+    if (!body.address_line || !body.city || !body.state || digitsOnly(body.pincode).length !== 6) {
+      throw new Error('Fill in the address, city, state and a 6-digit pincode.');
+    }
+    const response = await fetch(`${API_BASE_URL}/v1/address/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error('Could not save the address. Try again.');
+    const created = await response.json();
+    setaddresses((prev) => [...prev, created]);
+    setaddingnewadd(false);
+    return created;
+  };
+
+  const placeOrder = async () => {
+    const response = await fetch(`${API_BASE_URL}/v1/order/cod/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: user.user_id,
+        name: user.name,
+        phone: phone.trim(),
+        address_id: selectedAddress.address_id,
+        items: cartItems.map((item) => ({
+          item_id: item.item_id,
+          size: item.size,
+          quantity: item.quantity || 1,
+        })),
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not place the order. Try again.');
+    return data;
+  };
+
+  const handleCheckout = async () => {
+    setErrorMsg('');
+    if (step === 'cart') {
+      if (isGuest) {
+        // The bag (and likes and closets) move into the account at sign-in.
+        navigation.navigate('Auth');
+        return;
+      }
+      if (missingSizes > 0) return;
+      getAddresses();
+      setStep('address');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      if (step === 'address') {
+        if (digitsOnly(phone).length < 10) {
+          throw new Error('Add a 10-digit phone number. The brand calls it to confirm the order.');
+        }
+        const chosen = addingnewadd ? await saveNewAddress() : selectedAddress;
+        if (!chosen) throw new Error('Choose a delivery address.');
+        setSelectedAddress(chosen);
+        setStep('review');
+      } else if (step === 'review') {
+        const result = await placeOrder();
+        setPlacedOrder(result);
+        setStep('placed');
+        getCart();
+      } else if (step === 'placed') {
+        setPlacedOrder(null);
+        setStep('cart');
+      }
+    } catch (error) {
+      setErrorMsg(error.message);
+      // If the order went through but the answer was lost, the bag is
+      // already empty on the server: show that instead of the stale bag.
+      if (step === 'review') getCart();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const buttonLabel = () => {
+    if (step === 'cart') {
+      if (isGuest) return 'Sign in to buy';
+      if (missingSizes > 0) return `Pick a size for ${missingSizes} item${missingSizes > 1 ? 's' : ''}`;
+      return `Buy · ${rupees(total)}`;
+    }
+    if (step === 'address') return 'Continue';
+    if (step === 'review') return `Place order · ${rupees(total)}`;
+    return 'Done';
+  };
+
+  const buttonDisabled = busy || (step === 'cart' && !isGuest && missingSizes > 0);
+
   const renderItem = ({ item }) => (
-    <View style={styles.card} >
-      <TouchableWithoutFeedback onPress={()=>{setshowprod(item); }}>
-      <Image source={{ uri: `${API_BASE_URL}/v1/items/getimage?url=${encodeURIComponent(item.image_url)}` }} style={styles.image} 
-      />
+    <View style={styles.card}>
+      <TouchableWithoutFeedback onPress={() => { setshowprod(item); }}>
+        <Image
+          source={{ uri: `${API_BASE_URL}/v1/items/getimage?url=${encodeURIComponent(item.image_url)}` }}
+          style={styles.image}
+        />
       </TouchableWithoutFeedback>
       <View style={styles.info}>
-        <Text style={styles.title}>
-          {item.store}
+        <Text style={styles.title}>{item.store}</Text>
+        <Text style={styles.brand}>
+          {item.title.split('-')[0].length > 16
+            ? item.title.split('-')[0].slice(0, 16) + '...'
+            : item.title.split('-')[0]}
         </Text>
-        <Text style={styles.brand}>{item.title.split('-')[0].length > 16
-          ? item.title.split('-')[0].slice(0, 16) + '...'
-          : item.title.split('-')[0]}</Text>
-        <Text style={styles.price}>{item.price}</Text>
+        <Text style={styles.price}>
+          {item.price}
+          {(item.quantity || 1) > 1 ? `  × ${item.quantity}` : ''}
+        </Text>
+        <Text style={[styles.sizeLabel, !item.size && styles.sizeMissing]}>
+          {item.size ? `Size: ${item.size}` : 'Size: not selected'}
+        </Text>
+        <View style={styles.sizeRow}>
+          {(item.sizes || []).map((size) => (
+            <TouchableOpacity
+              key={size}
+              accessibilityRole="button"
+              accessibilityState={{ selected: item.size === size }}
+              onPress={() => pickSize(item.item_id, size)}
+              style={[styles.sizeChip, item.size === size && styles.sizeChipActive]}
+            >
+              <Text style={[styles.sizeChipText, item.size === size && styles.sizeChipTextActive]}>{size}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <TextIconPressButton
+          text="Move to Closet"
+          iconSource={require('../assets/images/follow.png')}
+          onPress={() => { setsaving(item); }}
+        />
 
-        {/* <View style={styles.quantityContainer}>
-          <TouchableOpacity onPress={() => decreaseQty(item.item_id)} style={styles.qtyBtn}>
-            <Text style={styles.qtyText}>-</Text>
-          </TouchableOpacity>
-          <Text style={styles.qtyCount}>{item.quantity}</Text>
-          <TouchableOpacity onPress={() => increaseQty(item.item_id)} style={styles.qtyBtn}>
-            <Text style={styles.qtyText}>+</Text>
-          </TouchableOpacity>
-        </View> */}
-         <TextIconPressButton text="Move to Closet" iconSource={require("../assets/images/follow.png")} onPress={()=>{
-    
-          { setsaving(item);}
-          
-        }}/>
-
-       
-        <TextIconPressButton text="Go to website" iconSource={require("../assets/images/follow.png")} onPress={()=>{
-          if(item.store==='MnS')
-          {Linking.openURL(`https://www.marksandspencer.in/${item.link}`)}
-          else
-            Linking.openURL(item.link)
-        }}/>
-
-
-        <TouchableOpacity onPress={() => removeItem(item.item_id)} style={styles.trashBtn}>
+        <TouchableOpacity
+          accessibilityLabel="Remove from bag"
+          onPress={() => removeItem(item.item_id)}
+          style={styles.trashBtn}
+        >
           <Text style={styles.trashIcon}>✕</Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 
+  const addressText = (a) =>
+    a ? [a.address_line, a.landmark, a.city, a.state, a.pincode].filter(Boolean).join(', ') : '';
+
+  const renderAddressStep = () => (
+    <ScrollView style={styles.addressForm} keyboardShouldPersistTaps="handled">
+      <View style={styles.rowBetween}>
+        <Text style={styles.inputLabel}>{!addingnewadd ? 'Deliver to' : 'Add Address'}</Text>
+        {addresses.length > 0 && (
+          <TouchableWithoutFeedback onPress={() => { setaddingnewadd(!addingnewadd); setSelectedAddress(null); }}>
+            <View style={styles.addressButton}>
+              <Text style={styles.checkoutText}>{!addingnewadd ? 'Add Address' : 'Saved addresses'}</Text>
+            </View>
+          </TouchableWithoutFeedback>
+        )}
+      </View>
+      {addingnewadd ? (
+        <>
+          <TextInput
+            style={styles.inputBox}
+            placeholder="e.g. Flat no, Street, Area"
+            placeholderTextColor="grey"
+            value={address.address_line}
+            onChangeText={(text) => setAddress({ ...address, address_line: text })}
+          />
+          <Text style={styles.inputLabel}>Landmark</Text>
+          <TextInput
+            style={styles.inputBox}
+            placeholder="e.g. Near Iscon Mall"
+            placeholderTextColor="grey"
+            value={address.landmark}
+            onChangeText={(text) => setAddress({ ...address, landmark: text })}
+          />
+          <Text style={styles.inputLabel}>City</Text>
+          <TextInput
+            style={styles.inputBox}
+            placeholder="e.g. Ahmedabad"
+            placeholderTextColor="grey"
+            value={address.city}
+            onChangeText={(text) => setAddress({ ...address, city: text })}
+          />
+          <Text style={styles.inputLabel}>State</Text>
+          <TextInput
+            style={styles.inputBox}
+            placeholder="e.g. Gujarat"
+            placeholderTextColor="grey"
+            value={address.state}
+            onChangeText={(text) => setAddress({ ...address, state: text })}
+          />
+          <Text style={styles.inputLabel}>Pincode</Text>
+          <TextInput
+            style={styles.inputBox}
+            placeholder="e.g. 380015"
+            placeholderTextColor="grey"
+            keyboardType="number-pad"
+            maxLength={6}
+            value={address.pincode}
+            onChangeText={(text) => setAddress({ ...address, pincode: text })}
+          />
+        </>
+      ) : (
+        // AddressList builds its animations from the first list it gets, so
+        // remount it whenever the list changes.
+        <AddressList
+          key={addresses.map((a) => a.address_id).join(',')}
+          addressList={addresses}
+          setSelectedAddress={setSelectedAddress}
+        />
+      )}
+      <Text style={styles.inputLabel}>Phone number</Text>
+      <TextInput
+        style={styles.inputBox}
+        placeholder="The brand calls this to confirm"
+        placeholderTextColor="grey"
+        keyboardType="phone-pad"
+        value={phone}
+        onChangeText={setPhone}
+      />
+      <View style={{ height: 40 }} />
+    </ScrollView>
+  );
+
+  const renderReviewStep = () => (
+    <ScrollView style={styles.addressForm}>
+      <Text style={styles.sectionTitle}>Deliver to</Text>
+      <View style={styles.reviewBox}>
+        <Text style={styles.reviewStrong}>{user?.name}</Text>
+        <Text style={styles.reviewText}>{addressText(selectedAddress)}</Text>
+        <Text style={styles.reviewMuted}>{phone}</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>Payment</Text>
+      <View style={styles.reviewBox}>
+        <Text style={styles.reviewStrong}>Cash on delivery</Text>
+        <Text style={styles.reviewMuted}>Pay when your order arrives.</Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>Items</Text>
+      <View style={styles.reviewBox}>
+        {cartItems.map((item) => (
+          <View key={item.item_id} style={styles.rowBetween}>
+            <Text style={[styles.reviewText, { flex: 1 }]} numberOfLines={1}>
+              {item.title.split('-')[0]} · {item.size} × {item.quantity || 1}
+            </Text>
+            <Text style={styles.reviewText}>{rupees(priceOf(item) * (item.quantity || 1))}</Text>
+          </View>
+        ))}
+        <View style={[styles.rowBetween, { marginTop: 10 }]}>
+          <Text style={styles.reviewStrong}>Total</Text>
+          <Text style={styles.reviewStrong}>{rupees(total)}</Text>
+        </View>
+      </View>
+      <Text style={styles.reviewMuted}>
+        Each brand gets your order by email and calls you to confirm it before delivery.
+      </Text>
+      <View style={{ height: 40 }} />
+    </ScrollView>
+  );
+
+  const renderPlacedStep = () => (
+    <ScrollView style={styles.addressForm}>
+      <Text style={styles.placedTitle}>Your order is placed!</Text>
+      <Text style={styles.reviewText}>
+        Pay {rupees(placedOrder?.total_amount || 0)} in cash when it arrives. The brand will call you to confirm.
+      </Text>
+      {(placedOrder?.orders || []).map((order) => (
+        <View key={order.order_id} style={[styles.reviewBox, { marginTop: 14 }]}>
+          <Text style={styles.reviewMuted}>{order.order_number}</Text>
+          <Text style={styles.reviewStrong}>{order.store}</Text>
+          {order.lines.map((line) => (
+            <Text key={line.item_id} style={styles.reviewText}>
+              {line.title.split('-')[0]} · {line.size} × {line.quantity}
+            </Text>
+          ))}
+          <Text style={styles.reviewText}>{rupees(order.total_amount)}</Text>
+        </View>
+      ))}
+    </ScrollView>
+  );
+
+  const renderStep = () => {
+    if (step === 'address') return renderAddressStep();
+    if (step === 'review') return renderReviewStep();
+    if (step === 'placed') return renderPlacedStep();
+    return (
+      <FlatList
+        data={cartItems}
+        keyExtractor={(item) => item.item_id}
+        renderItem={renderItem}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+      />
+    );
+  };
+
+  const showFooter = !loading && (step !== 'cart' || cartItems.length > 0);
+
   return (
     <SafeAreaView style={styles.container}>
-      <Text style={styles.header}>My Bag</Text>
-      {/* <View style={styles.progressBar}>
-  <View style={[styles.stepCircle, step === 'cart' && styles.stepActive]}><Image
-      source={step === 'cart'
-        ? require('../assets/images/shopping-cart-filled.png')
-        : require('../assets/images/shopping-cart.png')
-      }
-      style={{ width: 20, height: 20 }}
-    /></View>
-  <View
-  style={[
-    styles.stepLine,
-    { backgroundColor: step === 'address' || step === 'payment' ? 'green' : '#ccc' },
-  ]}
-/>
-  <View style={[styles.stepCircle, step === 'address' && styles.stepActive]}><Image
-      source={step === 'address'
-        ? require('../assets/images/home-filled.png')
-        : require('../assets/images/home.png')
-      }
-      style={{ width: 20, height: 20 }}
-    /></View>
-    <View
-  style={[
-    styles.stepLine,
-    { backgroundColor:  step === 'payment' ? 'green' : '#ccc' },
-  ]}
-/>
-  <View style={[styles.stepCircle, step === 'payment' && styles.stepActive]}><Image
-      source={step === 'payment'
-        ? require('../assets/images/credit-card-filled.png')
-        : require('../assets/images/credit-card.png')
-      }
-      style={{ width: 20, height: 20 }}
-    /></View>
-</View> */}
+      <View style={styles.headerRow}>
+        {step !== 'cart' && step !== 'placed' && (
+          <TouchableOpacity accessibilityLabel="Back" onPress={goBack} style={styles.backBtn}>
+            <Text style={styles.backText}>‹ Back</Text>
+          </TouchableOpacity>
+        )}
+        <Text style={styles.header}>
+          {step === 'address' ? 'Delivery' : step === 'review' ? 'Review order' : 'My Bag'}
+        </Text>
+      </View>
 
       {loading ? (
         Array(3)
@@ -288,147 +500,55 @@ const closeSheet=()=>{
             <View key={index} style={styles.card}>
               <View style={[styles.image, { backgroundColor: '#e0e0e0' }]} />
               <View style={styles.info}>
-                <View
-                  style={{
-                    width: 100,
-                    height: 18,
-                    backgroundColor: '#e0e0e0',
-                    borderRadius: 4,
-                    marginBottom: 8,
-                  }}
-                />
-                <View
-                  style={{
-                    width: 80,
-                    height: 14,
-                    backgroundColor: '#e0e0e0',
-                    borderRadius: 4,
-                    marginBottom: 8,
-                  }}
-                />
-                <View
-                  style={{
-                    width: 60,
-                    height: 14,
-                    backgroundColor: '#e0e0e0',
-                    borderRadius: 4,
-                  }}
-                />
+                <View style={[styles.skeletonLine, { width: 100, height: 18 }]} />
+                <View style={[styles.skeletonLine, { width: 80 }]} />
+                <View style={[styles.skeletonLine, { width: 60, marginBottom: 0 }]} />
               </View>
             </View>
           ))
-      ) : step==="cart"?(
-        <FlatList
-          data={cartItems}
-          keyExtractor={(item) => item.item_id}
-          renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-        />
-      ):( <View style={styles.addressForm}>
-        <View style={[{diplay:'flex', flexDirection:'row', justifyContent:'space-between'}]}>
-  <Text style={styles.inputLabel}>{!addingnewadd?"Select Address":"Add Address"}</Text>
-  {!selectedAddress&&(<TouchableWithoutFeedback onPress={() => {setaddingnewadd(!addingnewadd) }}>
-            <View style={styles.addressButton}>
-
-              <Text style={styles.checkoutText}>{!addingnewadd?"Add Address":"Back"}</Text>
-            </View>
-          </TouchableWithoutFeedback>)}
-    </View>
-  {addingnewadd?(<>
-  <TextInput
-    style={styles.inputBox}
-    placeholder="e.g. Flat no, Street, Area"
-    placeholderTextColor="grey"
-    value={address.address_line}
-    onChangeText={(text) => setAddress({ ...address, address_line: text })}
-  />
-
-  <Text style={styles.inputLabel}>Landmark</Text>
-  <TextInput
-    style={styles.inputBox}
-    placeholder="e.g. Near Axis Bank"
-     placeholderTextColor="grey"
-    value={address.landmark}
-    onChangeText={(text) => setAddress({ ...address, landmark: text })}
-  />
-
-  <Text style={styles.inputLabel}>City</Text>
-  <TextInput
-    style={styles.inputBox}
-    placeholder="e.g. Mumbai"
-     placeholderTextColor="grey"
-    value={address.city}
-    onChangeText={(text) => setAddress({ ...address, city: text })}
-  />
-
-  <Text style={styles.inputLabel}>State</Text>
-  <TextInput
-    style={styles.inputBox}
-    placeholder="e.g. Maharashtra"
-     placeholderTextColor="grey"
-    value={address.state}
-    onChangeText={(text) => setAddress({ ...address, state: text })}
-  />
-
-  <Text style={styles.inputLabel}>Pincode</Text>
-  <TextInput
-    style={styles.inputBox}
-    placeholder="e.g. 400001"
-     placeholderTextColor="grey"
-    keyboardType="numeric"
-    value={address.pincode}
-    onChangeText={(text) => setAddress({ ...address, pincode: text })}
-  />
-  </>):(
-    <AddressList addressList={addresses} setSelectedAddress={setSelectedAddress}/>
-  )}
-</View>
-)}
-      {!loading && cartItems.length > 0 ? (
-        <>
-          <View style={styles.subtotalContainer}>
-            <Text style={styles.subtotalLabel}>Total:</Text>
-            <Text style={styles.subtotalValue}>
-              ₹{' '}
-              {cartItems
-                .reduce((total, item) => {
-                  const cleaned = item.price.replace(/[₹,]/g, '').trim(); // remove ₹ and commas
-                  const price = parseFloat(cleaned);
-                  return total + (isNaN(price) ? 0 : price * item.quantity);
-                }, 0)
-                .toFixed(2)}
-            </Text>
-
-          </View>
-          <TouchableWithoutFeedback onPress={() => {
-            // handleCheckout() 
-            setshowcomingsoon(true)
-            }}>
-            <View style={styles.checkoutButton}>
-
-              {!paying?(<Text style={styles.checkoutText}>
-                {/* {user?.name?step==="cart"?"Choose Address":step==="address"
-              &&"Confirm and Pay":
-              // "Set up your account to checkout"
-              "Coming soon !!"
-              } */}
-              Coming Soon !!
-              </Text>):(  <ActivityIndicator size="small" color="white" />)}
-            </View>
-          </TouchableWithoutFeedback>
-          {showcomingsoon&&<ComingSoonModal visible={showcomingsoon} onClose={()=>{setshowcomingsoon(false)}}/>}
-        </>
-      ) : !loading && cartItems.length === 0 && (
+      ) : step === 'cart' && cartItems.length === 0 ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', marginBottom: 300 }}>
           <Image source={require('../assets/images/shopping-bag.png')} style={{ width: 150, height: 150, marginBottom: 20 }} />
           <Text style={{ fontSize: 18, color: 'black', marginBottom: 8 }}>Empty Bag Alert!</Text>
-          <Text style={{ fontSize: 15, color: '#888' }}>Fill it with fashionable products</Text>
+          <Text style={{ fontSize: 15, color: '#888' }}>Swipe up on anything you want to buy</Text>
         </View>
+      ) : (
+        renderStep()
       )}
 
-      {showprod&&(<ProductCard item={showprod} visible={!!showprod} onClose={() => setshowprod(null)}/> )}
-        {saving&&( <SelectClosetSheet ref={closetRef} itemId={saving?.item_id} movetonext={closeSheet} closeSheet={closeSheet}  itemimage={saving?.image_url}  closets={closets} setclosets={setClosets}/>)}
+      {showFooter && (
+        <>
+          {step === 'cart' && (
+            <View style={styles.subtotalContainer}>
+              <Text style={styles.subtotalLabel}>Total:</Text>
+              <Text style={styles.subtotalValue}>{rupees(total)}</Text>
+            </View>
+          )}
+          {!!errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+          <TouchableWithoutFeedback disabled={buttonDisabled} onPress={handleCheckout}>
+            <View style={[styles.checkoutButton, buttonDisabled && styles.checkoutButtonDisabled]}>
+              {busy ? (
+                <ActivityIndicator size="small" color="white" />
+              ) : (
+                <Text style={styles.checkoutText}>{buttonLabel()}</Text>
+              )}
+            </View>
+          </TouchableWithoutFeedback>
+        </>
+      )}
+
+      {showprod && (<ProductCard item={showprod} visible={!!showprod} onClose={() => setshowprod(null)} />)}
+      {saving && (
+        <SelectClosetSheet
+          ref={closetRef}
+          itemId={saving?.item_id}
+          movetonext={closeSheet}
+          closeSheet={closeSheet}
+          itemimage={saving?.image_url}
+          closets={closets}
+          setclosets={setClosets}
+        />
+      )}
     </SafeAreaView>
   );
 };
@@ -442,77 +562,95 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'whitesmoke',
     width: width,
-    paddingBottom:70,
-    // paddingTop:50
-    
+    paddingBottom: 70,
+  },
+  headerRow: {
+    backgroundColor: 'white',
+    paddingTop: 50,
+    justifyContent: 'center',
   },
   header: {
     fontSize: 35,
     fontFamily: 'STIXTwoTextBold',
     textAlign: 'center',
-    backgroundColor: 'white',
-    // marginVertical: 10,
-    paddingTop: 50,
     color: 'black',
   },
-  progressBar: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'center',
-  paddingVertical:10,
-  marginBottom:10,
-  // marginVertical: 10,
-  backgroundColor:'white'
-},
-stepCircle: {
-  width: 30,
-  height: 30,
-  borderRadius: 15,
-  // backgroundColor: '#ccc',
-  justifyContent: 'center',
-  alignItems: 'center',
-},
-stepActive: {
-  // backgroundColor: '#000',
-},
-stepText: {
-  fontSize: 16,
-},
-stepLine: {
-  width: 100,
-  height: 2,
- 
-  marginHorizontal: 4,
-},
-addressForm: {
-  padding: 20,
-},
-inputLabel: {
-  fontSize: 14,
-  color: '#555',
-  marginBottom: 6,
-  marginTop: 12,
-},
-inputBox: {
-  backgroundColor: 'white',
-  padding: 12,
-  borderRadius: 10,
-  fontSize: 16,
-  color: 'black',
-},
+  backBtn: {
+    position: 'absolute',
+    left: 16,
+    bottom: 8,
+    zIndex: 2,
+    padding: 4,
+  },
+  backText: {
+    fontSize: 16,
+    color: 'black',
+  },
+  addressForm: {
+    padding: 20,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  inputLabel: {
+    fontSize: 14,
+    color: '#555',
+    marginBottom: 6,
+    marginTop: 12,
+  },
+  inputBox: {
+    backgroundColor: 'white',
+    padding: 12,
+    borderRadius: 10,
+    fontSize: 16,
+    color: 'black',
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: 'black',
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  reviewBox: {
+    backgroundColor: 'white',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 6,
+  },
+  reviewStrong: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: 'black',
+  },
+  reviewText: {
+    fontSize: 15,
+    color: '#333',
+    marginTop: 4,
+  },
+  reviewMuted: {
+    fontSize: 13,
+    color: '#777',
+    marginTop: 4,
+  },
+  placedTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: 'black',
+    marginBottom: 8,
+  },
   listContent: {
     paddingBottom: 0,
   },
   card: {
     flexDirection: 'row',
     backgroundColor: 'white',
-    width:'100%',
+    width: '100%',
     borderRadius: 14,
-    // marginHorizontal: 16,
-    //  marginVertical: 10,
     padding: 14,
-     marginBottom: 10,
-
+    marginBottom: 10,
   },
   image: {
     width: 130,
@@ -529,9 +667,8 @@ inputBox: {
     fontSize: 18,
     fontWeight: '600',
     color: 'black',
-    numberOfLines: 1,
     textTransform: 'capitalize',
-    // fontFamily: 'STIXTwoTextBold',
+    paddingRight: 24,
   },
   brand: {
     fontSize: 14,
@@ -544,6 +681,50 @@ inputBox: {
     marginTop: 6,
     fontWeight: '500',
   },
+  sizeLabel: {
+    fontSize: 13,
+    color: '#555',
+    marginTop: 6,
+  },
+  sizeMissing: {
+    color: '#A0410D',
+    fontWeight: '600',
+  },
+  sizeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  sizeChip: {
+    minWidth: 34,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#bbb',
+    alignItems: 'center',
+    backgroundColor: 'white',
+  },
+  sizeChipActive: {
+    borderColor: 'black',
+    backgroundColor: 'black',
+  },
+  sizeChipText: {
+    fontSize: 13,
+    color: 'black',
+  },
+  sizeChipTextActive: {
+    color: 'white',
+    fontWeight: '700',
+  },
+  skeletonLine: {
+    height: 14,
+    backgroundColor: '#e0e0e0',
+    borderRadius: 4,
+    marginBottom: 8,
+  },
   trashBtn: {
     position: 'absolute',
     top: 0,
@@ -553,40 +734,12 @@ inputBox: {
   trashIcon: {
     fontSize: 14,
   },
-  quantityContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 12,
-    backgroundColor: '#eee',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    alignSelf: 'flex-start',
-  },
-  qtyBtn: {
-    paddingHorizontal: 8,
-  },
-  qtyText: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  qtyCount: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginHorizontal: 12,
-    color: '#000',
-  },
   subtotalContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 14,
-    // backgroundColor: '#fff',
-    // borderTopWidth: 1,
-    // borderColor: '#ddd',
     width: '100%',
-    // marginBottom: 0, 
   },
   subtotalLabel: {
     fontSize: 18,
@@ -598,49 +751,46 @@ inputBox: {
     fontWeight: '700',
     color: 'black',
   },
+  errorText: {
+    color: '#A0410D',
+    fontSize: 14,
+    marginHorizontal: 20,
+    marginBottom: 8,
+  },
   checkoutButton: {
-  backgroundColor: 'black',
-  paddingVertical: 10,
-  paddingHorizontal: 16,
-  borderRadius: 10,
-  marginLeft: 20,
-  marginRight: 20,
-  alignItems: 'center',
+    backgroundColor: 'black',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    marginLeft: 20,
+    marginRight: 20,
+    marginTop: 6,
+    alignItems: 'center',
 
-  // Shadow for iOS
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: -3 }, // Negative height = shadow on top
-  shadowOpacity: 0.2,
-  shadowRadius: 4,
+    // Shadow for iOS
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
 
-  // Elevation for Android (not directional, so simulate with a wrapper if needed)
-  elevation: 5, // This applies all-around shadow on Android
-},
- addressButton: {
-  backgroundColor: 'black',
-  paddingVertical: 8,
-  paddingHorizontal: 16,
-  borderRadius: 10,
-  marginLeft: 20,
-  marginBottom:10,
-  // marginRight: 20,
-  alignItems: 'center',
-
-  // Shadow for iOS
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: -3 }, // Negative height = shadow on top
-  shadowOpacity: 0.2,
-  shadowRadius: 4,
-
-  // Elevation for Android (not directional, so simulate with a wrapper if needed)
-  elevation: 5, // This applies all-around shadow on Android
-},
-
-
+    // Elevation for Android
+    elevation: 5,
+  },
+  checkoutButtonDisabled: {
+    backgroundColor: '#9a9a9a',
+  },
+  addressButton: {
+    backgroundColor: 'black',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    marginLeft: 20,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
   checkoutText: {
     color: 'white',
     fontSize: 14,
     fontWeight: '600',
   },
-
 });

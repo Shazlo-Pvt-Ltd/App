@@ -107,7 +107,7 @@ const tutorialSteps = [
     // 🔥 Combined cinematic intro
     intro: true,
     logo: require("../assets/images/shazlo-logo-v4.png"),
-    tagline: "Welcome to the BETA.\nLet the app find the fits for you — because your job is to wear them.\n \n Buying from the app is coming soon.\nFor now, you can buy products by visiting the brand’s website.",
+    tagline: "Welcome to the BETA.\nLet the app find the fits for you — because your job is to wear them.\n \nOrder from your bag and pay cash on delivery.",
   },
   {
     title: "Swipe Right to Like ❤️",
@@ -121,12 +121,12 @@ const tutorialSteps = [
     gesture: "left",
     position: "bottom",
   },
-  // {
-  //   title: "Swipe Up to Add to Cart 🛍️",
-  //   description: "Love it enough to buy it? Swipe up to add it to your cart instantly.",
-  //   gesture: "up",
-  //   position: "bottom",
-  // },
+  {
+    title: "Swipe Up to Add to Bag 🛍️",
+    description: "Love it enough to buy it? Swipe up to add it to your bag. Pick the size there.",
+    gesture: "up",
+    position: "bottom",
+  },
   {
     title: "Swipe Down to Save ",
     description: "Not sure yet? Swipe down to save the item to your closet for later.",
@@ -137,12 +137,6 @@ const tutorialSteps = [
     title: "The Function ",
     description:
       "Every swipe teaches the app your taste. Shazlo learns your style and finds perfect outfits for you.",
-    position: "center",
-  },
-  {
-    title: "Tap Here to Go to Product Page",
-    description: "To go to website to actually buy the product you found on Shazlo",
-    tapMarker: { x: 0.88, y: 0.9 },
     position: "center",
   },
   {

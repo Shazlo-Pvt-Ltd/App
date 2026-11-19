@@ -9,7 +9,10 @@ import {
   Dimensions,
   Animated,
   Easing,
+  Keyboard,
+  TouchableWithoutFeedback,
 } from 'react-native';
+import { DialogBackdrop, DialogCloseButton } from './DialogChrome';
 
 const { width, height } = Dimensions.get('window');
 
@@ -113,6 +116,7 @@ export default function PriceFilterDialog({ visible, onClose, onApply, onClear }
       if (onClose) onClose();
     }}>
       <View style={styles.overlay}>
+        <DialogBackdrop onClose={onClose} />
         {/* Circular reveal behind dialog */}
         <Animated.View
           pointerEvents="none"
@@ -132,6 +136,10 @@ export default function PriceFilterDialog({ visible, onClose, onApply, onClear }
 
         {/* Dialog */}
         <Animated.View style={[styles.dialog, dialogAnimatedStyle]}>
+          <DialogCloseButton onClose={onClose} />
+          {/* The number pad has no return key on iPhone: tap the dialog to hide it. */}
+          <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          <View style={{ paddingTop: 20 }}>
           <View style={styles.priceRow}>
             <View style={styles.priceBlock}>
               <Text style={styles.label}>Min</Text>
@@ -177,6 +185,8 @@ export default function PriceFilterDialog({ visible, onClose, onApply, onClear }
               <Text style={styles.addText}>Add</Text>
             </TouchableOpacity>
           </View>
+          </View>
+          </TouchableWithoutFeedback>
         </Animated.View>
       </View>
     </Modal>

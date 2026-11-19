@@ -1,4 +1,4 @@
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -15,14 +15,25 @@ import {
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import ProductCard from '../components/Productcard';
+import SelectClosetSheet from '../components/SelectClosetSheet';
 import { finishCartUpdate, setCartCount, startCartUpdate } from '../store/cartSlice';
 import { API_BASE_URL } from '../config/api';
 
-const LikedScreen = () => {
+const LikedScreen = ({ closets: closetsFromHome, setclosets: setClosetsFromHome }) => {
     const lastPart=useRef();
      const navigation = useNavigation();
+     const route = useRoute();
+  // Home passes its closets. Opened as its own screen (a link), Liked loads
+  // them itself so the Closet button still lists them.
+  const [ownClosets, setOwnClosets] = useState([]);
+  const standalone = closetsFromHome === undefined;
+  const closets = standalone ? ownClosets : closetsFromHome;
+  const setclosets = standalone ? setOwnClosets : setClosetsFromHome;
       const {count:cartCount, isUpdating}=useSelector((state)=>state.cart)
     useEffect(() => {
+  // Only when Liked is its own screen (opened from a link). As a tab inside
+  // Home this handler swallowed Android back and reloaded Home.
+  if (route.name !== 'Liked') return undefined;
   const onBackPress = () => {
     if (navigation.canGoBack()) {
       navigation.goBack();
@@ -34,7 +45,7 @@ const LikedScreen = () => {
 
   const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
   return () => backHandler.remove();
-}, [navigation]);
+}, [navigation, route.name]);
   const user = useSelector((state) => state.auth.user);
   const [likedItems, setlikedItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,19 +53,53 @@ const LikedScreen = () => {
   const [showprod,setshowprod]=useState(null)
   const [addingItemId, setAddingItemId] = useState(null);
 const [addedItemId, setAddedItemId] = useState(null);
+  const [savingItem, setSavingItem] = useState(null);
+  const closetRef = useRef();
+
+  useEffect(() => {
+    if (savingItem && closetRef.current) {
+      closetRef.current.open();
+    }
+  }, [savingItem]);
+
+  useEffect(() => {
+    if (!standalone || !user?.user_id) return;
+    fetch(`${API_BASE_URL}/v1/closets/${user.user_id}`)
+      .then((response) => response.json())
+      .then((data) => setOwnClosets(Array.isArray(data) ? data : []))
+      .catch((error) => console.log('Could not load closets', error));
+  }, [standalone, user?.user_id]);
+
+  // ✕ on a card: gone from the list at once; the server stores an "unlike",
+  // which also counts against the item in the taste vector.
+  const removeLiked = async (item) => {
+    setlikedItems((prev) => prev.filter((liked) => liked.item_id !== item.item_id));
+    try {
+      const response = await fetch(`${API_BASE_URL}/v1/liked-items/remove/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: user.user_id, item_id: item.item_id }),
+      });
+      if (!response.ok) throw new Error(`remove ${response.status}`);
+    } catch (error) {
+      console.log('Could not remove the like', error);
+      getCart();
+    }
+  };
 
   const getCart = async () => {
     try {
            const response = await fetch(`${API_BASE_URL}/v1/liked-items/${user.user_id}/?page=${page}`,{method:"GET"});
     const returnedData = await response.json();
     
-    console.log(returnedData)
- const itemsWithQty = returnedData.map((item) => ({ ...item, quantity: 1 }));
-    setlikedItems(itemsWithQty);
-    console.log(likedItems)
-    setLoading(false);
+    // Older servers answer 404 with an object when nothing is liked.
+    const list = Array.isArray(returnedData) ? returnedData : [];
+    setlikedItems(list.map((item) => ({ ...item, quantity: 1 })));
     } catch (error) {
         console.log(error)
+    } finally {
+      // The skeleton used to stay forever when the request failed.
+      setLoading(false);
     }
  
    
@@ -116,20 +161,42 @@ const dispatch=useDispatch();
           : item.title.split('-')[0]}</Text>
         <Text style={styles.price}>{item.price}</Text>
 
-         <TouchableWithoutFeedback
-  disabled={addingItemId === item.item_id}
-  onPress={() => handleAddToCart(item)}
->
-  <View style={styles.checkoutButton}>
-    {addingItemId === item.item_id ? (
-      <ActivityIndicator color="white" size="small" />
-    ) : addedItemId === item.item_id ? (
-      <Text style={styles.checkoutText}>Added ✓</Text>
-    ) : (
-      <Text style={styles.checkoutText}>Add to Bag</Text>
-    )}
-  </View>
-</TouchableWithoutFeedback>
+        {/* Closet and Bag both record an action the recommendations count. */}
+        <View style={styles.actionRow}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Save to closet"
+            style={styles.roundButton}
+            onPress={() => setSavingItem(item)}
+          >
+            <Image source={require('../assets/images/bookmark.png')} style={styles.roundIcon} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Add to bag"
+            style={[styles.roundButton, addedItemId === item.item_id && styles.roundButtonDone]}
+            disabled={addingItemId === item.item_id}
+            onPress={() => handleAddToCart(item)}
+          >
+            {addingItemId === item.item_id ? (
+              <ActivityIndicator color="black" size="small" />
+            ) : addedItemId === item.item_id ? (
+              <Text style={styles.doneText}>✓</Text>
+            ) : (
+              <Image source={require('../assets/images/add-to-bag.png')} style={styles.roundIcon} />
+            )}
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Remove from liked"
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          onPress={() => removeLiked(item)}
+          style={styles.trashBtn}
+        >
+          <Text style={styles.trashIcon}>✕</Text>
+        </TouchableOpacity>
 
       </View>
     </View>
@@ -190,12 +257,23 @@ const dispatch=useDispatch();
       </View>
       { !loading && likedItems.length === 0 && (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', marginBottom: 300 }}>
-          <Image source={require('../assets/images/shopping-bag.png')} style={{ width: 150, height: 150, marginBottom: 20 }} />
-          <Text style={{ fontSize: 18, color: 'black', marginBottom: 8 }}>Empty Cart Alert!</Text>
-          <Text style={{ fontSize: 15, color: '#888' }}>Fill it with fashionable items from over 30+ brands</Text>
+          <Image source={require('../assets/images/heart.png')} style={{ width: 80, height: 80, marginBottom: 20, tintColor: '#bbb' }} />
+          <Text style={{ fontSize: 18, color: 'black', marginBottom: 8 }}>Nothing liked yet!</Text>
+          <Text style={{ fontSize: 15, color: '#888', textAlign: 'center' }}>Swipe right on anything you love and it will wait for you here.</Text>
         </View>
       )}
       {showprod&&(<ProductCard item={showprod} visible={!!showprod} onClose={() => setshowprod(null)}/> )}
+      {savingItem && (
+        <SelectClosetSheet
+          ref={closetRef}
+          itemId={savingItem.item_id}
+          movetonext={() => setSavingItem(null)}
+          closeSheet={() => setSavingItem(null)}
+          itemimage={savingItem.image_url}
+          closets={closets}
+          setclosets={setclosets}
+        />
+      )}
 
     </SafeAreaView>
   );
@@ -280,7 +358,36 @@ const styles = StyleSheet.create({
     padding: 6,
   },
   trashIcon: {
-    fontSize: 14,
+    fontSize: 16,
+    color: '#333',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 4,
+  },
+  roundButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    backgroundColor: 'white',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundButtonDone: {
+    borderColor: 'black',
+  },
+  roundIcon: {
+    width: 20,
+    height: 20,
+    tintColor: 'black',
+  },
+  doneText: {
+    fontSize: 18,
+    color: 'black',
+    fontWeight: '700',
   },
   quantityContainer: {
     flexDirection: 'row',
