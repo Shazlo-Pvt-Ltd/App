@@ -39,3 +39,9 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase config per variant (EAS supplies it as the GOOGLE_SERVICES_JSON file variable)
+/firebase/
+
+# Jest coverage reports
+/coverage/

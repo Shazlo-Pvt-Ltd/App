@@ -27,6 +27,15 @@ const VARIANTS: Record<Variant, { name: string; androidPackage: string; apiUrl: 
   },
 };
 
+/**
+ * Where this build's `google-services.json` comes from. On EAS it is a file environment
+ * variable (`GOOGLE_SERVICES_JSON`); locally it sits in `firebase/`, which git ignores. Only
+ * prebuild reads it, and the Firebase plugin fails there with a clear message if it is missing.
+ */
+function googleServicesFile(variant: Variant): string {
+  return process.env.GOOGLE_SERVICES_JSON ?? `./firebase/google-services.${variant}.json`;
+}
+
 function variantFromEnv(): Variant {
   const value = process.env.APP_VARIANT ?? 'development';
   if (value === 'development' || value === 'preview' || value === 'production') {
@@ -46,6 +55,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: settings.name,
     slug: 'shazlo',
+    owner: 'shazlo',
     version: '4.0.0',
     scheme: 'shazlo',
     // An OTA update can only reach a binary built from the same native code (section 20).
@@ -55,6 +65,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     userInterfaceStyle: 'light',
     android: {
       package: settings.androidPackage,
+      googleServicesFile: googleServicesFile(variant),
       // Android Auto Backup could restore an encrypted database without its Keystore key
       // (architecture section 7), so backup is off.
       allowBackup: false,
@@ -70,6 +81,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       'expo-router',
       'expo-secure-store',
       'expo-localization',
+      // Identity (ADR 0004): Firebase owns the credentials; App Check uses Play Integrity.
+      '@react-native-firebase/app',
+      '@react-native-firebase/auth',
+      '@react-native-firebase/app-check',
+      '@react-native-google-signin/google-signin',
+      'expo-image',
       // The brand serif from the live app, embedded at build time (no runtime loading flash).
       [
         'expo-font',
@@ -104,6 +121,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       apiUrl: settings.apiUrl,
       // Public by design (it only lets a client send events); absent means reporting is off.
       sentryDsn: process.env.SENTRY_DSN ?? null,
+      // Public (it names the OAuth client, it grants nothing); absent means Google sign-in is off.
+      googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID ?? null,
+      // The EAS project @shazlo/shazlo; builds, credentials and updates belong to it.
+      eas: { projectId: '45067ffc-144f-4f34-968e-9a710ee0a617' },
     },
   };
 };

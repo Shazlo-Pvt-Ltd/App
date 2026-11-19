@@ -2,16 +2,18 @@
  * Composition root (ADR 0001): the one place that builds the app's services and wires the
  * callbacks infrastructure needs. Called once from the root layout.
  *
- * Until React Native Firebase is added (P0, needs the dev Firebase project, decision U7) the
- * client runs with no identity: it can call Core's public fields (`serverVersion`,
- * `publicConfig`, `serviceability`) and nothing else.
+ * Requests carry the Firebase identity through `AuthPort`. Signing in, and the one-client-per-
+ * identity rule (section 9), arrive with the session lifecycle in P1; until then the client
+ * is built once and does not pin a uid (`expectedUid: null`).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ApolloClient } from '@apollo/client';
 import { createMMKV } from 'react-native-mmkv';
 
+import { createAuthPort, initFirebase } from '../infrastructure/firebase/firebase';
+import { configureGoogleSignIn } from '../infrastructure/firebase/google';
 import { createApolloClient } from '../infrastructure/graphql/client';
-import type { AuthPort, SessionCallbacks } from '../infrastructure/graphql/links';
+import type { SessionCallbacks } from '../infrastructure/graphql/links';
 import { logger } from '../infrastructure/monitoring/logger';
 import { initMonitoring } from '../infrastructure/monitoring/sentry';
 import { openPrefs, type Prefs } from '../infrastructure/storage/prefs';
@@ -31,15 +33,7 @@ export interface AppServices {
   monitoringOn: boolean;
 }
 
-/** No signed-in identity yet: requests go out without a token. Replaced by the Firebase adapter. */
-const noIdentity: AuthPort = {
-  currentUid: () => null,
-  getIdToken: async () => null,
-  refreshIdToken: async () => undefined,
-  getAppCheckToken: async () => null,
-};
-
-/** Placeholders until the session coordinator exists (P1); Core cannot send these without a token. */
+/** Placeholders until the session lifecycle exists (P1). */
 const noSession: SessionCallbacks = {
   ensureSession: async () => {
     logger.warn('Core asked for a session before sign-in exists');
@@ -56,11 +50,14 @@ export function createAppServices(): AppServices {
     environment: settings.variant,
     release: settings.appVersion,
   });
+  // Debug tokens only in development builds (section 14); they are registered in the console.
+  initFirebase({ appCheckProvider: settings.variant === 'development' ? 'debug' : 'playIntegrity' });
+  if (settings.googleWebClientId) configureGoogleSignIn(settings.googleWebClientId);
   const client = createApolloClient({
     uri: settings.graphqlUrl,
     expectedUid: null,
     appVersion: settings.appVersion,
-    auth: noIdentity,
+    auth: createAuthPort(),
     session: noSession,
     newRequestId: newId,
   });

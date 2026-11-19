@@ -15,9 +15,11 @@ import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-
  */
 type Documents = {
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": typeof types.DiagnosticsDocument,
+    "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.DiagnosticsStartSessionDocument,
 };
 const documents: Documents = {
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": types.DiagnosticsDocument,
+    "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.DiagnosticsStartSessionDocument,
 };
 
 /**
@@ -38,6 +40,10 @@ export function graphql(source: string): unknown;
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n"): (typeof documents)["\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n"): (typeof documents)["\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n"];
 
 export function graphql(source: string) {
   return (documents as any)[source] ?? {};

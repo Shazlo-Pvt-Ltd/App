@@ -43,7 +43,8 @@ src/
 │   ├─ domain/       pure rules: no React, React Native or I/O │ no empty folders
 │   └─ __tests__/                                              ┘
 ├─ infrastructure/   graphql (client, link chain, errors, retry policies, generated gql/),
-│                    storage (per-user SQLite, MMKV prefs), monitoring (logger), firebase (P0)
+│                    storage (per-user SQLite, MMKV prefs), monitoring (logger, Sentry),
+│                    firebase (AuthPort, App Check, Google sign-in)
 ├─ ui/               design system: tokens, primitives (Text, Screen, Button), patterns
 ├─ lib/              env, money, uuid, backoff, i18n
 └─ test/             tests that span the app (the route tree)
@@ -75,21 +76,34 @@ The P0 foundation is in place:
 - the full MVP route tree, with design tokens and i18n;
 - Sentry (off until a build has `SENTRY_DSN`; personal data scrubbed);
 - CI (`.github/workflows/app-ci.yml`) and EAS build profiles (`eas.json`);
-- a diagnostics screen at `shazlo://diagnostics` (development and preview builds only) that calls
-  Core's public fields: the first thing to check on a phone.
+- React Native Firebase: requests carry the Firebase ID token and an App Check token (Play
+  Integrity; the debug provider in development builds). Concurrent `expired` refreshes share one
+  refresh, and App Check never holds a request up for more than 3 s;
+- Reanimated 4, Gesture Handler 3 and `expo-image` for the swipe deck;
+- a diagnostics screen at `shazlo://diagnostics` (development and preview builds only). It calls
+  Core's public fields, then runs device spikes 2, 3, 4, 5, 7 and 8 one button at a time.
 
 Screens not yet built show which phase builds them. Still missing from P0, because each needs an
 outside input:
 
-- React Native Firebase (needs the dev Firebase project's `google-services.json`);
-- the nine device spikes (need a reference Android phone);
+- a native build: it needs the dev Firebase project's `google-services.json` (decision U7);
+  prebuild stops with a clear error without it;
+- running the device spikes (needs the reference Android phone, U8). Spikes 1 (the build), 6
+  (Play upload) and 9 (install over the live app) are done by hand;
 - the Play signing check (needs the upload keystore imported into EAS and the live versionCode).
+
+Running the device spikes, once a development build is on the phone: open
+`shazlo://diagnostics`, press **Run** on each row and note the result. Run spike 4 first: it
+decides storage Tier A or B (architecture section 7). For spike 5, record a Perfetto trace while
+flinging the card 50 times.
 
 ## Build-time environment
 
-| Variable                                            | Used for                                                                  |
-| --------------------------------------------------- | ------------------------------------------------------------------------- |
-| `APP_VARIANT`                                       | `development`, `preview` or `production` (set by each `eas.json` profile) |
-| `SHAZLO_API_URL`                                    | Core's origin; required for `preview`, defaults otherwise                 |
-| `SENTRY_DSN`                                        | turns crash reporting on                                                  |
-| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | source-map upload; without the token, uploads are skipped                 |
+| Variable                                            | Used for                                                                                                                                |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_VARIANT`                                       | `development`, `preview` or `production` (set by each `eas.json` profile)                                                               |
+| `SHAZLO_API_URL`                                    | Core's origin; required for `preview`, defaults otherwise                                                                               |
+| `SENTRY_DSN`                                        | turns crash reporting on                                                                                                                |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | source-map upload; without the token, uploads are skipped                                                                               |
+| `GOOGLE_SERVICES_JSON`                              | path to the Firebase config (an EAS file variable); locally it defaults to `firebase/google-services.<variant>.json`, which git ignores |
+| `GOOGLE_WEB_CLIENT_ID`                              | the OAuth web client (type 3 in `google-services.json`); without it Google sign-in is off                                               |

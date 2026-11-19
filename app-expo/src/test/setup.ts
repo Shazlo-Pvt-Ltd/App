@@ -33,3 +33,35 @@ jest.mock('expo-constants', () => ({
     },
   },
 }));
+
+// React Native Firebase and Google sign-in are native. The adapter's logic is tested through
+// `createFirebaseAuthPort`; on a device, P0 spikes 2, 3 and 8 check the real modules.
+jest.mock('@react-native-firebase/app', () => ({ getApp: () => ({ name: '[DEFAULT]' }) }));
+jest.mock('@react-native-firebase/app-check', () => ({
+  initializeAppCheck: () => ({}),
+  getToken: async () => ({ token: 'test-app-check-token' }),
+  ReactNativeFirebaseAppCheckProvider: class {
+    configure() {}
+  },
+}));
+jest.mock('@react-native-firebase/auth', () => ({
+  getAuth: () => ({ currentUser: null }),
+  getIdToken: async () => 'test-id-token',
+  GoogleAuthProvider: { credential: (idToken: string) => ({ idToken }) },
+  signInAnonymously: async () => ({ user: { uid: 'test-uid' } }),
+  signInWithCredential: async () => ({ user: { uid: 'test-uid' } }),
+  signOut: async () => undefined,
+}));
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: {
+    configure: () => undefined,
+    hasPlayServices: async () => true,
+    signIn: async () => ({ type: 'cancelled', data: null }),
+    signOut: async () => null,
+  },
+}));
+
+// Reanimated and Worklets run on the UI thread; under Jest their official mocks stand in.
+// Spike 5 measures the real thing on the reference phone.
+jest.mock('react-native-worklets', () => jest.requireActual('react-native-worklets/lib/module/mock'));
+jest.mock('react-native-reanimated', () => jest.requireActual('react-native-reanimated/mock'));

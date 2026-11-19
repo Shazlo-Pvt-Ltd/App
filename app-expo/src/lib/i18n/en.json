@@ -43,6 +43,18 @@
     "unreachable": "Not reachable",
     "serverVersion": "Core version",
     "signInMethods": "Sign-in methods",
-    "error": "Error"
+    "error": "Error",
+    "spikes": "Device spikes (P0)",
+    "run": "Run",
+    "passed": "Passed: {{detail}}",
+    "failed": "Failed: {{detail}}",
+    "spikeGuest": "2. Guest sign-in and Core session",
+    "spikeGoogle": "2. Google sign-in and Core session",
+    "spikeAppCheck": "3. App Check token",
+    "spikeSqlcipher": "4. Encrypted database (decides Tier A or B)",
+    "spikeSwipe": "5. Swipe card (trace frame times with Perfetto)",
+    "spikeErrorStatus": "7. Core error HTTP statuses",
+    "spikeTokenRefresh": "8. Forced token refresh",
+    "swipeCard": "Drag or fling me · {{count}} flings"
   }
 }

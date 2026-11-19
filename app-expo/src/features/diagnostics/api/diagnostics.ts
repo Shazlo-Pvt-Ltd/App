@@ -9,3 +9,13 @@ export const DIAGNOSTICS_QUERY = graphql(`
     }
   }
 `);
+
+/** Spike 2: Core creates (or finds) the session row for the signed-in Firebase identity. */
+export const DIAGNOSTICS_START_SESSION = graphql(`
+  mutation DiagnosticsStartSession {
+    startSession {
+      id
+      role
+    }
+  }
+`);

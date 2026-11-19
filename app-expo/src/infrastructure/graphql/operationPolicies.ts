@@ -37,6 +37,8 @@ const DURABLE_OUTBOX: OperationPolicy = { unknownOutcomeRetry: false, maxAttempt
 export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   // startSession is idempotent (shazlo/auth/services.py).
   StartSession: SAFE_MUTATION,
+  // The diagnostics screen's copy of startSession (P0 spike 2); same server operation.
+  DiagnosticsStartSession: SAFE_MUTATION,
   // completeSignUp answers already_signed_up on a repeat, which the client treats as success.
   CompleteSignUp: SAFE_MUTATION,
   // accountDelete is not repeatable: a second call fails with account_deleted.

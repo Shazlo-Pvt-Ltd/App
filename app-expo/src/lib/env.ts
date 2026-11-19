@@ -16,6 +16,8 @@ export interface Env {
   appVersion: string;
   /** Sentry DSN, or null when crash reporting is off for this build. */
   sentryDsn: string | null;
+  /** Google OAuth web client id for Google sign-in, or null when this build has none. */
+  googleWebClientId: string | null;
 }
 
 const VARIANTS: readonly Variant[] = ['development', 'preview', 'production'];
@@ -41,6 +43,14 @@ export function parseEnv(extra: unknown, appVersion: string | undefined): Env {
   ) {
     throw new Error('Invalid sentryDsn in app config');
   }
+  const googleWebClientId = values.googleWebClientId;
+  if (
+    googleWebClientId !== undefined &&
+    googleWebClientId !== null &&
+    (typeof googleWebClientId !== 'string' || !googleWebClientId.endsWith('.apps.googleusercontent.com'))
+  ) {
+    throw new Error('Invalid googleWebClientId in app config');
+  }
   const origin = apiUrl.replace(/\/+$/, '');
   return {
     variant: variant as Variant,
@@ -48,6 +58,7 @@ export function parseEnv(extra: unknown, appVersion: string | undefined): Env {
     graphqlUrl: `${origin}/graphql`,
     appVersion: appVersion ?? '0.0.0',
     sentryDsn: typeof sentryDsn === 'string' ? sentryDsn : null,
+    googleWebClientId: typeof googleWebClientId === 'string' ? googleWebClientId : null,
   };
 }
 

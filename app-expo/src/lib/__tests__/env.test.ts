@@ -8,7 +8,15 @@ describe('parseEnv', () => {
       graphqlUrl: 'https://api.shazlo.store/graphql',
       appVersion: '4.0.0',
       sentryDsn: null,
+      googleWebClientId: null,
     });
+  });
+
+  it('accepts a Google OAuth web client id and refuses anything else', () => {
+    const base = { variant: 'production', apiUrl: 'https://api.shazlo.store' };
+    const id = '123-abc.apps.googleusercontent.com';
+    expect(parseEnv({ ...base, googleWebClientId: id }, '1').googleWebClientId).toBe(id);
+    expect(() => parseEnv({ ...base, googleWebClientId: 'not-a-client-id' }, '1')).toThrow('Invalid googleWebClientId');
   });
 
   it('accepts an https Sentry DSN and refuses anything else', () => {

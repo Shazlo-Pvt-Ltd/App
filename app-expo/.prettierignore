@@ -4,3 +4,4 @@ docs
 dist
 src/infrastructure/graphql/gql
 *.log
+coverage

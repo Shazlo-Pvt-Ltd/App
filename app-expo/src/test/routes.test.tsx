@@ -1,13 +1,27 @@
 /** Every MVP route resolves to its screen through the real Expo Router tree. Kept outside src/app, where every file is a route. */
 import { renderRouter, screen } from 'expo-router/testing-library';
+import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 
 const APP_DIR = join(__dirname, '..', 'app');
 
-// Each case mounts the whole app (router, Apollo, Sentry); the first pays the cold module load.
+function routeFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? routeFiles(path) : /\.tsx$/.test(name) ? [path] : [];
+  });
+}
+
+// Each case mounts the whole app (router, Apollo, Sentry, gestures).
 jest.setTimeout(30_000);
 
 describe('route tree', () => {
+  // On a cold cache (always, in CI) compiling the app's modules takes far longer than a render.
+  // Loading them here keeps that cost out of the per-test limit, which then measures rendering.
+  beforeAll(() => {
+    for (const file of routeFiles(APP_DIR)) jest.requireActual(file);
+  }, 300_000);
+
   it.each([
     ['/', 'Discover'],
     ['/liked', 'Liked'],

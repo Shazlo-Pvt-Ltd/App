@@ -1,6 +1,8 @@
 import { ApolloProvider } from '@apollo/client/react';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createAppServices, runStartupTasks } from '../application/bootstrap';
@@ -27,21 +29,26 @@ export default function RootLayout() {
 
   return (
     <ApolloProvider client={services.client}>
-      <SafeAreaProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="(onboarding)" />
-          <Stack.Screen name="(auth)" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="product/[id]" />
-          <Stack.Screen name="checkout" />
-          <Stack.Screen name="orders/index" />
-          <Stack.Screen name="orders/[id]" />
-          <Stack.Screen name="addresses/index" />
-          <Stack.Screen name="addresses/edit" />
-          <Stack.Screen name="settings/delete-account" />
-          <Stack.Screen name="diagnostics" />
-        </Stack>
-      </SafeAreaProvider>
+      {/* The swipe deck's gestures (section 12) need one root view above every screen. */}
+      <GestureHandlerRootView style={styles.root}>
+        <SafeAreaProvider>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="(onboarding)" />
+            <Stack.Screen name="(auth)" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="product/[id]" />
+            <Stack.Screen name="checkout" />
+            <Stack.Screen name="orders/index" />
+            <Stack.Screen name="orders/[id]" />
+            <Stack.Screen name="addresses/index" />
+            <Stack.Screen name="addresses/edit" />
+            <Stack.Screen name="settings/delete-account" />
+            <Stack.Screen name="diagnostics" />
+          </Stack>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     </ApolloProvider>
   );
 }
+
+const styles = StyleSheet.create({ root: { flex: 1 } });
