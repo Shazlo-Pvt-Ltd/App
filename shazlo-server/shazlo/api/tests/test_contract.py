@@ -89,8 +89,10 @@ ALL_STATUS_CODES = (
     "forbidden",
     "not_found",
     "invalid_transition",
+    "payload_too_large",
     "validation_error",
     "rate_limited",
+    "service_unavailable",
 )
 EXPECTED_REQUIRED = {
     "product.published": _PRODUCT,
@@ -115,7 +117,7 @@ EXPECTED_REQUIRED = {
     "order.confirmation_overdue": {"order_id", "vendor_id", "due_at"},
     "customer.deleted": {"customer_id"},
 }
-SIGNATURE_HEADERS = {"X-Service", "X-Timestamp", "X-Signature", "X-Request-Id"}
+SIGNATURE_HEADERS = {"X-Service", "X-Timestamp", "X-Nonce", "X-Signature", "X-Request-Id"}
 NEEDS_IDEMPOTENCY_KEY = {
     ("post", "/internal/v1/inventory/bulk"),
     ("post", "/internal/v1/orders/{id}/payment-collected"),
@@ -269,24 +271,32 @@ def test_only_the_dangerous_to_repeat_commands_require_an_idempotency_key() -> N
     assert needing == NEEDS_IDEMPOTENCY_KEY
 
 
-def test_every_internal_reference_in_the_description_resolves() -> None:
-    spec = load(OPENAPI)
+def _references(node: Any) -> list[str]:
+    """Every `$ref` in a parsed JSON document."""
+    if isinstance(node, dict):
+        found = [node["$ref"]] if isinstance(node.get("$ref"), str) else []
+        return found + [ref for value in node.values() for ref in _references(value)]
+    if isinstance(node, list):
+        return [ref for value in node for ref in _references(value)]
+    return []
 
-    def walk(node: Any) -> list[str]:
-        if isinstance(node, dict):
-            found = [node["$ref"]] if isinstance(node.get("$ref"), str) else []
-            return found + [ref for value in node.values() for ref in walk(value)]
-        if isinstance(node, list):
-            return [ref for value in node for ref in walk(value)]
-        return []
 
-    for ref in walk(spec):
-        if ref.startswith("#/"):
-            target: Any = spec
-            for part in ref[2:].split("/"):
-                target = target[part]  # a KeyError here names the broken reference
-        else:
-            assert (CONTRACTS / "events" / ref).exists(), f"{ref} is not a file in events/"
+@pytest.mark.parametrize(
+    "path", sorted(CONTRACTS.rglob("*.json")), ids=lambda p: p.relative_to(CONTRACTS).as_posix()
+)
+def test_every_reference_in_the_contract_resolves(path: Path) -> None:
+    """A `$ref` is read from the folder of the file that holds it: `#/components/...` points
+    inside that file, `events/envelope.schema.json` at another one. A reference that only works
+    when read from some other folder would break every tool that follows it."""
+    document = load(path)
+    for ref in _references(document):
+        file_part, _, pointer = ref.partition("#")
+        target = document
+        if file_part:
+            assert (path.parent / file_part).is_file(), f"{ref} is not a file next to {path.name}"
+            target = load(path.parent / file_part)
+        for part in filter(None, pointer.split("/")):
+            target = target[part]  # a KeyError here names the broken pointer
 
 
 def _declared_error_codes() -> list[tuple[str, str]]:
@@ -376,7 +386,7 @@ def _resolver(root: dict[str, Any]) -> Callable[[dict[str, Any]], dict[str, Any]
                         target = target[part]
                     node = target
                 else:
-                    node = load(EVENTS_DIR / ref)
+                    node = load(CONTRACTS / ref)
             elif "anyOf" in node:
                 (node,) = [n for n in node["anyOf"] if n.get("type") != "null"]
             else:

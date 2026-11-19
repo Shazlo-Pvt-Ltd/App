@@ -55,20 +55,34 @@
 
 | Code | HTTP | Owner | When |
 | --- | --- | --- | --- |
-| `unauthenticated` | 401 | both | Missing, expired or wrong-audience token, or a bad internal signature. Core adds `extra.reason`: `missing`, `expired`, `invalid`, `provider_not_allowed`, `no_account` (call `startSession`), `account_deleted`, `revoked` |
+| `unauthenticated` | 401 | both | Missing, expired or wrong-audience token, or a bad internal signature. On the customer app API core adds `extra.reason`: `missing`, `expired`, `invalid`, `provider_not_allowed`, `no_account` (call `startSession`), `account_deleted`, `revoked`. On the internal API the body is always exactly `{"message": "Unauthenticated", "extra": {"code": "unauthenticated"}}`, whatever failed (the reason goes to core's log only) |
 | `sign_in_stale` | 401 | core | A sensitive call (`completeSignUp`, `accountDelete`) with a sign-in older than 5 minutes; sign in again (for email and password, re-authenticate with the password) and retry |
 | `signup_required` | 403 | core | A guest used a customer-only operation |
 | `already_signed_up` | 409 | core | `completeSignUp` by someone who is already a customer |
 | `verification_required` | 422 | core | `completeSignUp` without a verified phone or email (an anonymous sign-in proves nothing) |
 | `email_not_verified` | 422 | core | `completeSignUp` with an email and password account whose email is not verified yet: send the verification email, and refresh the token once the link has been clicked |
 | `consent_required` | 422 | core | Terms or privacy version missing or too long |
+| `forbidden` | 403 | core | Internal API: a vendor user called an admin-only command (`deliver`, `delivery`, `payment-collected`, `refund`, `resend`) |
 | `not_found` | 404 | both | Unknown id, or not yours |
-| `validation_error` | 422 | both | Bad input; `extra.fields` lists problems |
-| `invalid_transition` | 409 | core (orders), vendor-admin (products, vendors) | Status change not allowed from the current status |
+| `validation_error` | 422 | both | Bad input; `extra.fields` lists problems. The internal API also gives `extra.problems`, a list of schema problems (section 8.5) |
+| `invalid_event` | 422 | core | An event payload that breaks a rule or limit (section 8.3); nothing is stored |
+| `unknown_event_type` | 422 | core | An event type core does not accept from the vendor-admin service |
+| `invalid_transition` | 409 | core (orders), vendor-admin (products, vendors) | Status change not allowed from the current status; internal API: `extra.from`, `extra.to` |
+| `already_decided` | 409 | core | A return was already decided the other way |
+| `not_delivered` | 409 | core | Payment collected on an order that is not delivered; `extra.status` |
+| `amount_mismatch` | 409 | core | Payment collected for an amount that is not the order total; `extra.expected` |
+| `online_payment` | 409 | core | Payment collected by hand for an online order: the payment provider records those |
+| `invalid_payment_state` | 409 | core | A payment status change that is not allowed (money only moves forward: pending to paid or failed, paid to refunded; a refunded payment is final); `extra.from`, `extra.to` |
+| `nothing_to_refund` | 409 | core | Refund for an order with no money paid |
+| `refund_too_large` | 409 | core | Refund of more than is still refundable; `extra.refundable` |
+| `refund_not_pending` | 409 | core | Completing a refund that is not pending; `extra.status` (a service rule: no internal command raises it today) |
+| `refund_sent_by_provider` | 409 | core | Completing by hand an online refund the payment provider sends (a service rule: no internal command raises it today) |
+| `refund_due` | 409 | core | Closing a returned order while paid money is still owed back (a service rule: no internal command raises it today) |
+| `conflict` | 409 | core | Two writes collided and a retry gave up (a first stock count of one variant); send it again |
 | `not_cancellable` | 409 | core | The order can no longer be cancelled by the customer |
 | `stock_unavailable` | 409 | core | Not enough available stock; `extra.lines` lists the variants |
-| `stock_below_reserved` | 409 | core | A vendor tried to set `on_hand` below what is reserved |
-| `version_conflict` | 409 | both | `expected_version` is stale (inventory set, copies) |
+| `below_reserved` | 409 | core | A vendor tried to set `on_hand` below what is reserved; `extra.reserved`. (Earlier drafts: `stock_below_reserved`) |
+| `stale_version` | 409 | both | `expected_version` is stale (inventory set, copies); core's stock answers carry `extra.version`. (Earlier drafts: `version_conflict`) |
 | `not_serviceable` | 422 | core | Pincode outside the launch area |
 | `cart_empty` | 422 | core | `orderPlace` with nothing in the cart |
 | `cart_changed` | 409 | core | A cart line's product was withdrawn or its variant removed; `extra.variantIds` lists them (they are never dropped silently) |
@@ -82,10 +96,11 @@
 | `file_too_large` | 413 | vendor-admin | Upload over the limit |
 | `unsupported_media_type` | 415 | vendor-admin | Wrong file type |
 | `rate_limited` | 429 | both | Too many requests |
-| `idempotency_conflict` | 409 | both | Same key used with a different request body |
-| `service_unavailable` | 503 | vendor-admin, core | Vendor-admin could not reach core within 3 seconds for a command, or core cannot check sign-in keys or the revocation marker for a sensitive call; safe to retry, and the app must not sign the person out |
+| `idempotency_conflict` | 409 | both | Same key used with a different request body (internal API: also from another actor) |
+| `payload_too_large` | 413 | core | Internal API: a body over 2,621,440 bytes |
+| `service_unavailable` | 503 | vendor-admin, core | Vendor-admin could not reach core within the sender's timeout for a command (the command may or may not have been done: section 8.5), or core cannot check sign-in keys or the revocation marker for a sensitive call (safe to retry, and the app must not sign the person out), or, on the internal API, core cannot reach the store that remembers nonces (nothing was done: retry with a new nonce; no `Retry-After`) |
 
-The scaffold currently turns every expected error into HTTP 400; the API layer should map `extra.code` to the statuses above `[Target change]`.
+The internal API (`/internal/v1`) already gives every code the status in this table (`shazlo-server/shazlo/api/internal/errors.py`, tested against `contracts/README.md`); a code that table does not list answers 400 there and is a gap to fix. The public REST API on core still turns every expected error into HTTP 400, and should map `extra.code` to the statuses above `[Target change]`.
 
 ## 3. App API (GraphQL, core) `[Target]`
 
@@ -360,7 +375,9 @@ Handlers answer quickly (`200`) and do the work in a job. **Only the verified Ra
 
 ## 8. Internal API and events (between the services) `[MVP]`
 
-Not public. Defined as OpenAPI and JSON Schema files in `contracts/` (owned by the portal repo, pinned copy in core). Background in `architecture.md` section 5.
+Not public. Defined as OpenAPI and JSON Schema files in `contracts/` (owned by the portal repo, pinned copy in core). Background in `architecture.md` section 5. `contracts/README.md` is the reading guide to those files and carries the same rules; if the two ever disagree, that is a mistake: tell core.
+
+**Where core is.** The sender calls core over the Docker network (`http://web:8000` in `shazlo-server/deploy/docker-compose.prod.yml`). Caddy answers `404` for `/internal/*` on the public address (`shazlo-server/deploy/Caddyfile`), so these routes are not reachable from outside. Production settings redirect plain http to https (`301`) and refuse a `Host` that is not in `DJANGO_ALLOWED_HOSTS` (`400`), both before anything below is looked at. A call to `http://web:8000` therefore has to send an allowed `Host` header and `X-Forwarded-Proto: https` (neither is signed), as the web container's healthcheck in the same compose file does; without them it gets a `301` or a `400` and never reaches the API.
 
 ### 8.1 Authentication
 
@@ -368,12 +385,13 @@ A signature has to cover everything that gives a request its meaning, and a capt
 
 | Header | Value |
 | --- | --- |
-| `X-Service` | `core` or `vendor` (the sender) |
-| `X-Timestamp` | Unix seconds, plain ASCII digits |
+| `X-Service` | The sender: `vendor` on a call from vendor-admin to core, `core` on a call from core to vendor-admin. Core refuses a call to it that says anything else. Signed |
+| `X-Timestamp` | Unix seconds, plain ASCII digits (no sign, spaces or decimals; at most 12 digits). Signed as the integer, written without leading zeros: `01731400000` is accepted and signs as `1731400000`, not as the header text |
 | `X-Nonce` | A random value made up for every attempt, retries included: 16 to 64 characters from `A-Z a-z 0-9 _ -` (for example `secrets.token_urlsafe(24)`) |
-| `X-Signature` | Lower-case hex `HMAC_SHA256(secret_for_that_direction, text)`, where `text` is defined below |
-| `X-Actor` (commands only) | `vendor_user:<id>` or `admin_user:<id>`, recorded in core's status events and audit log |
-| `Idempotency-Key` (where section 8.2 says so) | At most 100 characters, different for every command |
+| `X-Signature` | Lower-case hex `HMAC_SHA256(secret_for_that_direction, text)`, where `text` is defined below. **Which secret:** the vendor-admin service signs its calls to core with `INTERNAL_HMAC_SECRET_INBOUND` (the name on core's side, where it is the secret inbound calls are checked with) and sends `X-Service: vendor`; core signs its calls to vendor-admin with `INTERNAL_HMAC_SECRET_OUTBOUND` and sends `X-Service: core`. The two secrets differ |
+| `X-Actor` (commands only) | `vendor_user:<uuid>` or `admin_user:<uuid>`. Signed exactly as sent. Core keeps the id in the order's status history (`order_status_events.actor_id`) for every command that moves an order to a new status, and in one log line per command (`internal command <name> on <id> by <vendor or admin> <user id>`). **There is no audit-log table in core** |
+| `Idempotency-Key` (where section 8.2 says so) | At most 100 characters, **unique per command**: a retry of the same command reuses its key, a new command gets a new one. Signed trimmed the way Python's `str.strip()` trims it (leading and trailing white space, the no-break space included). A blank key counts as missing |
+| `Content-Type` | `application/json` on `POST` and `PUT`. It is not signed and core does not check it. A command with no fields of its own still sends `{}`: an empty body is `422` |
 | `X-Request-Id` | Optional trace id for following one call across both services. Core makes one when it is missing. It is **not** signed and nothing is decided by it |
 
 **The signed text.** Ten values, encoded as UTF-8 and joined by a line feed (U+000A), in this order:
@@ -381,14 +399,14 @@ A signature has to cover everything that gives a request its meaning, and a capt
 | # | Value |
 | --- | --- |
 | 1 | The literal `shazlo-internal-v2`, so the scheme can change later without being mistaken for this one |
-| 2 | `X-Timestamp` |
+| 2 | `X-Timestamp` as the integer, written without leading zeros |
 | 3 | The HTTP method, upper case |
 | 4 | The path, percent-encoded: `urllib.parse.quote(path, safe="/")` applied to the path as the server decoded it, so a line feed in a path can never look like a field boundary |
-| 5 | The query: `parse_qsl(query, keep_blank_values=True)`, the pairs ordered by name only (pairs that share a name keep their order, because for them the order is part of the meaning), written out again with `urlencode`. Empty if there is no query |
+| 5 | The query, written out again as described under "The query" below. Empty if there is no query |
 | 6 | The lower-case hex SHA-256 of the raw body (of nothing, for a request with no body) |
 | 7 | `X-Service` |
-| 8 | `X-Actor`, or empty if the header is absent |
-| 9 | `Idempotency-Key` with surrounding spaces trimmed, or empty if absent |
+| 8 | `X-Actor` exactly as sent, or empty if the header is absent |
+| 9 | `Idempotency-Key` trimmed the way Python's `str.strip()` trims it, or empty if absent |
 | 10 | `X-Nonce` |
 
 The text has no line feed at the end, and an empty value leaves an empty line. A value that holds a line feed cannot be signed: Core refuses it. In Python:
@@ -400,11 +418,21 @@ from urllib.parse import parse_qsl, quote, urlencode
 def signature(secret, timestamp, method, path, query, body, service, actor, key, nonce):
     pairs = sorted(parse_qsl(query, keep_blank_values=True), key=lambda pair: pair[0])
     text = "\n".join([
-        "shazlo-internal-v2", str(timestamp), method.upper(), quote(path, safe="/"),
-        urlencode(pairs), hashlib.sha256(body).hexdigest(), service, actor, key, nonce,
+        "shazlo-internal-v2", str(int(timestamp)), method.upper(), quote(path, safe="/"),
+        urlencode(pairs), hashlib.sha256(body).hexdigest(), service, actor, key.strip(), nonce,
     ])
     return hmac.new(secret.encode(), text.encode(), hashlib.sha256).hexdigest()
 ```
+
+**The query, in any language.** Python's `parse_qsl` and `urlencode` are shorthand for this:
+
+1. Take the raw query as sent, without the `?`, and split it at `&`. Drop empty pieces (`a=1&&b=2` has two pairs).
+2. Split each piece at its first `=` into a name and a value. A piece with no `=` has an empty value, so `flag` is signed as `flag=`.
+3. Decode both: `+` becomes a space, `%XX` becomes a byte, and the bytes are read as UTF-8. (Send well-formed escapes only.)
+4. Order the pairs by the **decoded** name, comparing code points. Pairs that share a name keep the order they were sent in, because for them the order is part of the meaning (a route that reads one value takes the last).
+5. Write each pair as `name=value` with both parts percent-encoded the way Python's `urllib.parse.quote_plus` does it: encode the text as UTF-8; the characters `A-Z a-z 0-9 _ . - ~` stay as they are; a space becomes `+`; every other byte becomes `%XX` with upper-case hex. Join the pairs with `&`.
+
+So `kind=order,inventory` is signed as `kind=order%2Cinventory`, and a name that is not ASCII sorts by its character, not by its `%XX` form.
 
 **Worked example 1, a command.** With the secret `whsec-test-0123456789` (an example, never a real one), a refund sent at `X-Timestamp: 1731400000`:
 
@@ -434,14 +462,14 @@ n7Qp2xK9mT4vB8cLzR1wYe
 
 and the signature is `fa8305b6cb3bc0d481bb7b37575c8dcc5f6e0497c3e1b5a8adb1985970aad38e`.
 
-**Worked example 2, a read.** `GET /internal/v1/versions?kind=order&cursor=abc%3D`, same secret and timestamp, no body, no actor, no key, `X-Nonce: Zk3uV9sH1qL7dN5pXa2WcM8r`. The query is written in order of name, so the text is
+**Worked example 2, a read.** `GET /internal/v1/versions?kind=order&cursor=eyJraW5kIjogIm9yZGVyIiwgImlkIjogIjliMmYwYzVlLTZmNDMtNGY1ZS05YTQ3LTBkNmY1ZjNiMWMyMSJ9`, same secret and timestamp, no body, no actor, no key, `X-Nonce: Zk3uV9sH1qL7dN5pXa2WcM8r`. (The `cursor` is a real one, the kind core hands out as `next_cursor`: URL-safe base64 of `{"kind": "order", "id": "9b2f0c5e-6f43-4f5e-9a47-0d6f5f3b1c21"}` without padding. A sender never makes one up.) The query is written in order of name, so the text is
 
 ```
 shazlo-internal-v2
 1731400000
 GET
 /internal/v1/versions
-cursor=abc%3D&kind=order
+cursor=eyJraW5kIjogIm9yZGVyIiwgImlkIjogIjliMmYwYzVlLTZmNDMtNGY1ZS05YTQ3LTBkNmY1ZjNiMWMyMSJ9&kind=order
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 vendor
 
@@ -449,11 +477,30 @@ vendor
 Zk3uV9sH1qL7dN5pXa2WcM8r
 ```
 
-(two empty lines: no actor, no key) and the signature is `d52e7cad1ae2d6b7af0da3049d38a3198644250ae3726a6d0e92dcc602bd13aa`. Both examples are tests in `shazlo/core/tests/test_signing.py`, computed with the standard library alone, so a second implementation can check itself against them.
+(two empty lines: no actor, no key) and the signature is `e2b2ba16f67a376cffb0f799a480fcbad7f274876d19a248695011d79bd4a366`.
 
-**What the receiver does, in this order.** It checks `X-Service`, the timestamp (plain digits, within 60 seconds of its own clock either way) and the shape of the nonce; then the signature, in constant time; and only then it records the nonce (Redis `SET key 1 NX EX`, kept for twice the allowed skew plus 5 seconds, 125 seconds at the default). A nonce seen before is refused, so a captured request is good once, and a forged request never uses up a nonce. Only a request that passes all of this counts against the rate limit (section 9). Every refusal is the same `401 unauthenticated` body, so a caller learns nothing about which check failed; the reason goes to the log, never the signature or the nonce. If core cannot reach the store that remembers nonces it cannot tell a replay from a first call, so it refuses with `503 service_unavailable` and does nothing.
+**Worked example 3, a query that needs writing out again.** `GET /internal/v1/ping?kind=order,inventory&zeta=1&flag&kind=a+b&%C3%A9=%C3%A9`, same secret and timestamp, no body, actor or key, `X-Nonce: Qw8rT2yU5iO1pA4sD7fG0hJ3`. It has a repeated name (`kind`, whose two pairs keep their order), a name with no `=`, a comma, a `+` and a name that is not ASCII (`é`, which sorts after `zeta` by its character, not before it by its `%C3%A9`). `ping` ignores its query, which makes it a safe place to try yours. The signed query is `flag=&kind=order%2Cinventory&kind=a+b&zeta=1&%C3%A9=%C3%A9`, so the text is
 
-**What the sender must do.** Make a new nonce for every attempt, including a retry of the same command (a retry keeps its `Idempotency-Key`, which is what makes it safe); sign the `Idempotency-Key` and `X-Actor` exactly as sent; never reuse a headers set. After a `401` do not resend the same request (its nonce may be spent; check the clock and the secret). After a `429` or a `503`, wait and send again with a new nonce. `X-Request-Id` can be left out.
+```
+shazlo-internal-v2
+1731400000
+GET
+/internal/v1/ping
+flag=&kind=order%2Cinventory&kind=a+b&zeta=1&%C3%A9=%C3%A9
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+vendor
+
+
+Qw8rT2yU5iO1pA4sD7fG0hJ3
+```
+
+and the signature is `6658f31dbdb5d6f1d1c7aa30bc1fa115b9fccd499f230a6144bd3c1f79de9f72`. All three examples are tests in `shazlo/core/tests/test_signing.py`, computed with the standard library alone, so a second implementation can check itself against them.
+
+**What the receiver does, in this order.** It checks `X-Service` (a call to core must say `vendor`; the answer is `401` whatever else is wrong). It reads the body: a body over 2,621,440 bytes (Django's `DATA_UPLOAD_MAX_MEMORY_SIZE`) is refused `413 payload_too_large` with the error body, before the signature is looked at, so nothing is learned from it. Then the timestamp (plain digits, within 60 seconds of its own clock either way) and the shape of the nonce; then the signature, in constant time; and only then it records the nonce (Redis `SET key 1 NX EX`, kept for twice the allowed skew plus 5 seconds, 125 seconds at the default). A nonce seen before is refused, so a captured request is good once, and a forged request never uses up a nonce. Only a request that passes all of this counts against the rate limit (section 9). Every refusal of those checks is the same `401 unauthenticated` body, exactly `{"message": "Unauthenticated", "extra": {"code": "unauthenticated"}}`, so a caller learns nothing about which check failed; the reason goes to the log, never the signature or the nonce. If core cannot reach the store that remembers nonces it cannot tell a replay from a first call, so it refuses with `503 service_unavailable` and does nothing.
+
+Two things happen before any of that, in the URL routing, and have no JSON error body: a path core does not serve (an unknown route, a trailing slash such as `/internal/v1/ping/`, another letter case, a variant id that is not a UUID in `PUT /inventory/{variant_id}`) answers a plain `404` page, and a verb a route does not serve answers a plain `405 Method not allowed`, without a signature check. A malformed order or return id in a route that does take one is a normal `422 validation_error`.
+
+**What the sender must do.** Make a new nonce for every attempt, including a retry of the same command (a retry keeps its `Idempotency-Key`, which is what makes it safe); sign the `Idempotency-Key` trimmed the way Python's `str.strip()` trims it and `X-Actor` exactly as sent; never reuse a headers set. Send the body signed, byte for byte. After a `401` do not resend the same request (its nonce may be spent; check the clock and the secret). What to do with every other answer is in section 8.5. `X-Request-Id` can be left out.
 
 There is one secret per direction, and production refuses to start if the two are equal (a request core sent, if captured, would otherwise be a valid request to core). Internal routes never accept user tokens and are reachable only on the Docker network (`architecture.md` section 10).
 
@@ -470,31 +517,41 @@ The other direction (`INTERNAL_HMAC_SECRET_OUTBOUND`, core to vendor-admin) rota
 
 | Method and path | Purpose | Request | Response and errors |
 | --- | --- | --- | --- |
-| `PUT /internal/v1/inventory/{variant_id}` | Set `on_hand` for one variant | `on_hand`, `expected_version` | `200 {variant_id, on_hand, reserved, available, version}`. Errors: `stock_below_reserved`, `version_conflict`, `not_found` |
-| `POST /internal/v1/inventory/bulk` | Set many | `[{variant_id, on_hand, expected_version}]` | `200` per-row results |
-| `POST /internal/v1/orders/{id}/confirm` | `placed` to `confirmed` | `vendor_id` | `200` order state. Errors: `not_found` (also wrong vendor), `invalid_transition`, `payment_pending`, `vendor_not_approved` |
+| `GET /internal/v1/ping` | A signed health check: proves the secret, the clock and the route | none | `200 {"service": "core"}` |
+| `POST /internal/v1/events` | Deliver an event (section 8.3) | the envelope | `200 {status}`. Errors: `unknown_event_type`, `invalid_event`, `validation_error` |
+| `PUT /internal/v1/inventory/{variant_id}` | Set `on_hand` for one variant | `on_hand` (0 to 100000), `expected_version` (required: the version last seen, `0` for a variant that has no stock row yet), `vendor_id` | `200 {variant_id, on_hand, reserved, available, version}`. Errors: `below_reserved {reserved}`, `stale_version {version}`, `not_found`, `conflict` |
+| `POST /internal/v1/inventory/bulk` | Set many (1 to 500 rows, a variant at most once) | `{"rows": [{variant_id, on_hand, expected_version}], "vendor_id": ...}` | `200 {"results": [...]}`, one result per row in the order sent: `{variant_id, ok: true, state}` or `{variant_id, ok: false, code, extra}`. Needs an `Idempotency-Key` |
+| `POST /internal/v1/orders/{id}/confirm` | `placed` to `confirmed` | `vendor_id` (`{}` if there is nothing else to say) | `200` order state. Errors: `not_found` (also wrong vendor), `invalid_transition`, `payment_pending`, `vendor_not_approved` |
 | `POST /internal/v1/orders/{id}/ship` | `confirmed` to `shipped` | `vendor_id`, `courier_name`, `tracking_ref` | `200`; commits the reservation |
 | `POST /internal/v1/orders/{id}/cancel` | Vendor or admin cancel | `reason`, optional `vendor_id` | `200`; releases stock; starts a refund when money was taken |
 | `POST /internal/v1/orders/{id}/deliver` | Admin: delivered | `note` | `200` |
-| `POST /internal/v1/orders/{id}/payment-collected` | Admin: cash or UPI collected | `amount_paise`, `reference` | `200`; `payment_status = paid` |
+| `POST /internal/v1/orders/{id}/payment-collected` | Admin: cash or UPI collected | `amount_paise`, `reference` | `200`; `payment_status = paid`. Needs an `Idempotency-Key` |
 | `POST /internal/v1/orders/{id}/delivery` | Admin: courier details | `courier_name`, `tracking_ref` | `200` |
-| `POST /internal/v1/orders/{id}/refund` | Admin refund | `amount_paise`, `reason` | `202`; Razorpay called for online payments |
-| `POST /internal/v1/returns/{id}/decision` | Vendor decision on a return | `decision` (`approve`, `decline`), `reason` | `200` |
-| `GET /internal/v1/versions?kind=order,inventory&cursor=` | Current versions for reconciliation | filters | `{items [{kind, id, version}], next_cursor}` |
-| `POST /internal/v1/resend` | Admin: ask core to re-emit order events (a vendor user gets `403 forbidden`; needs `X-Actor`, an `admin_user:<id>` such as the nightly job's service account, and an `Idempotency-Key`) | `kind`, `ids[]` | `202` |
+| `POST /internal/v1/orders/{id}/refund` | Admin refund | `amount_paise`, `reason` | `202 {refund_id, order_id, status, amount_paise}`: cash and UPI refunds are handed back by operations and come back `processed`; an online one is sent to the payment provider by a background job and comes back `pending`. Needs an `Idempotency-Key` |
+| `POST /internal/v1/returns/{id}/decision` | Vendor decision on a return | `decision` (`approve`, `decline`), `reason` (**required** when `decision` is `decline`: without it `422`, `fields.declineReason`), `vendor_id` | `200` |
+| `GET /internal/v1/versions?kind=order,inventory&cursor=` | Current versions for reconciliation | `kind`: a comma-separated list of `order` and `inventory`, or empty for both (not `both`); `cursor`: the previous `next_cursor`. There is **no** `limit`: a page is always 500 rows | `{items [{kind, id, version}], next_cursor}` |
+| `POST /internal/v1/resend` | **Admin only**: ask core to re-emit order events (a vendor user gets `403 forbidden`; needs `X-Actor` with an `admin_user:<id>` such as the nightly job's service account, and an `Idempotency-Key`) | `kind` (`order`), `ids[]` (1 to 200) | `202 {queued}` |
 
-Every command carries an `Idempotency-Key` where repeating would matter (refund, payment collected, stock bulk, resend); only successful answers are kept, for a week. A key belongs to one route and the id in its path (however the id is written), and to the actor who used it: the same key with another body or another `X-Actor` is `409 idempotency_conflict`, and the same command written with its keys in another order is still the same request. Every command also carries `X-Actor`; a vendor user must send its `vendor_id` and is limited to that vendor's orders and stock. Repeating a state change on an order that is already in that state returns the order with `200`. `/resend` raises each order's version by one and sends a fresh full `order.placed`. Built in Phase 6 (the routes, the idempotency table `idempotency_keys` in the `api` app, and `shazlo/api/internal/`). Timeouts: 3 seconds; on timeout vendor-admin returns `service_unavailable` to the portal and changes nothing.
+Every command carries an `Idempotency-Key` where repeating would matter (refund, payment collected, stock bulk, resend); only successful answers are kept, for a week. The key must be unique per command, and a retry of the same command reuses it. **What a key is bound to:** one route and the id in its path (however the id is written; bulk stock and resend have no id, so for them it is the route alone), and the actor. The same key with the same body from the same `X-Actor` returns the first answer and does nothing again. The same key with another body, or from another `X-Actor`, is `409 idempotency_conflict`. The same key on another route, or on another order, is a fresh key, not a conflict. "The same body" means the same JSON meaning: key order and white space do not matter; the order of the items in a list does (the same rows in another order are another body), and so does the letter case of an id. A command that does not use a key (confirm, ship, a stock count with `PUT`, ...) accepts one anyway: it is signed like any other header and ignored.
+
+Every command also carries `X-Actor`; a vendor user must send its `vendor_id` and is limited to that vendor's orders and stock, and an admin that names a `vendor_id` that does not own the order gets `404`. Repeating a state change on an order that is already in that state returns the order with `200`. `/resend` raises each order's version by one and sends a fresh full `order.placed`. Built in Phase 6 (the routes, the idempotency table `idempotency_keys` in the `api` app, and `shazlo/api/internal/`).
+
+**Bulk stock.** Each row stands alone: a row that fails does not stop the others and does not make the call fail. Another vendor's variant, and a variant that does not exist, are both reported as that row's `code: "not_found"` **inside a `200`**, never as a `404` for the call. The `200` is a successful answer, so it is stored under the `Idempotency-Key`: the same key again returns the same answer, failed rows included, and the same key with a corrected body is `409 idempotency_conflict`. To retry only the rows that failed, send **a new key** with just those rows (for `stale_version` with the `extra.version` the row reported). The rows are applied lowest variant id first whatever order they were sent in; the results come back in the order sent.
+
+**Versions.** `GET /versions` returns every order's and every stock row's current `version`, orders first and then stock, by id, 500 to a page. `kind` is a comma-separated list of `order` and `inventory` in lower case, or empty for both; if `kind` is repeated only the last one counts. Use the same `kind` on every page of one walk: a cursor remembers where in the combined list it stopped, so one used with another `kind` can skip rows or answer an empty page. A `cursor` is only ever the previous page's `next_cursor`, unchanged (`null` on the last page).
+
+**Timeouts.** 3 seconds for a command. A bulk stock call of 500 rows can take several seconds (about 10 seconds on a developer machine when none of the 500 variants exists), so give it a much longer timeout, for example 30 seconds. On a timeout vendor-admin returns `service_unavailable` to the portal; core may or may not have done the command, and section 8.5 says how to find out safely.
 
 ### 8.3 Event delivery
 
-Both services expose `POST /internal/v1/events` (same signing). Body is the envelope `{event_id, type, version, occurred_at, producer, payload}`. Response `200 {status}` where status is `accepted`, `duplicate` or `stale`. Any `5xx` or timeout makes the sender retry from its outbox with backoff (1 minute, 5 minutes, 30 minutes, 2 hours, 12 hours), then mark the row `failed` and alert.
+Both services expose `POST /internal/v1/events` (same signing). Body is the envelope `{event_id, type, version, occurred_at, producer, payload}`: `version` is the version of the event type's shape (always 1 today) and is not the entity's version, which is `payload.version`. Response `200 {status}` where status is `accepted`, `duplicate` or `stale`. Any `5xx` or timeout makes the sender retry from its outbox with backoff (1 minute, 5 minutes, 30 minutes, 2 hours, 12 hours), then mark the row `failed` and alert. A `422` (the event breaks a rule or limit in `contracts/README.md`) stores nothing, not even the inbox row: correct it and send it again under the same `event_id`. A NUL character, a NaN or infinity and nesting deeper than 8 levels are found while the envelope is read and answer `422 validation_error` (`extra.problems`); every other payload rule answers `422 invalid_event`.
 
 ### 8.4 Event catalog
 
 | Event | From to | Payload fields | Receiver action |
 | --- | --- | --- | --- |
-| `product.published`, `product.updated` | vendor-admin to core | `product_id`, `vendor_id`, `vendor_name`, `commission_bps`, `title`, `description`, `category_slug`, `category_name`, `gender`, `fabric`, `attributes`, `min_price_paise`, `max_price_paise`, `images [{url, angle, position}]`, `variants [{variant_id, size, color, price_paise, mrp_paise, is_active}]`, `returnable`, `return_window_days`, `version` | Upsert `catalog_items` (`status = approved`); create `inventory` rows for new variants (zero stock until the vendor sets it); schedule the embedding; `feed_eligible` becomes true when the embedding exists and a variant has available stock |
-| `product.unpublished` | vendor-admin to core | `product_id`, `reason` (`archived`, `back_in_review`, `rejected_after_approval`, `vendor_suspended`), `version` | `status = hidden`, `feed_eligible = false` |
+| `product.published`, `product.updated` | vendor-admin to core | `product_id`, `vendor_id`, `vendor_name`, `commission_bps`, `title`, `description`, `category_slug`, `category_name`, `gender`, `fabric`, `attributes`, `min_price_paise` (at most `max_price_paise`), `max_price_paise`, `images [{url, angle, position}]`, `variants [{variant_id, size, color, price_paise, mrp_paise, is_active}]`, `returnable`, `return_window_days`, `version` | Upsert `catalog_items` (`status = approved`); schedule the embedding; `feed_eligible` becomes true once the item has an embedding. It creates **no** `inventory` row: a variant has no stock row until its owner's first count (`PUT /internal/v1/inventory/{variant_id}` with `expected_version` `0`). A product belongs to the vendor that first published it |
+| `product.unpublished` | vendor-admin to core | `product_id`, `reason` (`archived`, `back_in_review`, `rejected_after_approval`, `vendor_suspended`), `version` | `status = hidden`, `feed_eligible = false`. For a product core has not seen yet the unpublish is remembered (a tombstone) so an older publish cannot bring the product back |
 | `vendor.status_changed` | vendor-admin to core | `vendor_id`, `status`, `version` | Hide or show that vendor's items; block checkout for a suspended vendor |
 | `vendor.commission_changed` | vendor-admin to core | `vendor_id`, `commission_bps`, `effective_from`, `version` | Update the rate used for new orders |
 | `order.placed` | core to vendor-admin | Full order snapshot: ids, vendor, customer id, name, phone, address, items, prices, totals, commission, payment method and status, timers, `version` | Insert `vendor_orders` and items; email the vendor |
@@ -503,7 +560,37 @@ Both services expose `POST /internal/v1/events` (same signing). Body is the enve
 | `order.confirmation_overdue` | core to vendor-admin | `order_id`, `vendor_id`, `due_at` | Send the reminder email |
 | `customer.deleted` | core to vendor-admin | `customer_id` | Blank name, phone and address on that customer's orders |
 
-Rules: events are add-only (adding a field is allowed; removing one needs a new `type` version); the receiver ignores an event whose `version` is not higher than the stored one (for a vendor, Core keeps one version for status events and a separate one for commission events, and once it holds a vendor's rate that rate wins over the copy inside a later `product.published`); ordering between different entities is not guaranteed and must not be assumed. The customer push notification is sent by **core** at the moment it changes an order status; it does not depend on any event.
+Rules: events are add-only (adding a field is allowed; removing one needs a new `type` version); the receiver ignores an event whose **`payload.version`** is not higher than the stored one (the envelope's `version` is the shape version and is always 1; for a vendor, Core keeps one version for status events and a separate one for commission events, and once it holds a vendor's rate that rate wins over the copy inside a later `product.published`); ordering between different entities is not guaranteed and must not be assumed. Core refuses a product event that would take over what it does not own: another vendor's product (`vendor_id` differs), an item core holds from the old catalog, a `variant_id` that another product already holds or has stock under. The customer push notification is sent by **core** at the moment it changes an order status; it does not depend on any event.
+
+### 8.5 What the sender does with each answer
+
+| Answer | What it means | What the sender does |
+| --- | --- | --- |
+| `200`, `202` | Done. A `200` for bulk stock can still hold rows with `ok: false` (section 8.2) | Nothing more. `duplicate` and `stale` for an event are successes too |
+| `401 unauthenticated` | Core refused the call: wrong secret, clock more than 60 seconds apart, a nonce used before or of the wrong shape, wrong `X-Service`, no secret configured. The same body for all of them | **This attempt is final**: do not resend the same request (its nonce may be spent). Check the clock and the secret. Once they are right, a **new** request, with a new nonce and a new timestamp, is fine |
+| `403 forbidden` | A vendor user called an admin-only command | Do not retry: the sender is wrong |
+| `403 vendor_not_approved` | The vendor is not approved | Do not retry until the vendor is approved again |
+| `404` with the error body (`not_found`) | No such order, return or variant, or not that vendor's | Do not retry |
+| `404` or `405` without the error body | A wrong URL, a trailing slash, another letter case, or a wrong verb | A bug in the sender: fix it, do not retry |
+| `409 idempotency_conflict` | The key was already used for a different request (another body, or another actor) | **Do not retry**. Use a new key only for a really new command |
+| `409 stale_version` | The stock count was not applied: the row changed since (an order reserved units, or another count came in). `extra.version` is the current version | Read again, see "A stock count that was refused or timed out" below |
+| any other `409` | The state forbids the command (`invalid_transition`, `amount_mismatch`, ...); the code and `extra` say why | Do not retry as it is; tell the person |
+| `413 payload_too_large` | The body is over 2,621,440 bytes | Final: send less (a bulk call has at most 500 rows) |
+| `422` | The request is wrong and nothing was done (`validation_error`, `invalid_event`, `unknown_event_type`) | Fix it and send it again as a new request. For an event: **under the same `event_id`**, because core stored nothing |
+| `429 rate_limited` | More than 600 calls in the current fixed 60-second window | Wait for `Retry-After`: whole seconds to the end of the window (also `extra.retry_after`), then send again with a new nonce. The refused call used up its nonce and still counted |
+| `503 service_unavailable` | Core cannot reach the store that remembers nonces and will not guess. **Nothing was done.** There is no `Retry-After` | Retry with a new nonce after a back-off, keeping the `Idempotency-Key` |
+| `500`, `502`, a timeout, a dropped connection | Unknown: the call may or may not have been done | Retry as described next |
+| `301`, `400` from Django (a plain page) | The call went to the wrong place: plain http, or a `Host` core does not know | Fix the call (the paragraph "Where core is" above) |
+
+**Retrying after a timeout.** Always with a **new nonce** and a new timestamp.
+
+- A command with an `Idempotency-Key` (bulk stock, payment collected, refund, resend): send it again with the **same** key and the same body. If the first attempt is still running, the second waits for it and returns its answer; if it is finished, the second gets its stored answer. Either way the command was done once.
+- A state change (confirm, ship, cancel, deliver, delivery details, a return decision) carries no key and needs none: repeating it on an order already in that state returns the order with `200` and changes nothing. A return decided the other way is `409 already_decided`.
+- An event: send it again, unchanged, from the outbox (section 8.3). `duplicate` means the first attempt got through.
+
+**A stock count that was refused or timed out.** `PUT /inventory/{variant_id}` carries no key. If the first attempt timed out but was applied, sending it again with the same `expected_version` answers `409 stale_version`, exactly as it does when somebody else counted in between, and core cannot say which of the two happened. What core gives you is the current `version` (in `extra.version`); `on_hand` and `reserved` come back only in the answer to a successful count, and `GET /versions` lists versions only. A count is a *set*: sending the same count again with `expected_version` set to that current version ends with the same stock whether or not the first attempt was applied (only the version goes up once more). Do that when the person's count still stands. If another person may have counted in the meantime, the screen the first count was made on is out of date: say so and let the person look again before counting. A count for a variant that has no stock row yet is sent with `expected_version` `0`; a `stale_version` with `extra.version` `0` means that no row exists, so any other `expected_version` is wrong.
+
+**The error body** is `{"message": "...", "extra": {"code": "..."}}`. For a request that is wrong, `extra` also holds one of two things: `problems`, a list of at most 20 lines such as `"body.body.amount_paise: Input should be greater than or equal to 1"` (schema checks: the type, range, length or presence of a field), or `fields`, an object keyed by a name (`vendorId`, `declineReason`, `reason`, `X-Actor`, `Idempotency-Key`, `kind`, `cursor`, ...) whose value says what is wrong (checks made by the rules). A body that is not JSON has neither. These codes carry what the sender needs next: `stale_version {version}`, `below_reserved {reserved}`, `amount_mismatch {expected}`, `refund_too_large {refundable}`, `invalid_transition {from, to}` (courier details give `from` only), `invalid_payment_state {from, to}`, `not_delivered {status}`, `refund_not_pending {status}` and `rate_limited {retry_after}`. `contracts/README.md` has the table.
 
 ## 9. Rate limits and idempotency
 
@@ -560,7 +647,7 @@ In the MVP these routes also stop trusting `user_id` from the request body (the 
 - No CSRF tokens needed for bearer-token APIs; SQLAdmin keeps its own session and CSRF protection and sits behind Cloudflare Access.
 - Presigned or signed upload URLs expire in minutes and are locked to the declared type and size.
 - Webhook bodies are verified before parsing; events are stored once.
-- Internal HMAC over the method, path, query, body, sender, actor, idempotency key and a one-time nonce (section 8.1), with a 60 second window and a different secret per direction; a replayed nonce is refused, and if the nonce store is down core refuses (503) rather than guess; `/internal/*` blocked on every public hostname and reachable only on the Docker network; commands record `X-Actor` in core's audit log.
+- Internal HMAC over the method, path, query, body, sender, actor, idempotency key and a one-time nonce (section 8.1), with a 60 second window and a different secret per direction; a replayed nonce is refused, and if the nonce store is down core refuses (503) rather than guess; `/internal/*` blocked on every public hostname and reachable only on the Docker network; a body over 2,621,440 bytes is refused (`413`) before the signature is looked at; commands record `X-Actor` in the order's status history (`order_status_events.actor_id`, for every command that moves an order) and in one log line per command. Core has no audit-log table (the `audit_log` of section 6 is in the vendor-admin database).
 - GraphQL (core): persisted queries, depth and alias limits, no introspection in production.
 - Logs never contain passwords, tokens, HMAC secrets, card or payment details, or message bodies; `X-Request-Id` is the shared trace key.
 

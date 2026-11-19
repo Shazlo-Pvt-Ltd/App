@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "envelope.schema.json",
   "title": "Event envelope",
-  "description": "Every event delivery. `version` is the version of the event TYPE's shape (add-only: adding a field keeps it, removing one needs a new type). The payload carries its own entity `version`, which the receiver compares with what it holds and ignores an older one (status `stale`).",
+  "description": "Every event delivery. `version` is the version of the event TYPE's shape (add-only: adding a field keeps it, removing one needs a new type); it is always 1 today and Core refuses any other value. The payload carries its own entity `version`, which the receiver compares with what it holds: an event whose payload `version` is not higher is ignored (status `stale`).",
   "type": "object",
   "properties": {
     "event_id": {
@@ -26,22 +26,24 @@
     },
     "version": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "description": "The version of the event type's shape, not the entity's version (that is `payload.version`). Always 1 today: Core answers any other value with 422 validation_error."
     },
     "occurred_at": {
       "type": "string",
       "format": "date-time",
-      "description": "Between the years 2000 and 2199 (UTC): a time outside that cannot be read back by Core."
+      "description": "Between the years 2000 and 2199 (UTC): a time outside that cannot be read back by Core and is refused (422 validation_error)."
     },
     "producer": {
       "enum": [
         "core",
         "vendor"
-      ]
+      ],
+      "description": "Who made the event. Core accepts `vendor` only on POST /internal/v1/events; the other event types flow from Core outwards."
     },
     "payload": {
       "type": "object",
-      "description": "At most 8 levels deep (the payload itself is level 1), no NUL character in any string or key, no NaN or infinity. A payload that breaks these is refused whole (422 invalid_event or validation_error) and can be corrected and resent under the same event_id."
+      "description": "At most 8 levels deep (the payload itself is level 1), no NUL character in any string or key, no NaN or infinity. A payload that breaks one of these is refused whole with 422 validation_error (it is found while the envelope is read); a payload that breaks any other rule or limit is refused whole with 422 invalid_event. Either way nothing is stored, and the corrected event can be sent again under the same event_id."
     }
   },
   "required": [

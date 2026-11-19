@@ -17,7 +17,7 @@
     "effective_from": {
       "type": "string",
       "format": "date-time",
-      "description": "Between the years 2000 and 2199 (UTC)."
+      "description": "Between the years 2000 and 2199 (UTC); a time outside that is refused (422 invalid_event). It is stored, but a future date is not waited for: the rate applies when the event arrives."
     },
     "version": {
       "type": "integer",

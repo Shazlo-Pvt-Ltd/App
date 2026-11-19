@@ -37,8 +37,10 @@ def _unauthenticated(request: HttpRequest, exc: AuthenticationError) -> HttpResp
 
 @internal_api.exception_handler(HttpError)
 def _http_error(request: HttpRequest, exc: HttpError) -> HttpResponse:
-    """Errors Ninja raises itself, such as a body that is not JSON (400): put them in the same
-    shape as every other answer instead of Ninja's plain {"detail": ...}."""
+    """Errors Ninja raises itself, such as a body that is not JSON (Ninja's own status is 400):
+    put them in the same shape as every other answer instead of Ninja's plain {"detail": ...}.
+    The status comes from the code, so a body that is not JSON is 422 `validation_error`, with
+    neither `problems` nor `fields`."""
     codes = {400: "validation_error", 403: "forbidden", 404: "not_found"}
     code = codes.get(exc.status_code, "error")
     body = {"message": str(exc), "extra": {"code": code}}
@@ -47,7 +49,9 @@ def _http_error(request: HttpRequest, exc: HttpError) -> HttpResponse:
 
 @internal_api.exception_handler(ValidationError)
 def _invalid_request(request: HttpRequest, exc: ValidationError) -> HttpResponse:
-    """A request that does not match its schema: Ninja's own 422 becomes the contract's 400."""
+    """A request that does not match its schema: 422 `validation_error`, with the problems (at
+    most 20, each saying where: `body.body.<field>`, `path.<name>`, `query.<name>`) in
+    `extra.problems`. Checks made by the rules instead of the schema use `extra.fields`."""
     problems = problem_lines(
         f"{'.'.join(str(part) for part in error.get('loc', ()))}: {error.get('msg', '')}"
         for error in exc.errors

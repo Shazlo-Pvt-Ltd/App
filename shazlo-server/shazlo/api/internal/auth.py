@@ -84,9 +84,11 @@ def _first_use(nonce: str) -> bool:
 
 def _body(request: HttpRequest) -> bytes:
     """The raw body the signature covers. Django refuses to read more than
-    DATA_UPLOAD_MAX_MEMORY_SIZE (2.5 MB) and raises instead; left alone that was a 500 (and a
-    stack trace in DEBUG) for anyone who could reach the door, signed or not. It is answered like
-    any other refusal, with the contract's error body, and before anything is computed."""
+    DATA_UPLOAD_MAX_MEMORY_SIZE (2,621,440 bytes) and raises instead; left alone that was a 500
+    (and a stack trace in DEBUG) for anyone who could reach the door, signed or not. It is
+    answered `413 payload_too_large` with the contract's error body, before the signature is
+    looked at but after X-Service is (a call with the wrong X-Service is a 401 whatever its
+    size)."""
     try:
         return request.body
     except RequestDataTooBig:

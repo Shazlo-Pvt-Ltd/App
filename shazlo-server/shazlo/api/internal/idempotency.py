@@ -30,8 +30,9 @@ Answer = tuple[int, dict[str, Any]]
 
 
 def sent_key(request: HttpRequest) -> str:
-    """The Idempotency-Key header as the routes read it, trimmed ("" if there is none). The
-    signature covers this exact value (shazlo.core.signing), so the door reads it here too."""
+    """The Idempotency-Key header as the routes read it, trimmed the way `str.strip()` trims it
+    ("" if there is none). The signature covers this exact value (shazlo.core.signing), so the door
+    reads it here too, and a sender signs the key trimmed the same way."""
     return request.headers.get("Idempotency-Key", "").strip()
 
 

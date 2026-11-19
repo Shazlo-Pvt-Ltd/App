@@ -40,7 +40,9 @@ class EventEnvelope(Schema):
     def _payload_can_be_stored(cls, payload: dict[str, Any]) -> dict[str, Any]:
         """Looked at here, before anything walks the payload: the answer to a payload nested a
         hundred levels deep would otherwise be a 500 when it is copied, and a NaN would be
-        changed into null without a word."""
+        changed into null without a word. A NUL character, a NaN or infinity and nesting deeper
+        than 8 levels are therefore a 422 `validation_error` (the envelope is wrong); every other
+        payload rule is `invalid_event`, from `event_receive`."""
         check_json_shape(payload, max_depth=MAX_PAYLOAD_DEPTH, name="payload")
         return payload
 
