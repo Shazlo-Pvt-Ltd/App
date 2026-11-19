@@ -4,6 +4,7 @@ Payment collected, a refund and a bulk stock count all move money or stock, and 
 service retries on a timeout, so each must be safe to receive twice (docs/05-api-design.md 8.2).
 """
 
+import json
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -13,9 +14,11 @@ from django.test import Client
 from django.utils import timezone
 
 from config.celery import app
+from shazlo.api.internal import idempotency
 from shazlo.api.models import IdempotencyKey
 from shazlo.api.tasks import IDEMPOTENCY_KEY_LIFETIME, purge_old_idempotency_keys
 from shazlo.api.tests.internal_support import ADMIN, VENDOR_USER, as_vendor, command
+from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.models import Inventory, Order, OutboxEvent, Refund
 from shazlo.orders.payments import payment_collect
 from shazlo.orders.tests.parallel import in_parallel
@@ -38,13 +41,21 @@ def refund_url(order: Order) -> str:
     return f"/internal/v1/orders/{order.pk}/refund"
 
 
-def ask_refund(client: Client, order: Order, amount: int = 1000, *, key: str | None = "k-1") -> Any:
+def ask_refund(
+    client: Client,
+    order: Order,
+    amount: int = 1000,
+    *,
+    key: str | None = "k-1",
+    actor: str = ADMIN,
+    url: str | None = None,
+) -> Any:
     return command(
         client,
         "POST",
-        refund_url(order),
+        url or refund_url(order),
         {"amount_paise": amount, "reason": "damaged"},
-        actor=ADMIN,
+        actor=actor,
         key=key,
     )
 
@@ -117,7 +128,7 @@ def test_the_answer_is_kept_with_its_status(client: Client) -> None:
     first = ask_refund(client, order)
     stored = IdempotencyKey.objects.get()
     assert (stored.status_code, stored.response) == (202, first.json())
-    assert stored.scope == refund_url(order)
+    assert stored.scope == f"internal_v1:refund:{order.pk}"
 
 
 def test_the_same_key_with_a_different_request_is_a_conflict_and_does_nothing(
@@ -146,6 +157,100 @@ def test_a_refused_command_leaves_no_trace_so_a_retry_can_succeed(client: Client
     retry = command(client, "POST", url, body, actor=ADMIN, key="same")
     assert retry.status_code == 200, retry.content
     assert retry.json()["payment_status"] == "paid"
+
+
+SPELLINGS = {
+    "upper case": str.upper,
+    "no hyphens": lambda text: text.replace("-", ""),
+    "braces": lambda text: "{" + text + "}",
+    "urn": lambda text: "urn:uuid:" + text,
+}
+
+
+@pytest.mark.parametrize("spell", SPELLINGS.values(), ids=SPELLINGS.keys())
+def test_the_same_order_spelled_differently_shares_one_key(client: Client, spell: Any) -> None:
+    """The scope is the order, not the text of the path: a retry that writes the id another way
+    must find the first answer, not refund a second time."""
+    order = collected()
+    first = ask_refund(client, order, 1000, key="same-key")
+    spelled = f"/internal/v1/orders/{spell(str(order.pk))}/refund"
+    second = ask_refund(client, order, 1000, key="same-key", url=spelled)
+    assert first.status_code == second.status_code == 202, second.content
+    assert second.json() == first.json()
+    assert Refund.objects.filter(order=order).count() == 1
+    assert IdempotencyKey.objects.count() == 1
+
+
+def test_a_key_is_bound_to_the_actor_that_used_it(client: Client) -> None:
+    """Another admin sending the very same key and body is not handed the first admin's answer,
+    and nothing is done for them: the key is taken."""
+    order = collected()
+    other_admin = f"admin_user:{uuid.uuid4()}"
+    first = ask_refund(client, order, 1000, key="shared")
+    second = ask_refund(client, order, 1000, key="shared", actor=other_admin)
+    assert first.status_code == 202
+    assert (second.status_code, code_of(second)) == (409, "idempotency_conflict")
+    assert first.json()["refund_id"] not in second.content.decode()
+    assert Refund.objects.filter(order=order).count() == 1
+
+
+def test_the_same_command_written_another_way_is_the_same_request(client: Client) -> None:
+    """The fingerprint is of what the body means, not of its bytes: another key order or other
+    spaces are a retry, not a conflict."""
+    order = collected()
+    url = refund_url(order)
+    one = b'{"amount_paise": 1000, "reason": "damaged"}'
+    two = b'{"reason":"damaged","amount_paise":1000}'
+    sent = [
+        command(client, "POST", url, json.loads(body), actor=ADMIN, key="k-ser")
+        for body in (one, two)
+    ]
+    assert [r.status_code for r in sent] == [202, 202]
+    assert sent[1].json() == sent[0].json()
+    assert Refund.objects.filter(order=order).count() == 1
+
+
+def test_a_body_that_is_not_json_still_has_a_fingerprint_of_its_own() -> None:
+    """Ninja refuses such a body before the command runs, so this does not happen in service, but
+    the fingerprint must not blow up if it ever does."""
+    actor = uuid.uuid4()
+    garbage = idempotency.fingerprint(b"this is not json", actor)
+    assert garbage == idempotency.fingerprint(b"this is not json", actor)
+    assert garbage != idempotency.fingerprint(b"this is not json!", actor)
+    assert garbage != idempotency.fingerprint(b'"this is not json"', actor)
+    assert idempotency.fingerprint(b"\xff\xfe", actor)  # not even text
+
+
+def test_the_fingerprint_depends_on_the_actor_and_on_what_the_body_means() -> None:
+    actor, other = uuid.uuid4(), uuid.uuid4()
+    body = b'{"a": 1, "b": [1, 2]}'
+    same = idempotency.fingerprint(b'{"b":[1,2],"a":1}', actor)
+    assert idempotency.fingerprint(body, actor) == same
+    assert idempotency.fingerprint(body, other) != same
+    assert idempotency.fingerprint(b'{"a":1,"b":[2,1]}', actor) != same
+
+
+@pytest.mark.parametrize("spelling", ["not-a-uuid", "", "1234"])
+def test_an_id_in_the_path_that_cannot_be_read_as_a_uuid_is_refused(spelling: str) -> None:
+    with pytest.raises(ApplicationError) as refused:
+        idempotency.target_of({"order_id": spelling})
+    assert refused.value.extra["code"] == "validation_error"
+
+
+def test_every_scope_fits_the_column_and_names_the_route_and_the_order(client: Client) -> None:
+    order = collected()
+    ask_refund(client, order)
+    product, variant_id = shop(stock=10)
+    version = Inventory.objects.get(pk=variant_id).version
+    bulk = as_vendor(
+        product.vendor_id,  # type: ignore[arg-type]
+        rows=[{"variant_id": str(variant_id), "on_hand": 4, "expected_version": version}],
+    )
+    command(client, "POST", "/internal/v1/inventory/bulk", bulk, actor=VENDOR_USER, key="b-1")
+    scopes = set(IdempotencyKey.objects.values_list("scope", flat=True))
+    assert scopes == {f"internal_v1:refund:{order.pk}", "internal_v1:set_stock_bulk"}
+    limit = IdempotencyKey._meta.get_field("scope").max_length
+    assert limit is not None and all(len(scope) <= limit for scope in scopes)
 
 
 def test_a_key_belongs_to_one_route(client: Client) -> None:
