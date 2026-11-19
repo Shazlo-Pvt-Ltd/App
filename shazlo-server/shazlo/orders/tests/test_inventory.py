@@ -100,6 +100,39 @@ def test_a_nonsense_count_is_refused(bad: int) -> None:
     assert caught.value.extra["code"] == "validation_error"
 
 
+@pytest.mark.parametrize("expected_version", [None, 0, 1, 7])
+def test_a_variant_that_does_not_exist_is_not_found_whatever_version_the_caller_expected(
+    expected_version: int | None,
+) -> None:
+    with pytest.raises(ApplicationError) as caught:
+        stock_set(uuid.uuid4(), 5, expected_version=expected_version)
+    assert caught.value.extra == {"code": "not_found"}
+
+
+def test_another_vendors_variant_is_not_found_before_the_version_is_looked_at() -> None:
+    """A variant nobody has counted yet has no row, so there is no version to compare: the owner
+    gets the first-count rule (stale_version, version 0) and nobody else learns it exists."""
+    product, variant_id = vendor_variant()
+    with pytest.raises(ApplicationError) as stranger:
+        stock_set(variant_id, 5, expected_version=9, vendor_id=uuid.uuid4())
+    assert stranger.value.extra == {"code": "not_found"}
+    with pytest.raises(ApplicationError) as owner:
+        stock_set(variant_id, 5, expected_version=9, vendor_id=product.vendor_id)
+    assert owner.value.extra == {"code": "stale_version", "version": 0}
+    assert not Inventory.objects.filter(pk=variant_id).exists()
+
+
+def test_locking_for_a_vendor_leaves_other_vendors_rows_alone() -> None:
+    mine = InventoryFactory.create(on_hand=1)
+    theirs = InventoryFactory.create(on_hand=1)
+    locks = stock_lock([mine.variant_id, theirs.variant_id], vendor_id=mine.vendor_id)
+    assert set(locks) == {str(mine.variant_id)}
+    assert set(stock_lock([mine.variant_id, theirs.variant_id])) == {
+        str(mine.variant_id),
+        str(theirs.variant_id),
+    }
+
+
 def test_the_lock_query_locks_the_rows_and_sorts_them_by_id() -> None:
     """Sorting is what keeps two orders from deadlocking. Postgres usually returns primary key
     order anyway, so a missing ORDER BY would pass every behaviour test; look at the SQL."""
