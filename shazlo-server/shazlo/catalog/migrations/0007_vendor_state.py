@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('catalog', '0004_catalogitem_embedding_failed_at'),
+        ('catalog', '0006_embedding_sweep_indexes'),
     ]
 
     operations = [

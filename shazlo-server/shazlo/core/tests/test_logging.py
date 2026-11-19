@@ -1,10 +1,14 @@
 """Logging setup in a process whose sys.stdout has been replaced (a Celery worker)."""
 
 import io
+import json
 import logging
 import sys
+from collections.abc import Iterator
+from unittest.mock import Mock
 
 import pytest
+import structlog
 from django.conf import settings
 
 from shazlo.core.observability import logging as obs_logging
@@ -50,3 +54,51 @@ def test_log_lines_go_to_the_real_stdout_not_to_a_replaced_one(
 
 def test_celery_does_not_redirect_stdout() -> None:
     assert settings.CELERY_WORKER_REDIRECT_STDOUTS is False
+
+
+@pytest.fixture
+def production_log(monkeypatch: pytest.MonkeyPatch) -> Iterator[io.StringIO]:
+    """Root logging rendered exactly as production renders it, into a buffer."""
+    monkeypatch.setattr(obs_logging, "_pid", None)
+    monkeypatch.setattr(obs_logging, "_listener", obs_logging._listener)  # restored afterwards
+    monkeypatch.setattr(obs_logging.logging.handlers, "QueueListener", Mock())
+    root = logging.getLogger()
+    saved_handlers, saved_level = root.handlers[:], root.level
+    saved_structlog = structlog.get_config()
+    obs_logging.setup_logging("INFO")
+    formatter = root.handlers[0].formatter
+    root.handlers = saved_handlers
+    root.setLevel(saved_level)
+    structlog.configure(**saved_structlog)
+
+    buffer = io.StringIO()
+    handler = logging.StreamHandler(buffer)
+    handler.setFormatter(formatter)
+    root.addHandler(handler)
+    try:
+        yield buffer
+    finally:
+        root.removeHandler(handler)
+
+
+def test_a_logged_exception_keeps_its_traceback_but_not_the_frames_local_variables(
+    production_log: io.StringIO,
+) -> None:
+    """structlog's dict_tracebacks wrote every frame's locals: the embedding client's request
+    headers put the bearer token in the logs (found by the security review after #68)."""
+
+    def call_the_service() -> None:
+        headers = {"Authorization": "Bearer sk-live-must-not-be-logged"}
+        raise RuntimeError(f"service said no ({len(headers)} header)")
+
+    try:
+        call_the_service()
+    except RuntimeError:
+        logging.getLogger("shazlo.test").exception("call failed")
+    (line,) = production_log.getvalue().splitlines()
+    assert "sk-live-must-not-be-logged" not in line
+    record = json.loads(line)
+    (exception,) = record["exception"]
+    assert exception["exc_type"] == "RuntimeError"
+    assert exception["exc_value"] == "service said no (1 header)"
+    assert any(frame["name"] == "call_the_service" for frame in exception["frames"])

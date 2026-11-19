@@ -24,6 +24,45 @@ updates:
       - dependency-name: python
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
+  # app/: the React Native app, tested by app-ci (release bundle, lint, npm audit). app-ci does
+  # not build the native apps, so build Android and iOS before merging an update to a package
+  # with native code (react-native-*, @react-native-firebase/*, ...).
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    # A new release waits a week before it is proposed, long enough for most hijacked or broken
+    # npm releases to be pulled. Security updates for open alerts are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      # React Native and the packages released with it (pinned to the same version) move
+      # together. Only patch releases come here: see the ignore list below.
+      react-native:
+        patterns: ["react-native", "@react-native/*", "@react-native-community/cli*"]
+        update-types: [patch]
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    # GitHub applies ignore rules to security updates as well: Dependabot opens no pull request
+    # for these packages, version or security. The Dependabot alert still shows, and app-ci's
+    # npm-audit job fails on any new high or critical advisory: fix those by hand.
+    ignore:
+      # A React Native minor (0.80 -> 0.81) is an upgrade, done by hand with the upgrade helper:
+      # react-native, the @react-native/* packages, the CLI, React and the native project files
+      # change together.
+      - dependency-name: react-native
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "@react-native/*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "@react-native-community/cli*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # No React updates at all, not even patches: React Native's renderer refuses to start with
+      # any React but the exact version it was built for (19.1.0 for 0.80), and the bundle still
+      # builds. app-ci's "React is the version React Native requires" step checks it.
+      - dependency-name: react
+      - dependency-name: react-test-renderer
+
   # The pinned action commits in .github/workflows.
   - package-ecosystem: github-actions
     directory: /

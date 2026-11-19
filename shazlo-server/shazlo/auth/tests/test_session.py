@@ -200,9 +200,14 @@ def test_the_floor_is_rounded_up_so_a_token_from_the_same_second_is_caught(
     firebase: FirebaseKit,
 ) -> None:
     uid = new_uid()
+    before = time.time()
     revoke_tokens_issued_before_now(uid)
+    after = time.time()
     floor = float(stored(state(), f"auth:floor:{uid}") or 0)
-    assert floor > time.time()  # whole-second token times can never reach it
+    # Above the moment of revoking, so a token stamped with that same whole second is refused,
+    # and no later than the next whole second. (Comparing with the clock after the call failed
+    # whenever a slow machine crossed into the next second in between.)
+    assert before < floor <= int(after) + 1
 
 
 def test_a_damaged_floor_value_refuses_the_token_instead_of_guessing(

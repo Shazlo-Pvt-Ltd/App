@@ -2,6 +2,8 @@
 
 import math
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import httpx
@@ -182,15 +184,17 @@ class TestRealClient:
     def answer(
         monkeypatch: pytest.MonkeyPatch, response: httpx.Response | Exception
     ) -> dict[str, Any]:
+        """Make the service's answer `response`; returns what the client sent."""
         seen: dict[str, Any] = {}
 
-        def post(url: str, **kwargs: Any) -> httpx.Response:
-            seen.update(url=url, **kwargs)
+        @contextmanager
+        def stream(method: str, url: str, **kwargs: Any) -> Iterator[httpx.Response]:
+            seen.update(method=method, url=url, **kwargs)
             if isinstance(response, Exception):
                 raise response
-            return response
+            yield response
 
-        monkeypatch.setattr(modal.httpx, "post", post)
+        monkeypatch.setattr(modal.httpx, "stream", stream)
         return seen
 
     def test_a_good_answer_is_returned_and_the_photo_goes_in_the_query_string(
@@ -199,7 +203,7 @@ class TestRealClient:
         good = httpx.Response(200, json={"embedding": unit_vector(3)})
         seen = self.answer(monkeypatch, good)
         assert embed_image("https://img.test/a.jpg") == unit_vector(3)
-        assert seen["url"] == "https://modal.test/embed"
+        assert (seen["method"], seen["url"]) == ("POST", "https://modal.test/embed")
         assert seen["params"] == {"image_url": "https://img.test/a.jpg"}
         assert "json" not in seen and "data" not in seen  # the live service reads no body
         assert seen["timeout"] == modal.TIMEOUT_SECONDS
@@ -209,7 +213,10 @@ class TestRealClient:
     ) -> None:
         seen = self.answer(monkeypatch, httpx.Response(200, json={"embedding": unit_vector(3)}))
         embed_image("https://img.test/a.jpg")
-        assert seen["headers"] == {"Authorization": "Bearer secret-token"}
+        assert seen["headers"] == {
+            "Accept-Encoding": "identity",
+            "Authorization": "Bearer secret-token",
+        }
 
     def test_no_authorization_header_is_sent_when_there_is_no_token(
         self, monkeypatch: pytest.MonkeyPatch, settings: Any
@@ -217,7 +224,7 @@ class TestRealClient:
         settings.MODAL_TOKEN = ""
         seen = self.answer(monkeypatch, httpx.Response(200, json={"embedding": unit_vector(3)}))
         embed_image("https://img.test/a.jpg")
-        assert seen["headers"] == {}
+        assert seen["headers"] == {"Accept-Encoding": "identity"}
 
     def test_the_timeout_leaves_room_for_a_cold_start(self) -> None:
         assert modal.TIMEOUT_SECONDS >= 30  # a cold start took 10 s on the live service
@@ -235,22 +242,39 @@ class TestRealClient:
         with pytest.raises(EmbeddingUnavailable):
             embed_image("https://img.test/a.jpg")
 
+    @pytest.mark.parametrize("status", [401, 403, 404, 405, 408, 410])
+    def test_a_status_about_the_service_and_not_the_photo_is_worth_retrying(
+        self, monkeypatch: pytest.MonkeyPatch, status: int
+    ) -> None:
+        """No key, a wrong MODAL_EMBED_URL, a stopped app, a timeout: none is the photo's fault."""
+        self.answer(monkeypatch, httpx.Response(status))
+        with pytest.raises(EmbeddingUnavailable):
+            embed_image("https://img.test/a.jpg")
+
+    @pytest.mark.parametrize("status", [400, 414, 422])  # 414: the photo's URL is too long
+    def test_a_request_the_service_refuses_is_rejected(
+        self, monkeypatch: pytest.MonkeyPatch, status: int
+    ) -> None:
+        self.answer(monkeypatch, httpx.Response(status))
+        with pytest.raises(EmbeddingRejected):
+            embed_image("https://img.test/a.jpg")
+
     @pytest.mark.parametrize(
         "response",
         [
-            httpx.Response(404),
-            httpx.Response(422),
             httpx.Response(200, json={"embedding": [0.1, 0.2]}),  # wrong length
             httpx.Response(200, json={"nope": 1}),
             httpx.Response(200, json={"embedding": ["a"] * 512}),
             httpx.Response(200, content=b"not json"),
+            httpx.Response(302, headers={"location": "https://modal.test/embed/"}),
         ],
     )
-    def test_an_answer_that_will_never_improve_is_rejected(
+    def test_an_answer_that_breaks_the_contract_is_the_service_s_fault_not_the_photo_s(
         self, monkeypatch: pytest.MonkeyPatch, response: httpx.Response
     ) -> None:
+        """A wrong URL, a proxy's error page or a bad model deploy: retried, the photo not held."""
         self.answer(monkeypatch, response)
-        with pytest.raises(EmbeddingRejected):
+        with pytest.raises(EmbeddingUnavailable):
             embed_image("https://img.test/a.jpg")
 
     # The live service reports failures as HTTP 200 and a list: [{"error": "..."}, code].

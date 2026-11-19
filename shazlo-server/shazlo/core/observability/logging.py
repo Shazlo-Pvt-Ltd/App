@@ -7,6 +7,7 @@ from collections.abc import MutableMapping
 from typing import Any
 
 import structlog
+import structlog.tracebacks
 from opentelemetry import trace
 
 REDACT = frozenset({"phone", "address", "email", "token", "password", "razorpay_signature"})
@@ -28,6 +29,13 @@ def _redact(_: Any, __: str, event: MutableMapping[str, Any]) -> MutableMapping[
         event[key] = "[redacted]"
     return event
 
+
+# Tracebacks as structured data, but without each frame's local variables (structlog's
+# dict_tracebacks includes them): locals hold bearer tokens, request headers, phone numbers and
+# addresses, and _redact only sees the top-level keys of the event.
+EXCEPTIONS_WITHOUT_LOCALS = structlog.processors.ExceptionRenderer(
+    structlog.tracebacks.ExceptionDictTransformer(show_locals=False)
+)
 
 SHARED: list[structlog.typing.Processor] = [
     structlog.contextvars.merge_contextvars,
@@ -57,7 +65,7 @@ def setup_logging(level: str = "INFO") -> None:
             foreign_pre_chain=SHARED,  # django/celery/gunicorn records get the same shape
             processors=[
                 structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-                structlog.processors.dict_tracebacks,
+                EXCEPTIONS_WITHOUT_LOCALS,
                 structlog.processors.JSONRenderer(),
             ],
         )

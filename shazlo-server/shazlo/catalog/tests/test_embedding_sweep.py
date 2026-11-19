@@ -70,11 +70,19 @@ def test_it_leaves_a_product_whose_own_event_is_still_working() -> None:
     assert str(fresh.pk) not in found()
 
 
-def test_asking_twice_finds_the_same_products_and_changes_nothing() -> None:
+def test_looking_twice_finds_the_same_products_and_changes_nothing() -> None:
     item = product()
-    assert found() == found() == {str(item.pk)}
+    now = timezone.now()
+    first = [i.pk for i in embedding_candidates(now, 100)]
+    assert first == [i.pk for i in embedding_candidates(now, 100)] == [item.pk]
     item.refresh_from_db()
-    assert item.embedding_failed_at is None
+    assert (item.embedding_failed_at, item.embedding_queued_at) == (None, None)
+
+
+def test_a_second_run_leaves_what_the_first_queued_to_its_job() -> None:
+    item = product()
+    assert found() == {str(item.pk)}
+    assert found() == set()
 
 
 def test_it_takes_the_oldest_first_and_no_more_than_the_limit() -> None:
@@ -82,7 +90,7 @@ def test_it_takes_the_oldest_first_and_no_more_than_the_limit() -> None:
     oldest = product(age=timedelta(hours=5))
     middle = product(age=timedelta(hours=3))
     assert found(limit=2) == {str(oldest.pk), str(middle.pk)}
-    assert str(newest.pk) not in found(limit=2)
+    assert found(limit=2) == {str(newest.pk)}  # the next run takes the rest
 
 
 # --- vectors made by the stand-in or an older model ---------------------------------------
@@ -92,9 +100,8 @@ def test_with_the_real_service_on_a_stand_in_vector_is_due_a_redo(settings: Any)
     settings.USE_MODAL = True
     fake = embedded("stand-in")
     old_model = embedded("clip-v0")
-    current = embedded("clip-v1")
+    embedded("clip-v1")  # current: left alone
     assert found() == {str(fake.pk), str(old_model.pk)}
-    assert str(current.pk) not in found()
 
 
 def test_with_the_service_off_nothing_is_redone(settings: Any) -> None:

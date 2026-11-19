@@ -49,7 +49,7 @@ WEB_CONCURRENCY=2
 # Production requires the real embedding model to be configured. The database is empty, so
 # nothing is ever sent to this address.
 USE_MODAL=true
-MODAL_EMBED_URL=http://127.0.0.1:9/never-called
+MODAL_EMBED_URL=https://127.0.0.1:9/never-called
 EOF
 
 cat >"$work/docker-compose.smoke.yml" <<'EOF'

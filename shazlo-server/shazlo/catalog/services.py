@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from shazlo.catalog.models import CatalogItem, ProductEmbedding
-from shazlo.catalog.selectors import embedding_candidates
+from shazlo.catalog.selectors import embedding_candidates, no_job_running
 from shazlo.integrations.modal import current_model_version, embed_image
 
 logger = logging.getLogger(__name__)
@@ -19,7 +19,11 @@ SWEEP_BATCH = 100  # most products one sweep run queues; the next run takes the 
 
 
 def embedding_store(product_id: uuid.UUID) -> bool:
-    """Embed the product's first photo and let the product into the feed. True if stored.
+    """Embed the product's first photo and let the product into the feed.
+
+    True if the product now has an embedding of its current photo from the current model.
+    If it already had one (a second job for the same product, or a product republished with
+    the photo it had), the service is not called again.
 
     The slow call to the embedding service happens outside any transaction. Afterwards we lock
     the item and check the world did not move while we waited: if the product was hidden, or
@@ -31,7 +35,11 @@ def embedding_store(product_id: uuid.UUID) -> bool:
     url = _first_image_url(item)
     if item is None or not url:
         return False
-    vector = embed_image(url)
+    version = current_model_version()
+    up_to_date = ProductEmbedding.objects.filter(
+        product_id=product_id, model_version=version, source_image_url=url
+    ).exists()
+    vector = None if up_to_date else embed_image(url)
     with transaction.atomic():
         locked = CatalogItem.objects.select_for_update().filter(pk=product_id).first()
         if (
@@ -41,14 +49,13 @@ def embedding_store(product_id: uuid.UUID) -> bool:
         ):
             logger.info("embedding for %s discarded: the product changed meanwhile", product_id)
             return False
-        ProductEmbedding.objects.update_or_create(
-            product=locked,
-            defaults={
-                "embedding": vector,
-                "model_version": current_model_version(),
-                "source_image_url": url,
-            },
-        )
+        if vector is not None:
+            ProductEmbedding.objects.update_or_create(
+                product=locked,
+                defaults={"embedding": vector, "model_version": version, "source_image_url": url},
+            )
+        elif locked.feed_eligible and locked.embedding_failed_at is None:
+            return True  # nothing to change
         locked.feed_eligible = True
         locked.embedding_failed_at = None
         locked.save(update_fields=["feed_eligible", "embedding_failed_at", "updated_at"])
@@ -60,8 +67,18 @@ def embedding_failure_record(product_id: uuid.UUID, when: datetime | None = None
     CatalogItem.objects.filter(pk=product_id).update(embedding_failed_at=when or timezone.now())
 
 
+def embedding_job_started(product_id: uuid.UUID, when: datetime | None = None) -> None:
+    """Note that a job for this product is queued or running, so the sweep does not start another
+    one while it retries (see EMBEDDING_JOB_WINDOW). Leaves updated_at alone."""
+    CatalogItem.objects.filter(pk=product_id).update(embedding_queued_at=when or timezone.now())
+
+
 def embeddings_requeue(
-    enqueue: Callable[[str], object], limit: int = SWEEP_BATCH, now: datetime | None = None
+    enqueue: Callable[[str], object],
+    limit: int = SWEEP_BATCH,
+    now: datetime | None = None,
+    *,
+    queue_jobs: bool = True,
 ) -> int:
     """Hand every product that needs an embedding to `enqueue`, up to `limit`. Returns how many.
 
@@ -69,25 +86,51 @@ def embeddings_requeue(
     broker is wiped), and a product with no embedding never reaches the feed. The sweep finds
     those, and also the ones whose vector came from the stand-in or an older model. A product
     with no usable photo is marked as failed instead of queued, so it is not found again at once.
+
+    With `queue_jobs` (the sweep), each product is claimed before it is handed over: marked as
+    queued, but only if no job is running for it, in one conditional update. A second sweep run
+    at the same moment then cannot queue it again, and the next runs leave it to its job. If
+    `enqueue` fails (the broker is down) the claim is taken back. Without it (`enqueue` does the
+    work right here, `embed_missing --inline`), products with a job queued are included too, since
+    that job may be stuck in a queue no worker reads, and nothing is marked.
     """
     now = now or timezone.now()
-    queued = 0
-    for item in embedding_candidates(now, limit):
+    handed = 0
+    for item in embedding_candidates(now, limit, include_queued=not queue_jobs):
         if not _first_image_url(item):
             embedding_failure_record(item.pk, now)
             continue
-        enqueue(str(item.pk))
-        queued += 1
-    return queued
+        if queue_jobs:
+            mine = CatalogItem.objects.filter(no_job_running(now), pk=item.pk)
+            if not mine.update(embedding_queued_at=now):
+                continue  # another run claimed it after we looked
+        try:
+            enqueue(str(item.pk))
+        except Exception:
+            if queue_jobs:
+                CatalogItem.objects.filter(pk=item.pk, embedding_queued_at=now).update(
+                    embedding_queued_at=None
+                )
+            raise
+        handed += 1
+    return handed
 
 
 def _first_image_url(item: CatalogItem | None) -> str:
-    """The URL of the image with the lowest position, or "" if there is none."""
-    if item is None:
+    """The URL of the product's first photo, or "" if there is none.
+
+    The same photo the API shows first (`images_of` in catalog/graphql.py): the lowest
+    position, a missing or non-whole-number position counting as the image's place in the list,
+    and the earlier entry winning a tie. Never raises, whatever shape the JSON has.
+    """
+    if item is None or not isinstance(item.images, list):
         return ""
-    urls = [
-        (image.get("position", 0), image["url"])
-        for image in item.images
-        if isinstance(image, dict) and isinstance(image.get("url"), str) and image["url"]
-    ]
-    return min(urls)[1] if urls else ""
+    first: tuple[int, str] | None = None
+    for index, image in enumerate(item.images):
+        if not isinstance(image, dict) or not isinstance(image.get("url"), str) or not image["url"]:
+            continue
+        number = image.get("position")
+        position = number if isinstance(number, int) else index
+        if first is None or position < first[0]:
+            first = (position, image["url"])
+    return first[1] if first else ""
