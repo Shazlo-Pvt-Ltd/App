@@ -5,6 +5,7 @@ service retries on a timeout, so each must be safe to receive twice (docs/05-api
 """
 
 import json
+import logging
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -17,7 +18,7 @@ from config.celery import app
 from shazlo.api.internal import idempotency
 from shazlo.api.models import IdempotencyKey
 from shazlo.api.tasks import IDEMPOTENCY_KEY_LIFETIME, purge_old_idempotency_keys
-from shazlo.api.tests.internal_support import ADMIN, VENDOR_USER, as_vendor, command
+from shazlo.api.tests.internal_support import ADMIN, ADMIN_ID, VENDOR_USER, as_vendor, command
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.models import Inventory, Order, OutboxEvent, Refund
 from shazlo.orders.payments import payment_collect
@@ -25,6 +26,8 @@ from shazlo.orders.tests.parallel import in_parallel
 from shazlo.orders.tests.support import delivered_order, make_serviceable, shop
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("internal_secret")]
+
+RESEND = "/internal/v1/resend"
 
 
 @pytest.fixture(autouse=True)
@@ -88,6 +91,9 @@ def _needs_a_key() -> dict[str, Any]:
                 rows=[{"variant_id": str(uuid.uuid4()), "on_hand": 1, "expected_version": 0}],
             ),
             actor=VENDOR_USER,
+        ),
+        "resend": lambda c, o: command(
+            c, "POST", RESEND, {"kind": "order", "ids": [str(o.pk)]}, actor=ADMIN
         ),
     }
 
@@ -251,6 +257,74 @@ def test_every_scope_fits_the_column_and_names_the_route_and_the_order(client: C
     assert scopes == {f"internal_v1:refund:{order.pk}", "internal_v1:set_stock_bulk"}
     limit = IdempotencyKey._meta.get_field("scope").max_length
     assert limit is not None and all(len(scope) <= limit for scope in scopes)
+
+
+# --- resend: it changes versions and writes events, so it is a command like the others ---------
+
+
+def resend(
+    client: Client, order: Order, *, actor: str | None = ADMIN, key: str | None = "r-1"
+) -> Any:
+    return command(
+        client, "POST", RESEND, {"kind": "order", "ids": [str(order.pk)]}, actor=actor, key=key
+    )
+
+
+def version_of(order: Order) -> int:
+    return Order.objects.get(pk=order.pk).version
+
+
+def test_resend_needs_an_actor(client: Client) -> None:
+    order = collected()
+    before = version_of(order)
+    response = resend(client, order, actor=None)
+    assert (response.status_code, code_of(response)) == (422, "validation_error")
+    assert "X-Actor" in response.json()["extra"]["fields"]
+    assert version_of(order) == before
+
+
+@pytest.mark.parametrize("actor", [ADMIN, VENDOR_USER])
+def test_resend_accepts_either_kind_of_actor(client: Client, actor: str) -> None:
+    response = resend(client, collected(), actor=actor)
+    assert (response.status_code, response.json()) == (202, {"queued": 1})
+
+
+def test_a_repeated_resend_bumps_the_version_and_writes_events_once(client: Client) -> None:
+    order = collected()
+    before = version_of(order)
+    rows = OutboxEvent.objects.filter(aggregate_id=order.pk, type="order.placed")
+    rows_before = rows.count()
+
+    first, again = resend(client, order), resend(client, order)
+    assert first.status_code == again.status_code == 202
+    assert again.json() == first.json() == {"queued": 1}
+    assert version_of(order) == before + 1
+    assert rows.count() == rows_before + 1
+
+
+def test_a_resend_with_another_list_under_the_same_key_is_a_conflict(client: Client) -> None:
+    first, second = collected(), collected()
+    resend(client, first, key="r-2")
+    clash = resend(client, second, key="r-2")
+    assert (clash.status_code, code_of(clash)) == (409, "idempotency_conflict")
+    assert version_of(second) == second.version
+
+
+def test_a_resend_is_logged_with_who_asked(
+    client: Client, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    resend(client, collected(), actor=ADMIN)
+    assert f"internal command resend on 1 orders by admin {ADMIN_ID}" in caplog.text
+
+
+def test_a_command_still_gives_the_same_answer_when_the_key_is_used_again(client: Client) -> None:
+    """The stored answer keeps its status: a resend is 202 the first time and every time."""
+    order = collected()
+    resend(client, order, key="r-3")
+    stored = IdempotencyKey.objects.get(key="r-3")
+    assert (stored.status_code, stored.response) == (202, {"queued": 1})
+    assert stored.scope == "internal_v1:resend"
 
 
 def test_a_key_belongs_to_one_route(client: Client) -> None:

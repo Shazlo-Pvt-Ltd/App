@@ -1,5 +1,6 @@
 """The signed internal API: who is let in, what a refusal looks like, and the rate limit."""
 
+import json
 import logging
 import time
 from typing import Any
@@ -12,11 +13,13 @@ from shazlo.api.internal import auth
 from shazlo.api.internal.errors import status_for
 from shazlo.api.tests.internal_support import (
     ADMIN,
+    CONTRACT,
     PREVIOUS_SECRET,
     SECRET,
     fresh_nonce,
     signed_headers,
 )
+from shazlo.core import signing
 from shazlo.core.rate_limit import Rule
 
 PING = "/internal/v1/ping"
@@ -246,6 +249,52 @@ def test_the_previous_secret_alone_opens_nothing_when_the_current_one_is_missing
     settings.INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS = PREVIOUS_SECRET
     old = signed_headers(BODY, method="POST", path=ROUTE, secret=PREVIOUS_SECRET)
     assert not lets_in(build("POST", ROUTE, BODY, old))
+
+
+# --- the contract says what the door does -----------------------------------------------------
+
+
+def contract_parameters() -> dict[str, dict[str, Any]]:
+    spec = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    return dict(spec["components"]["parameters"])
+
+
+def operations() -> list[dict[str, Any]]:
+    spec = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    return [op for item in spec["paths"].values() for op in item.values()]
+
+
+def names_on(operation: dict[str, Any]) -> set[str]:
+    known = contract_parameters()
+    return {
+        known[p["$ref"].rsplit("/", 1)[1]]["name"] if "$ref" in p else p["name"]
+        for p in operation["parameters"]
+    }
+
+
+def test_the_contract_makes_the_nonce_required_on_every_route_and_gives_its_shape() -> None:
+    nonce = contract_parameters()["XNonce"]
+    assert (nonce["name"], nonce["in"], nonce["required"]) == ("X-Nonce", "header", True)
+    assert nonce["schema"]["pattern"] == f"^{signing.NONCE_PATTERN}$"
+    assert all("X-Nonce" in names_on(operation) for operation in operations())
+
+
+def test_the_contract_says_the_request_id_is_an_optional_trace_id() -> None:
+    request_id = contract_parameters()["XRequestId"]
+    assert request_id["required"] is False
+    assert "not signed" in request_id["description"]
+    assert all("X-Request-Id" in names_on(operation) for operation in operations())
+
+
+def test_the_contract_names_the_signed_text() -> None:
+    description = contract_parameters()["XSignature"]["description"]
+    assert signing.SCHEME in description
+
+
+def test_resend_is_described_as_a_command_with_an_actor_and_a_key() -> None:
+    spec = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    names = names_on(spec["paths"]["/internal/v1/resend"]["post"])
+    assert {"X-Actor", "Idempotency-Key"} <= names
 
 
 # --- the rate limit ---------------------------------------------------------------------------

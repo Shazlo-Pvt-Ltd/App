@@ -51,7 +51,7 @@ My defaults (change any with one line):
 | # | Commit | Contents | You review |
 | --- | --- | --- | --- |
 | 0 | Plan | This document; stray dependency line reverted | The plan and the defaults |
-| 1 | Contract and signing | `contracts/` rewritten to match Core's real codes; pure signing module with golden vectors; internal API shell, auth, error mapping, rate limit; contract self-test | Contract shapes, security of the check |
+| 1 | Contract and signing | `contracts/` rewritten to match Core's real codes; pure signing module (the signature covers the method, path, query, body hash, sender, actor, idempotency key and a one-time nonce, which Core remembers in redis-state and refuses a second time) with a worked example as a test; optional previous secret for rotation; internal API shell, auth, error mapping, rate limit; contract self-test | Contract shapes, security of the check |
 | 2 | Inbound events | `POST /internal/v1/events`; `VendorState` and the `vendor.*` events; `vendor_not_approved` in feed, cart, checkout, confirm | Event rules |
 | 3 | Commands | Every command in section 8.2; `IdempotencyKey` and cleanup; `X-Actor`; delivery details; versions; resend | Transitions over HTTP |
 | 4 | Outbox publisher | Outbox migration; vendor-admin client; publisher with ordering, claim and backoff; emitter fixes; `customer.deleted` | Delivery guarantees |

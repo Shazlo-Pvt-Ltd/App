@@ -364,17 +364,107 @@ Not public. Defined as OpenAPI and JSON Schema files in `contracts/` (owned by t
 
 ### 8.1 Authentication
 
-Every internal request and event delivery carries:
+A signature has to cover everything that gives a request its meaning, and a captured request must not work twice. Every internal request and event delivery carries:
 
 | Header | Value |
 | --- | --- |
 | `X-Service` | `core` or `vendor` (the sender) |
-| `X-Timestamp` | Unix seconds |
-| `X-Signature` | Hex `HMAC_SHA256(secret_for_that_direction, timestamp + "." + raw body)` |
-| `X-Request-Id` | The original request id, for tracing across both services |
+| `X-Timestamp` | Unix seconds, plain ASCII digits |
+| `X-Nonce` | A random value made up for every attempt, retries included: 16 to 64 characters from `A-Z a-z 0-9 _ -` (for example `secrets.token_urlsafe(24)`) |
+| `X-Signature` | Lower-case hex `HMAC_SHA256(secret_for_that_direction, text)`, where `text` is defined below |
 | `X-Actor` (commands only) | `vendor_user:<id>` or `admin_user:<id>`, recorded in core's status events and audit log |
+| `Idempotency-Key` (where section 8.2 says so) | At most 100 characters, different for every command |
+| `X-Request-Id` | Optional trace id for following one call across both services. Core makes one when it is missing. It is **not** signed and nothing is decided by it |
 
-The receiver rejects a timestamp more than 60 seconds old or a bad signature with `401 unauthenticated`. There is one secret per direction. Internal routes never accept user tokens and are reachable only on the Docker network (`architecture.md` section 10).
+**The signed text.** Ten values, encoded as UTF-8 and joined by a line feed (U+000A), in this order:
+
+| # | Value |
+| --- | --- |
+| 1 | The literal `shazlo-internal-v2`, so the scheme can change later without being mistaken for this one |
+| 2 | `X-Timestamp` |
+| 3 | The HTTP method, upper case |
+| 4 | The path, percent-encoded: `urllib.parse.quote(path, safe="/")` applied to the path as the server decoded it, so a line feed in a path can never look like a field boundary |
+| 5 | The query: `parse_qsl(query, keep_blank_values=True)`, the pairs ordered by name only (pairs that share a name keep their order, because for them the order is part of the meaning), written out again with `urlencode`. Empty if there is no query |
+| 6 | The lower-case hex SHA-256 of the raw body (of nothing, for a request with no body) |
+| 7 | `X-Service` |
+| 8 | `X-Actor`, or empty if the header is absent |
+| 9 | `Idempotency-Key` with surrounding spaces trimmed, or empty if absent |
+| 10 | `X-Nonce` |
+
+The text has no line feed at the end, and an empty value leaves an empty line. A value that holds a line feed cannot be signed: Core refuses it. In Python:
+
+```python
+import hashlib, hmac
+from urllib.parse import parse_qsl, quote, urlencode
+
+def signature(secret, timestamp, method, path, query, body, service, actor, key, nonce):
+    pairs = sorted(parse_qsl(query, keep_blank_values=True), key=lambda pair: pair[0])
+    text = "\n".join([
+        "shazlo-internal-v2", str(timestamp), method.upper(), quote(path, safe="/"),
+        urlencode(pairs), hashlib.sha256(body).hexdigest(), service, actor, key, nonce,
+    ])
+    return hmac.new(secret.encode(), text.encode(), hashlib.sha256).hexdigest()
+```
+
+**Worked example 1, a command.** With the secret `whsec-test-0123456789` (an example, never a real one), a refund sent at `X-Timestamp: 1731400000`:
+
+```
+POST /internal/v1/orders/9b2f0c5e-6f43-4f5e-9a47-0d6f5f3b1c21/refund
+X-Service: vendor
+X-Actor: admin_user:aaaaaaaa-0000-4000-8000-000000000001
+Idempotency-Key: refund-1
+X-Nonce: n7Qp2xK9mT4vB8cLzR1wYe
+body: {"amount_paise":100,"reason":"goodwill"}
+```
+
+signs this text (the empty fifth line is the empty query):
+
+```
+shazlo-internal-v2
+1731400000
+POST
+/internal/v1/orders/9b2f0c5e-6f43-4f5e-9a47-0d6f5f3b1c21/refund
+
+b6b83673cd64e05f8bcf71c1dde0b2bbb7afcabc8585e391d0d7d4a5fc0126b5
+vendor
+admin_user:aaaaaaaa-0000-4000-8000-000000000001
+refund-1
+n7Qp2xK9mT4vB8cLzR1wYe
+```
+
+and the signature is `fa8305b6cb3bc0d481bb7b37575c8dcc5f6e0497c3e1b5a8adb1985970aad38e`.
+
+**Worked example 2, a read.** `GET /internal/v1/versions?kind=order&cursor=abc%3D`, same secret and timestamp, no body, no actor, no key, `X-Nonce: Zk3uV9sH1qL7dN5pXa2WcM8r`. The query is written in order of name, so the text is
+
+```
+shazlo-internal-v2
+1731400000
+GET
+/internal/v1/versions
+cursor=abc%3D&kind=order
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+vendor
+
+
+Zk3uV9sH1qL7dN5pXa2WcM8r
+```
+
+(two empty lines: no actor, no key) and the signature is `d52e7cad1ae2d6b7af0da3049d38a3198644250ae3726a6d0e92dcc602bd13aa`. Both examples are tests in `shazlo/core/tests/test_signing.py`, computed with the standard library alone, so a second implementation can check itself against them.
+
+**What the receiver does, in this order.** It checks `X-Service`, the timestamp (plain digits, within 60 seconds of its own clock either way) and the shape of the nonce; then the signature, in constant time; and only then it records the nonce (Redis `SET key 1 NX EX`, kept for twice the allowed skew plus 5 seconds, 125 seconds at the default). A nonce seen before is refused, so a captured request is good once, and a forged request never uses up a nonce. Only a request that passes all of this counts against the rate limit (section 9). Every refusal is the same `401 unauthenticated` body, so a caller learns nothing about which check failed; the reason goes to the log, never the signature or the nonce. If core cannot reach the store that remembers nonces it cannot tell a replay from a first call, so it refuses with `503 service_unavailable` and does nothing.
+
+**What the sender must do.** Make a new nonce for every attempt, including a retry of the same command (a retry keeps its `Idempotency-Key`, which is what makes it safe); sign the `Idempotency-Key` and `X-Actor` exactly as sent; never reuse a headers set. After a `401` do not resend the same request (its nonce may be spent; check the clock and the secret). After a `429` or a `503`, wait and send again with a new nonce. `X-Request-Id` can be left out.
+
+There is one secret per direction, and production refuses to start if the two are equal (a request core sent, if captured, would otherwise be a valid request to core). Internal routes never accept user tokens and are reachable only on the Docker network (`architecture.md` section 10).
+
+**Rotating the secret from vendor-admin to core** (`INTERNAL_HMAC_SECRET_INBOUND`), without a moment of refused calls:
+
+1. Make a new secret of at least 32 characters.
+2. On core, set `INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS` to the old secret and `INTERNAL_HMAC_SECRET_INBOUND` to the new one, and deploy. Core now accepts a signature made with either, and logs `internal call signed with the previous secret` for each call that still uses the old one. Production refuses to start if the previous secret is shorter than 32 characters or equals either current secret.
+3. Deploy vendor-admin with the new secret.
+4. When that log line has stopped, clear `INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS` and deploy core. The old secret is refused from then on.
+
+The other direction (`INTERNAL_HMAC_SECRET_OUTBOUND`, core to vendor-admin) rotates the same way, with the previous secret held by the vendor-admin side, which is the receiver there.
 
 ### 8.2 Commands: vendor-admin to core (synchronous)
 
@@ -391,9 +481,9 @@ The receiver rejects a timestamp more than 60 seconds old or a bad signature wit
 | `POST /internal/v1/orders/{id}/refund` | Admin refund | `amount_paise`, `reason` | `202`; Razorpay called for online payments |
 | `POST /internal/v1/returns/{id}/decision` | Vendor decision on a return | `decision` (`approve`, `decline`), `reason` | `200` |
 | `GET /internal/v1/versions?kind=order,inventory&cursor=` | Current versions for reconciliation | filters | `{items [{kind, id, version}], next_cursor}` |
-| `POST /internal/v1/resend` | Ask core to re-emit order events | `kind`, `ids[]` | `202` |
+| `POST /internal/v1/resend` | Ask core to re-emit order events (needs `X-Actor` and an `Idempotency-Key`) | `kind`, `ids[]` | `202` |
 
-Every command carries an `Idempotency-Key` where repeating would matter (refund, payment collected, stock bulk); only successful answers are kept, for a week. Every command also carries `X-Actor`; a vendor user must send its `vendor_id` and is limited to that vendor's orders and stock. Repeating a state change on an order that is already in that state returns the order with `200`. `/resend` raises each order's version by one and sends a fresh full `order.placed`. Built in Phase 6 (the routes, the idempotency table `idempotency_keys` in the `api` app, and `shazlo/api/internal/`). Timeouts: 3 seconds; on timeout vendor-admin returns `service_unavailable` to the portal and changes nothing.
+Every command carries an `Idempotency-Key` where repeating would matter (refund, payment collected, stock bulk, resend); only successful answers are kept, for a week. A key belongs to one route and the id in its path (however the id is written), and to the actor who used it: the same key with another body or another `X-Actor` is `409 idempotency_conflict`, and the same command written with its keys in another order is still the same request. Every command also carries `X-Actor`; a vendor user must send its `vendor_id` and is limited to that vendor's orders and stock. Repeating a state change on an order that is already in that state returns the order with `200`. `/resend` raises each order's version by one and sends a fresh full `order.placed`. Built in Phase 6 (the routes, the idempotency table `idempotency_keys` in the `api` app, and `shazlo/api/internal/`). Timeouts: 3 seconds; on timeout vendor-admin returns `service_unavailable` to the portal and changes nothing.
 
 ### 8.3 Event delivery
 
@@ -470,7 +560,7 @@ In the MVP these routes also stop trusting `user_id` from the request body (the 
 - No CSRF tokens needed for bearer-token APIs; SQLAdmin keeps its own session and CSRF protection and sits behind Cloudflare Access.
 - Presigned or signed upload URLs expire in minutes and are locked to the declared type and size.
 - Webhook bodies are verified before parsing; events are stored once.
-- Internal HMAC with a 60 second window; `/internal/*` blocked on every public hostname and reachable only on the Docker network; commands record `X-Actor` in core's audit log.
+- Internal HMAC over the method, path, query, body, sender, actor, idempotency key and a one-time nonce (section 8.1), with a 60 second window and a different secret per direction; a replayed nonce is refused, and if the nonce store is down core refuses (503) rather than guess; `/internal/*` blocked on every public hostname and reachable only on the Docker network; commands record `X-Actor` in core's audit log.
 - GraphQL (core): persisted queries, depth and alias limits, no introspection in production.
 - Logs never contain passwords, tokens, HMAC secrets, card or payment details, or message bodies; `X-Request-Id` is the shared trace key.
 

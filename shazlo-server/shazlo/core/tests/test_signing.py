@@ -6,6 +6,7 @@ the worked examples in docs/05-api-design.md 8.1.
 """
 
 import dataclasses
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +14,7 @@ from shazlo.core import signing
 from shazlo.core.signing import SignedRequest, Verdict, canonical_string, sign, verify
 
 SECRET = "whsec-test-0123456789"
+REFUND_SECRET_NOTE = f"the secret `{SECRET}`"
 PREVIOUS = "whsec-previous-0123456789"
 NOW = 1731400000
 SKEW = 60
@@ -347,3 +349,23 @@ def test_both_secrets_are_compared_in_constant_time(monkeypatch: pytest.MonkeyPa
 def test_the_previous_secret_gets_the_same_cheap_checks() -> None:
     old = check(previous_secret=PREVIOUS, signed_with=PREVIOUS, timestamp=str(NOW - 3600))
     assert old is Verdict.STALE
+
+
+# --- the documentation ------------------------------------------------------------------------
+
+
+def test_the_worked_examples_in_the_api_design_are_these_ones() -> None:
+    """A second implementation checks itself against the examples in the document, so the
+    document must show exactly what is tested here."""
+    document = (
+        (Path(__file__).resolve().parents[4] / "docs" / "05-api-design.md")
+        .read_text(encoding="utf-8")
+        .replace("\r\n", "\n")
+    )
+    for text, expected in [
+        (REFUND_STRING, REFUND_SIGNATURE),
+        (VERSIONS_STRING, VERSIONS_SIGNATURE),
+    ]:
+        assert text in document
+        assert expected in document
+    assert REFUND_SECRET_NOTE in document

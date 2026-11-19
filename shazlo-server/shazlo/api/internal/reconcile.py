@@ -10,10 +10,13 @@ import base64
 import binascii
 import json
 import uuid
+from typing import Any
 
 from django.http import HttpRequest
 from ninja import Router, Status
 
+from shazlo.api.internal.actors import command_actor, log_command
+from shazlo.api.internal.idempotency import Answer, idempotency_key, run_once
 from shazlo.api.internal.schemas import ResendIn, ResendOut, VersionItem, VersionsOut
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.resend import orders_resend
@@ -66,5 +69,17 @@ def versions(request: HttpRequest, kind: str = "", cursor: str = "") -> Versions
 
 
 @router.post("/resend", response={202: ResendOut})
-def resend(request: HttpRequest, body: ResendIn) -> Status[ResendOut]:
-    return Status(202, ResendOut(queued=orders_resend(body.ids)))
+def resend(request: HttpRequest, body: ResendIn) -> Status[dict[str, Any]]:
+    """Send these orders again. Each one's version goes up and a full event is written, so a
+    second run is not harmless: like a refund it needs an actor and an `Idempotency-Key`, and a
+    retry with the same key gets the first answer instead of raising the versions again."""
+    actor = command_actor(request)
+    key = idempotency_key(request, required=True)
+
+    def command() -> Answer:
+        queued = orders_resend(body.ids)
+        log_command("resend", actor, f"{queued} orders")
+        return 202, ResendOut(queued=queued).model_dump(mode="json")
+
+    status, answer = run_once(request, key, command)
+    return Status(status, answer)

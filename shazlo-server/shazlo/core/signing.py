@@ -26,7 +26,8 @@ from urllib.parse import parse_qsl, quote, urlencode
 SCHEME = "shazlo-internal-v2"
 
 _MAX_TIMESTAMP_DIGITS = 12  # Unix seconds have 10 digits until the year 2286
-_NONCE = re.compile(r"[A-Za-z0-9_-]{16,64}")  # matched in full, and only ever ASCII
+NONCE_PATTERN = r"[A-Za-z0-9_-]{16,64}"  # matched in full, and only ever ASCII
+_NONCE = re.compile(NONCE_PATTERN)
 _SEPARATOR = "\n"
 
 
