@@ -94,7 +94,16 @@ def _stock_set(
     # Who owns the variant is settled before the version is looked at. The other way round, a
     # variant nobody has counted answered "stale version" and another vendor's answered "not
     # found": a vendor could tell which variant ids exist. Both answer "not found" now.
-    row = Inventory.objects.select_for_update().filter(pk=variant_id).first()
+    #
+    # A vendor-scoped call only ever looks at (and so locks) that vendor's rows. Another vendor's
+    # row is not found here, so it falls through to the catalog lookup below, which refuses it
+    # with the same not_found as a variant that does not exist, and no lock is taken on it. A
+    # bulk call has already locked its own vendor's rows in ascending order (stock_lock); a lock
+    # on a foreign row, taken here out of that order, could wait on a checkout that waits on us.
+    rows = Inventory.objects.select_for_update().filter(pk=variant_id)
+    if vendor_id is not None:
+        rows = rows.filter(vendor_id=vendor_id)
+    row = rows.first()
     if row is None:
         product = CatalogItem.objects.filter(
             variants__contains=[{"id": str(variant_id)}],
@@ -111,8 +120,6 @@ def _stock_set(
         return Inventory.objects.create(
             variant_id=variant_id, product=product, vendor_id=product.vendor_id, on_hand=on_hand
         )
-    if vendor_id is not None and row.vendor_id != vendor_id:
-        raise _not_found()
     if expected_version is not None and expected_version != row.version:
         raise ApplicationError(
             "Stale stock count", {"code": "stale_version", "version": row.version}
