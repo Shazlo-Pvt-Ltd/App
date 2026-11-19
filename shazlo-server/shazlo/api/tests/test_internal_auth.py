@@ -381,7 +381,7 @@ def test_a_body_over_the_size_limit_is_refused_with_413_not_a_500(
     settings.DATA_UPLOAD_MAX_MEMORY_SIZE = 1000
     body = b"x" * 1001
     path = "/internal/v1/events"
-    headers = {"HTTP_X_SERVICE": "vendor"}
+    headers: dict[str, Any] = {"HTTP_X_SERVICE": "vendor"}
     if signed:
         headers = signed_headers(body, path=path)
     response = client.post(path, data=body, content_type="application/json", **headers)
