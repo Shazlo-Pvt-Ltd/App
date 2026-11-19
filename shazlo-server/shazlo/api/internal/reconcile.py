@@ -7,21 +7,26 @@ So each night the vendor-admin service asks for Core's version of every order an
 """
 
 import base64
-import binascii
 import json
 import uuid
+from typing import Annotated
 
 from django.http import HttpRequest
 from ninja import Router, Status
+from pydantic import Field
 
 from shazlo.api.internal.schemas import ResendIn, ResendOut, VersionItem, VersionsOut
 from shazlo.core.exceptions import ApplicationError
+from shazlo.core.storable import Text
 from shazlo.orders.resend import orders_resend
 from shazlo.orders.selectors import VERSION_KINDS, VersionCursor, versions_page
 
 router = Router(tags=["reconciliation"])
 
 PAGE_SIZE = 500
+# A cursor this API hands out is about 100 characters, and `order,inventory` is the longest kind.
+MAX_CURSOR = 200
+MAX_KIND = 40
 
 
 def _invalid(field: str, message: str) -> ApplicationError:
@@ -45,19 +50,36 @@ def _encode(cursor: VersionCursor) -> str:
 
 
 def _decode(value: str) -> VersionCursor:
-    """The cursor this API handed out, or a validation error: callers must treat it as opaque."""
+    """The cursor this API handed out, or a validation error: callers must treat it as opaque.
+
+    Whatever the caller sends is untrusted, so every way a cursor can be wrong ends in the same
+    refusal: not base64, not UTF-8, not JSON, JSON of the wrong shape, an id that is not a UUID.
+    """
     try:
         padded = value + "=" * (-len(value) % 4)
         data = json.loads(base64.urlsafe_b64decode(padded.encode()))
-        ident = uuid.UUID(data["id"])
-        kind = next(k for k in VERSION_KINDS if k == data["kind"])
-    except (binascii.Error, ValueError, KeyError, TypeError, StopIteration):
+    # A bad base64 string, text that is not UTF-8 and a JSON syntax error are all ValueErrors. A
+    # cursor nested thousands of levels deep is not: json.loads gives up on it with RecursionError.
+    except (ValueError, RecursionError):
         raise _invalid("cursor", "Not a cursor from this API") from None
-    return VersionCursor(kind=kind, id=ident)
+    if not isinstance(data, dict):
+        raise _invalid("cursor", "Not a cursor from this API")
+    kind = next((k for k in VERSION_KINDS if k == data.get("kind")), None)
+    ident = data.get("id")
+    if kind is None or not isinstance(ident, str):
+        raise _invalid("cursor", "Not a cursor from this API")
+    try:
+        return VersionCursor(kind=kind, id=uuid.UUID(ident))
+    except ValueError:
+        raise _invalid("cursor", "Not a cursor from this API") from None
 
 
 @router.get("/versions", response=VersionsOut)
-def versions(request: HttpRequest, kind: str = "", cursor: str = "") -> VersionsOut:
+def versions(
+    request: HttpRequest,
+    kind: Annotated[Text, Field(max_length=MAX_KIND)] = "",
+    cursor: Annotated[Text, Field(max_length=MAX_CURSOR)] = "",
+) -> VersionsOut:
     page = versions_page(_kinds(kind), after=_decode(cursor) if cursor else None, limit=PAGE_SIZE)
     return VersionsOut(
         items=[VersionItem(kind=r.kind, id=r.id, version=r.version) for r in page.items],
