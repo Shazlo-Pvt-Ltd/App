@@ -2,8 +2,10 @@
 
 The vendor-admin service signs every call, which proves the call came from it. It does not say
 which of its users asked, so each command also carries `X-Actor: vendor_user:<uuid>` or
-`admin_user:<uuid>`. Core records the id in an order's history, scopes a vendor user to its own
-orders and stock, and refuses an admin-only command to a vendor user.
+`admin_user:<uuid>`. Core records the id in the order's history (`order_status_events.actor_id`)
+when the command moves the order to a new status, and in one log line per command (there is no
+audit-log table), scopes a vendor user to its own orders and stock, and refuses an admin-only
+command to a vendor user.
 """
 
 import logging

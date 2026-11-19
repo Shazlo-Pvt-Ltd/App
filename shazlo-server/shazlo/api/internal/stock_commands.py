@@ -3,7 +3,8 @@
 A count carries the version the caller last saw. If the stock changed since (an order reserved
 some, another count came in) the call is refused with the current version and the caller looks
 again, so a stale screen can never overwrite a newer number. A vendor user is scoped to its own
-variants; another vendor's look missing.
+variants; another vendor's look missing (a `not_found` for one count, and in a bulk call that
+row's `not_found` inside the 200).
 """
 
 import uuid
@@ -52,7 +53,11 @@ def set_stock_bulk(request: HttpRequest, body: StockBulkIn) -> Status[dict[str, 
     that order, whatever order the caller listed them in. Checkout locks stock rows in the same
     order, so the two queue behind each other. Locking in the caller's order, one row at a time
     and holding each to the end, let two calls (or a call and a checkout) wait on each other for
-    ever. The results still come back in the caller's order."""
+    ever. The results still come back in the caller's order.
+
+    The 200 is a successful answer, failed rows included, so it is what the `Idempotency-Key`
+    keeps: the same key returns it again, and a corrected body under the same key is a conflict.
+    A caller retries only the failed rows under a new key."""
     actor = command_actor(request)
     vendor_id = vendor_scope(actor, body.vendor_id)
     key = idempotency_key(request, required=True)

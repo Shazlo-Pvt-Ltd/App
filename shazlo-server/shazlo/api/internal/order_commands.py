@@ -6,7 +6,8 @@ happen to an order lives in `shazlo.orders`; nothing here decides anything.
 
 Repeating a state change on an order already in that state answers 200 with the order (the
 services are idempotent by state). Commands that are dangerous to repeat (payment collected, a
-refund) also need an `Idempotency-Key`.
+refund; bulk stock and resend in their own modules) also need an `Idempotency-Key`. A command
+that does not use one accepts it all the same: it is signed with the request and ignored.
 """
 
 import uuid

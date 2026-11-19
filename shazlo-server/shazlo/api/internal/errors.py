@@ -5,9 +5,9 @@ Ninja API answers every one of them with 400, which is too blunt for a service c
 service: it needs to tell "retry later" (429) from "this will never work" (409) from "no such
 order" (404) without reading text.
 
-The statuses are the ones in docs/05-api-design.md section 2 (its table of error codes). Codes
-that table does not list are marked "not in the design doc". The table below is part of the
-contract (contracts/README.md).
+The statuses are the ones in docs/05-api-design.md section 2 (its table of error codes, which
+lists every code below). The table below is part of the contract (contracts/README.md), and a
+test keeps it and the README's table equal.
 """
 
 from http import HTTPStatus
@@ -18,11 +18,11 @@ UNMAPPED = HTTPStatus.BAD_REQUEST
 _STATUS_BY_CODE: dict[str, HTTPStatus] = {
     # The request is wrong.
     "validation_error": HTTPStatus.UNPROCESSABLE_ENTITY,
-    "invalid_event": HTTPStatus.UNPROCESSABLE_ENTITY,  # not in the design doc
-    "unknown_event_type": HTTPStatus.UNPROCESSABLE_ENTITY,  # not in the design doc
+    "invalid_event": HTTPStatus.UNPROCESSABLE_ENTITY,
+    "unknown_event_type": HTTPStatus.UNPROCESSABLE_ENTITY,
     # Who is asking, and whether they may.
-    "unauthenticated": HTTPStatus.UNAUTHORIZED,  # not in the design doc
-    "forbidden": HTTPStatus.FORBIDDEN,  # not in the design doc
+    "unauthenticated": HTTPStatus.UNAUTHORIZED,
+    "forbidden": HTTPStatus.FORBIDDEN,
     "vendor_not_approved": HTTPStatus.FORBIDDEN,
     # Missing, or not that vendor's: the same answer for both.
     "not_found": HTTPStatus.NOT_FOUND,
@@ -30,24 +30,24 @@ _STATUS_BY_CODE: dict[str, HTTPStatus] = {
     "invalid_transition": HTTPStatus.CONFLICT,
     "payment_pending": HTTPStatus.CONFLICT,
     "idempotency_conflict": HTTPStatus.CONFLICT,
-    "stale_version": HTTPStatus.CONFLICT,  # the design doc calls it version_conflict
-    "below_reserved": HTTPStatus.CONFLICT,  # the design doc calls it stock_below_reserved
-    "already_decided": HTTPStatus.CONFLICT,  # not in the design doc
-    "not_delivered": HTTPStatus.CONFLICT,  # not in the design doc
-    "amount_mismatch": HTTPStatus.CONFLICT,  # not in the design doc
-    "online_payment": HTTPStatus.CONFLICT,  # not in the design doc
-    "invalid_payment_state": HTTPStatus.CONFLICT,  # not in the design doc
-    "nothing_to_refund": HTTPStatus.CONFLICT,  # not in the design doc
-    "refund_too_large": HTTPStatus.CONFLICT,  # not in the design doc
-    "refund_not_pending": HTTPStatus.CONFLICT,  # not in the design doc
-    "refund_sent_by_provider": HTTPStatus.CONFLICT,  # not in the design doc
-    "refund_due": HTTPStatus.CONFLICT,  # not in the design doc
-    "conflict": HTTPStatus.CONFLICT,  # not in the design doc
+    "stale_version": HTTPStatus.CONFLICT,  # an earlier draft called it version_conflict
+    "below_reserved": HTTPStatus.CONFLICT,  # an earlier draft called it stock_below_reserved
+    "already_decided": HTTPStatus.CONFLICT,
+    "not_delivered": HTTPStatus.CONFLICT,
+    "amount_mismatch": HTTPStatus.CONFLICT,
+    "online_payment": HTTPStatus.CONFLICT,
+    "invalid_payment_state": HTTPStatus.CONFLICT,
+    "nothing_to_refund": HTTPStatus.CONFLICT,
+    "refund_too_large": HTTPStatus.CONFLICT,
+    "refund_not_pending": HTTPStatus.CONFLICT,
+    "refund_sent_by_provider": HTTPStatus.CONFLICT,
+    "refund_due": HTTPStatus.CONFLICT,
+    "conflict": HTTPStatus.CONFLICT,
     # Slow down.
     "rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
     # Core cannot tell whether a call is a replay, so it refuses to guess. Retry later.
-    "service_unavailable": HTTPStatus.SERVICE_UNAVAILABLE,  # not in the design doc
-    "payload_too_large": HTTPStatus.REQUEST_ENTITY_TOO_LARGE,  # not in the design doc
+    "service_unavailable": HTTPStatus.SERVICE_UNAVAILABLE,
+    "payload_too_large": HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
 }
 
 
