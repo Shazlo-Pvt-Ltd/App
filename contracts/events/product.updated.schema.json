@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "product.updated.schema.json",
   "title": "product.updated payload",
-  "description": "Sent from vendor to core. Same shape as product.published. A product was approved and published. Core upserts its catalog copy, creates stock rows for new variants (zero until the vendor sets it) and schedules the embedding. product.updated has the same payload.",
+  "description": "Sent from vendor to core when an approved product changes. Same payload as product.published (the whole product, not only what changed): Core replaces its catalog copy with it and schedules a new embedding when the first image is new. It is ignored (stale) unless its payload `version` is higher than the one Core holds.",
   "type": "object",
   "properties": {
     "product_id": {
@@ -64,7 +64,8 @@
     "min_price_paise": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 2147483647
+      "maximum": 2147483647,
+      "description": "At most max_price_paise: a payload with a higher minimum is refused (422 invalid_event)."
     },
     "max_price_paise": {
       "type": "integer",

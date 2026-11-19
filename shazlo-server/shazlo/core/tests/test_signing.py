@@ -49,11 +49,15 @@ REFUND_STRING = (
 )
 REFUND_SIGNATURE = "fa8305b6cb3bc0d481bb7b37575c8dcc5f6e0497c3e1b5a8adb1985970aad38e"
 
+# A real cursor, as GET /versions hands it out as `next_cursor`: URL-safe base64, without padding,
+# of {"kind": "order", "id": "9b2f0c5e-6f43-4f5e-9a47-0d6f5f3b1c21"}.
+CURSOR = "eyJraW5kIjogIm9yZGVyIiwgImlkIjogIjliMmYwYzVlLTZmNDMtNGY1ZS05YTQ3LTBkNmY1ZjNiMWMyMSJ9"
+
 # A read: GET with a query written out of order, no body, no actor and no key.
 VERSIONS = SignedRequest(
     method="GET",
     path="/internal/v1/versions",
-    query="kind=order&cursor=abc%3D",
+    query=f"kind=order&cursor={CURSOR}",
     body=b"",
     service="vendor",
     actor="",
@@ -65,14 +69,41 @@ VERSIONS_STRING = (
     "1731400000\n"
     "GET\n"
     "/internal/v1/versions\n"
-    "cursor=abc%3D&kind=order\n"  # the pairs ordered by name, "=" encoded
+    f"cursor={CURSOR}&kind=order\n"  # the pairs ordered by name
     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"  # sha256 of nothing
     "vendor\n"
     "\n"  # no actor
     "\n"  # no idempotency key
     "Zk3uV9sH1qL7dN5pXa2WcM8r"
 )
-VERSIONS_SIGNATURE = "d52e7cad1ae2d6b7af0da3049d38a3198644250ae3726a6d0e92dcc602bd13aa"
+VERSIONS_SIGNATURE = "e2b2ba16f67a376cffb0f799a480fcbad7f274876d19a248695011d79bd4a366"
+
+# A query that has to be written out again: a repeated name (the two pairs keep their order), a name
+# with no "=", a comma, a "+", and a name that is not ASCII. "é" sorts after "zeta" as a character,
+# but before it as "%C3%A9": the pairs are ordered by the decoded name.
+QUERY = SignedRequest(
+    method="GET",
+    path="/internal/v1/ping",
+    query="kind=order,inventory&zeta=1&flag&kind=a+b&%C3%A9=%C3%A9",
+    body=b"",
+    service="vendor",
+    actor="",
+    idempotency_key="",
+    nonce="Qw8rT2yU5iO1pA4sD7fG0hJ3",
+)
+QUERY_STRING = (
+    "shazlo-internal-v2\n"
+    "1731400000\n"
+    "GET\n"
+    "/internal/v1/ping\n"
+    "flag=&kind=order%2Cinventory&kind=a+b&zeta=1&%C3%A9=%C3%A9\n"
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"  # sha256 of nothing
+    "vendor\n"
+    "\n"  # no actor
+    "\n"  # no idempotency key
+    "Qw8rT2yU5iO1pA4sD7fG0hJ3"
+)
+QUERY_SIGNATURE = "6658f31dbdb5d6f1d1c7aa30bc1fa115b9fccd499f230a6144bd3c1f79de9f72"
 
 
 def check(
@@ -104,7 +135,8 @@ def check(
 
 
 @pytest.mark.parametrize(
-    ("request_", "expected"), [(REFUND, REFUND_STRING), (VERSIONS, VERSIONS_STRING)]
+    ("request_", "expected"),
+    [(REFUND, REFUND_STRING), (VERSIONS, VERSIONS_STRING), (QUERY, QUERY_STRING)],
 )
 def test_the_signed_text_matches_the_independently_written_example(
     request_: SignedRequest, expected: str
@@ -113,7 +145,8 @@ def test_the_signed_text_matches_the_independently_written_example(
 
 
 @pytest.mark.parametrize(
-    ("request_", "expected"), [(REFUND, REFUND_SIGNATURE), (VERSIONS, VERSIONS_SIGNATURE)]
+    ("request_", "expected"),
+    [(REFUND, REFUND_SIGNATURE), (VERSIONS, VERSIONS_SIGNATURE), (QUERY, QUERY_SIGNATURE)],
 )
 def test_the_signature_matches_the_independently_computed_value(
     request_: SignedRequest, expected: str
@@ -160,7 +193,7 @@ def test_the_method_is_upper_cased_before_it_is_signed() -> None:
 
 
 def test_the_order_of_the_query_does_not_matter_but_the_order_of_a_repeated_name_does() -> None:
-    one = dataclasses.replace(VERSIONS, query="cursor=abc%3D&kind=order")
+    one = dataclasses.replace(VERSIONS, query=f"cursor={CURSOR}&kind=order")
     assert sign(SECRET, NOW, one) == VERSIONS_SIGNATURE
     first = dataclasses.replace(VERSIONS, query="kind=a&kind=b")
     swapped = dataclasses.replace(VERSIONS, query="kind=b&kind=a")
@@ -365,6 +398,7 @@ def test_the_worked_examples_in_the_api_design_are_these_ones() -> None:
     for text, expected in [
         (REFUND_STRING, REFUND_SIGNATURE),
         (VERSIONS_STRING, VERSIONS_SIGNATURE),
+        (QUERY_STRING, QUERY_SIGNATURE),
     ]:
         assert text in document
         assert expected in document

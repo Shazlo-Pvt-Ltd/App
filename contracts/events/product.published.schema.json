@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "product.published.schema.json",
   "title": "product.published payload",
-  "description": "Sent from vendor to core. A product was approved and published. Core upserts its catalog copy, creates stock rows for new variants (zero until the vendor sets it) and schedules the embedding. product.updated has the same payload.",
+  "description": "Sent from vendor to core. A product was approved and published: the payload is the whole product. Core upserts its catalog copy and schedules the embedding when the first image is new. It creates no stock row: a variant has no stock until its owner's first count (PUT /internal/v1/inventory/{variant_id} with expected_version 0). product.updated has the same payload.",
   "type": "object",
   "properties": {
     "product_id": {
@@ -64,7 +64,8 @@
     "min_price_paise": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 2147483647
+      "maximum": 2147483647,
+      "description": "At most max_price_paise: a payload with a higher minimum is refused (422 invalid_event)."
     },
     "max_price_paise": {
       "type": "integer",
