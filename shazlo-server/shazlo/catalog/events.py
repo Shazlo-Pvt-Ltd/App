@@ -369,6 +369,24 @@ def _handle_published(
 ) -> bool:
     data = ProductPublished.model_validate(payload)
     _lock_product(data.product_id)
+    # The vendor's row next, so that this publish and a commission change for the vendor queue
+    # instead of passing each other. The product carries a copy of the vendor's rate: without
+    # this lock a change that commits between reading the rate and inserting a NEW product cannot
+    # see the product (it is not committed), so the product keeps the old rate for ever.
+    #
+    # Lock order, everywhere: the product (advisory lock), then the vendor's row, then the
+    # product's row. A commission change takes the vendor's row and then updates all the vendor's
+    # products, so a publish that took a product row first and the vendor's row second could wait
+    # for the change while the change waits for it. Unpublish takes the product and its row but
+    # never the vendor's, and a status event takes only the vendor's, so neither can close a
+    # cycle (tests/test_vendor_state.py checks the order from the SQL each handler runs).
+    #
+    # `_locked_vendor_state` creates the row when there is none. A default row (approved, no rate,
+    # both versions 0) means what no row means: only statuses other than approved are looked for
+    # (selectors._blocked_vendors, and the partial index vendor_state_blocked_idx), a missing rate
+    # falls back to the event's (`_commission_for`), and every real event is newer than 0. A
+    # refused event rolls the row back with everything else.
+    _locked_vendor_state(data.vendor_id)
     item = CatalogItem.objects.select_for_update().filter(pk=data.product_id).first()
     if item is None:
         if not _forget_older_unpublish(data.product_id, data.version):
