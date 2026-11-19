@@ -21,6 +21,7 @@ import colorsys
 import hashlib
 import io
 import json
+import re
 from functools import lru_cache
 
 import numpy as np
@@ -183,6 +184,26 @@ def _render_image(slug):
 def image_view(request, slug):
     require_device_test()
     return HttpResponse(_render_image(slug), content_type='image/jpeg')
+
+
+def getimage_view(request):
+    """/v1/items/getimage on the test server: seed images are drawn here, other URLs go to the
+    real proxy view.
+
+    The real view fetches the URL server-side, and once it only accepts https URLs on the
+    catalogue's image hosts it refuses the seed's http://127.0.0.1 URLs. Answering those here
+    keeps the cards' pictures either way.
+    """
+    require_device_test()
+    url = request.GET.get('url') or ''
+    prefix = f"{settings.DEVICE_TEST_PUBLIC_URL}/devicetest/images/"
+    if url.startswith(prefix) and url.endswith('.jpg'):
+        slug = url[len(prefix):-len('.jpg')]
+        if re.fullmatch(r'[a-z0-9-]+', slug):
+            return HttpResponse(_render_image(slug), content_type='image/jpeg')
+    from api.views.item_views import proxy_image
+
+    return proxy_image(request)
 
 
 def health_view(request):
