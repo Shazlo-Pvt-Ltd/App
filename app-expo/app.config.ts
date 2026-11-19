@@ -86,6 +86,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       '@react-native-firebase/auth',
       '@react-native-firebase/app-check',
       '@react-native-google-signin/google-signin',
+      // React Native Firebase 27 ships Firebase libraries compiled with Kotlin 2.4; SDK 58's
+      // default Kotlin (2.2) cannot read them, so the build fails in :react-native-firebase_auth.
+      [
+        'expo-build-properties',
+        {
+          android: {
+            kotlinVersion: '2.4.0',
+            // Test APKs carry only what real test phones run (a 4-ABI debug APK was 300 MB).
+            // Production is an AAB: Play delivers each phone only its own ABI.
+            ...(variant === 'production' ? {} : { buildArchs: ['arm64-v8a'] }),
+          },
+        },
+      ],
       'expo-image',
       // The brand serif from the live app, embedded at build time (no runtime loading flash).
       [
