@@ -1,0 +1,125 @@
+name: legacy-api-ci
+
+# The old Django REST API in backend/backend/ (api.shazlo.store on Render), which the live app
+# calls. This runs its tests and Django's checks against Postgres; it does not deploy anything.
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/backend/**", ".github/workflows/legacy-api-ci.yml"]
+  pull_request:
+    paths: ["backend/backend/**", ".github/workflows/legacy-api-ci.yml"]
+  schedule:
+    # requirements.txt pins only the direct dependencies, so pip (here and in Render's build)
+    # picks up new releases of the rest. A weekly run shows a breaking one on main before the
+    # next deploy does.
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: legacy-api-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend/backend
+
+# Everything backend/settings.py and the modules it imports read through python-decouple.
+# Dummy values only: the tests mock every outside call, and the .invalid hosts make sure a call
+# the tests miss fails instead of reaching a real service. DJANGO_DEBUG stays unset (off), as in
+# production.
+env:
+  SECRET_KEY: ci-only-secret-key-legacy-api-0123456789-abcdefghijklmnopqrstuvwxyz
+  DB_NAME: shazlo_legacy
+  DB_USER: shazlo
+  DB_PASSWORD: shazlo
+  DB_HOST: localhost
+  DB_PORT: "5432"
+  GOOGLE_CLIENT_ID: ci-only.apps.googleusercontent.com
+  RAZORPAY_ID: rzp_test_ci_only
+  RAZORPAY_SECRET: ci-only-razorpay-secret
+  SUPABASE_URL: https://ci-only.invalid
+  # supabase.create_client() runs at import time and rejects a key that is not shaped like a JWT.
+  SUPABASE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiY2ktb25seSJ9.ci-only-signature
+  SUPABASE_MODEL: https://ci-only.invalid/model.pkl
+  SUPABASE_BUCKET: ci-only-models
+  CLOUDINARY_CLOUD_NAME: ci-only
+  # Distinctive on purpose: test_secrets_not_logged asserts this value never reaches stdout,
+  # which means nothing if it is a string the output could contain anyway.
+  CLOUDINARY_API_KEY: ci-only-cloudinary-key-7d41c9
+  CLOUDINARY_API_SECRET: ci-only-cloudinary-secret
+  CLOUDINARY_SECURE: "true"
+
+jobs:
+  test:
+    # Python 3.10.11 (runtime.txt) has no actions/setup-python build for runner images newer
+    # than ubuntu-24.04, so this does not follow ubuntu-latest.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        # The code needs Postgres (it uses .distinct('item_id')). POSTGRES_USER is a superuser,
+        # so the test runner can create and drop test_<DB_NAME>.
+        image: postgres:16
+        env:
+          POSTGRES_USER: shazlo
+          POSTGRES_PASSWORD: shazlo
+          POSTGRES_DB: shazlo_legacy
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U shazlo -d shazlo_legacy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10.11" # the next step checks this against runtime.txt
+          cache: pip
+          cache-dependency-path: backend/backend/requirements.txt
+
+      - name: Python is the version runtime.txt names
+        run: |
+          wanted=$(tr -d ' \r\n' < runtime.txt)
+          have="python-$(python -c 'import platform; print(platform.python_version())')"
+          if [ "$have" != "$wanted" ]; then
+            echo "::error file=backend/backend/runtime.txt::runtime.txt asks for $wanted, but this job runs $have. Change python-version in legacy-api-ci.yml to match."
+            exit 1
+          fi
+          echo "$have matches runtime.txt."
+
+      # requirements.txt has psycopg2 (not psycopg2-binary), which pip builds from source with
+      # pg_config. The runner image ships libpq-dev; install it if a later image drops it.
+      - name: libpq headers for psycopg2
+        run: |
+          if ! command -v pg_config >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libpq-dev
+          fi
+          pg_config --version
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Django system checks
+        run: python manage.py check
+
+      - name: Migrations are up to date
+        run: python manage.py makemigrations --check --dry-run
+
+      # Render's build command (DEPLOY.md) runs this too, with the same settings.
+      - name: Static files collect
+        run: python manage.py collectstatic --noinput
+
+      - name: Tests
+        run: python manage.py test api --noinput -v 2
