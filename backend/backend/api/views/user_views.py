@@ -8,7 +8,8 @@ from rest_framework import status
 from django.contrib.auth.hashers import make_password, check_password
 from django.db import transaction
 from ..models.items_model import Item
-from ..models.user_model import User 
+from ..models.user_model import User
+from ..services.guests import is_guest, merge_guest_into
 from google.oauth2 import id_token
 from google.auth.transport import requests
 from rest_framework.decorators import api_view
@@ -63,6 +64,9 @@ def google_login(request):
     try:
         user = User.objects.get(google_id=google_id)
         print("Existing Google user login")
+        # Bring the guest's swipes, bag and closets into the existing account.
+        if merge_guest_into(shadow_user_id, user):
+            user.refresh_from_db()
 
     except User.DoesNotExist:
 
@@ -72,6 +76,9 @@ def google_login(request):
         if shadow_user_id:
             try:
                 user = User.objects.get(user_id=shadow_user_id)
+                if not is_guest(user):
+                    # Never turn someone else's account into this Google login.
+                    raise User.DoesNotExist
                 print("Merging Google with shadow user")
 
                 user.name = name
@@ -296,11 +303,18 @@ def complete_signup(request):
     except User.DoesNotExist:
         return Response({'error': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
 
+    # Signup upgrades the guest row in place, which keeps its likes, bag and
+    # closets. It must never overwrite an account that already signed up.
+    if not is_guest(user):
+        return Response({'error': 'This account is already set up. Sign in instead.'}, status=status.HTTP_409_CONFLICT)
+    if phone_number and User.objects.filter(phone_number=phone_number).exclude(user_id=user.user_id).exists():
+        return Response({'error': 'An account with this phone number already exists. Sign in instead.'}, status=status.HTTP_409_CONFLICT)
+
     # Parse date of birth
     dob_parsed = None
     if date_of_birth:
         try:
-            dob_parsed = datetime.strptime(date_of_birth, '%Y-%m-%d').date()
+            dob_parsed = datetime.datetime.strptime(date_of_birth, '%Y-%m-%d').date()
         except ValueError:
             return Response({'error': 'Invalid date_of_birth format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -313,8 +327,10 @@ def complete_signup(request):
 
     # Update user fields
     user.name = name
-    user.email = phone_number
+    # The app signs up with a phone number and no email; login matches either.
+    user.email = email or phone_number
     user.phone_number = phone_number
+    user.is_shadow = False
     if password:
         user.password = make_password(password)
     user.gender = gender
@@ -416,7 +432,8 @@ def login(request):
     data = request.data
     identifier = data.get('identifier')  # can be email or phone number
     password = data.get('password')
-    print(identifier, password)
+    # The guest this phone was using before sign-in; its data moves to the account.
+    guest_user_id = data.get('user_id')
     if not identifier or not password:
         return Response({'error': 'Identifier and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -428,6 +445,9 @@ def login(request):
 
     if not check_password(password, user.password):
         return Response({'error': 'Invalid password.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+    if merge_guest_into(guest_user_id, user):
+        user.refresh_from_db()
 
     return Response({
         'message': 'Login successful',

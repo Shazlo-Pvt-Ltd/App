@@ -135,3 +135,6 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Order email settings (cash on delivery). Kept in their own module.
+from .email_settings import *  # noqa: E402,F401,F403
