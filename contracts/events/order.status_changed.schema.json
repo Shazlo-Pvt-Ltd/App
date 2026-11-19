@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "order.status_changed.schema.json",
+  "title": "order.status_changed payload",
+  "description": "Sent from core to vendor. An order moved to a new status. The receiver updates its copy and notifies the vendor if needed.",
+  "type": "object",
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "number": {
+      "type": "string"
+    },
+    "vendor_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "from_status": {
+      "enum": [
+        "placed",
+        "confirmed",
+        "shipped",
+        "delivered",
+        "cancelled",
+        "return_requested",
+        "returned",
+        "refunded"
+      ]
+    },
+    "to_status": {
+      "enum": [
+        "placed",
+        "confirmed",
+        "shipped",
+        "delivered",
+        "cancelled",
+        "return_requested",
+        "returned",
+        "refunded"
+      ]
+    },
+    "payment_status": {
+      "enum": [
+        "pending",
+        "paid",
+        "failed",
+        "refunded"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "order_id",
+    "number",
+    "vendor_id",
+    "from_status",
+    "to_status",
+    "payment_status",
+    "reason",
+    "occurred_at",
+    "version"
+  ],
+  "additionalProperties": true,
+  "examples": [
+    {
+      "order_id": "6f3b2a10-5e7d-4c1a-9b8e-2d4f6a8c0e11",
+      "number": "SHZ-2026-000123",
+      "vendor_id": "0b7c1d3e-2a4f-4e6b-8c9d-1f3a5b7c9d02",
+      "from_status": "placed",
+      "to_status": "confirmed",
+      "payment_status": "pending",
+      "reason": "",
+      "occurred_at": "2026-11-12T09:30:00+05:30",
+      "version": 2
+    }
+  ]
+}

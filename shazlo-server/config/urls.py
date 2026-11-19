@@ -3,6 +3,7 @@ from django.contrib import admin
 from django.urls import path
 from django.views.decorators.csrf import csrf_exempt
 
+from shazlo.api.internal.api import internal_api
 from shazlo.api.ninja import api
 from shazlo.api.schema import schema
 from shazlo.api.views import GraphQLView
@@ -16,6 +17,7 @@ urlpatterns = [
         ),
     ),
     path("api/v1/", api.urls),
+    path("internal/v1/", internal_api.urls),
     path(settings.ADMIN_URL, admin.site.urls),
     path("healthz", healthz),
     path("readyz", readyz),

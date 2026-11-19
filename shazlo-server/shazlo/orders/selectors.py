@@ -7,15 +7,17 @@ list and the total rather than shown with a stale price.
 
 import base64
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from django.db import models
 
 from shazlo.catalog.graphql import Variant, variants_of
 from shazlo.catalog.models import CatalogItem
 from shazlo.core.exceptions import ApplicationError
-from shazlo.orders.models import CartItem, Order
+from shazlo.orders.models import CartItem, Inventory, Order
 from shazlo.users.models import User
 
 
@@ -108,3 +110,71 @@ def order_list(user: User, *, cursor: str | None = None, limit: int | None = Non
             models.Q(placed_at__lt=placed_at) | models.Q(placed_at=placed_at, pk__lt=order_id)
         )
     return list(orders.order_by("-placed_at", "-pk")[:size])
+
+
+# --- versions, for reconciliation with the vendor-admin service ---------------------------------
+
+VersionKind = Literal["order", "inventory"]
+KIND_ORDER: VersionKind = "order"
+KIND_INVENTORY: VersionKind = "inventory"
+VERSION_KINDS: tuple[VersionKind, ...] = (KIND_ORDER, KIND_INVENTORY)  # the order pages come in
+
+
+@dataclass(frozen=True)
+class VersionRow:
+    kind: VersionKind
+    id: uuid.UUID
+    version: int
+
+
+@dataclass(frozen=True)
+class VersionCursor:
+    """Where the next page starts: just after this row."""
+
+    kind: VersionKind
+    id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class VersionsPage:
+    items: list[VersionRow]
+    next_cursor: VersionCursor | None  # None on the last page
+
+
+def _version_rows(
+    kind: VersionKind, after: VersionCursor | None, limit: int
+) -> list[tuple[uuid.UUID, int]]:
+    """Up to `limit` (id, version) pairs of this kind in id order, after the cursor if given."""
+    if kind == KIND_ORDER:
+        orders = Order.objects.order_by("pk")
+        if after is not None:
+            orders = orders.filter(pk__gt=after.id)
+        return list(orders.values_list("pk", "version")[:limit])
+    stock = Inventory.objects.order_by("pk")
+    if after is not None:
+        stock = stock.filter(pk__gt=after.id)
+    return list(stock.values_list("pk", "version")[:limit])
+
+
+def versions_page(kinds: Sequence[str], *, after: VersionCursor | None, limit: int) -> VersionsPage:
+    """The current version of every order and stock row, a page at a time.
+
+    Rows come in a fixed order (orders, then stock; by id within each), so a cursor naming the
+    last row of a page is enough to continue. One row more than `limit` is read to know whether
+    another page follows, so the last page never has a cursor that leads to an empty one.
+    """
+    items: list[VersionRow] = []
+    for kind in (k for k in VERSION_KINDS if k in kinds):
+        if after is not None and VERSION_KINDS.index(kind) < VERSION_KINDS.index(after.kind):
+            continue  # an earlier kind than the cursor: already sent
+        wanted = limit + 1 - len(items)
+        start = after if after is not None and kind == after.kind else None
+        items += [
+            VersionRow(kind, pk, version) for pk, version in _version_rows(kind, start, wanted)
+        ]
+        if len(items) > limit:
+            break
+    if len(items) > limit:
+        items = items[:limit]
+        return VersionsPage(items, VersionCursor(items[-1].kind, items[-1].id))
+    return VersionsPage(items, None)
