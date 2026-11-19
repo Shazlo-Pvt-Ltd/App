@@ -290,6 +290,7 @@ def test_forged_calls_do_not_use_up_the_real_senders_budget(
         ("idempotency_conflict", 409),
         ("vendor_not_approved", 403),
         ("rate_limited", 429),
+        ("service_unavailable", 503),
         # The codes Core's services already use for what the design doc calls
         # version_conflict and stock_below_reserved.
         ("stale_version", 409),

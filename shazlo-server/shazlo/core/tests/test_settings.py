@@ -18,14 +18,16 @@ def test_firebase_defaults_are_safe() -> None:
 def test_internal_defaults_are_safe() -> None:
     assert settings.INTERNAL_HMAC_MAX_SKEW_SECONDS == 60
     assert settings.INTERNAL_CALL_TIMEOUT_SECONDS == 3.0
+    assert settings.INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS == ""  # no rotation in progress
 
 
 STRONG_SECRET = "x" * 40
+OTHER_STRONG_SECRET = "y" * 40
 
 # Everything production needs to start. Each test below changes one thing.
 GOOD_PRODUCTION_ENV = {
     "INTERNAL_HMAC_SECRET_INBOUND": STRONG_SECRET,
-    "INTERNAL_HMAC_SECRET_OUTBOUND": STRONG_SECRET,
+    "INTERNAL_HMAC_SECRET_OUTBOUND": OTHER_STRONG_SECRET,
     "DJANGO_ALLOWED_HOSTS": "api.shazlo.store",
     "FIREBASE_PROJECT_ID": "some-project",
     "CLIENT_IP_HEADER": "CF-Connecting-IP",
@@ -60,6 +62,45 @@ def test_production_starts_when_everything_is_set(monkeypatch: pytest.MonkeyPatc
 def test_production_refuses_weak_secrets(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
     with pytest.raises(ImproperlyConfigured, match=key):
         import_production(monkeypatch, **{key: "short"})
+
+
+def test_production_refuses_the_same_secret_in_both_directions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With one secret for both, a request Core sent and an eavesdropper captured would be a
+    valid request to Core."""
+    with pytest.raises(ImproperlyConfigured, match="INBOUND and .*OUTBOUND.* different"):
+        import_production(monkeypatch, INTERNAL_HMAC_SECRET_OUTBOUND=STRONG_SECRET)
+
+
+def test_production_starts_with_a_strong_secret_being_retired(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = import_production(monkeypatch, INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS="z" * 40)
+    assert module.INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS == "z" * 40  # type: ignore[attr-defined]
+
+
+def test_production_starts_with_no_secret_being_retired(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = import_production(monkeypatch)
+    assert module.INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS == ""  # type: ignore[attr-defined]
+
+
+def test_production_refuses_a_weak_secret_being_retired(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ImproperlyConfigured, match="INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS"):
+        import_production(monkeypatch, INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS="short")
+
+
+@pytest.mark.parametrize(
+    "same_as", ["INTERNAL_HMAC_SECRET_INBOUND", "INTERNAL_HMAC_SECRET_OUTBOUND"]
+)
+def test_production_refuses_a_retired_secret_that_is_a_current_one(
+    monkeypatch: pytest.MonkeyPatch, same_as: str
+) -> None:
+    """A "previous" secret equal to a live one is a mistake: the rotation did not change what
+    Core accepts, or it would let an outbound signature in as an inbound one."""
+    current = GOOD_PRODUCTION_ENV[same_as]
+    with pytest.raises(ImproperlyConfigured, match="INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS"):
+        import_production(monkeypatch, INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS=current)
 
 
 def test_production_refuses_to_start_without_a_firebase_project(
