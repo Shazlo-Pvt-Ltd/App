@@ -158,7 +158,8 @@ iOS cannot be built on Windows. Use the CI job instead (below).
 | iPhone simulator | Run workflow → `ios` or `both`; a PR with the label `ios-e2e` | about 45–60 minutes (10× on macOS: 450–600 of the 2,000 free minutes a month) |
 
 To run iOS on a PR, add the `ios-e2e` label, and remove it again once the run is done: while
-the label is on, every push runs iOS again. Each job uploads an artifact `app-e2e-<platform>-<sha>`
+the label is on, every push runs iOS again. *Run workflow* only appears once `app-e2e.yml` is
+on `main`: GitHub only lets you start workflows by hand that are on the default branch. Each job uploads an artifact `app-e2e-<platform>-<sha>`
 with:
 
 - `screenshots/`: one for each `takeScreenshot` step;
