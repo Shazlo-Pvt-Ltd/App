@@ -18,6 +18,16 @@ from decouple import config
 from drf_spectacular.utils import extend_schema
 GOOGLE_CLIENT_ID=config('GOOGLE_CLIENT_ID')
 
+
+def has_sign_in_method(user):
+    """True once an account can be signed in to: it has an email, a phone number or a Google id.
+
+    Requests are not authenticated yet, so anyone who knows a user_id can send it. Only a guest
+    without any of these may be claimed by /auth/signup or /auth/google-login; a registered
+    account must never be overwritten or merged into (AUTH-FINDINGS.md A1 and A2).
+    """
+    return bool(user.email or user.phone_number or user.google_id)
+
 USER_RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -66,37 +76,28 @@ def google_login(request):
 
     except User.DoesNotExist:
 
-        # ------------------------------------------------
-        # CASE 2: Merge with shadow user if provided
-        # ------------------------------------------------
+        guest = None
         if shadow_user_id:
-            try:
-                user = User.objects.get(user_id=shadow_user_id)
-                print("Merging Google with shadow user")
+            guest = User.objects.filter(user_id=shadow_user_id).first()
 
-                user.name = name
-                user.email = email
-                user.google_id = google_id
-                user.is_shadow = False
-                user.save()
-
-            except User.DoesNotExist:
-
-                # ------------------------------------------------
-                # CASE 3: Create new user
-                # ------------------------------------------------
-                print("Creating new Google user")
-
-                user = User.objects.create(
-                    name=name,
-                    email=email,
-                    google_id=google_id,
-                    is_shadow=False
-                )
+        if guest is not None and not has_sign_in_method(guest):
+            # ------------------------------------------------
+            # CASE 2: Merge into the guest (shadow) user
+            # ------------------------------------------------
+            print("Merging Google with shadow user")
+            user = guest
+            user.name = name
+            user.email = email
+            user.google_id = google_id
+            user.is_shadow = False
+            user.save()
         else:
             # ------------------------------------------------
-            # CASE 3: Create new user (no shadow id)
+            # CASE 3: Create new user. Also taken when the user_id
+            # sent already has an email, phone or Google id: such an
+            # account is never merged into (AUTH-FINDINGS.md A2).
             # ------------------------------------------------
+            print("Creating new Google user")
             user = User.objects.create(
                 name=name,
                 email=email,
@@ -271,6 +272,12 @@ def signup(request):
             "message": {"type": "string"},
             "user": USER_RESPONSE_SCHEMA
         }
+    },
+    409: {
+        "type": "object",
+        "properties": {
+            "error": {"type": "string"}
+        }
     }
 }
 )
@@ -295,6 +302,15 @@ def complete_signup(request):
         user = User.objects.get(user_id=user_id)
     except User.DoesNotExist:
         return Response({'error': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Sign-up only upgrades a guest. The app calls it only for guests (GetStarted.jsx,
+    # AuthScreenProfile.jsx); refusing registered accounts stops anyone who knows a user_id
+    # from replacing that account's phone and password (AUTH-FINDINGS.md A1).
+    if has_sign_in_method(user):
+        return Response(
+            {'error': 'This account is already registered. Please log in.'},
+            status=status.HTTP_409_CONFLICT,
+        )
 
     # Parse date of birth
     dob_parsed = None
@@ -416,7 +432,6 @@ def login(request):
     data = request.data
     identifier = data.get('identifier')  # can be email or phone number
     password = data.get('password')
-    print(identifier, password)
     if not identifier or not password:
         return Response({'error': 'Identifier and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
 

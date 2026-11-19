@@ -13,7 +13,6 @@ cloudinary.config(
 )
 
 def upload_image_to_cloudinary(image_file):
-    print(api_key)
     try:
         result = cloudinary.uploader.upload(image_file)
         # print(result)

@@ -1,9 +1,10 @@
 # Who can call what: legacy API authentication findings
 
 Reviewed 2026-11-19 against `main` at `baf111e`: every route in `backend/urls.py` and
-`api/urls.py`. This file lists the problems and a proposed fix. Only the debug-page and
-server changes in the same pull request (see `DEPLOY.md`) were made. None of these
-findings is fixed yet.
+`api/urls.py`. This file lists the problems and a proposed fix. The debug-page and server
+changes shipped with it (see `DEPLOY.md`). The server-only fixes in rollout step 1 below
+followed in the next pull request, except the rate limit (E3). Everything else is still
+open: requests are not authenticated.
 
 ## The problem
 
@@ -153,16 +154,19 @@ The website's swipe demo (`shazlo-vendor-portal-web/app/src/api/`) gets a token 
 
 Store builds update slowly, so the server has to accept old builds for a while.
 
-1. **Server-only fixes that need no app release (can ship now):**
+1. **Server-only fixes that need no app release (done, except the rate limit):**
    - delete the `print` calls in E1 and E2;
-   - lock or remove B1, D2, D3 and D4, which nothing in the app calls;
+   - lock or remove B1, D2, D3 and D4, which nothing in the app calls (removed from
+     `api/urls.py`; the views are still in the code);
    - in `google-login`, merge only into a guest that has no email, phone or Google id yet;
    - in `auth/signup`, refuse a `user_id` that already has an email, phone or Google id. The
      app only calls it to upgrade a guest, so real accounts can no longer be overwritten;
-   - stop returning `collaborators` from `add-collab`;
+   - stop returning `collaborators` from `add-collab`, and `remaining_users` from
+     `closets/delete`, which listed the same ids after a join and leave;
    - give `getimage` an allow-list of image hosts (Shazlo's Cloudinary account and the store
-     CDNs the catalogue uses), https only, with a size cap;
-   - rate-limit `/v1/auth/login`, for example with a Cloudflare rule.
+     CDNs the catalogue uses), https only, with a size cap (`api/utils/image_proxy.py`);
+   - rate-limit `/v1/auth/login`, for example with a Cloudflare rule (not done: a Cloudflare
+     setting).
 
    These shrink A1, A2, B1, B4, D1–D4 and E1–E3 without touching the app.
 2. **Server:** issue tokens and accept them. When a request has no token, fall back to the
