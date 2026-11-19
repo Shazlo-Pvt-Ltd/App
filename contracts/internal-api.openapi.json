@@ -221,7 +221,10 @@
                     "maximum": 100000
                   },
                   "expected_version": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647,
+                    "description": "The version this caller last saw of the stock row, or 0 for a variant that has no stock row yet. A stale one is refused with the current version."
                   },
                   "vendor_id": {
                     "type": "string",
@@ -335,13 +338,18 @@
                         },
                         "on_hand": {
                           "type": "integer",
-                          "minimum": 0
+                          "minimum": 0,
+                          "maximum": 100000
                         },
                         "expected_version": {
-                          "type": "integer"
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647,
+                          "description": "The version this caller last saw of the stock row, or 0 for a variant that has no stock row yet. A stale one is refused with the current version."
                         }
                       }
-                    }
+                    },
+                    "description": "At most one row per variant_id: a variant listed twice refuses the whole call (422 validation_error naming it). Rows are applied lowest variant_id first; the results come back in the order the rows were sent."
                   },
                   "vendor_id": {
                     "type": "string",
@@ -821,7 +829,8 @@
                 "properties": {
                   "amount_paise": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 2147483647
                   },
                   "reference": {
                     "type": "string",
@@ -1014,7 +1023,8 @@
                 "properties": {
                   "amount_paise": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 2147483647
                   },
                   "reason": {
                     "type": "string",
@@ -1144,7 +1154,8 @@
             "name": "kind",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 40
             },
             "description": "order, inventory or both, comma separated"
           },
@@ -1152,8 +1163,10 @@
             "name": "cursor",
             "in": "query",
             "schema": {
-              "type": "string"
-            }
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "The next_cursor of the previous page, unchanged. Anything else is 422 validation_error."
           },
           {
             "$ref": "#/components/parameters/XService"
@@ -1329,7 +1342,8 @@
                     "items": {
                       "type": "string",
                       "format": "uuid"
-                    }
+                    },
+                    "minItems": 1
                   }
                 },
                 "required": [

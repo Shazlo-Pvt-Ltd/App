@@ -17,6 +17,7 @@ from shazlo.api.internal.reconcile import router as reconcile_router
 from shazlo.api.internal.stock_commands import router as stock_commands_router
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.rate_limit import RateLimited
+from shazlo.core.storable import problem_lines
 
 internal_api = NinjaAPI(
     title="Shazlo internal",
@@ -47,10 +48,10 @@ def _http_error(request: HttpRequest, exc: HttpError) -> HttpResponse:
 @internal_api.exception_handler(ValidationError)
 def _invalid_request(request: HttpRequest, exc: ValidationError) -> HttpResponse:
     """A request that does not match its schema: Ninja's own 422 becomes the contract's 400."""
-    problems = [
+    problems = problem_lines(
         f"{'.'.join(str(part) for part in error.get('loc', ()))}: {error.get('msg', '')}"
         for error in exc.errors
-    ]
+    )
     body = {
         "message": "Invalid request",
         "extra": {"code": "validation_error", "problems": problems},

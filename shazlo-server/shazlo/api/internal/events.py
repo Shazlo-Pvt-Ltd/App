@@ -10,13 +10,14 @@ write order facts into Core.
 """
 
 import uuid
-from datetime import datetime
 from typing import Any, Literal
 
 from django.http import HttpRequest
 from ninja import Router, Schema
+from pydantic import field_validator
 
-from shazlo.catalog.events import Status, event_receive
+from shazlo.catalog.events import MAX_PAYLOAD_DEPTH, Status, event_receive
+from shazlo.core.storable import Moment, check_json_shape
 
 router = Router(tags=["events"])
 
@@ -27,11 +28,20 @@ KNOWN_ENVELOPE_VERSION = 1
 
 class EventEnvelope(Schema):
     event_id: uuid.UUID
-    type: str
+    type: str  # only ever compared with the types Core knows; anything else is refused
     version: Literal[1]  # KNOWN_ENVELOPE_VERSION
-    occurred_at: datetime
+    occurred_at: Moment
     producer: Literal["vendor"]
     payload: dict[str, Any]
+
+    @field_validator("payload")
+    @classmethod
+    def _payload_can_be_stored(cls, payload: dict[str, Any]) -> dict[str, Any]:
+        """Looked at here, before anything walks the payload: the answer to a payload nested a
+        hundred levels deep would otherwise be a 500 when it is copied, and a NaN would be
+        changed into null without a word."""
+        check_json_shape(payload, max_depth=MAX_PAYLOAD_DEPTH, name="payload")
+        return payload
 
 
 class EventAck(Schema):

@@ -11,7 +11,9 @@ from django.test import Client
 
 from shazlo.api.internal import reconcile
 from shazlo.api.tests.internal_support import command, signed_headers
+from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.models import Order, OutboxEvent
+from shazlo.orders.selectors import VersionCursor
 from shazlo.orders.tests.factories import InventoryFactory
 from shazlo.orders.tests.support import make_serviceable, place_order
 from shazlo.orders.transitions import order_confirm
@@ -110,12 +112,68 @@ def _bad_cursors() -> dict[str, str]:
         ),
         "an id that is not a uuid": encode(json.dumps({"kind": "order", "id": "7"}).encode()),
         "no id": encode(json.dumps({"kind": "order"}).encode()),
+        # Valid JSON of the wrong shape: each of these used to be an AttributeError, a 500.
+        "an empty object": encode(b"{}"),
+        "null": encode(b"null"),
+        "a string": encode(b'"abc"'),
+        "a number": encode(b"123"),
+        "an id that is a number": encode(json.dumps({"kind": "order", "id": 1}).encode()),
+        "an id that is a list": encode(json.dumps({"kind": "order", "id": [1]}).encode()),
+        "an id that is an object": encode(json.dumps({"kind": "order", "id": {"a": 1}}).encode()),
+        "an id that is null": encode(json.dumps({"kind": "order", "id": None}).encode()),
+        "a kind that is a list": encode(
+            json.dumps({"kind": ["order"], "id": str(uuid.uuid4())}).encode()
+        ),
+        "a kind that is an object": encode(
+            json.dumps({"kind": {}, "id": str(uuid.uuid4())}).encode()
+        ),
+        "bytes that are not utf-8": encode(b"\xff\xfe\xfd"),
+        "a nul in the id": encode(json.dumps({"kind": "order", "id": "\u0000"}).encode()),
+        "an empty cursor made of padding": "====",
     }
 
 
 @pytest.mark.parametrize("cursor", _bad_cursors().values(), ids=_bad_cursors().keys())
 def test_a_cursor_this_api_did_not_hand_out_is_refused(client: Client, cursor: str) -> None:
     response = get(client, f"?cursor={cursor}")
+    assert (response.status_code, code_of(response)) == (422, "validation_error")
+
+
+def test_a_deeply_nested_cursor_is_refused_not_a_500() -> None:
+    """json.loads gives up on this with a RecursionError, which is not a ValueError."""
+    raw = b"[" * 50_000 + b"]" * 50_000
+    cursor = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    with pytest.raises(ApplicationError) as error:
+        reconcile._decode(cursor)
+    assert error.value.extra["code"] == "validation_error"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "?cursor=%00",
+        "?cursor=" + "a" * 201,
+        "?kind=%00",
+        "?kind=" + "order," * 20,
+        "?kind=order%00",
+    ],
+    ids=["nul in the cursor", "cursor too long", "nul in the kind", "kind too long", "nul after"],
+)
+def test_text_in_the_query_that_cannot_be_a_cursor_or_a_kind_is_refused(
+    client: Client, query: str
+) -> None:
+    response = get(Client(raise_request_exception=False), query)
+    assert (response.status_code, code_of(response)) == (422, "validation_error")
+
+
+def test_a_cursor_longer_than_any_this_api_hands_out_is_refused_even_if_it_would_decode(
+    client: Client,
+) -> None:
+    """Characters outside the base64 alphabet are skipped by the decoder, so padding a good cursor
+    with newlines still decodes to it. Nothing this API hands out is that long."""
+    good = reconcile._encode(VersionCursor(kind="order", id=uuid.uuid4()))
+    assert get(client, f"?cursor={good}").status_code == 200
+    response = get(client, f"?cursor={good}" + "%0A" * 200)
     assert (response.status_code, code_of(response)) == (422, "validation_error")
 
 

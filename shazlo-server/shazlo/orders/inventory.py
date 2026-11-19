@@ -84,27 +84,35 @@ def stock_set(
     raise ApplicationError("Try again", {"code": "conflict"})
 
 
+def _not_found() -> ApplicationError:
+    return ApplicationError("Not found", {"code": "not_found"})
+
+
 def _stock_set(
     variant_id: uuid.UUID, on_hand: int, expected_version: int | None, vendor_id: uuid.UUID | None
 ) -> Inventory:
+    # Who owns the variant is settled before the version is looked at. The other way round, a
+    # variant nobody has counted answered "stale version" and another vendor's answered "not
+    # found": a vendor could tell which variant ids exist. Both answer "not found" now.
     row = Inventory.objects.select_for_update().filter(pk=variant_id).first()
-    if row is not None and vendor_id is not None and row.vendor_id != vendor_id:
-        raise ApplicationError("Not found", {"code": "not_found"})
     if row is None:
-        if expected_version not in (None, 0):
-            raise ApplicationError("Stale stock count", {"code": "stale_version", "version": 0})
         product = CatalogItem.objects.filter(
             variants__contains=[{"id": str(variant_id)}],
             source=CatalogItem.Source.VENDOR,
             vendor_id__isnull=False,
         ).first()
         if product is None or product.vendor_id is None:
-            raise ApplicationError("Not found", {"code": "not_found"})
+            raise _not_found()
         if vendor_id is not None and product.vendor_id != vendor_id:
-            raise ApplicationError("Not found", {"code": "not_found"})
+            raise _not_found()
+        # The owner's first count: there is no version yet, so the caller must say 0 (or nothing).
+        if expected_version not in (None, 0):
+            raise ApplicationError("Stale stock count", {"code": "stale_version", "version": 0})
         return Inventory.objects.create(
             variant_id=variant_id, product=product, vendor_id=product.vendor_id, on_hand=on_hand
         )
+    if vendor_id is not None and row.vendor_id != vendor_id:
+        raise _not_found()
     if expected_version is not None and expected_version != row.version:
         raise ApplicationError(
             "Stale stock count", {"code": "stale_version", "version": row.version}
@@ -119,14 +127,20 @@ def _stock_set(
     return row
 
 
-def stock_lock(variant_ids: Iterable[uuid.UUID]) -> StockLocks:
+def stock_lock(
+    variant_ids: Iterable[uuid.UUID], *, vendor_id: uuid.UUID | None = None
+) -> StockLocks:
     """Lock the stock rows of these variants, in ascending id order, and return them.
 
     A variant with no row is simply absent from the result (it counts as out of stock).
+    `vendor_id`, when given, locks only that vendor's rows: a count from a vendor user must not
+    hold another vendor's stock, even for the length of one transaction.
     """
     wanted = lock_order(str(v) for v in variant_ids)
-    rows = Inventory.objects.select_for_update().filter(pk__in=wanted).order_by("pk")
-    return {str(row.pk): row for row in rows}
+    rows = Inventory.objects.select_for_update().filter(pk__in=wanted)
+    if vendor_id is not None:
+        rows = rows.filter(vendor_id=vendor_id)
+    return {str(row.pk): row for row in rows.order_by("pk")}
 
 
 def _unavailable(

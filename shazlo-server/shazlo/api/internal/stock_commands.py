@@ -24,7 +24,7 @@ from shazlo.api.internal.schemas import (
     inventory_state,
 )
 from shazlo.core.exceptions import ApplicationError
-from shazlo.orders.inventory import stock_set
+from shazlo.orders.inventory import stock_lock, stock_set
 
 router = Router(tags=["stock commands"])
 
@@ -46,13 +46,22 @@ def set_stock(request: HttpRequest, variant_id: uuid.UUID, body: StockSetIn) -> 
 @router.post("/inventory/bulk", response=BulkInventoryResult, exclude_none=True)
 def set_stock_bulk(request: HttpRequest, body: StockBulkIn) -> Status[dict[str, Any]]:
     """Set many counts. Each row stands alone: one that fails (a stale version, a count below
-    what is reserved) is reported in its own result and does not stop the others."""
+    what is reserved) is reported in its own result and does not stop the others.
+
+    The rows are locked together, lowest variant id first, before any is changed, and applied in
+    that order, whatever order the caller listed them in. Checkout locks stock rows in the same
+    order, so the two queue behind each other. Locking in the caller's order, one row at a time
+    and holding each to the end, let two calls (or a call and a checkout) wait on each other for
+    ever. The results still come back in the caller's order."""
     actor = command_actor(request)
     vendor_id = vendor_scope(actor, body.vendor_id)
     key = idempotency_key(request, required=True)
 
     def command() -> Answer:
-        results = [_set_row(row, vendor_id) for row in body.rows]
+        ordered = sorted(body.rows, key=lambda row: str(row.variant_id))  # as lock_order sorts
+        stock_lock((row.variant_id for row in ordered), vendor_id=vendor_id)
+        outcomes = {row.variant_id: _set_row(row, vendor_id) for row in ordered}
+        results = [outcomes[row.variant_id] for row in body.rows]  # a variant is listed only once
         log_command("set stock in bulk", actor, f"{len(results)} rows")
         return 200, {"results": [r.model_dump(mode="json", exclude_none=True) for r in results]}
 

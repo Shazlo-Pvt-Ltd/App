@@ -9,14 +9,22 @@ that sends and receives it.
 import copy
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator, ValidationError
+from pydantic import BaseModel
 
 from shazlo.api.internal.api import internal_api
 from shazlo.api.internal.errors import UNMAPPED, status_for
+from shazlo.catalog.events import (
+    ProductPublished,
+    ProductUnpublished,
+    VendorCommissionChanged,
+    VendorStatusChanged,
+)
 
 CONTRACTS = Path(__file__).resolve().parents[4] / "contracts"
 EVENTS_DIR = CONTRACTS / "events"
@@ -321,3 +329,220 @@ def test_the_api_serves_exactly_the_routes_the_contract_describes() -> None:
     }
     described = {(method.upper(), _normal(path)) for method, path, _ in _operations()}
     assert served == described
+
+
+# --- the contract's limits are the code's limits ----------------------------------------------
+#
+# `test_the_api_serves_exactly_the_routes_the_contract_describes` above compares only which routes
+# exist. A body that the contract says is at most 500 rows but the code accepts 5,000 (or the other
+# way round) is as much a broken promise, and nothing noticed. These tests compare, for every
+# route's request body and for every inbound event payload, the names of the fields, which are
+# required, and the numeric, length and size limits. Only those keywords are compared, so a
+# description or an example can change freely. Where the two differ, the contract is made to say
+# what the code does.
+
+LIMIT_KEYWORDS = (
+    "minimum",
+    "maximum",
+    "minLength",
+    "maxLength",
+    "minItems",
+    "maxItems",
+    "maxProperties",
+)
+# The payload models Core validates inbound events with (the others flow from Core outwards).
+INBOUND_MODELS: dict[str, type[BaseModel]] = {
+    "product.published": ProductPublished,
+    "product.updated": ProductPublished,
+    "product.unpublished": ProductUnpublished,
+    "vendor.status_changed": VendorStatusChanged,
+    "vendor.commission_changed": VendorCommissionChanged,
+}
+
+Shape = dict[str, dict[str, Any]]
+
+
+def _resolver(root: dict[str, Any]) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """Follow `$ref`s (inside `root`, or to a file in contracts/events) and take the real branch
+    of an optional (`anyOf` with null) field."""
+
+    def resolve(node: dict[str, Any]) -> dict[str, Any]:
+        while True:
+            if "$ref" in node:
+                ref = node["$ref"]
+                if ref.startswith("#/"):
+                    target: Any = root
+                    for part in ref[2:].split("/"):
+                        target = target[part]
+                    node = target
+                else:
+                    node = load(EVENTS_DIR / ref)
+            elif "anyOf" in node:
+                (node,) = [n for n in node["anyOf"] if n.get("type") != "null"]
+            else:
+                return node
+
+    return resolve
+
+
+def _shape(node: dict[str, Any], resolve: Callable[[dict[str, Any]], dict[str, Any]]) -> Shape:
+    """Every field of a schema, by path (`rows[].on_hand`): what it requires, its limits, and
+    whether it is a fixed value (`const`, `enum`)."""
+    found: Shape = {}
+
+    def visit(raw: dict[str, Any], path: str) -> None:
+        node = resolve(raw)
+        found[path] = {
+            "required": sorted(node.get("required", [])),
+            "limits": {k: node[k] for k in LIMIT_KEYWORDS if k in node},
+            "fixed": "const" in node or "enum" in node,
+        }
+        for name, child in node.get("properties", {}).items():
+            visit(child, f"{path}.{name}" if path else name)
+        if "items" in node:
+            visit(node["items"], f"{path}[]")
+
+    visit(node, "")
+    return found
+
+
+def _differences(contract: Shape, code: Shape) -> list[str]:
+    """What the two say differently. A field that is one fixed value on either side has no limits
+    to compare: the contract says `minimum: 1` for an envelope version, the code accepts only 1."""
+    found = []
+    for path in sorted(set(contract) | set(code)):
+        said, done = contract.get(path), code.get(path)
+        if said is None or done is None:
+            found.append(
+                f"{path or '(body)'}: only in the {'code' if said is None else 'contract'}"
+            )
+            continue
+        if said["required"] != done["required"]:
+            found.append(
+                f"{path}: required {said['required']} in the contract, "
+                f"{done['required']} in the code"
+            )
+        if not (said["fixed"] or done["fixed"]) and said["limits"] != done["limits"]:
+            found.append(
+                f"{path}: limits {said['limits']} in the contract, {done['limits']} in the code"
+            )
+    return found
+
+
+def _served_openapi() -> dict[str, Any]:
+    schema: dict[str, Any] = internal_api.get_openapi_schema(path_prefix="/internal/v1")
+    return schema
+
+
+def _body_shape(operation: dict[str, Any], root: dict[str, Any]) -> Shape:
+    body = operation.get("requestBody")
+    if body is None:
+        return {}
+    schema = body["content"]["application/json"]["schema"]
+    return _shape(schema, _resolver(root))
+
+
+def _query_shape(operation: dict[str, Any], root: dict[str, Any]) -> Shape:
+    """The query parameters (the contract writes the signature headers as shared `$ref`s)."""
+    resolve = _resolver(root)
+    found: Shape = {}
+    for parameter in operation.get("parameters", []):
+        if parameter.get("in") == "query":
+            for path, facts in _shape(parameter["schema"], resolve).items():
+                found[f"?{parameter['name']}{path}"] = facts
+    return found
+
+
+def _operations_by_route(spec: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
+    return {
+        (method.upper(), _normal(path)): operation
+        for path, item in spec["paths"].items()
+        for method, operation in item.items()
+    }
+
+
+@pytest.mark.parametrize("route", sorted(_operations_by_route(load(OPENAPI))), ids=str)
+def test_every_routes_request_shape_and_limits_are_what_the_code_enforces(
+    route: tuple[str, str],
+) -> None:
+    contract, served = load(OPENAPI), _served_openapi()
+    in_contract = _operations_by_route(contract)[route]
+    in_code = _operations_by_route(served)[route]
+    assert _differences(_body_shape(in_contract, contract), _body_shape(in_code, served)) == []
+    assert _differences(_query_shape(in_contract, contract), _query_shape(in_code, served)) == []
+
+
+@pytest.mark.parametrize("event_type", sorted(INBOUND_MODELS))
+def test_every_inbound_events_fields_and_limits_are_what_the_code_enforces(
+    event_type: str,
+) -> None:
+    model_schema = INBOUND_MODELS[event_type].model_json_schema()
+    in_code = _shape(model_schema, _resolver(model_schema))
+    contract = EVENT_SCHEMAS[event_type]
+    assert _differences(_shape(contract, _resolver(contract)), in_code) == []
+
+
+def test_the_guard_notices_a_limit_that_differs() -> None:
+    """A guard that cannot fail guards nothing."""
+    contract = copy.deepcopy(load(OPENAPI))
+    row = contract["paths"]["/internal/v1/inventory/bulk"]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]["properties"]["rows"]
+    row["maxItems"] = 5000
+    served = _served_openapi()
+    route = ("POST", "/internal/v1/inventory/bulk")
+    said = _body_shape(_operations_by_route(contract)[route], contract)
+    assert _differences(said, _body_shape(_operations_by_route(served)[route], served)) == [
+        "rows: limits {'minItems': 1, 'maxItems': 5000} in the contract, "
+        "{'minItems': 1, 'maxItems': 500} in the code"
+    ]
+
+
+# --- error codes ------------------------------------------------------------------------------
+
+README = CONTRACTS / "README.md"
+# Codes the orders modules raise that no internal command can reach: customers' own actions, and
+# the checkout. Listed so that a NEW code in those modules is a decision, not an oversight.
+NOT_REACHABLE_FROM_THE_INTERNAL_API = {
+    "return_not_allowed",
+    "stock_unavailable",
+    "payment_unavailable",
+}
+INTERNAL_CALLS = ("transitions", "payments", "refunds", "returns", "inventory", "resend")
+
+
+def test_every_code_the_services_behind_the_commands_can_raise_has_a_status() -> None:
+    """refund_sent_by_provider and refund_due were raised by the refund services and had no
+    status, so they would have come out as a 400 by accident."""
+    orders = Path(__file__).resolve().parents[2] / "orders"
+    raised = {
+        code
+        for module in INTERNAL_CALLS
+        if (orders / f"{module}.py").exists()
+        for code in re.findall(r'"code": "([a-z_]+)"', (orders / f"{module}.py").read_text("utf-8"))
+    }
+    unmapped = {
+        c for c in raised - NOT_REACHABLE_FROM_THE_INTERNAL_API if status_for(c) == UNMAPPED
+    }
+    assert not unmapped, f"no status for {sorted(unmapped)}"
+
+
+@pytest.mark.parametrize("code", ["refund_sent_by_provider", "refund_due"])
+def test_the_refund_state_codes_are_conflicts(code: str) -> None:
+    assert status_for(code) == 409
+
+
+def test_the_readmes_error_table_lists_exactly_the_codes_with_their_statuses() -> None:
+    """The table in contracts/README.md is what the vendor-admin team reads; errors.py is what
+    answers. They must say the same."""
+    from shazlo.api.internal.errors import _STATUS_BY_CODE
+
+    in_code: dict[int, set[str]] = {}
+    for code, status in _STATUS_BY_CODE.items():
+        in_code.setdefault(int(status), set()).add(code)
+    in_readme: dict[int, set[str]] = {}
+    for number, cell in re.findall(r"^\| (\d{3}) \| (.+) \|$", README.read_text("utf-8"), re.M):
+        codes = set(re.findall(r"`([a-z_]+)`", cell))
+        if codes:  # the 400 row describes a gap, it lists no code
+            in_readme[int(number)] = codes
+    assert in_readme == in_code

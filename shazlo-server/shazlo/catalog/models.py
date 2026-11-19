@@ -181,6 +181,29 @@ class InboxEvent(models.Model):
         return f"{self.type} {self.event_id}"
 
 
+class ProductTombstone(models.Model):
+    """The fact that a product was unpublished before Core ever saw it published.
+
+    Events about one product can arrive in any order. An unpublish for a product Core holds
+    hides it and bumps its version, which is how an older publish is recognised as stale. An
+    unpublish for a product Core has *not* seen has no row to hide, so without this table the
+    fact would be lost and the older publish that follows would put the product on sale.
+
+    Only such products have a row here. It is not a `CatalogItem`, so it can never appear in the
+    feed, in a search, in a count or in an admin list, and nothing has to be invented to fill the
+    item's required fields. The row goes away when a newer publish creates the real product.
+    """
+
+    product_id = models.UUIDField(primary_key=True)
+    version = (
+        models.PositiveIntegerField()
+    )  # the unpublish's version: nothing at or below it counts
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"product {self.product_id} unpublished at version {self.version}"
+
+
 class VendorState(models.Model):
     """What Core knows about a vendor, from the vendor-admin service's events.
 
