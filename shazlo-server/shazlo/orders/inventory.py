@@ -134,6 +134,22 @@ def _stock_set(
     return row
 
 
+def variants_stocked_elsewhere(product_id: uuid.UUID, variant_ids: set[str]) -> set[str]:
+    """The ids among these that already have a stock row under a product other than this one.
+
+    A variant that has been counted belongs to its product for good: the stock row, the
+    reservations and the old orders all point at it, whether or not the product still lists the
+    variant. The catalog cannot see stock (orders sits above it), so the events route hands this
+    to `event_receive` to refuse a product that claims such a variant. One query on the primary
+    key; the ids come back in their canonical spelling.
+    """
+    if not variant_ids:
+        return set()
+    wanted = [uuid.UUID(variant_id) for variant_id in variant_ids]
+    rows = Inventory.objects.filter(pk__in=wanted).exclude(product_id=product_id)
+    return {str(pk) for pk in rows.values_list("pk", flat=True)}
+
+
 def stock_lock(
     variant_ids: Iterable[uuid.UUID], *, vendor_id: uuid.UUID | None = None
 ) -> StockLocks:

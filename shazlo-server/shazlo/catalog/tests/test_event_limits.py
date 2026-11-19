@@ -351,7 +351,7 @@ def test_ordinary_photo_urls_are_accepted(url: str) -> None:
 def test_a_value_the_checks_missed_is_a_refusal_with_everything_rolled_back_not_a_500(
     monkeypatch: pytest.MonkeyPatch, failure: Exception
 ) -> None:
-    def breaks_after_writing(payload: dict[str, Any], occurred_at: Any) -> bool:
+    def breaks_after_writing(payload: dict[str, Any], occurred_at: Any, guard: Any) -> bool:
         CatalogItem.objects.create(
             pk=PRODUCT_ID,
             source="vendor",

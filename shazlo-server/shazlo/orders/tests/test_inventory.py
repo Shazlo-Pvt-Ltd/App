@@ -18,6 +18,7 @@ from shazlo.orders.inventory import (
     stock_reserve,
     stock_restock,
     stock_set,
+    variants_stocked_elsewhere,
 )
 from shazlo.orders.models import Inventory, StockReservation
 from shazlo.orders.tests.factories import InventoryFactory, OrderFactory
@@ -309,3 +310,43 @@ def test_the_owner_of_existing_stock_may_change_it() -> None:
     variant_id = stocked(10)
     owner = row(variant_id).vendor_id
     assert stock_set(variant_id, 3, vendor_id=owner).on_hand == 3
+
+
+# --- variants_stocked_elsewhere ---------------------------------------------------------------
+
+
+def test_variants_stocked_elsewhere_names_the_ids_with_a_stock_row_under_another_product() -> None:
+    theirs = InventoryFactory.create()  # under its own product
+    mine = VendorCatalogItemFactory.create()
+    mine_stocked = InventoryFactory.create(product=mine)
+    unstocked = uuid.uuid4()
+    asked = {str(theirs.variant_id), str(mine_stocked.variant_id), str(unstocked)}
+    assert variants_stocked_elsewhere(mine.pk, asked) == {str(theirs.variant_id)}
+
+
+def test_a_product_is_not_elsewhere_from_its_own_stock() -> None:
+    row = InventoryFactory.create()
+    assert variants_stocked_elsewhere(row.product_id, {str(row.variant_id)}) == set()
+
+
+def test_variants_stocked_elsewhere_with_nothing_asked_asks_nothing() -> None:
+    with CaptureQueriesContext(connection) as captured:
+        assert variants_stocked_elsewhere(uuid.uuid4(), set()) == set()
+    assert len(captured) == 0
+
+
+def test_variants_stocked_elsewhere_is_one_query_on_the_primary_key() -> None:
+    rows = [InventoryFactory.create() for _ in range(5)]
+    asked = {str(r.variant_id) for r in rows} | {str(uuid.uuid4()) for _ in range(195)}
+    with CaptureQueriesContext(connection) as captured:
+        found = variants_stocked_elsewhere(uuid.uuid4(), asked)
+    assert found == {str(r.variant_id) for r in rows}
+    assert len(captured) == 1
+    assert "variant_id" in captured[0]["sql"] and " IN (" in captured[0]["sql"]
+
+
+def test_variants_stocked_elsewhere_answers_in_the_canonical_spelling() -> None:
+    row = InventoryFactory.create()
+    other = VendorCatalogItemFactory.create()
+    spelled = str(row.variant_id).upper()
+    assert variants_stocked_elsewhere(other.pk, {spelled}) == {str(row.variant_id)}
