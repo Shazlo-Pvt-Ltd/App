@@ -10,6 +10,8 @@
 #   - the web healthcheck in the compose file passes (compose waits for it);
 #   - /readyz reaches Postgres and Redis, GraphQL answers through gunicorn, and plain http is
 #     redirected to https;
+#   - the signed internal API accepts a signed call and refuses a replay, a signature made for
+#     another route, a wrong secret and a wrong sender (through gunicorn, with production settings);
 #   - both workers answer, and every beat task runs once on a real worker and succeeds;
 #   - every process is still running at the end.
 #
@@ -127,6 +129,60 @@ assert json.loads(body)["data"]["serverVersion"], body
 status, location, _ = call("/healthz", proto="http")
 assert status == 301 and location == f"https://{host}/healthz", (status, location)
 print("readyz ok, graphql ok, http redirected to https")
+PY
+
+step "Signed internal API through gunicorn (production settings, shared replay store)"
+# The door the vendor-admin service will use. It signs with the same module Core verifies with
+# (shazlo.core.signing), so this proves the settings, the replay store in Redis and the routes
+# work in the real image, not that two copies of the scheme agree: that is test_signing.py's job.
+compose exec -T web python - <<'PY'
+import http.client
+import json
+import os
+import secrets
+import time
+
+from shazlo.core.signing import SignedRequest, sign
+
+host = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
+secret = os.environ["INTERNAL_HMAC_SECRET_INBOUND"]
+
+
+def call(method, path, *, nonce=None, signed_path=None, secret=secret, service="vendor"):
+    stamp = int(time.time())
+    nonce = nonce or secrets.token_urlsafe(24)
+    request = SignedRequest(method, signed_path or path, "", b"", service, "", "", nonce)
+    headers = {
+        "Host": host,
+        "X-Forwarded-Proto": "https",
+        "X-Service": service,
+        "X-Timestamp": str(stamp),
+        "X-Nonce": nonce,
+        "X-Signature": sign(secret, stamp, request),
+    }
+    conn = http.client.HTTPConnection("localhost", 8000, timeout=10)
+    conn.request(method, path, headers=headers)
+    response = conn.getresponse()
+    return response.status, response.read()
+
+
+status, body = call("GET", "/internal/v1/ping")
+assert status == 200 and json.loads(body) == {"service": "core"}, (status, body)
+
+# The same request again, same nonce: a replay.
+nonce = secrets.token_urlsafe(24)
+assert call("GET", "/internal/v1/versions", nonce=nonce)[0] == 200
+status, body = call("GET", "/internal/v1/versions", nonce=nonce)
+assert status == 401, ("a replayed nonce was accepted", status, body)
+
+# A signature made for one route does not open another.
+status, body = call("GET", "/internal/v1/versions", signed_path="/internal/v1/ping")
+assert status == 401, ("a signature for /ping opened /versions", status, body)
+
+# A wrong secret, and the wrong sender.
+assert call("GET", "/internal/v1/ping", secret="x" * 40)[0] == 401
+assert call("GET", "/internal/v1/ping", service="core")[0] == 401
+print("signed ping ok, replay refused, wrong route refused, wrong secret refused")
 PY
 
 step "Both workers answer"

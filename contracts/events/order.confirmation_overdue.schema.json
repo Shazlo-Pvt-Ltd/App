@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "order.confirmation_overdue.schema.json",
+  "title": "order.confirmation_overdue payload",
+  "description": "Sent from core to vendor. The vendor has not confirmed an order in time. The receiver sends the reminder email.",
+  "type": "object",
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "vendor_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "due_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "order_id",
+    "vendor_id",
+    "due_at"
+  ],
+  "additionalProperties": true,
+  "examples": [
+    {
+      "order_id": "6f3b2a10-5e7d-4c1a-9b8e-2d4f6a8c0e11",
+      "vendor_id": "0b7c1d3e-2a4f-4e6b-8c9d-1f3a5b7c9d02",
+      "due_at": "2026-11-12T09:30:00+05:30"
+    }
+  ]
+}

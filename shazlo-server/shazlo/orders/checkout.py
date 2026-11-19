@@ -26,8 +26,10 @@ from django.utils import timezone
 
 from shazlo.catalog.graphql import Variant, images_of, variants_of
 from shazlo.catalog.models import CatalogItem
+from shazlo.catalog.selectors import vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
 from shazlo.integrations.razorpay import online_payments_ready
+from shazlo.orders.errors import vendor_not_approved
 from shazlo.orders.inventory import StockLocks, stock_check, stock_lock, stock_reserve
 from shazlo.orders.models import Cart, CartItem, Order, OrderItem, OrderStatusEvent
 from shazlo.orders.notifications import Kind, notify_after_commit
@@ -181,14 +183,21 @@ def _orders_for_key(user: User, key: str) -> list[Order]:
 
 
 def _read_lines(cart: Cart) -> list[_Line]:
-    rows = CartItem.objects.filter(cart=cart).select_related("product").order_by("created_at", "id")
+    rows = list(
+        CartItem.objects.filter(cart=cart).select_related("product").order_by("created_at", "id")
+    )
+    blocked = vendor_ids_blocked(r.product.vendor_id for r in rows if r.product.vendor_id)
     lines: list[_Line] = []
     changed: list[str] = []
+    refused: list[str] = []  # lines of a vendor that may not sell right now
     for row in rows:
         product = row.product
         variant = next((v for v in variants_of(product) if v.id == row.variant_id), None)
         if product.status != CatalogItem.Status.APPROVED or variant is None:
             changed.append(str(row.variant_id))
+            continue
+        if product.vendor_id in blocked:
+            refused.append(str(row.variant_id))
             continue
         if not is_buyable(product):
             raise ApplicationError(
@@ -196,6 +205,10 @@ def _read_lines(cart: Cart) -> list[_Line]:
                 {"code": "not_buyable", "productId": str(product.pk)},
             )
         lines.append(_Line(product, variant, row.quantity))
+    if refused:
+        # All or nothing, like every other reason a line cannot be bought: the app removes
+        # these lines and the person checks out again.
+        raise vendor_not_approved(variantIds=refused)
     if not lines and not changed:
         raise ApplicationError("Your cart is empty", {"code": "cart_empty"})
     if changed:

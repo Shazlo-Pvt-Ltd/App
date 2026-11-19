@@ -10,25 +10,45 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from decouple import Csv, config
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+# Deployment checklist: https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+# Every value below comes from the environment. The defaults are the production-safe ones,
+# so a missing variable never turns debug on or opens the host check. See
+# backend/backend/DEPLOY.md for what production sets.
 
-# SECURITY WARNING: keep the secret key used in production secret!
-
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = ['*']
-
-from decouple import config
 SECRET_KEY = config('SECRET_KEY')
+
+# Debug pages list every URL, setting and local variable. Only a developer's machine sets
+# DJANGO_DEBUG=true; production leaves it unset.
+DEBUG = config('DJANGO_DEBUG', default=False, cast=bool)
+
+# The public name plus the local names for development. Render also gives the service an
+# <name>.onrender.com address, exported as RENDER_EXTERNAL_HOSTNAME, which is added so the
+# service still answers there.
+ALLOWED_HOSTS = config(
+    'DJANGO_ALLOWED_HOSTS',
+    default='api.shazlo.store,localhost,127.0.0.1,[::1]',
+    cast=Csv(),
+)
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+# TLS ends at Cloudflare/Render, so Django sees plain http while browsers send an https
+# Origin. Without this the admin login fails its CSRF check.
+CSRF_TRUSTED_ORIGINS = config(
+    'DJANGO_CSRF_TRUSTED_ORIGINS',
+    default='https://api.shazlo.store',
+    cast=Csv(),
+)
 
 # Application definition
 
@@ -50,6 +70,8 @@ REST_FRAMEWORK = {
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    # Serves /static/ (admin and DRF browsable-API assets) now that DEBUG is off.
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -77,7 +99,13 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'backend.wsgi.application'
 
-CORS_ALLOW_ALL_ORIGINS = True 
+# The website (www.shazlo.store) calls /v1/auth/shadow, /v1/items/getinitial,
+# /v1/user/swipes and /v1/user/calculatevector from the browser, so CORS stays open by
+# default. CORS_ALLOW_CREDENTIALS stays off, so other sites never get cookie-bearing
+# responses; the open policy exposes nothing a direct request could not already reach.
+# Set CORS_ALLOWED_ORIGINS (comma-separated) to switch to an allow-list.
+CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', default='', cast=Csv())
+CORS_ALLOW_ALL_ORIGINS = not CORS_ALLOWED_ORIGINS
 
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
@@ -130,6 +158,23 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+# Filled by `manage.py collectstatic` in the build step and served by WhiteNoise.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+# With DEBUG off Django's default logging drops request errors on the floor (its console
+# handler only runs in debug), so a 500 would leave no traceback in the Render logs.
+# Send everything at INFO and above to stderr instead.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler'},
+    },
+    'root': {'handlers': ['console'], 'level': 'INFO'},
+    'loggers': {
+        'django': {'handlers': ['console'], 'level': 'INFO', 'propagate': False},
+    },
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

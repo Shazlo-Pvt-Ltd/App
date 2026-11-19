@@ -55,9 +55,16 @@ def _save(row: Inventory, stock: Stock) -> None:
 
 
 def stock_set(
-    variant_id: uuid.UUID, on_hand: int, *, expected_version: int | None = None
+    variant_id: uuid.UUID,
+    on_hand: int,
+    *,
+    expected_version: int | None = None,
+    vendor_id: uuid.UUID | None = None,
 ) -> Inventory:
     """The vendor counts the shelf: set how many units of a variant are on hand.
+
+    `vendor_id`, when given, must be the owner of the variant: another vendor's variant looks
+    exactly like one that does not exist.
 
     `expected_version` guards against a stale count: if the stock changed since the caller last
     looked (an order was placed, or another count came in), the call is refused and the caller
@@ -71,24 +78,45 @@ def stock_set(
     for _ in range(2):  # the second round only happens if two first-time counts collide
         try:
             with transaction.atomic():
-                return _stock_set(variant_id, on_hand, expected_version)
+                return _stock_set(variant_id, on_hand, expected_version, vendor_id)
         except IntegrityError:
             continue
     raise ApplicationError("Try again", {"code": "conflict"})
 
 
-def _stock_set(variant_id: uuid.UUID, on_hand: int, expected_version: int | None) -> Inventory:
-    row = Inventory.objects.select_for_update().filter(pk=variant_id).first()
+def _not_found() -> ApplicationError:
+    return ApplicationError("Not found", {"code": "not_found"})
+
+
+def _stock_set(
+    variant_id: uuid.UUID, on_hand: int, expected_version: int | None, vendor_id: uuid.UUID | None
+) -> Inventory:
+    # Who owns the variant is settled before the version is looked at. The other way round, a
+    # variant nobody has counted answered "stale version" and another vendor's answered "not
+    # found": a vendor could tell which variant ids exist. Both answer "not found" now.
+    #
+    # A vendor-scoped call only ever looks at (and so locks) that vendor's rows. Another vendor's
+    # row is not found here, so it falls through to the catalog lookup below, which refuses it
+    # with the same not_found as a variant that does not exist, and no lock is taken on it. A
+    # bulk call has already locked its own vendor's rows in ascending order (stock_lock); a lock
+    # on a foreign row, taken here out of that order, could wait on a checkout that waits on us.
+    rows = Inventory.objects.select_for_update().filter(pk=variant_id)
+    if vendor_id is not None:
+        rows = rows.filter(vendor_id=vendor_id)
+    row = rows.first()
     if row is None:
-        if expected_version not in (None, 0):
-            raise ApplicationError("Stale stock count", {"code": "stale_version", "version": 0})
         product = CatalogItem.objects.filter(
             variants__contains=[{"id": str(variant_id)}],
             source=CatalogItem.Source.VENDOR,
             vendor_id__isnull=False,
         ).first()
         if product is None or product.vendor_id is None:
-            raise ApplicationError("Not found", {"code": "not_found"})
+            raise _not_found()
+        if vendor_id is not None and product.vendor_id != vendor_id:
+            raise _not_found()
+        # The owner's first count: there is no version yet, so the caller must say 0 (or nothing).
+        if expected_version not in (None, 0):
+            raise ApplicationError("Stale stock count", {"code": "stale_version", "version": 0})
         return Inventory.objects.create(
             variant_id=variant_id, product=product, vendor_id=product.vendor_id, on_hand=on_hand
         )
@@ -106,14 +134,36 @@ def _stock_set(variant_id: uuid.UUID, on_hand: int, expected_version: int | None
     return row
 
 
-def stock_lock(variant_ids: Iterable[uuid.UUID]) -> StockLocks:
+def variants_stocked_elsewhere(product_id: uuid.UUID, variant_ids: set[str]) -> set[str]:
+    """The ids among these that already have a stock row under a product other than this one.
+
+    A variant that has been counted belongs to its product for good: the stock row, the
+    reservations and the old orders all point at it, whether or not the product still lists the
+    variant. The catalog cannot see stock (orders sits above it), so the events route hands this
+    to `event_receive` to refuse a product that claims such a variant. One query on the primary
+    key; the ids come back in their canonical spelling.
+    """
+    if not variant_ids:
+        return set()
+    wanted = [uuid.UUID(variant_id) for variant_id in variant_ids]
+    rows = Inventory.objects.filter(pk__in=wanted).exclude(product_id=product_id)
+    return {str(pk) for pk in rows.values_list("pk", flat=True)}
+
+
+def stock_lock(
+    variant_ids: Iterable[uuid.UUID], *, vendor_id: uuid.UUID | None = None
+) -> StockLocks:
     """Lock the stock rows of these variants, in ascending id order, and return them.
 
     A variant with no row is simply absent from the result (it counts as out of stock).
+    `vendor_id`, when given, locks only that vendor's rows: a count from a vendor user must not
+    hold another vendor's stock, even for the length of one transaction.
     """
     wanted = lock_order(str(v) for v in variant_ids)
-    rows = Inventory.objects.select_for_update().filter(pk__in=wanted).order_by("pk")
-    return {str(row.pk): row for row in rows}
+    rows = Inventory.objects.select_for_update().filter(pk__in=wanted)
+    if vendor_id is not None:
+        rows = rows.filter(vendor_id=vendor_id)
+    return {str(row.pk): row for row in rows.order_by("pk")}
 
 
 def _unavailable(
