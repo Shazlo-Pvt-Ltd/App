@@ -24,6 +24,28 @@ from django.core.exceptions import ImproperlyConfigured  # noqa: E402
 for _name in ("INTERNAL_HMAC_SECRET_INBOUND", "INTERNAL_HMAC_SECRET_OUTBOUND"):
     if len(globals()[_name]) < 32:
         raise ImproperlyConfigured(f"{_name} must be set to at least 32 characters in production")
+if INTERNAL_HMAC_SECRET_INBOUND == INTERNAL_HMAC_SECRET_OUTBOUND:
+    # One secret for both directions would let a request Core sent, if captured, pass as a request
+    # sent to Core.
+    raise ImproperlyConfigured(
+        "INTERNAL_HMAC_SECRET_INBOUND and INTERNAL_HMAC_SECRET_OUTBOUND must be different"
+    )
+# The secret being retired in a rotation is optional, but when it is set it is held to the same
+# standard, and it must be a retired secret, not one that is still live.
+if INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS:
+    if len(INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS) < 32:
+        raise ImproperlyConfigured(
+            "INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS must be at least 32 characters when set "
+            "(leave it empty when no rotation is in progress)"
+        )
+    if INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS in (
+        INTERNAL_HMAC_SECRET_INBOUND,
+        INTERNAL_HMAC_SECRET_OUTBOUND,
+    ):
+        raise ImproperlyConfigured(
+            "INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS must not equal INTERNAL_HMAC_SECRET_INBOUND "
+            "or INTERNAL_HMAC_SECRET_OUTBOUND"
+        )
 if not FIREBASE_PROJECT_ID:
     raise ImproperlyConfigured("FIREBASE_PROJECT_ID must be set in production")
 if not CLIENT_IP_HEADER:

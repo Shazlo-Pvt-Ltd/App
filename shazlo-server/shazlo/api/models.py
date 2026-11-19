@@ -13,9 +13,9 @@ class IdempotencyKey(models.Model):
     problem is fixed can succeed. Rows are deleted after a week (api.tasks).
     """
 
-    scope = models.CharField(max_length=200)  # the route, including the order or variant id
+    scope = models.CharField(max_length=200)  # the route and the id it acts on (idempotency.py)
     key = models.CharField(max_length=100)
-    request_hash = models.CharField(max_length=64)  # SHA-256 of the body: same key, same request
+    request_hash = models.CharField(max_length=64)  # who asked and what: same key, same request
     status_code = models.PositiveSmallIntegerField()
     response = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

@@ -43,6 +43,8 @@ _STATUS_BY_CODE: dict[str, HTTPStatus] = {
     "conflict": HTTPStatus.CONFLICT,  # not in the design doc
     # Slow down.
     "rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
+    # Core cannot tell whether a call is a replay, so it refuses to guess. Retry later.
+    "service_unavailable": HTTPStatus.SERVICE_UNAVAILABLE,  # not in the design doc
 }
 
 

@@ -130,7 +130,9 @@ def test_the_versions_are_not_given_to_a_caller_without_a_valid_signature(
 
 
 def resend(client: Client, payload: Any) -> Any:
-    return command(client, "POST", RESEND, payload, actor=None)
+    """A resend is a command: it names who asked and carries a key of its own."""
+    actor = f"admin_user:{uuid.uuid4()}"
+    return command(client, "POST", RESEND, payload, actor=actor, key=uuid.uuid4().hex)
 
 
 def test_asking_for_orders_again_queues_a_fresh_snapshot_of_each(client: Client) -> None:

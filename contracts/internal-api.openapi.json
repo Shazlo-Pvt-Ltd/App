@@ -3,7 +3,7 @@
   "info": {
     "title": "Shazlo internal API (vendor-admin to Core)",
     "version": "0.1.0-draft",
-    "description": "DRAFT written by Core from docs/05-api-design.md section 8. Not yet agreed with the vendor-admin team. Only reachable on the Docker network: the public address answers 404."
+    "description": "DRAFT written by Core from docs/05-api-design.md section 8. Not yet agreed with the vendor-admin team. Only reachable on the Docker network: the public address answers 404. Every call is signed over the whole request and carries a one-time X-Nonce (see X-Signature and X-Nonce). If Core cannot reach the store that remembers nonces it does nothing and answers 503 with code service_unavailable: retry with a new nonce."
   },
   "paths": {
     "/internal/v1/ping": {
@@ -18,6 +18,9 @@
           },
           {
             "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
           },
           {
             "$ref": "#/components/parameters/XRequestId"
@@ -63,6 +66,9 @@
           },
           {
             "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
           },
           {
             "$ref": "#/components/parameters/XRequestId"
@@ -150,6 +156,9 @@
           },
           {
             "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
           },
           {
             "$ref": "#/components/parameters/XRequestId"
@@ -242,6 +251,9 @@
           },
           {
             "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
           },
           {
             "$ref": "#/components/parameters/XRequestId"
@@ -369,6 +381,9 @@
             "$ref": "#/components/parameters/XSignature"
           },
           {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
             "$ref": "#/components/parameters/XRequestId"
           },
           {
@@ -456,6 +471,9 @@
           },
           {
             "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
           },
           {
             "$ref": "#/components/parameters/XRequestId"
@@ -553,6 +571,9 @@
             "$ref": "#/components/parameters/XSignature"
           },
           {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
             "$ref": "#/components/parameters/XRequestId"
           },
           {
@@ -648,6 +669,9 @@
             "$ref": "#/components/parameters/XSignature"
           },
           {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
             "$ref": "#/components/parameters/XRequestId"
           },
           {
@@ -732,6 +756,9 @@
           },
           {
             "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
           },
           {
             "$ref": "#/components/parameters/XRequestId"
@@ -833,6 +860,9 @@
             "$ref": "#/components/parameters/XSignature"
           },
           {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
             "$ref": "#/components/parameters/XRequestId"
           },
           {
@@ -921,6 +951,9 @@
           },
           {
             "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
           },
           {
             "$ref": "#/components/parameters/XRequestId"
@@ -1020,6 +1053,9 @@
           },
           {
             "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
           },
           {
             "$ref": "#/components/parameters/XRequestId"
@@ -1129,6 +1165,9 @@
             "$ref": "#/components/parameters/XSignature"
           },
           {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
             "$ref": "#/components/parameters/XRequestId"
           }
         ],
@@ -1207,7 +1246,7 @@
     },
     "/internal/v1/resend": {
       "post": {
-        "summary": "Ask Core to send each order again as a fresh full order.placed. Core raises the order's version by one first, so the snapshot is newer than any copy the receiver holds and is applied, not ignored as stale. Ids that match no order are skipped; queued counts the rest.",
+        "summary": "Ask Core to send each order again as a fresh full order.placed. Core raises the order's version by one first, so the snapshot is newer than any copy the receiver holds and is applied, not ignored as stale. Ids that match no order are skipped; queued counts the rest. A command like the refund: it needs X-Actor and an Idempotency-Key, and a repeat with the same key returns the first answer without raising any version again.",
         "parameters": [
           {
             "$ref": "#/components/parameters/XService"
@@ -1219,7 +1258,16 @@
             "$ref": "#/components/parameters/XSignature"
           },
           {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
             "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "responses": {
@@ -1316,7 +1364,7 @@
         "schema": {
           "type": "integer"
         },
-        "description": "Unix seconds. More than 60 seconds from the receiver's clock is refused."
+        "description": "Unix seconds, plain ASCII digits. More than 60 seconds from the receiver's clock is refused. Signed."
       },
       "XSignature": {
         "name": "X-Signature",
@@ -1325,16 +1373,26 @@
         "schema": {
           "type": "string"
         },
-        "description": "Hex HMAC_SHA256(secret for that direction, timestamp + '.' + raw body)."
+        "description": "Lower-case hex HMAC_SHA256(secret for that direction, text). `text` is these ten values joined by a line feed (U+000A), in this order: the literal `shazlo-internal-v2`; X-Timestamp; the HTTP method in upper case; the path percent-encoded (Python: `urllib.parse.quote(path, safe='/')`); the query with its pairs ordered by name (pairs with the same name keep their order) and written out again (`urlencode`), empty if there is none; the lower-case hex SHA-256 of the raw body; X-Service; X-Actor, empty if the header is absent; Idempotency-Key with surrounding spaces trimmed, empty if absent; X-Nonce. A worked example with its signature is in docs/05-api-design.md section 8.1."
+      },
+      "XNonce": {
+        "name": "X-Nonce",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16,64}$"
+        },
+        "description": "A random value the sender makes up for every attempt, a retry included: 16 to 64 characters from A-Z a-z 0-9 _ -. Core accepts each nonce once, for as long as the request could still pass the clock check. A second request with the same nonce is refused with the same 401 as a bad signature. Signed."
       },
       "XRequestId": {
         "name": "X-Request-Id",
         "in": "header",
-        "required": true,
+        "required": false,
         "schema": {
           "type": "string"
         },
-        "description": "The original request id, for tracing across both services."
+        "description": "Optional trace id, for following one call across both services. Core makes one when it is missing and sends it back in the same header. It is not signed and nothing is decided by it."
       },
       "XActor": {
         "name": "X-Actor",
@@ -1353,7 +1411,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "Repeating a command with the same key returns the first answer."
+        "description": "At most 100 characters, different for every command. Repeating a command with the same key, the same X-Actor and the same body returns the first answer and does nothing again. The same key with another body or another X-Actor is 409 idempotency_conflict. A key is kept for a week and belongs to one route and the id in its path."
       }
     },
     "schemas": {

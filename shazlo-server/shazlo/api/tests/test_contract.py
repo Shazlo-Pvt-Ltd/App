@@ -112,6 +112,7 @@ NEEDS_IDEMPOTENCY_KEY = {
     ("post", "/internal/v1/inventory/bulk"),
     ("post", "/internal/v1/orders/{id}/payment-collected"),
     ("post", "/internal/v1/orders/{id}/refund"),
+    ("post", "/internal/v1/resend"),  # raises versions and writes events: not safe to repeat
 }
 
 

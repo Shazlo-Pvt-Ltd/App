@@ -90,9 +90,8 @@ def test_an_unsigned_event_changes_nothing(client: Client) -> None:
 def test_an_event_changed_after_signing_is_refused(client: Client) -> None:
     signed_for = json.dumps(envelope("vendor.status_changed", status(1, "approved"))).encode()
     sent = signed_for.replace(b"approved", b"suspended")
-    response = client.post(
-        URL, data=sent, content_type="application/json", **signed_headers(signed_for)
-    )
+    headers = signed_headers(signed_for, method="POST", path=URL)  # signed now, over the original
+    response = client.post(URL, data=sent, content_type="application/json", **headers)
     assert response.status_code == 401
     assert not VendorState.objects.exists()
 
