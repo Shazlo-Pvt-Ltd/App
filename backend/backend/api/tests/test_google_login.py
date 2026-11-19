@@ -6,7 +6,7 @@ from unittest import mock
 from django.test import TestCase
 
 from api.models.user_model import User
-from api.tests.helpers import make_guest, make_registered, post_json
+from api.tests.auth_helpers import make_guest, make_registered, post_json
 
 GOOGLE_LOGIN = "/v1/auth/google-login"
 

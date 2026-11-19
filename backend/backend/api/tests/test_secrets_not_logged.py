@@ -6,7 +6,7 @@ from unittest import mock
 
 from django.test import TestCase
 
-from api.tests.helpers import make_registered, post_json
+from api.tests.auth_helpers import make_registered, post_json
 
 
 class LoginDoesNotLogPasswordTests(TestCase):

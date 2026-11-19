@@ -3,7 +3,7 @@
 from django.test import TestCase
 
 from api.models.closets_model import Closet
-from api.tests.helpers import make_guest, make_registered, post_json
+from api.tests.auth_helpers import make_guest, make_registered, post_json
 
 
 class ClosetMemberIdsTests(TestCase):
