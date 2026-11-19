@@ -1259,7 +1259,7 @@
     },
     "/internal/v1/resend": {
       "post": {
-        "summary": "Ask Core to send each order again as a fresh full order.placed. Core raises the order's version by one first, so the snapshot is newer than any copy the receiver holds and is applied, not ignored as stale. Ids that match no order are skipped; queued counts the rest. A command like the refund: it needs X-Actor and an Idempotency-Key, and a repeat with the same key returns the first answer without raising any version again.",
+        "summary": "Ask Core to send each order again as a fresh full order.placed. Core raises the order's version by one first, so the snapshot is newer than any copy the receiver holds and is applied, not ignored as stale. Ids that match no order are skipped; queued counts the rest. A command like the refund, and admin-only like it (a vendor user gets 403 forbidden): it needs X-Actor (admin_user) and an Idempotency-Key, and a repeat with the same key returns the first answer without raising any version again.",
         "parameters": [
           {
             "$ref": "#/components/parameters/XService"
@@ -1322,6 +1322,7 @@
           }
         },
         "x-error-codes": [
+          "forbidden",
           "validation_error"
         ],
         "requestBody": {
@@ -1353,7 +1354,8 @@
               }
             }
           }
-        }
+        },
+        "x-actor": "admin_user"
       }
     }
   },

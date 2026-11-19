@@ -283,10 +283,24 @@ def test_resend_needs_an_actor(client: Client) -> None:
     assert version_of(order) == before
 
 
-@pytest.mark.parametrize("actor", [ADMIN, VENDOR_USER])
-def test_resend_accepts_either_kind_of_actor(client: Client, actor: str) -> None:
-    response = resend(client, collected(), actor=actor)
+def test_resend_accepts_an_admin(client: Client) -> None:
+    response = resend(client, collected(), actor=ADMIN)
     assert (response.status_code, response.json()) == (202, {"queued": 1})
+
+
+def test_a_vendor_user_cannot_resend(client: Client) -> None:
+    """A resend raises any order's version and writes a full snapshot of it, whoever owns the
+    order (a vendor user sends no vendor_id here, so nothing could limit it). It is for the
+    nightly reconciliation, which acts as an admin (a service account's id)."""
+    order = collected()
+    before = version_of(order)
+    rows = OutboxEvent.objects.filter(aggregate_id=order.pk)
+    rows_before = rows.count()
+    response = resend(client, order, actor=VENDOR_USER)
+    assert (response.status_code, code_of(response)) == (403, "forbidden")
+    assert version_of(order) == before
+    assert rows.count() == rows_before
+    assert not IdempotencyKey.objects.filter(scope__contains="resend").exists()  # nothing kept
 
 
 def test_a_repeated_resend_bumps_the_version_and_writes_events_once(client: Client) -> None:

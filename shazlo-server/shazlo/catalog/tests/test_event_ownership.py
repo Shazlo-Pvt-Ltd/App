@@ -155,3 +155,92 @@ def test_the_ownership_lookup_uses_the_variants_index() -> None:
         cursor.execute("SET LOCAL enable_seqscan = off")
     plan = events._held_by_other_products(OTHER_PRODUCT, {str(i) for i in ids}).explain()
     assert "catalog_item_variants_gin" in plan, plan
+
+
+# --- the stock guard ----------------------------------------------------------------------------
+#
+# A variant that has a stock row under a product belongs to that product for good, even after the
+# product stops listing it. The catalog cannot see stock (orders sits above it), so the route hands
+# `event_receive` a function that can. These tests use a fake one.
+
+
+def recording_guard(taken: set[str] | None = None) -> tuple[Any, list[tuple[uuid.UUID, set[str]]]]:
+    calls: list[tuple[uuid.UUID, set[str]]] = []
+
+    def guard(product_id: uuid.UUID, variant_ids: set[str]) -> set[str]:
+        calls.append((product_id, set(variant_ids)))
+        return variant_ids & (taken or set())
+
+    return guard, calls
+
+
+def test_the_guard_is_asked_about_new_variant_ids_only_and_after_the_claims_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    order: list[str] = []
+    real_lock = events._lock_variant_claims
+
+    def lock() -> None:
+        order.append("lock")
+        real_lock()
+
+    monkeypatch.setattr(events, "_lock_variant_claims", lock)
+    guard, calls = recording_guard()
+
+    def noting_guard(product_id: uuid.UUID, ids: set[str]) -> set[str]:
+        order.append("guard")
+        return guard(product_id, ids)
+
+    assert event_receive(envelope(published()), stocked_elsewhere=noting_guard) == "accepted"
+    # published() lists variant 1 (active) and variant 2 (inactive, so not stored, not claimed)
+    assert calls == [(PRODUCT_ID, {str(uuid.UUID(int=1))})]
+    assert order == ["lock", "guard"]
+
+
+def test_the_guard_is_not_asked_when_no_new_variant_is_claimed() -> None:
+    guard, calls = recording_guard()
+    event_receive(envelope(published()), stocked_elsewhere=guard)
+    calls.clear()
+    # the same variants again, a different title: nothing new to claim
+    assert event_receive(envelope(published(title="Again", version=2)), stocked_elsewhere=guard)
+    # a product with no variants, and one whose only variant is inactive
+    no_variants = published(product_id=str(OTHER_PRODUCT), variants=[])
+    assert event_receive(envelope(no_variants), stocked_elsewhere=guard) == "accepted"
+    inactive_only = published(product_id=str(uuid.uuid4()), variants=[one_variant(is_active=False)])
+    assert event_receive(envelope(inactive_only), stocked_elsewhere=guard) == "accepted"
+    assert calls == []
+
+
+def test_a_variant_the_guard_names_refuses_the_whole_event_with_the_same_words() -> None:
+    held = uuid.uuid4()
+    guard, calls = recording_guard({str(held)})
+    other = uuid.uuid4()
+    event = envelope(published(variants=[one_variant(held), one_variant(other)]))
+    problems = refused_with(event, guard)
+    assert problems == [f"variants: {held} belongs to another product"]
+    assert calls == [(PRODUCT_ID, {str(held), str(other)})]
+    assert not CatalogItem.objects.exists()
+    assert not InboxEvent.objects.exists()  # refused whole: a corrected resend is not a duplicate
+
+
+def test_an_id_both_the_catalog_and_the_guard_object_to_is_named_once() -> None:
+    event_receive(envelope(published()))  # the catalog holds variant 1 for PRODUCT_ID
+    clash = uuid.UUID(int=1)
+    guard, _ = recording_guard({str(clash)})
+    event = envelope(
+        published(product_id=str(OTHER_PRODUCT), variants=[one_variant(clash)]),
+    )
+    assert refused_with(event, guard) == [f"variants: {clash} belongs to another product"]
+
+
+def refused_with(event: dict[str, Any], guard: Any) -> list[str]:
+    with pytest.raises(ApplicationError) as error:
+        event_receive(event, stocked_elsewhere=guard)
+    assert error.value.extra["code"] == "invalid_event"
+    problems: list[str] = error.value.extra["problems"]
+    return problems
+
+
+def test_without_a_guard_events_work_as_before() -> None:
+    assert event_receive(envelope(published())) == "accepted"
+    assert event_receive(envelope(published(title="Again", version=2))) == "accepted"

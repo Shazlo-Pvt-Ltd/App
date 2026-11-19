@@ -18,6 +18,7 @@ from pydantic import field_validator
 
 from shazlo.catalog.events import MAX_PAYLOAD_DEPTH, Status, event_receive
 from shazlo.core.storable import Moment, check_json_shape
+from shazlo.orders.inventory import variants_stocked_elsewhere
 
 router = Router(tags=["events"])
 
@@ -50,5 +51,8 @@ class EventAck(Schema):
 
 @router.post("/events", response=EventAck)
 def receive_event(request: HttpRequest, envelope: EventEnvelope) -> EventAck:
-    status = event_receive(envelope.model_dump(mode="json"))
+    # Stock is in orders, above the catalog: the catalog is handed what it needs to see it.
+    status = event_receive(
+        envelope.model_dump(mode="json"), stocked_elsewhere=variants_stocked_elsewhere
+    )
     return EventAck(status=status)

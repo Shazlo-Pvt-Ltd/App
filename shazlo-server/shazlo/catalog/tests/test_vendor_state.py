@@ -6,6 +6,8 @@ import uuid
 from typing import Any
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from shazlo.catalog.events import event_receive
 from shazlo.catalog.models import CatalogItem, InboxEvent, VendorState
@@ -229,3 +231,83 @@ def test_a_product_published_for_a_vendor_with_no_rate_on_file_keeps_its_own() -
     product = uuid.uuid4()
     published(VENDOR, product, commission_bps=1500, version=1)
     assert CatalogItem.objects.get(pk=product).commission_bps == 1500
+
+
+# --- the vendor's row is locked by a publish --------------------------------------------------
+
+
+def test_publishing_for_a_vendor_creates_a_default_row_that_changes_nothing() -> None:
+    """A publish locks the vendor's row, creating it first if there is none. A default row
+    (approved, no rate, both versions 0) means exactly what no row means: `_blocked_vendors` only
+    looks for statuses other than approved (and the partial index on it only holds those),
+    `_commission_for` falls back to the event's rate while the row has none, and the first status
+    or commission event of any version is newer than version 0."""
+    product = uuid.uuid4()
+    assert published(VENDOR, product, commission_bps=1500, version=1) == "accepted"
+
+    state = VendorState.objects.get(pk=VENDOR)
+    assert (state.status, state.status_version) == ("approved", 0)
+    assert (state.commission_bps, state.commission_version) == (None, 0)
+    assert vendor_ids_blocked({VENDOR}) == set()
+    assert product_get(product) is not None
+    assert CatalogItem.objects.get(pk=product).commission_bps == 1500  # its own copy, as before
+    assert status_event("suspended", 1) == "accepted"  # versions still start at 1
+    assert commission_event(1200, 1) == "accepted"
+    assert CatalogItem.objects.get(pk=product).commission_bps == 1200
+
+
+def test_a_publish_that_is_refused_leaves_no_vendor_row_behind() -> None:
+    mine = uuid.uuid4()
+    published(VENDOR, mine, commission_bps=1500, version=1)
+    with pytest.raises(ApplicationError):  # another vendor's product: refused whole
+        published(OTHER_VENDOR, mine, commission_bps=1500, version=2)
+    assert not VendorState.objects.filter(pk=OTHER_VENDOR).exists()
+
+
+def locked_in_order(sql: list[str]) -> list[str]:
+    """Which locks a handler took, in the order it took them, from the SQL it ran."""
+    found = []
+    for statement in sql:
+        if "pg_advisory_xact_lock" in statement:
+            found.append("product")
+        elif 'FROM "catalog_vendorstate"' in statement and "FOR UPDATE" in statement:
+            found.append("vendor")
+        elif 'FROM "catalog_catalogitem"' in statement and "FOR UPDATE" in statement:
+            found.append("item")
+        elif (
+            statement.startswith('UPDATE "catalog_catalogitem"')
+            and '"vendor_id" =' in (statement.split(" WHERE ")[-1])
+        ):
+            found.append("items updated")  # the commission change's UPDATE ... WHERE vendor_id
+    return [lock for i, lock in enumerate(found) if lock not in found[:i]]
+
+
+def run(call: Any) -> list[str]:
+    with CaptureQueriesContext(connection) as captured:
+        call()
+    return locked_in_order([q["sql"] for q in captured])
+
+
+def test_every_handler_takes_the_locks_in_one_order() -> None:
+    """The order is: the product (advisory lock), then the vendor's row, then the product's row.
+    A publish needs all three; the commission change takes the vendor's row first and then
+    updates the vendor's products, so a publish must not take a product row before the vendor
+    row (it would wait for the change while the change waits for it). Unpublish never takes the
+    vendor's row, and the status event takes nothing else, so neither can close a cycle."""
+    product = uuid.uuid4()
+    published(VENDOR, product, commission_bps=1500, version=1)  # so the rows below exist
+
+    assert run(lambda: published(VENDOR, product, commission_bps=1500, version=2)) == [
+        "product",
+        "vendor",
+        "item",
+    ]
+    assert run(lambda: published(VENDOR, uuid.uuid4(), commission_bps=1500, version=1)) == [
+        "product",
+        "vendor",
+        "item",
+    ]
+    assert run(lambda: commission_event(1200, 1)) == ["vendor", "items updated"]
+    assert run(lambda: status_event("suspended", 1)) == ["vendor"]
+    unpublish = {"product_id": str(product), "reason": "archived", "version": 3}
+    assert run(lambda: send("product.unpublished", unpublish)) == ["product", "item"]

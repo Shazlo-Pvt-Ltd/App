@@ -23,6 +23,7 @@ Two more keep a signed sender from doing more than it should, whatever it sends:
 import json
 import uuid
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime
 from functools import reduce
 from operator import or_
@@ -53,6 +54,12 @@ from shazlo.core.storable import (
 )
 
 Status = Literal["accepted", "duplicate", "stale"]
+
+# Which of these variant ids (for this product) already have a stock row under another product.
+# Stock is in orders, which sits above the catalog, so whoever calls `event_receive` passes it in
+# (see api/internal/events.py): the catalog never imports orders.
+StockedElsewhere = Callable[[uuid.UUID, set[str]], set[str]]
+Handler = Callable[[dict[str, Any], datetime | None, StockedElsewhere | None], bool]
 
 # --- how much an event may carry ---------------------------------------------------------------
 # Every limit here is also in contracts/events/*.schema.json, and a test keeps the two in step.
@@ -178,8 +185,14 @@ class VendorCommissionChanged(BaseModel):
     version: int = Field(ge=1, le=INT4_MAX)
 
 
-def event_receive(envelope: dict[str, Any]) -> Status:
-    """Apply one event from the vendor-admin service and say what happened to it."""
+def event_receive(
+    envelope: dict[str, Any], *, stocked_elsewhere: StockedElsewhere | None = None
+) -> Status:
+    """Apply one event from the vendor-admin service and say what happened to it.
+
+    `stocked_elsewhere`, when given, is how a product event learns that a variant it claims is
+    tied to another product by stock. Without it only the catalog's own rows are checked.
+    """
     event_id = _event_id(envelope)
     event_type = envelope.get("type")
     handler = _HANDLERS.get(event_type) if isinstance(event_type, str) else None
@@ -209,7 +222,7 @@ def event_receive(envelope: dict[str, Any]) -> Status:
                     )
             except IntegrityError:
                 return "duplicate"
-            applied = handler(payload, occurred_at)
+            applied = handler(payload, occurred_at, stocked_elsewhere)
             if not applied:
                 inbox.outcome = InboxEvent.Outcome.STALE
                 inbox.save(update_fields=["outcome"])
@@ -292,10 +305,19 @@ def _check_owner(item: CatalogItem, vendor_id: uuid.UUID | None) -> None:
         raise _refused(["vendor_id: this product belongs to another vendor"])
 
 
-def _claim_variants(item: CatalogItem | None, data: ProductPublished) -> None:
-    """Refuse a variant id that another product already holds: a cart line is resolved by variant
-    id alone, so a second holder would price the line by one vendor and take the stock of
-    another."""
+def _claim_variants(
+    item: CatalogItem | None, data: ProductPublished, stocked_elsewhere: StockedElsewhere | None
+) -> None:
+    """Refuse a variant id that another product already holds, or has stock for: a cart line is
+    resolved by variant id alone, so a second holder would price the line by one vendor and take
+    the stock of another.
+
+    Holding is not only what a product lists now. A product that dropped a variant (republished
+    without it, or marked it inactive) no longer lists it, but its stock row, reservations and old
+    orders stay, so `stocked_elsewhere` names the new ids that have stock under another product.
+    A variant id never moves: not to another vendor's product, and not to another product of the
+    same vendor (that one gets a new variant id). The same product may take its own back.
+    """
     wanted = {str(v.variant_id) for v in data.variants if v.is_active}
     held = {v.get("id") for v in item.variants if isinstance(v, dict)} if item else set()
     new = wanted - held  # ids this product already holds were checked when it took them
@@ -305,6 +327,8 @@ def _claim_variants(item: CatalogItem | None, data: ProductPublished) -> None:
     taken: set[str] = set()
     for other in _held_by_other_products(data.product_id, new).only("variants")[:5]:
         taken |= new & {v.get("id") for v in other.variants if isinstance(v, dict)}
+    if stocked_elsewhere is not None:  # asked under the same lock, so the answer cannot go stale
+        taken |= stocked_elsewhere(data.product_id, new)
     if taken:
         raise _refused(
             [f"variants: {variant_id} belongs to another product" for variant_id in sorted(taken)]
@@ -338,9 +362,31 @@ def _remember_unpublish(product_id: uuid.UUID, version: int) -> bool:
     return True
 
 
-def _handle_published(payload: dict[str, Any], occurred_at: datetime | None) -> bool:
+def _handle_published(
+    payload: dict[str, Any],
+    occurred_at: datetime | None,
+    stocked_elsewhere: StockedElsewhere | None,
+) -> bool:
     data = ProductPublished.model_validate(payload)
     _lock_product(data.product_id)
+    # The vendor's row next, so that this publish and a commission change for the vendor queue
+    # instead of passing each other. The product carries a copy of the vendor's rate: without
+    # this lock a change that commits between reading the rate and inserting a NEW product cannot
+    # see the product (it is not committed), so the product keeps the old rate for ever.
+    #
+    # Lock order, everywhere: the product (advisory lock), then the vendor's row, then the
+    # product's row. A commission change takes the vendor's row and then updates all the vendor's
+    # products, so a publish that took a product row first and the vendor's row second could wait
+    # for the change while the change waits for it. Unpublish takes the product and its row but
+    # never the vendor's, and a status event takes only the vendor's, so neither can close a
+    # cycle (tests/test_vendor_state.py checks the order from the SQL each handler runs).
+    #
+    # `_locked_vendor_state` creates the row when there is none. A default row (approved, no rate,
+    # both versions 0) means what no row means: only statuses other than approved are looked for
+    # (selectors._blocked_vendors, and the partial index vendor_state_blocked_idx), a missing rate
+    # falls back to the event's (`_commission_for`), and every real event is newer than 0. A
+    # refused event rolls the row back with everything else.
+    _locked_vendor_state(data.vendor_id)
     item = CatalogItem.objects.select_for_update().filter(pk=data.product_id).first()
     if item is None:
         if not _forget_older_unpublish(data.product_id, data.version):
@@ -349,7 +395,7 @@ def _handle_published(payload: dict[str, Any], occurred_at: datetime | None) -> 
         _check_owner(item, data.vendor_id)
         if data.version <= item.version:
             return False
-    _claim_variants(item, data)
+    _claim_variants(item, data, stocked_elsewhere)
     images = sorted(data.images, key=lambda i: i.position)
     fields: dict[str, Any] = {
         "source": CatalogItem.Source.VENDOR,
@@ -399,7 +445,11 @@ def _handle_published(payload: dict[str, Any], occurred_at: datetime | None) -> 
     return True
 
 
-def _handle_unpublished(payload: dict[str, Any], occurred_at: datetime | None) -> bool:
+def _handle_unpublished(
+    payload: dict[str, Any],
+    occurred_at: datetime | None,
+    stocked_elsewhere: StockedElsewhere | None,
+) -> bool:
     data = ProductUnpublished.model_validate(payload)
     _lock_product(data.product_id)
     item = CatalogItem.objects.select_for_update().filter(pk=data.product_id).first()
@@ -446,7 +496,11 @@ def _locked_vendor_state(vendor_id: uuid.UUID) -> VendorState:
     return VendorState.objects.select_for_update().get(pk=vendor_id)
 
 
-def _handle_vendor_status(payload: dict[str, Any], occurred_at: datetime | None) -> bool:
+def _handle_vendor_status(
+    payload: dict[str, Any],
+    occurred_at: datetime | None,
+    stocked_elsewhere: StockedElsewhere | None,
+) -> bool:
     data = VendorStatusChanged.model_validate(payload)
     state = _locked_vendor_state(data.vendor_id)
     if data.version <= state.status_version:
@@ -457,7 +511,11 @@ def _handle_vendor_status(payload: dict[str, Any], occurred_at: datetime | None)
     return True
 
 
-def _handle_vendor_commission(payload: dict[str, Any], occurred_at: datetime | None) -> bool:
+def _handle_vendor_commission(
+    payload: dict[str, Any],
+    occurred_at: datetime | None,
+    stocked_elsewhere: StockedElsewhere | None,
+) -> bool:
     data = VendorCommissionChanged.model_validate(payload)
     state = _locked_vendor_state(data.vendor_id)
     if data.version <= state.commission_version:
@@ -479,7 +537,7 @@ def _handle_vendor_commission(payload: dict[str, Any], occurred_at: datetime | N
     return True
 
 
-_HANDLERS = {
+_HANDLERS: dict[str, Handler] = {
     "product.published": _handle_published,
     "product.updated": _handle_published,
     "product.unpublished": _handle_unpublished,

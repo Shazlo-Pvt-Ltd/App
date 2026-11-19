@@ -546,3 +546,31 @@ def test_the_readmes_error_table_lists_exactly_the_codes_with_their_statuses() -
         if codes:  # the 400 row describes a gap, it lists no code
             in_readme[int(number)] = codes
     assert in_readme == in_code
+
+
+# --- who may call what ------------------------------------------------------------------------
+
+
+def _admin_only_in_the_contract() -> set[str]:
+    """The last path segment of every command the contract says only an admin may send."""
+    return {
+        path.rsplit("/", 1)[1]
+        for _, path, operation in _operations()
+        if operation.get("x-actor") == "admin_user"
+    }
+
+
+def test_the_contract_and_the_readme_name_the_same_admin_only_commands() -> None:
+    """resend raises any order's version and queues its full snapshot, so it is admin-only like
+    the refund. The README sentence that lists them must say the same as the contract."""
+    sentence = re.search(r"Admin-only commands \((.*?)\)", README.read_text("utf-8"))
+    assert sentence is not None
+    in_readme = set(re.findall(r"`([a-z-]+)`", sentence.group(1)))
+    assert in_readme == _admin_only_in_the_contract()
+    assert "resend" in in_readme
+
+
+def test_resend_says_it_can_answer_forbidden() -> None:
+    operation = load(OPENAPI)["paths"]["/internal/v1/resend"]["post"]
+    assert operation["x-actor"] == "admin_user"
+    assert "forbidden" in operation["x-error-codes"]
