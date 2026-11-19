@@ -1,17 +1,17 @@
-name: app-ci
+name: app-expo-ci
 
-# The Expo app (app-expo/). Also runs when Core's schema changes, so a Core change that
-# breaks an app operation fails here (the codegen drift check).
+# The Expo app (app-expo/); app-ci.yml checks the legacy app in app/. Also runs when Core's
+# schema changes, so a Core change that breaks an app operation fails here (the codegen drift check).
 on:
   push:
     branches: [main, "app/**"]
-    paths: ["app-expo/**", "shazlo-server/schema.graphql", ".github/workflows/app-ci.yml"]
+    paths: ["app-expo/**", "shazlo-server/schema.graphql", ".github/workflows/app-expo-ci.yml"]
   pull_request:
-    paths: ["app-expo/**", "shazlo-server/schema.graphql", ".github/workflows/app-ci.yml"]
+    paths: ["app-expo/**", "shazlo-server/schema.graphql", ".github/workflows/app-expo-ci.yml"]
   workflow_dispatch:
 
 concurrency:
-  group: app-ci-${{ github.ref }}
+  group: app-expo-ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
