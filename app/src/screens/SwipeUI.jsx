@@ -1286,7 +1286,7 @@ const saveSeenToStorage = () => {
     /> */}
 
     {!user.name ? (
-      <TouchableOpacity onPress={() => handleScreenChange('Profile')}>
+      <TouchableOpacity testID="join-now" onPress={() => handleScreenChange('Profile')}>
         <LinearGradient
           colors={['#C6A664', '#E3C888', '#F5E3B3']}
           style={{
@@ -1429,6 +1429,7 @@ const saveSeenToStorage = () => {
               </Animated.View>
             )}
             <Animated.View
+              testID="swipe-card"
               {...(!isFlipped ? panResponder.panHandlers : {})}
               style={[
                 styles.card,
@@ -1696,6 +1697,7 @@ const saveSeenToStorage = () => {
                       justifyContent: 'space-between'
                     }}>
                     <Text
+                      testID="swipe-card-title"
                       style={{ fontSize: 15, color: 'white', marginRight: 8, flex: 1 }}
                       numberOfLines={2}
                     >
@@ -1759,19 +1761,19 @@ const saveSeenToStorage = () => {
           <View style={styles.noMoreCards}>
             {feedState === 'error' ? (
               <>
-                <Text style={styles.noMoreText}>Couldn't load more pieces</Text>
+                <Text testID="feed-error" style={styles.noMoreText}>Couldn't load more pieces</Text>
                 <Text style={styles.noMoreSubText}>Check your connection and try again.</Text>
-                <TouchableOpacity style={styles.endButton} onPress={retryFeed}>
+                <TouchableOpacity testID="feed-retry" style={styles.endButton} onPress={retryFeed}>
                   <Text style={styles.endButtonText}>Try again</Text>
                 </TouchableOpacity>
               </>
             ) : feedState === 'end' ? (
               <>
-                <Text style={styles.noMoreText}>You have seen it all</Text>
+                <Text testID="feed-end" style={styles.noMoreText}>You have seen it all</Text>
                 <Text style={styles.noMoreSubText}>
                   New pieces come in every day. Go through everything again, or change your filters above.
                 </Text>
-                <TouchableOpacity style={styles.endButton} onPress={startSwipingAgain}>
+                <TouchableOpacity testID="feed-restart" style={styles.endButton} onPress={startSwipingAgain}>
                   <Text style={styles.endButtonText}>Start swiping again</Text>
                 </TouchableOpacity>
               </>

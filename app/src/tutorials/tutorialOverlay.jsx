@@ -94,7 +94,11 @@ const TutorialDialog = ({ title, description, onNext, onBack, isLast, step }) =>
           <Text style={styles.secondaryText}>Back</Text>
         </TouchableOpacity>
       )}
-      <TouchableOpacity style={[styles.button, styles.primaryButton]} onPress={onNext}>
+      <TouchableOpacity
+        testID={isLast ? "tutorial-done" : "tutorial-next"}
+        style={[styles.button, styles.primaryButton]}
+        onPress={onNext}
+      >
         <Text style={styles.primaryText}>{isLast ? "Got it!" : "Next"}</Text>
       </TouchableOpacity>
     </View>
@@ -236,7 +240,7 @@ const GameTutorialOverlay = ({ children }) => {
           {stepConfig.tagline}
         </Animated.Text>
 
-        <TouchableOpacity style={styles.continueButton} onPress={nextStep}>
+        <TouchableOpacity testID="tutorial-next" style={styles.continueButton} onPress={nextStep}>
           <Text style={{ color: "black", fontWeight: "600" }}>Next</Text>
         </TouchableOpacity>
       </View>

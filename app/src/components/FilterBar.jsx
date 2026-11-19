@@ -146,7 +146,7 @@ const womenStyle = {
         source={require('../assets/images/edit.png')}
         style={{ width: 20, height: 20, marginRight: 14 }}
       /> */}
-      <TouchableOpacity onPress={toggleGender} activeOpacity={0.9}>
+      <TouchableOpacity testID="gender-toggle" onPress={toggleGender} activeOpacity={0.9}>
   <View style={styles.genderWrap}>
     {/* MEN */}
    <Animated.View style={menStyle}>
@@ -199,6 +199,7 @@ const womenStyle = {
           return (
             <TouchableOpacity
               key={index}
+              testID={`filter-chip-${filter.toLowerCase()}`}
               style={[
                 styles.filterBtn,
                 isActive && { backgroundColor: 'black' },

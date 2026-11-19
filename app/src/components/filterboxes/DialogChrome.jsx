@@ -8,6 +8,7 @@ import { Keyboard, Pressable, StyleSheet, Text, TouchableOpacity } from 'react-n
 export function DialogBackdrop({ onClose }) {
   return (
     <Pressable
+      testID="filter-dialog-backdrop"
       accessibilityRole="button"
       accessibilityLabel="Close filter"
       style={StyleSheet.absoluteFill}
@@ -22,6 +23,7 @@ export function DialogBackdrop({ onClose }) {
 export function DialogCloseButton({ onClose }) {
   return (
     <TouchableOpacity
+      testID="filter-dialog-close"
       accessibilityRole="button"
       accessibilityLabel="Close"
       hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}

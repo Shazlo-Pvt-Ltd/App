@@ -66,7 +66,7 @@ export default function ColorFilterDialog({ visible, onClose, onApply, onClear, 
     >
       <View style={styles.overlay}>
         <DialogBackdrop onClose={onClose} />
-        <View style={styles.dialog}>
+        <View testID="filter-dialog-color" style={styles.dialog}>
           <DialogCloseButton onClose={onClose} />
           <Text style={[styles.title, { paddingRight: 24 }]}>Color and Location filters are coming soon.</Text>
           {/* This dialog had no button, and iOS has no back button: it trapped the user. */}

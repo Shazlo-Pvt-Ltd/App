@@ -173,7 +173,7 @@ export default function BrandFilterDialog({
         />
 
         {/* Dialog */}
-        <Animated.View style={[styles.dialog, dialogAnimatedStyle]}>
+        <Animated.View testID="filter-dialog-brand" style={[styles.dialog, dialogAnimatedStyle]}>
           <DialogCloseButton onClose={onClose} />
           <Text style={styles.title}>Select Brands</Text>
           <TextInput

@@ -135,7 +135,7 @@ export default function PriceFilterDialog({ visible, onClose, onApply, onClear }
         />
 
         {/* Dialog */}
-        <Animated.View style={[styles.dialog, dialogAnimatedStyle]}>
+        <Animated.View testID="filter-dialog-price" style={[styles.dialog, dialogAnimatedStyle]}>
           <DialogCloseButton onClose={onClose} />
           {/* The number pad has no return key on iPhone: tap the dialog to hide it. */}
           <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
