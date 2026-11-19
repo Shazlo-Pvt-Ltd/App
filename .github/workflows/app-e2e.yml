@@ -76,6 +76,15 @@ jobs:
 
       - run: mkdir -p "$E2E_OUT"
 
+      # The Gradle build plus the emulator's system image do not fit in the runner's free disk
+      # ("No space left on device" unpacking the image). These preinstalled toolchains are
+      # never used here; the Android SDK, Java, Node and Python stay.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift             /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/julia* /usr/share/miniconda
+          df -h /
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.10" # backend/backend/runtime.txt
@@ -118,6 +127,18 @@ jobs:
       - name: Build the debug APK
         working-directory: app/android
         run: ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --stacktrace
+
+      # The native build leaves gigabytes of intermediates that nothing below needs (Metro
+      # only reads JavaScript). Keep the APK, drop the rest, stop the Gradle daemon.
+      - name: Set the APK aside and clean the native build
+        run: |
+          cp app/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app-debug.apk"
+          (cd app/android && ./gradlew --stop)
+          rm -rf app/android/app/build app/android/app/.cxx app/android/build
+          find app/node_modules -path '*/android/build' -prune -type d -exec rm -rf {} +
+          find app/node_modules -path '*/android/.cxx' -prune -type d -exec rm -rf {} +
+          echo "APK=$RUNNER_TEMP/app-debug.apk" >> "$GITHUB_ENV"
+          df -h /
 
       - name: Start Metro (test API) and build the bundle
         run: bash .github/scripts/e2e/start-metro.sh android

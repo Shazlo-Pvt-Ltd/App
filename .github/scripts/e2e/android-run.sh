@@ -4,7 +4,7 @@
 # the screen and logcat, run the Maestro flows. Run from the repository root.
 set -uo pipefail
 out="${E2E_OUT:?}"
-apk=app/android/app/build/outputs/apk/debug/app-debug.apk
+apk="${APK:-app/android/app/build/outputs/apk/debug/app-debug.apk}"
 
 adb wait-for-device
 adb install -r -g "$apk" || exit 1
