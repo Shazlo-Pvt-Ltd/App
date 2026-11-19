@@ -30,7 +30,8 @@
     },
     "occurred_at": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "description": "Between the years 2000 and 2199 (UTC): a time outside that cannot be read back by Core."
     },
     "producer": {
       "enum": [
@@ -39,7 +40,8 @@
       ]
     },
     "payload": {
-      "type": "object"
+      "type": "object",
+      "description": "At most 8 levels deep (the payload itself is level 1), no NUL character in any string or key, no NaN or infinity. A payload that breaks these is refused whole (422 invalid_event or validation_error) and can be corrected and resent under the same event_id."
     }
   },
   "required": [

@@ -16,11 +16,13 @@
     },
     "effective_from": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "description": "Between the years 2000 and 2199 (UTC)."
     },
     "version": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "maximum": 2147483647
     }
   },
   "required": [

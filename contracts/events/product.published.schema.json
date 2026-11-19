@@ -7,7 +7,8 @@
   "properties": {
     "product_id": {
       "type": "string",
-      "format": "uuid"
+      "format": "uuid",
+      "description": "A product belongs to the vendor that first published it: another vendor_id is refused (invalid_event), and so is an event for an item Core holds from the old catalog."
     },
     "vendor_id": {
       "type": "string",
@@ -28,7 +29,8 @@
       "maxLength": 200
     },
     "description": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 5000
     },
     "category_slug": {
       "type": "string",
@@ -52,15 +54,22 @@
       "maxLength": 80
     },
     "attributes": {
-      "type": "object"
+      "type": "object",
+      "maxProperties": 50,
+      "propertyNames": {
+        "maxLength": 80
+      },
+      "description": "At most 50 attributes, names up to 80 characters, at most 8192 bytes as compact JSON."
     },
     "min_price_paise": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 2147483647
     },
     "max_price_paise": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 2147483647
     },
     "images": {
       "type": "array",
@@ -69,22 +78,29 @@
         "properties": {
           "url": {
             "type": "string",
+            "format": "uri",
             "minLength": 1,
-            "maxLength": 500
+            "maxLength": 500,
+            "pattern": "^[Hh][Tt][Tt][Pp]([Ss])?://",
+            "description": "http or https only, with a host, no user name or password, no spaces or control characters. It is handed to the embedding service."
           },
           "angle": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 40
           },
           "position": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 1000
           }
         },
         "required": [
           "url"
         ],
         "additionalProperties": true
-      }
+      },
+      "maxItems": 20,
+      "description": "At most 20."
     },
     "variants": {
       "type": "array",
@@ -96,18 +112,22 @@
             "format": "uuid"
           },
           "size": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 40
           },
           "color": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 40
           },
           "price_paise": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "mrp_paise": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "is_active": {
             "type": "boolean"
@@ -119,7 +139,9 @@
           "mrp_paise"
         ],
         "additionalProperties": true
-      }
+      },
+      "maxItems": 200,
+      "description": "At most 200. A variant_id may appear once in the list and may not belong to another product (the event is refused with invalid_event). is_active false leaves the variant out of the catalog."
     },
     "returnable": {
       "type": "boolean"
@@ -131,7 +153,8 @@
     },
     "version": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "maximum": 2147483647
     }
   },
   "required": [
