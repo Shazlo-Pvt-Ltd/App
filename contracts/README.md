@@ -37,6 +37,7 @@ Core's tests check its own traffic against these files (`shazlo-server/shazlo/ap
 | 404 | `not_found` (missing, or not that vendor's: the same answer for both) |
 | 409 | `invalid_transition`, `payment_pending`, `already_decided`, `not_delivered`, `amount_mismatch`, `online_payment`, `invalid_payment_state`, `nothing_to_refund`, `refund_too_large`, `refund_not_pending`, `refund_sent_by_provider`, `refund_due`, `stale_version`, `below_reserved`, `conflict`, `idempotency_conflict` |
 | 422 | `validation_error` (also a body that is not JSON, a text with a NUL character, a number above its limit in `internal-api.openapi.json`, a bulk stock call listing a variant twice; `extra.problems` holds at most 20 lines), `invalid_event`, `unknown_event_type` |
+| 413 | `payload_too_large` (the body is over 2,621,440 bytes, Django's limit; answered before the signature is looked at, so nothing is learned from it) |
 | 429 | `rate_limited` |
 | 503 | `service_unavailable` (Core cannot tell whether a call is a replay: nothing was done, retry with a new nonce) |
 

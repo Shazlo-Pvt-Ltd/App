@@ -365,3 +365,32 @@ def test_forged_calls_do_not_use_up_the_real_senders_budget(
 )
 def test_each_error_code_has_its_status(code: str, status: int) -> None:
     assert status_for(code) == status
+
+
+# --- a body larger than Django will read -------------------------------------------------------
+
+
+@pytest.mark.parametrize("signed", [True, False])
+def test_a_body_over_the_size_limit_is_refused_with_413_not_a_500(
+    client: Client, settings: Any, signed: bool
+) -> None:
+    """Django refuses to read a body above DATA_UPLOAD_MAX_MEMORY_SIZE. The door reads the body to
+    check the signature, so it has to turn that refusal into an answer: before this, anyone who
+    could reach the door got a 500 (and a stack trace in DEBUG) from one oversized request, signed
+    or not."""
+    settings.DATA_UPLOAD_MAX_MEMORY_SIZE = 1000
+    body = b"x" * 1001
+    path = "/internal/v1/events"
+    headers = {"HTTP_X_SERVICE": "vendor"}
+    if signed:
+        headers = signed_headers(body, path=path)
+    response = client.post(path, data=body, content_type="application/json", **headers)
+    assert response.status_code == 413
+    assert response.json() == {
+        "message": "Request body too large",
+        "extra": {"code": "payload_too_large"},
+    }
+
+
+def test_413_is_in_the_status_map() -> None:
+    assert status_for("payload_too_large") == 413

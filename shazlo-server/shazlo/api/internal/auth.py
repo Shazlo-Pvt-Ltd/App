@@ -14,6 +14,7 @@ from typing import NoReturn
 
 import redis
 from django.conf import settings
+from django.core.exceptions import RequestDataTooBig
 from django.http import HttpRequest
 from ninja.errors import AuthenticationError
 
@@ -81,6 +82,18 @@ def _first_use(nonce: str) -> bool:
         raise ApplicationError("Service unavailable", {"code": "service_unavailable"}) from None
 
 
+def _body(request: HttpRequest) -> bytes:
+    """The raw body the signature covers. Django refuses to read more than
+    DATA_UPLOAD_MAX_MEMORY_SIZE (2.5 MB) and raises instead; left alone that was a 500 (and a
+    stack trace in DEBUG) for anyone who could reach the door, signed or not. It is answered like
+    any other refusal, with the contract's error body, and before anything is computed."""
+    try:
+        return request.body
+    except RequestDataTooBig:
+        logger.warning("internal call refused: body too large")
+        raise ApplicationError("Request body too large", {"code": "payload_too_large"}) from None
+
+
 def _signed_request(request: HttpRequest) -> SignedRequest:
     """The request as a signature sees it. `X-Request-Id` is not in it: it is a trace id the
     sender may leave out (Core makes one), and nothing is decided by it."""
@@ -88,7 +101,7 @@ def _signed_request(request: HttpRequest) -> SignedRequest:
         method=request.method or "",
         path=request.path,
         query=request.META.get("QUERY_STRING", ""),
-        body=request.body,
+        body=_body(request),
         service=request.headers.get("X-Service", ""),
         actor=request.headers.get("X-Actor", ""),
         idempotency_key=sent_key(request),
