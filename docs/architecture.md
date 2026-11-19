@@ -118,7 +118,7 @@ Rules: **one Postgres server, two databases, two roles with no grants across** (
 | 1 | Client to Cloudflare | HTTPS 443 | Customer app and website: none or customer token; portal: vendor token; admin: Cloudflare Access then session | Sync | All public traffic | Client shows an error; retry |
 | 2 | Cloudflare and Caddy to Core API | HTTPS 443 at the edge, HTTP 8000 on the Docker network | Customer bearer token (audience `core`); public routes need none | Sync | App API, public previews, Razorpay webhook | App shows a retryable error |
 | 3 | Cloudflare and Caddy to Vendor-admin | HTTPS 443, HTTP 8001 inside | Vendor or admin bearer token (audience `vendor`); SQLAdmin uses a session cookie | Sync | Portal and admin API, vendor application form | Portal shows an error; customers unaffected |
-| 4 | Vendor-admin to Core: **commands** | HTTP 8000 on the Docker network, `/internal/v1/...` | HMAC signature with timestamp, `X-Actor` | Sync, 3 second timeout | Confirm, ship, cancel, deliver, payment collected, refund, set stock | Portal shows "try again"; nothing changes |
+| 4 | Vendor-admin to Core: **commands** | HTTP 8000 on the Docker network, `/internal/v1/...` | HMAC signature over the whole request, with a one-time nonce (`docs/05-api-design.md` section 8.1), `X-Actor` | Sync, 3 second timeout | Confirm, ship, cancel, deliver, payment collected, refund, set stock | Portal shows "try again"; nothing changes |
 | 5 | Core and Vendor-admin: **events**, both directions | HTTP POST `/internal/v1/events` | HMAC signature | Async from the outbox, retried with backoff | Products, vendors, commission, orders, payments, customer deletion | Events wait in the outbox; alert on backlog; manual resync |
 | 6 | Core to `shazlo_core` | PostgreSQL 5432 | Role `core_app`, password from secrets | Sync | All core reads and writes | Core returns errors; restore from backup if lost |
 | 7 | Vendor-admin to `shazlo_vendor` | PostgreSQL 5432 | Role `vendor_app` | Sync | All vendor-admin reads and writes | Portal down; customers unaffected |
@@ -247,7 +247,7 @@ Full column lists for every table are in `04-database-design.md`.
 
 ## 5. How the services talk
 
-Both services expose `/internal/v1/*` on the Docker network only (Caddy returns 404 for `/internal/*` on public hostnames). Calls are signed with `X-Service`, `X-Timestamp`, `X-Signature = HMAC_SHA256(secret, timestamp + "." + body)`, `X-Request-Id`; the receiver rejects skew over 60 seconds. One secret per direction `[MVP]`; short-lived signed service tokens later `[Target]`.
+Both services expose `/internal/v1/*` on the Docker network only (Caddy returns 404 for `/internal/*` on public hostnames). Calls are signed with `X-Service`, `X-Timestamp`, `X-Nonce` and `X-Signature` (an HMAC-SHA256 over the scheme name, the timestamp, the method, the path, the query, a hash of the body, the sender, the actor, the idempotency key and the nonce, so a captured request is good for that request only), and carry an optional `X-Request-Id`; the receiver rejects skew over 60 seconds and a nonce it has already seen. The exact rules and worked examples are in `docs/05-api-design.md` section 8.1. One secret per direction `[MVP]`; short-lived signed service tokens later `[Target]`.
 
 ### 5.1 Commands: vendor-admin asks Core (synchronous, idempotent)
 | Call | Purpose | Notes |
@@ -408,7 +408,7 @@ A nightly job in each service compares versions with the other (`GET /internal/v
 | Threat | Example | Control |
 | --- | --- | --- |
 | Spoofing | Someone takes over a guest or another user | Identity only from the verified Firebase token; guest upgrade only by the signed-in guest, with phone and email taken from the token; a deleted account is locked out at once by a revocation marker in Redis |
-| Tampering | Phone sets its own price; replayed internal call | Prices only from core's database; HMAC with timestamp window; idempotency |
+| Tampering | Phone sets its own price; replayed internal call | Prices only from core's database; HMAC over the whole request with a one-time nonce and a timestamp window (`docs/05-api-design.md` section 8.1); idempotency |
 | Repudiation | A vendor denies cancelling an order | Status event and audit rows with actor and time |
 | Information disclosure | Customer address shown to another vendor | Object checks; copies only of the vendor's own orders; no PII in logs |
 | Denial of service | Login or checkout flood | Cloudflare rules, per-route limits, 3-second internal timeout, queue-free design |
