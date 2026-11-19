@@ -1,0 +1,31 @@
+# Each filter chip opens its pop-up, and each pop-up closes by tapping outside it and with ✕.
+appId: com.shazlo.mobile
+tags: [guest, filters]
+env:
+  API_URL: http://localhost:8000
+---
+- runFlow: subflows/start-as-guest.yaml
+- runFlow:
+    file: subflows/filter-dialog.yaml
+    env: { CHIP: filter-chip-brand, DIALOG: filter-dialog-brand }
+- runFlow:
+    file: subflows/filter-dialog.yaml
+    env: { CHIP: filter-chip-price, DIALOG: filter-dialog-price }
+- runFlow:
+    file: subflows/filter-dialog.yaml
+    env: { CHIP: filter-chip-product, DIALOG: filter-dialog-product }
+# Color and Location sit past the right edge on a phone: scroll the chip row.
+- swipe:
+    from:
+      id: filter-chip-product
+    direction: LEFT
+- runFlow:
+    file: subflows/filter-dialog.yaml
+    env: { CHIP: filter-chip-color, DIALOG: filter-dialog-color }
+# Location shows the same "coming soon" pop-up as Color.
+- runFlow:
+    file: subflows/filter-dialog.yaml
+    env: { CHIP: filter-chip-location, DIALOG: filter-dialog-color }
+# Nothing was applied: the swipe screen is usable again.
+- assertVisible:
+    id: swipe-card

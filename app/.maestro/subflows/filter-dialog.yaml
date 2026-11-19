@@ -1,0 +1,23 @@
+# Open one filter chip's pop-up and close it twice: by tapping outside it, then with ✕.
+# Needs CHIP (filter-chip-<name>) and DIALOG (filter-dialog-<name>).
+# On iPhone these pop-ups used to have no way out at all.
+appId: com.shazlo.mobile
+---
+- tapOn:
+    id: ${CHIP}
+- assertVisible:
+    id: ${DIALOG}
+- takeScreenshot: filters-${CHIP}
+# Every pop-up is 80-85% of the screen width and centred, so the left edge is backdrop.
+- tapOn:
+    point: "3%,50%"
+- assertNotVisible:
+    id: ${DIALOG}
+- tapOn:
+    id: ${CHIP}
+- assertVisible:
+    id: ${DIALOG}
+- tapOn:
+    id: filter-dialog-close
+- assertNotVisible:
+    id: ${DIALOG}

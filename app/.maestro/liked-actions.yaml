@@ -1,0 +1,98 @@
+# The Liked tab for an account with three likes (seed: liked@shazlo.test):
+# ✕ removes a card for good, Bag adds it to the bag, Closet saves it to a new closet.
+appId: com.shazlo.mobile
+tags: [account, liked]
+env:
+  API_URL: http://localhost:8000
+---
+- runFlow: subflows/start-as-guest.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: liked@shazlo.test
+      PASSWORD: shazlo-device-test
+- tapOn:
+    id: tab-liked
+- assertVisible:
+    id: liked-card-title
+    text: Liked Pick A
+- assertVisible:
+    id: liked-card-title
+    text: Liked Pick B
+- assertVisible:
+    id: liked-card-title
+    text: Liked Pick C
+- takeScreenshot: liked-01-three-likes
+
+# ✕ on Liked Pick A.
+- tapOn:
+    id: liked-remove
+    childOf:
+      id: liked-card
+      containsDescendants:
+        - text: Liked Pick A
+- assertNotVisible:
+    id: liked-card-title
+    text: Liked Pick A
+
+# Bag on Liked Pick B: a tick, then the bag badge counts it.
+- tapOn:
+    id: liked-bag
+    childOf:
+      id: liked-card
+      containsDescendants:
+        - text: Liked Pick B
+- extendedWaitUntil:
+    visible:
+      id: tab-bag-count
+      text: "1"
+    timeout: 15000
+
+# Closet on Liked Pick C: create "Weekend Fits", tick it, close the sheet (which saves).
+- tapOn:
+    id: liked-closet
+    childOf:
+      id: liked-card
+      containsDescendants:
+        - text: Liked Pick C
+- assertVisible:
+    id: closet-sheet-title
+- tapOn:
+    id: closet-sheet-create
+- tapOn:
+    id: closet-sheet-name
+- inputText: Weekend Fits
+- tapOn:
+    id: closet-sheet-create-confirm
+- assertVisible: Weekend Fits
+# The account's only closet: tick it.
+- tapOn:
+    id: closet-sheet-toggle
+- takeScreenshot: liked-02-closet-sheet
+- tapOn:
+    id: closet-sheet-close
+- assertNotVisible:
+    id: closet-sheet-title
+
+# The closet holds the piece.
+- tapOn:
+    id: tab-closets
+- assertVisible: Weekend Fits
+- takeScreenshot: liked-03-closets
+
+# The bag holds Liked Pick B.
+- tapOn:
+    id: tab-bag
+- assertVisible:
+    id: bag-item-title
+    text: Liked Pick B
+
+# Coming back to Liked reloads it from the API: Liked Pick A stays gone.
+- tapOn:
+    id: tab-liked
+- assertVisible:
+    id: liked-card-title
+    text: Liked Pick B
+- assertNotVisible:
+    id: liked-card-title
+    text: Liked Pick A

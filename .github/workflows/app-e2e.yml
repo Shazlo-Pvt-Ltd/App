@@ -1,0 +1,271 @@
+name: app-e2e
+
+# Device tests for the React Native app: the Maestro flows in app/.maestro run on an Android
+# emulator and an iPhone simulator, against a copy of the legacy API (backend/backend) with
+# seed data on the runner. Nothing here calls production. How it fits together and how to run
+# it on your own machine: app/docs/device-testing.md.
+#
+# Cost on the free plan (private repository, 2,000 included minutes a month):
+# - android: about 35-45 minutes per run on Linux, counted 1x. Runs on every PR that touches
+#   the app, the legacy API or this workflow.
+# - ios: about 45-60 minutes per run on macOS, counted 10x: 450-600 included minutes, so a
+#   few runs use up a month. It runs only when started by hand (Actions -> app-e2e -> Run
+#   workflow -> ios or both) or on a PR labelled ios-e2e. While the label stays on, every push
+#   to that PR runs it again: remove the label when done.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - "app/**"
+      - "backend/backend/**"
+      - ".github/workflows/app-e2e.yml"
+      - ".github/scripts/e2e/**"
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: Which device tests to run (ios costs about 10x as many minutes)
+        type: choice
+        options: [android, ios, both]
+        default: android
+
+concurrency:
+  # Adding the ios-e2e label must not cancel the Android run of the same push.
+  group: app-e2e-${{ github.ref }}-${{ github.event.action == 'labeled' && 'label' || 'run' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Where the debug app reaches the test API: the emulator through `adb reverse`, the
+  # simulator directly.
+  SHAZLO_TEST_API_URL: http://localhost:8000
+  # No usage data from the Maestro CLI.
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
+  # Starting Maestro's driver on a busy runner can take longer than its default.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
+
+jobs:
+  android:
+    name: Android emulator
+    if: >-
+      (github.event_name == 'pull_request' && github.event.action != 'labeled') ||
+      (github.event_name == 'workflow_dispatch' && inputs.platforms != 'ios')
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: shazlo_devicetest
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shazlo_devicetest"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      E2E_OUT: ${{ github.workspace }}/e2e-output
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - run: mkdir -p "$E2E_OUT"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10" # backend/backend/runtime.txt
+          cache: pip
+          cache-dependency-path: backend/backend/requirements.txt
+
+      - name: Install the test API's dependencies
+        run: |
+          python backend/backend/devicetest/requirements.py > "$RUNNER_TEMP/devicetest-requirements.txt"
+          python -m pip install --disable-pip-version-check -r "$RUNNER_TEMP/devicetest-requirements.txt"
+
+      # It migrates, seeds and starts while the app builds.
+      - name: Start the test API
+        env:
+          DB_HOST: localhost
+        run: bash .github/scripts/e2e/start-test-api.sh
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # No install scripts, as in app-ci: the Gradle build and Metro need none.
+      - name: Install dependencies (locked)
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            app/android/*.gradle*
+            app/android/app/*.gradle*
+            app/android/gradle/wrapper/gradle-wrapper.properties
+
+      # A debug build loads its JavaScript from Metro. Only the emulator's ABI is built.
+      - name: Build the debug APK
+        working-directory: app/android
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --stacktrace
+
+      - name: Start Metro (test API) and build the bundle
+        run: bash .github/scripts/e2e/start-metro.sh android
+
+      - name: Wait for the test API
+        run: bash .github/scripts/e2e/wait-for-url.sh http://localhost:8000/devicetest/health 300 "$E2E_OUT/api.log"
+
+      - name: Install Maestro
+        run: bash .github/scripts/e2e/install-maestro.sh
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the flows on an Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash .github/scripts/e2e/android-run.sh
+
+      - name: Results
+        if: always()
+        run: python .github/scripts/e2e/summary.py "Android device tests" "$E2E_OUT/maestro-report.xml"
+
+      - name: Keep screenshots, video and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-e2e-android-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ env.E2E_OUT }}
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: warn
+
+  ios:
+    name: iPhone simulator
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.platforms != 'android') ||
+      (github.event_name == 'pull_request' &&
+       contains(github.event.pull_request.labels.*.name, 'ios-e2e') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'ios-e2e'))
+    runs-on: macos-15
+    timeout-minutes: 100
+    env:
+      E2E_OUT: ${{ github.workspace }}/e2e-output
+      # React Native 0.80 is tested with Xcode 16; newer Xcode versions are not supported by it.
+      XCODE_APP: /Applications/Xcode_16.4.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - run: mkdir -p "$E2E_OUT"
+
+      - name: Select Xcode
+        run: |
+          if [ -d "$XCODE_APP" ]; then sudo xcode-select -s "$XCODE_APP"; fi
+          xcodebuild -version
+          pod --version
+
+      # macOS runners have no Docker, so Postgres comes from Homebrew. Its superuser is the
+      # runner's login with no password.
+      - name: Start Postgres
+        run: |
+          brew install postgresql@16
+          brew services start postgresql@16
+          pg_bin="$(brew --prefix postgresql@16)/bin"
+          for i in $(seq 1 30); do "$pg_bin/pg_isready" -h localhost && break; sleep 2; done
+          "$pg_bin/createdb" -h localhost shazlo_devicetest
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10" # backend/backend/runtime.txt
+          cache: pip
+          cache-dependency-path: backend/backend/requirements.txt
+
+      - name: Install the test API's dependencies
+        run: |
+          python backend/backend/devicetest/requirements.py > "$RUNNER_TEMP/devicetest-requirements.txt"
+          python -m pip install --disable-pip-version-check -r "$RUNNER_TEMP/devicetest-requirements.txt"
+
+      - name: Start the test API
+        run: |
+          export DB_HOST=localhost DB_USER="$(whoami)" DB_PASSWORD=""
+          bash .github/scripts/e2e/start-test-api.sh
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies (locked)
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # ios/Podfile.lock predates react-native-mmkv, so this adds it; the lock in the repository
+      # is not changed by CI.
+      - name: Install pods
+        working-directory: app/ios
+        run: pod install
+
+      - name: Build the Debug simulator app
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -workspace Shazlo.xcworkspace -scheme Shazlo -configuration Debug \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            > "$E2E_OUT/xcodebuild.log" 2>&1 \
+            || { grep -E "error:|BUILD FAILED" "$E2E_OUT/xcodebuild.log" | head -n 60; tail -n 40 "$E2E_OUT/xcodebuild.log"; exit 1; }
+          tail -n 5 "$E2E_OUT/xcodebuild.log"
+
+      - name: Start Metro (test API) and build the bundle
+        run: bash .github/scripts/e2e/start-metro.sh ios
+
+      - name: Wait for the test API
+        run: bash .github/scripts/e2e/wait-for-url.sh http://localhost:8000/devicetest/health 300 "$E2E_OUT/api.log"
+
+      - name: Install Maestro
+        run: bash .github/scripts/e2e/install-maestro.sh
+
+      - name: Run the flows on an iPhone simulator
+        run: bash .github/scripts/e2e/ios-run.sh "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/app.app"
+
+      - name: Results
+        if: always()
+        run: python3 .github/scripts/e2e/summary.py "iPhone device tests" "$E2E_OUT/maestro-report.xml"
+
+      - name: Keep screenshots, video and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-e2e-ios-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ env.E2E_OUT }}
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: warn

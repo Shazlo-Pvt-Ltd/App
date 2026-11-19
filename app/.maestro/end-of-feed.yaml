@@ -1,0 +1,39 @@
+# Swipe through every men's piece (the seed has four) until "You have seen it all",
+# then "Start swiping again" brings them back.
+appId: com.shazlo.mobile
+tags: [guest, feed]
+env:
+  API_URL: http://localhost:8000
+---
+- runFlow: subflows/start-as-guest.yaml
+- tapOn:
+    id: gender-toggle
+- extendedWaitUntil:
+    visible:
+      id: swipe-card-title
+      text: 'Men Look \d'
+    timeout: 30000
+- repeat:
+    times: 8
+    while:
+      visible:
+        id: swipe-card
+    commands:
+      - swipe:
+          from:
+            id: swipe-card
+          direction: LEFT
+- extendedWaitUntil:
+    visible:
+      id: feed-end
+    timeout: 30000
+- assertVisible: You have seen it all
+- takeScreenshot: end-of-feed-01-seen-it-all
+- tapOn:
+    id: feed-restart
+- extendedWaitUntil:
+    visible:
+      id: swipe-card-title
+      text: 'Men Look \d'
+    timeout: 30000
+- takeScreenshot: end-of-feed-02-again
