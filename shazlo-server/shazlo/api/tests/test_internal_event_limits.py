@@ -78,7 +78,10 @@ def send_raw(body: bytes) -> Any:
 
 def assert_refused(response: Any) -> None:
     assert response.status_code == 422, (response.status_code, response.content[:200])
-    assert response.json()["extra"]["code"] in {"validation_error", "invalid_event"}
+    extra = response.json()["extra"]
+    assert extra["code"] in {"validation_error", "invalid_event"}
+    # Refused by a check that names the field, not by the net under the checks (a DataError).
+    assert not any("cannot be stored" in problem for problem in extra.get("problems", []))
     assert not InboxEvent.objects.exists()
 
 

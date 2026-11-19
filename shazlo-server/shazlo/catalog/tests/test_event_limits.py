@@ -13,7 +13,7 @@ from django.db import DataError
 
 from shazlo.catalog import events
 from shazlo.catalog.events import event_receive
-from shazlo.catalog.models import CatalogItem, InboxEvent, VendorState
+from shazlo.catalog.models import CatalogItem, InboxEvent, ProductTombstone, VendorState
 from shazlo.catalog.tests.test_events import PRODUCT_ID, VENDOR_ID, envelope, published
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.storable import INT4_MAX
@@ -24,14 +24,19 @@ OVER = INT4_MAX + 1  # one more than a PostgreSQL integer holds
 NASTY = "a\u0000b"  # Postgres refuses NUL in text and in JSON
 
 
-def refused(event: dict[str, Any]) -> list[str]:
-    """Send an event that must be refused as invalid; return what it says is wrong."""
+def refused(event: dict[str, Any], *, by_the_net: bool = False) -> list[str]:
+    """Send an event that must be refused as invalid; return what it says is wrong.
+
+    The refusal must come from the checks that name the field, not from the net under them (a
+    DataError caught in event_receive): the net would also hide a bound that had been removed.
+    """
     seen_before = InboxEvent.objects.count()
     with pytest.raises(ApplicationError) as error:
         event_receive(event)
     assert error.value.extra["code"] == "invalid_event"
     problems: list[str] = error.value.extra["problems"]
     assert problems
+    assert any("cannot be stored" in problem for problem in problems) == by_the_net, problems
     # Refused whole: no inbox row, so a corrected resend under the same id is not a duplicate.
     assert InboxEvent.objects.count() == seen_before
     return problems
@@ -102,31 +107,28 @@ def test_the_largest_numbers_the_database_can_hold_are_accepted() -> None:
     assert CatalogItem.objects.get(pk=PRODUCT_ID).version == INT4_MAX
 
 
-def test_an_unpublish_and_the_vendor_events_refuse_a_version_past_the_column() -> None:
-    refused(
-        envelope(
-            {"product_id": str(PRODUCT_ID), "reason": "archived", "version": OVER},
-            "product.unpublished",
-        )
-    )
-    refused(
-        envelope(
-            {"vendor_id": str(VENDOR_ID), "status": "approved", "version": OVER},
-            "vendor.status_changed",
-        )
-    )
-    refused(
-        envelope(
+@pytest.mark.parametrize(
+    ("event_type", "payload"),
+    [
+        ("product.unpublished", {"product_id": str(PRODUCT_ID), "reason": "archived"}),
+        ("vendor.status_changed", {"vendor_id": str(VENDOR_ID), "status": "approved"}),
+        (
+            "vendor.commission_changed",
             {
                 "vendor_id": str(VENDOR_ID),
                 "commission_bps": 100,
                 "effective_from": "2026-11-12T09:30:00+05:30",
-                "version": OVER,
             },
-            "vendor.commission_changed",
-        )
-    )
+        ),
+    ],
+    ids=["unpublish", "vendor status", "vendor commission"],
+)
+def test_the_other_events_refuse_a_version_past_the_column_too(
+    event_type: str, payload: dict[str, Any]
+) -> None:
+    refused(envelope(payload | {"version": OVER}, event_type))
     assert not VendorState.objects.exists()
+    assert not ProductTombstone.objects.exists()
 
 
 @pytest.mark.parametrize("when", ["0001-01-01T00:00:00+05:30", "9999-12-31T23:59:59-05:00"])
@@ -247,16 +249,21 @@ def test_variants_are_limited_to_two_hundred() -> None:
     refused(envelope(published(version=2, variants=[*many, variant_row()])))
 
 
-def test_attributes_are_limited_in_count_key_length_and_total_size() -> None:
+def test_attributes_are_limited_in_count() -> None:
     assert event_receive(envelope(published(attributes={f"k{i}": "v" for i in range(50)}))) == (
         "accepted"
     )
     refused(envelope(published(version=2, attributes={f"k{i}": "v" for i in range(51)})))
-    refused(envelope(published(version=3, attributes={"k" * 81: "v"})))
-    refused(envelope(published(version=4, attributes={"story": "x" * 9000})))
-    assert event_receive(envelope(published(version=5, attributes={"k" * 80: "x" * 8000}))) == (
-        "accepted"
-    )
+
+
+def test_attribute_names_are_limited_in_length() -> None:
+    assert event_receive(envelope(published(attributes={"k" * 80: "v"}))) == "accepted"
+    refused(envelope(published(version=2, attributes={"k" * 81: "v"})))
+
+
+def test_attributes_are_limited_in_total_size() -> None:
+    assert event_receive(envelope(published(attributes={"k" * 80: "x" * 8000}))) == "accepted"
+    refused(envelope(published(version=2, attributes={"story": "x" * 9000})))
 
 
 @pytest.mark.parametrize(
@@ -359,6 +366,6 @@ def test_a_value_the_checks_missed_is_a_refusal_with_everything_rolled_back_not_
         raise failure
 
     monkeypatch.setitem(events._HANDLERS, "product.published", breaks_after_writing)
-    problems = refused(envelope(published()))
+    problems = refused(envelope(published()), by_the_net=True)
     assert "cannot be stored" in problems[0]
     assert not CatalogItem.objects.exists()  # the half-written row went with the transaction
