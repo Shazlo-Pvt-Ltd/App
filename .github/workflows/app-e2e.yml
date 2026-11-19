@@ -82,7 +82,8 @@ jobs:
       - name: Free disk space
         run: |
           df -h /
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift             /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/julia* /usr/share/miniconda
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+          sudo rm -rf /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/julia* /usr/share/miniconda
           df -h /
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
