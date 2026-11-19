@@ -314,3 +314,12 @@ def test_a_failure_while_moving_rolls_the_whole_move_back(
     assert (after.status, after.version) == ("placed", 1)
     assert stock(variant_id) == (10, 2)  # the stock release was rolled back with it
     assert StockReservation.objects.get().status == "held"
+
+
+def test_a_delivery_note_is_kept_in_the_orders_history() -> None:
+    order, _ = place_order()
+    order_confirm(order.pk)
+    order_ship(order.pk)
+    order_deliver(order.pk, actor_id=uuid.uuid4(), note="left with the security guard")
+    event = order.events.get(to_status="delivered")
+    assert event.reason == "left with the security guard"

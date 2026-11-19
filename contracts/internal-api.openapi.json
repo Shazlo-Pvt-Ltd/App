@@ -1,0 +1,1833 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Shazlo internal API (vendor-admin to Core)",
+    "version": "0.1.0-draft",
+    "description": "DRAFT written by Core from docs/05-api-design.md section 8. Not yet agreed with the vendor-admin team. Only reachable on the Docker network (the sender calls Core there, for example http://web:8000; the public address answers 404). Production redirects plain http to https (301) and refuses a Host that is not in DJANGO_ALLOWED_HOSTS (400) before the API is reached, so a call needs an allowed Host header and X-Forwarded-Proto: https. Every call is signed over the whole request and carries a one-time X-Nonce (see X-Signature and X-Nonce). A body over 2,621,440 bytes (Django's DATA_UPLOAD_MAX_MEMORY_SIZE) is refused with 413 payload_too_large before the signature is looked at (after X-Service is: a wrong X-Service is 401 whatever the size). If Core cannot reach the store that remembers nonces it does nothing and answers 503 with code service_unavailable: retry with a new nonce. A path Core does not serve (an unknown route, a trailing slash, another letter case, a variant id that is not a UUID in PUT /inventory/{variant_id}) answers a plain 404 page and a verb a route does not serve a plain 405 page, before authentication; neither has the JSON error body. docs/05-api-design.md section 8.5 says what the sender does with each answer."
+  },
+  "paths": {
+    "/internal/v1/ping": {
+      "get": {
+        "summary": "A signed health check: proves the secret, the clock and the route work. Not a business call. Ignores its query, which makes it a safe place to try a query signature.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Core is there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "service": {
+                      "const": "core"
+                    }
+                  },
+                  "required": [
+                    "service"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/events": {
+      "post": {
+        "summary": "Deliver one event (same signing both ways). accepted: applied; duplicate: seen before; stale: the payload version is not higher than the one the receiver holds (the envelope version is the shape version and is always 1). A 5xx or a timeout makes the sender retry from its outbox with backoff (1 min, 5 min, 30 min, 2 h, 12 h), then mark it failed and alert. A 422 stores nothing, not even the inbox row: correct the event and send it again under the same event_id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "accepted",
+                        "duplicate",
+                        "stale"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "unknown_event_type",
+          "invalid_event"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "events/envelope.schema.json"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/inventory/{variant_id}": {
+      "put": {
+        "summary": "Set on_hand for one variant. expected_version is required: the version the caller last saw, or 0 for a variant that has no stock row yet (publishing a product creates none; the owner's first count does). A stale one is refused with the current version (stale_version, extra.version). Carries no Idempotency-Key: after a timeout a retry that finds the first attempt applied answers stale_version too; a count is a set, so sending it again with the current version ends in the same stock.",
+        "parameters": [
+          {
+            "name": "variant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "below_reserved",
+          "stale_version",
+          "not_found",
+          "conflict",
+          "validation_error"
+        ],
+        "x-actor": "vendor_user | admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "on_hand": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647,
+                    "description": "The version this caller last saw of the stock row, or 0 for a variant that has no stock row yet. A stale one is refused with the current version."
+                  },
+                  "vendor_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Required when X-Actor is a vendor_user: Core limits the call to this vendor, and another vendor's order, return or stock looks missing (404 not_found; for a bulk call the row's not_found). An admin may leave it out; an admin that names a vendor that does not own the order gets 404 as well."
+                  }
+                },
+                "required": [
+                  "on_hand",
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/inventory/bulk": {
+      "post": {
+        "summary": "Set many, each row as in the single call. Per-row results: a row that fails (stale_version, below_reserved, not_found) says so in its own result and does not stop the others. Another vendor's variant, and a variant that does not exist, are both that row's not_found inside a 200, never a 404 for the call. The 200 is stored under the Idempotency-Key, failed rows included: to retry only the failed rows send a new key (the same key with a different body is 409 idempotency_conflict). A call of 500 rows can take several seconds (about 10 s on a developer machine): give it a longer timeout than other commands, for example 30 s; after a timeout send it again with the same key and a new nonce.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done. One result per row, in the order the rows were sent; some may say ok: false.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InventoryRowResult"
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "validation_error"
+        ],
+        "x-actor": "vendor_user | admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "variant_id",
+                        "on_hand",
+                        "expected_version"
+                      ],
+                      "properties": {
+                        "variant_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "on_hand": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100000
+                        },
+                        "expected_version": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647,
+                          "description": "The version this caller last saw of the stock row, or 0 for a variant that has no stock row yet. A stale one is refused with the current version."
+                        }
+                      }
+                    },
+                    "description": "At most one row per variant_id: a variant listed twice refuses the whole call (422 validation_error naming it). Rows are applied lowest variant_id first; the results come back in the order the rows were sent."
+                  },
+                  "vendor_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Required when X-Actor is a vendor_user: Core limits the call to this vendor, and another vendor's order, return or stock looks missing (404 not_found; for a bulk call the row's not_found). An admin may leave it out; an admin that names a vendor that does not own the order gets 404 as well."
+                  }
+                },
+                "required": [
+                  "rows"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/orders/{id}/confirm": {
+      "post": {
+        "summary": "placed to confirmed. Refused for a vendor that is not approved (vendor_not_approved).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "not_found",
+          "invalid_transition",
+          "payment_pending",
+          "vendor_not_approved"
+        ],
+        "x-actor": "vendor_user | admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "vendor_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Required when X-Actor is a vendor_user: Core limits the call to this vendor, and another vendor's order, return or stock looks missing (404 not_found; for a bulk call the row's not_found). An admin may leave it out; an admin that names a vendor that does not own the order gets 404 as well."
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/orders/{id}/ship": {
+      "post": {
+        "summary": "confirmed to shipped; commits the stock reservation.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "not_found",
+          "invalid_transition"
+        ],
+        "x-actor": "vendor_user | admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "vendor_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Required when X-Actor is a vendor_user: Core limits the call to this vendor, and another vendor's order, return or stock looks missing (404 not_found; for a bulk call the row's not_found). An admin may leave it out; an admin that names a vendor that does not own the order gets 404 as well."
+                  },
+                  "courier_name": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "tracking_ref": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/orders/{id}/cancel": {
+      "post": {
+        "summary": "Vendor or admin cancel; releases stock and starts a refund when money was taken.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "not_found",
+          "invalid_transition",
+          "validation_error"
+        ],
+        "x-actor": "vendor_user | admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "minLength": 1
+                  },
+                  "vendor_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Required when X-Actor is a vendor_user: Core limits the call to this vendor, and another vendor's order, return or stock looks missing (404 not_found; for a bulk call the row's not_found). An admin may leave it out; an admin that names a vendor that does not own the order gets 404 as well."
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/orders/{id}/deliver": {
+      "post": {
+        "summary": "Admin: delivered. The note is kept in the order's history.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "not_found",
+          "invalid_transition"
+        ],
+        "x-actor": "admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/orders/{id}/payment-collected": {
+      "post": {
+        "summary": "Admin: cash or UPI collected; payment_status becomes paid.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "not_found",
+          "validation_error",
+          "online_payment",
+          "not_delivered",
+          "amount_mismatch",
+          "invalid_payment_state"
+        ],
+        "x-actor": "admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount_paise": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "amount_paise"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/orders/{id}/delivery": {
+      "post": {
+        "summary": "Admin: courier details, while the order is confirmed or shipped. Raises no event and does not change the order's version.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "not_found",
+          "invalid_transition"
+        ],
+        "x-actor": "admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "courier_name": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "tracking_ref": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/orders/{id}/refund": {
+      "post": {
+        "summary": "Admin refund. A cash or UPI refund is handed back by operations, so it is marked done in the same call (status processed). An online refund goes back through the payment provider and finishes when the provider confirms: status is still pending.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "not_found",
+          "validation_error",
+          "nothing_to_refund",
+          "refund_too_large"
+        ],
+        "x-actor": "admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount_paise": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "amount_paise",
+                  "reason"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/returns/{id}/decision": {
+      "post": {
+        "summary": "Vendor decision on a return. Declining needs a reason.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "not_found",
+          "invalid_transition",
+          "already_decided",
+          "validation_error"
+        ],
+        "x-actor": "vendor_user | admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "enum": [
+                      "approve",
+                      "decline"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Required when decision is decline (422, fields.declineReason, if it is missing or blank); ignored when approving."
+                  },
+                  "vendor_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Required when X-Actor is a vendor_user: Core limits the call to this vendor, and another vendor's order, return or stock looks missing (404 not_found; for a bulk call the row's not_found). An admin may leave it out; an admin that names a vendor that does not own the order gets 404 as well."
+                  }
+                },
+                "required": [
+                  "decision"
+                ],
+                "if": {
+                  "properties": {
+                    "decision": {
+                      "const": "decline"
+                    }
+                  },
+                  "required": [
+                    "decision"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "reason"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "pattern": "\\S"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/versions": {
+      "get": {
+        "summary": "Current versions for reconciliation, a page at a time: every order and every stock row, orders first and then stock, by id, always 500 to a page (there is no limit parameter). Use the same kind on every page of one walk.",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "A comma-separated list of `order` and `inventory` in lower case (kind=order,inventory), or empty or left out for both. `both` is not a value (422 validation_error). If kind is repeated only the last one counts."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "The next_cursor of the previous page, unchanged: an opaque text. Anything else is 422 validation_error. A cursor remembers where in the combined list (orders, then stock) it stopped, so one used with another kind than it was made under can skip rows or answer an empty page."
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "id",
+                          "version"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "order",
+                              "inventory"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "null on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/internal/v1/resend": {
+      "post": {
+        "summary": "Ask Core to send each order again as a fresh full order.placed. Core raises the order's version by one first, so the snapshot is newer than any copy the receiver holds and is applied, not ignored as stale. Ids that match no order are skipped; queued counts the rest. A command like the refund, and admin-only like it (a vendor user gets 403 forbidden): it needs X-Actor (admin_user) and an Idempotency-Key, and a repeat with the same key returns the first answer without raising any version again.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "queued": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "forbidden",
+          "validation_error"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "order"
+                    ]
+                  },
+                  "ids": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "description": "1 to 200 order ids; ids that match no order are skipped and not counted in queued."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "x-actor": "admin_user"
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "XService": {
+        "name": "X-Service",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "enum": [
+            "core",
+            "vendor"
+          ]
+        },
+        "description": "The sender. On a call to Core it must be `vendor`; on a call Core makes to the vendor-admin service it is `core`. A wrong value is 401 whatever else is wrong. Signed."
+      },
+      "XTimestamp": {
+        "name": "X-Timestamp",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        },
+        "description": "Unix seconds, plain ASCII digits (no sign, spaces or decimals; at most 12 digits). More than 60 seconds from the receiver's clock is refused. Signed as the integer, written without leading zeros: `01731400000` is accepted and signs as 1731400000, not as the header text."
+      },
+      "XSignature": {
+        "name": "X-Signature",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Lower-case hex HMAC_SHA256(secret for that direction, text). The vendor-admin service signs its calls to Core with the secret Core knows as INTERNAL_HMAC_SECRET_INBOUND; Core signs its calls to the vendor-admin service with INTERNAL_HMAC_SECRET_OUTBOUND. `text` is these ten values joined by a line feed (U+000A), in this order: the literal `shazlo-internal-v2`; X-Timestamp as an integer written without leading zeros; the HTTP method in upper case; the path percent-encoded (Python: `urllib.parse.quote(path, safe='/')`); the query written out again, empty if there is none (split the raw query at `&` and drop empty pieces; split each piece at its first `=` into name and value, no `=` meaning an empty value; decode both, `+` being a space and `%XX` a UTF-8 byte; order the pairs by the decoded name in code point order, pairs with the same name keeping their order; write each pair as name=value, both percent-encoded as Python's `urllib.parse.quote_plus` does, so only `A-Z a-z 0-9 _ . - ~` stay, a space is `+` and every other byte is `%XX` in upper case, so `kind=order,inventory` is signed as `kind=order%2Cinventory`; join with `&`); the lower-case hex SHA-256 of the raw body; X-Service; X-Actor exactly as sent, empty if the header is absent; Idempotency-Key trimmed the way Python's `str.strip()` trims it, empty if absent; X-Nonce. Three worked examples with their signatures are in docs/05-api-design.md section 8.1."
+      },
+      "XNonce": {
+        "name": "X-Nonce",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16,64}$"
+        },
+        "description": "A random value the sender makes up for every attempt, a retry included: 16 to 64 characters from A-Z a-z 0-9 _ -. Core accepts each nonce once, for as long as the request could still pass the clock check. A second request with the same nonce is refused with the same 401 as a bad signature. Signed."
+      },
+      "XRequestId": {
+        "name": "X-Request-Id",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Optional trace id, for following one call across both services. Core makes one when it is missing and sends it back in the same header. It is not signed and nothing is decided by it."
+      },
+      "XActor": {
+        "name": "X-Actor",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^(vendor_user|admin_user):[0-9a-fA-F-]{36}$"
+        },
+        "description": "Who acted: `vendor_user:<uuid>` or `admin_user:<uuid>`. Signed exactly as sent. Core keeps the id in the order's status history for every command that moves an order to a new status, and in one log line per command (there is no audit-log table in Core). Commands only."
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "At most 100 characters, unique per command: a retry of the same command reuses its key, a new command gets a new one. Signed trimmed the way Python's `str.strip()` trims it; a blank key counts as missing (422). A key belongs to one route and the id in its path (written however you like; bulk stock and resend have no id, so for them it is the route alone), and to the actor: the same key on another route or another order is a fresh key. The same key with the same body from the same X-Actor returns the first answer and does nothing again. The same key with another body, or from another X-Actor, is 409 idempotency_conflict. \"The same body\" means the same JSON meaning: key order and white space do not matter; the order of the items in a list does, and so does the letter case of a UUID. Only successful answers are kept, for a week. A retry after a timeout reuses the key with a new X-Nonce."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "message",
+          "extra"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "extra": {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "A request that does not match its schema: at most 20 lines (and one more saying how many were left out), each starting with where: body.body.<field>, body.envelope.<field>, path.<name> or query.<name>. An event payload that breaks a rule gives the field name instead (title: ...)."
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "A request that the rules refuse: the name (vendorId, declineReason, reason, X-Actor, Idempotency-Key, kind, cursor, ...) and what is wrong with it."
+              },
+              "version": {
+                "type": "integer",
+                "description": "stale_version: the stock row's current version (0 if it has no row yet)."
+              },
+              "reserved": {
+                "type": "integer",
+                "description": "below_reserved: units reserved by orders."
+              },
+              "expected": {
+                "type": "integer",
+                "description": "amount_mismatch: the order total in paise."
+              },
+              "refundable": {
+                "type": "integer",
+                "description": "refund_too_large: paise still refundable."
+              },
+              "from": {
+                "type": "string",
+                "description": "invalid_transition and invalid_payment_state: the current status."
+              },
+              "to": {
+                "type": "string",
+                "description": "invalid_transition and invalid_payment_state: the status asked for (not given by the courier-details command)."
+              },
+              "status": {
+                "type": "string",
+                "description": "not_delivered: the order's status; refund_not_pending: the refund's status."
+              },
+              "retry_after": {
+                "type": "integer",
+                "description": "rate_limited: whole seconds, the same number as the Retry-After header."
+              }
+            }
+          }
+        }
+      },
+      "OrderState": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "number",
+          "status",
+          "payment_status",
+          "version"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "vendor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "payment_status": {
+            "type": "string"
+          },
+          "courier": {
+            "type": "string"
+          },
+          "tracking_ref": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "InventoryState": {
+        "type": "object",
+        "required": [
+          "variant_id",
+          "on_hand",
+          "reserved",
+          "available",
+          "version"
+        ],
+        "properties": {
+          "variant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "on_hand": {
+            "type": "integer"
+          },
+          "reserved": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "InventoryRowResult": {
+        "type": "object",
+        "required": [
+          "variant_id",
+          "ok"
+        ],
+        "properties": {
+          "variant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string",
+            "description": "Why this row failed: stale_version, below_reserved, not_found (another vendor's variant looks the same as one that does not exist) or, rarely, conflict."
+          },
+          "extra": {
+            "type": "object",
+            "description": "What to look at: stale_version {version}, below_reserved {reserved}."
+          },
+          "state": {
+            "$ref": "#/components/schemas/InventoryState"
+          }
+        }
+      },
+      "RefundState": {
+        "type": "object",
+        "required": [
+          "refund_id",
+          "status",
+          "amount_paise"
+        ],
+        "properties": {
+          "refund_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount_paise": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthenticated": {
+        "description": "Bad signature, stale timestamp, wrong service, a nonce used before or of the wrong shape, or no secret configured (code unauthenticated). The body is always exactly {\"message\": \"Unauthenticated\", \"extra\": {\"code\": \"unauthenticated\"}}, whatever failed. This attempt is final: do not resend the same request (its nonce may be spent). Once the clock or the secret is right, a new request with a new nonce and timestamp is fine.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "description": "The request is wrong and nothing was done: a field is missing or malformed, the body is not JSON, an event has a bad payload or a type Core does not accept (codes validation_error, invalid_event, unknown_event_type). `extra` holds `problems` (at most 20 schema problems such as \"body.body.amount_paise: Input should be greater than or equal to 1\") or `fields` (an object keyed by a name such as vendorId, declineReason, X-Actor or Idempotency-Key, from the rules), and a body that is not JSON has neither. For an event, a NUL character, a NaN or infinity and nesting deeper than 8 levels answer validation_error (found while the envelope is read); every other payload rule answers invalid_event. Fix it and send it again (an event under the same event_id).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The signature is fine but this may not be done: a vendor user called an admin-only command (code forbidden), or the vendor is not approved (code vendor_not_approved).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unmapped": {
+        "description": "A business error whose code the status table does not list: the status the public API gives every business error. A code showing up here is a gap to fix in the table.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Missing, or not that vendor's (the same answer for both). A path Core does not serve, a trailing slash or another letter case is a plain 404 page instead, without this body.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "The request is fine but the state forbids it (invalid_transition, stale_version, below_reserved, payment_pending, already_decided, not_delivered, amount_mismatch, online_payment, invalid_payment_state, nothing_to_refund, refund_too_large, refund_not_pending, refund_sent_by_provider, refund_due, conflict, idempotency_conflict). Some carry numbers in `extra`: stale_version {version}, below_reserved {reserved}, amount_mismatch {expected}, refund_too_large {refundable}, invalid_transition {from, to} (courier details give from only), invalid_payment_state {from, to}, not_delivered {status}, refund_not_pending {status}. Do not retry unchanged; idempotency_conflict means the key was used for a different request.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "More than 600 requests in the current fixed 60 second window (code rate_limited, extra.retry_after). Retry-After is whole seconds to the end of the window; send again after that with a new X-Nonce. The refused call used up its nonce and still counted.",
+        "headers": {
+          "Retry-After": {
+            "description": "Whole seconds until the window ends (the same number as extra.retry_after).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The body is over 2,621,440 bytes (Django's DATA_UPLOAD_MAX_MEMORY_SIZE), code payload_too_large. Refused before the signature is looked at (after X-Service is). Final: send less.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "Core cannot reach the store that remembers nonces, so it cannot tell a replay from a first call: code service_unavailable. Nothing was done. There is no Retry-After: retry with a new X-Nonce after a back-off, keeping the Idempotency-Key.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

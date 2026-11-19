@@ -98,7 +98,7 @@ def environment(key_port: int, project_id: str) -> dict[str, str]:
         "CLIENT_IP_HEADER": "REMOTE_ADDR",
         "RATE_LIMITS_ENABLED": "false",
         "INTERNAL_HMAC_SECRET_INBOUND": long_secret,
-        "INTERNAL_HMAC_SECRET_OUTBOUND": long_secret,
+        "INTERNAL_HMAC_SECRET_OUTBOUND": long_secret + "-outbound",  # production needs two
         "OTEL_ENABLED": "false",
     }
 

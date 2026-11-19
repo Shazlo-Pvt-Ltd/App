@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "envelope.schema.json",
+  "title": "Event envelope",
+  "description": "Every event delivery. `version` is the version of the event TYPE's shape (add-only: adding a field keeps it, removing one needs a new type); it is always 1 today and Core refuses any other value. The payload carries its own entity `version`, which the receiver compares with what it holds: an event whose payload `version` is not higher is ignored (status `stale`).",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "enum": [
+        "customer.deleted",
+        "order.confirmation_overdue",
+        "order.placed",
+        "order.status_changed",
+        "payment.captured",
+        "payment.refunded",
+        "product.published",
+        "product.unpublished",
+        "product.updated",
+        "vendor.commission_changed",
+        "vendor.status_changed"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the event type's shape, not the entity's version (that is `payload.version`). Always 1 today: Core answers any other value with 422 validation_error."
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Between the years 2000 and 2199 (UTC): a time outside that cannot be read back by Core and is refused (422 validation_error)."
+    },
+    "producer": {
+      "enum": [
+        "core",
+        "vendor"
+      ],
+      "description": "Who made the event. Core accepts `vendor` only on POST /internal/v1/events; the other event types flow from Core outwards."
+    },
+    "payload": {
+      "type": "object",
+      "description": "At most 8 levels deep (the payload itself is level 1), no NUL character in any string or key, no NaN or infinity. A payload that breaks one of these is refused whole with 422 validation_error (it is found while the envelope is read); a payload that breaks any other rule or limit is refused whole with 422 invalid_event. Either way nothing is stored, and the corrected event can be sent again under the same event_id."
+    }
+  },
+  "required": [
+    "event_id",
+    "type",
+    "version",
+    "occurred_at",
+    "producer",
+    "payload"
+  ],
+  "additionalProperties": true,
+  "examples": [
+    {
+      "event_id": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b04",
+      "type": "customer.deleted",
+      "version": 1,
+      "occurred_at": "2026-11-12T09:30:00+05:30",
+      "producer": "core",
+      "payload": {
+        "customer_id": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c03"
+      }
+    }
+  ]
+}

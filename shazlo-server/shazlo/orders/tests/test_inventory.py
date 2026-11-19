@@ -18,6 +18,7 @@ from shazlo.orders.inventory import (
     stock_reserve,
     stock_restock,
     stock_set,
+    variants_stocked_elsewhere,
 )
 from shazlo.orders.models import Inventory, StockReservation
 from shazlo.orders.tests.factories import InventoryFactory, OrderFactory
@@ -98,6 +99,39 @@ def test_a_nonsense_count_is_refused(bad: int) -> None:
     with pytest.raises(ApplicationError) as caught:
         stock_set(stocked(5), bad)
     assert caught.value.extra["code"] == "validation_error"
+
+
+@pytest.mark.parametrize("expected_version", [None, 0, 1, 7])
+def test_a_variant_that_does_not_exist_is_not_found_whatever_version_the_caller_expected(
+    expected_version: int | None,
+) -> None:
+    with pytest.raises(ApplicationError) as caught:
+        stock_set(uuid.uuid4(), 5, expected_version=expected_version)
+    assert caught.value.extra == {"code": "not_found"}
+
+
+def test_another_vendors_variant_is_not_found_before_the_version_is_looked_at() -> None:
+    """A variant nobody has counted yet has no row, so there is no version to compare: the owner
+    gets the first-count rule (stale_version, version 0) and nobody else learns it exists."""
+    product, variant_id = vendor_variant()
+    with pytest.raises(ApplicationError) as stranger:
+        stock_set(variant_id, 5, expected_version=9, vendor_id=uuid.uuid4())
+    assert stranger.value.extra == {"code": "not_found"}
+    with pytest.raises(ApplicationError) as owner:
+        stock_set(variant_id, 5, expected_version=9, vendor_id=product.vendor_id)
+    assert owner.value.extra == {"code": "stale_version", "version": 0}
+    assert not Inventory.objects.filter(pk=variant_id).exists()
+
+
+def test_locking_for_a_vendor_leaves_other_vendors_rows_alone() -> None:
+    mine = InventoryFactory.create(on_hand=1)
+    theirs = InventoryFactory.create(on_hand=1)
+    locks = stock_lock([mine.variant_id, theirs.variant_id], vendor_id=mine.vendor_id)
+    assert set(locks) == {str(mine.variant_id)}
+    assert set(stock_lock([mine.variant_id, theirs.variant_id])) == {
+        str(mine.variant_id),
+        str(theirs.variant_id),
+    }
 
 
 def test_the_lock_query_locks_the_rows_and_sorts_them_by_id() -> None:
@@ -243,3 +277,76 @@ def test_every_change_bumps_the_version() -> None:
     stock_commit(order)  # commit
     stock_restock({variant_id: 1})  # restock
     assert row(variant_id).version == 4
+
+
+# --- a vendor can only count its own stock -------------------------------------------------
+
+
+def test_a_vendor_counts_its_own_variant() -> None:
+    product, variant_id = vendor_variant()
+    counted = stock_set(variant_id, 5, vendor_id=product.vendor_id)
+    assert (counted.on_hand, counted.vendor_id) == (5, product.vendor_id)
+
+
+def test_another_vendors_new_variant_looks_missing_and_nothing_is_created() -> None:
+    _, variant_id = vendor_variant()
+    with pytest.raises(ApplicationError) as caught:
+        stock_set(variant_id, 5, vendor_id=uuid.uuid4())
+    assert code_of(caught) == "not_found"
+    assert not Inventory.objects.filter(pk=variant_id).exists()
+
+
+def test_another_vendors_existing_stock_is_left_alone() -> None:
+    variant_id = stocked(10)
+    before = row(variant_id)
+    with pytest.raises(ApplicationError) as caught:
+        stock_set(variant_id, 3, vendor_id=uuid.uuid4())
+    assert code_of(caught) == "not_found"
+    after = row(variant_id)
+    assert (after.on_hand, after.version) == (before.on_hand, before.version)
+
+
+def test_the_owner_of_existing_stock_may_change_it() -> None:
+    variant_id = stocked(10)
+    owner = row(variant_id).vendor_id
+    assert stock_set(variant_id, 3, vendor_id=owner).on_hand == 3
+
+
+# --- variants_stocked_elsewhere ---------------------------------------------------------------
+
+
+def test_variants_stocked_elsewhere_names_the_ids_with_a_stock_row_under_another_product() -> None:
+    theirs = InventoryFactory.create()  # under its own product
+    mine = VendorCatalogItemFactory.create()
+    mine_stocked = InventoryFactory.create(product=mine)
+    unstocked = uuid.uuid4()
+    asked = {str(theirs.variant_id), str(mine_stocked.variant_id), str(unstocked)}
+    assert variants_stocked_elsewhere(mine.pk, asked) == {str(theirs.variant_id)}
+
+
+def test_a_product_is_not_elsewhere_from_its_own_stock() -> None:
+    row = InventoryFactory.create()
+    assert variants_stocked_elsewhere(row.product_id, {str(row.variant_id)}) == set()
+
+
+def test_variants_stocked_elsewhere_with_nothing_asked_asks_nothing() -> None:
+    with CaptureQueriesContext(connection) as captured:
+        assert variants_stocked_elsewhere(uuid.uuid4(), set()) == set()
+    assert len(captured) == 0
+
+
+def test_variants_stocked_elsewhere_is_one_query_on_the_primary_key() -> None:
+    rows = [InventoryFactory.create() for _ in range(5)]
+    asked = {str(r.variant_id) for r in rows} | {str(uuid.uuid4()) for _ in range(195)}
+    with CaptureQueriesContext(connection) as captured:
+        found = variants_stocked_elsewhere(uuid.uuid4(), asked)
+    assert found == {str(r.variant_id) for r in rows}
+    assert len(captured) == 1
+    assert "variant_id" in captured[0]["sql"] and " IN (" in captured[0]["sql"]
+
+
+def test_variants_stocked_elsewhere_answers_in_the_canonical_spelling() -> None:
+    row = InventoryFactory.create()
+    other = VendorCatalogItemFactory.create()
+    spelled = str(row.variant_id).upper()
+    assert variants_stocked_elsewhere(other.pk, {spelled}) == {str(row.variant_id)}
