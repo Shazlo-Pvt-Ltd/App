@@ -22,8 +22,14 @@ MAX_KEY_LENGTH = 100  # the length of IdempotencyKey.key
 Answer = tuple[int, dict[str, Any]]
 
 
+def sent_key(request: HttpRequest) -> str:
+    """The Idempotency-Key header as the routes read it, trimmed ("" if there is none). The
+    signature covers this exact value (shazlo.core.signing), so the door reads it here too."""
+    return request.headers.get("Idempotency-Key", "").strip()
+
+
 def idempotency_key(request: HttpRequest, *, required: bool) -> str | None:
-    key = request.headers.get("Idempotency-Key", "").strip()
+    key = sent_key(request)
     if not key:
         if required:
             raise _invalid("Send an Idempotency-Key that is different for every command")
