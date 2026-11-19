@@ -18,3 +18,6 @@ Thumbs.db
 
 # Throwaway Firebase test page: it holds the project's web API key, never commit it
 scripts/firebase-spike/
+
+# Django collectstatic output for the legacy API (backend/backend/DEPLOY.md)
+backend/backend/staticfiles/

@@ -12,7 +12,9 @@ from django.db import transaction
 
 from shazlo.catalog.graphql import Variant, variants_of
 from shazlo.catalog.models import CatalogItem
+from shazlo.catalog.selectors import vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
+from shazlo.orders.errors import vendor_not_approved
 from shazlo.orders.models import MAX_QUANTITY, Cart, CartItem
 from shazlo.orders.selectors import is_buyable
 from shazlo.users.models import User
@@ -55,6 +57,10 @@ def _find_variant(variant_id: uuid.UUID) -> tuple[CatalogItem, Variant]:
             "This product cannot be bought here",
             {"code": "not_buyable", "productId": str(product.pk)},
         )
+    if product.vendor_id is not None and product.vendor_id in vendor_ids_blocked(
+        [product.vendor_id]
+    ):
+        raise vendor_not_approved(productId=str(product.pk))
     return product, variant
 
 
@@ -107,23 +113,29 @@ def cart_add_products(user: User, products: Sequence[CatalogItem]) -> None:
     """
     needs_variant: list[str] = []
     not_buyable: list[str] = []
+    vendor_blocked: list[str] = []
+    blocked = vendor_ids_blocked(p.vendor_id for p in products if p.vendor_id is not None)
     chosen: list[tuple[CatalogItem, Variant]] = []
     for product in products:
         if not is_buyable(product):
             not_buyable.append(str(product.pk))
+            continue
+        if product.vendor_id in blocked:
+            vendor_blocked.append(str(product.pk))
             continue
         variants = variants_of(product)
         if len(variants) != 1:
             needs_variant.append(str(product.pk))
             continue
         chosen.append((product, variants[0]))
-    if needs_variant or not_buyable:
+    if needs_variant or not_buyable or vendor_blocked:
         raise ApplicationError(
             "Some products cannot be added to the cart",
             {
                 "code": "cannot_add_to_cart",
                 "needsVariant": needs_variant,
                 "notBuyable": not_buyable,
+                "vendorNotApproved": vendor_blocked,
             },
         )
     cart = locked_cart(user)

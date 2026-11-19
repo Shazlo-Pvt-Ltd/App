@@ -26,7 +26,9 @@ from datetime import datetime
 from django.db import transaction
 from django.utils import timezone
 
+from shazlo.catalog.selectors import vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
+from shazlo.orders.errors import vendor_not_approved
 from shazlo.orders.inventory import stock_commit, stock_release
 from shazlo.orders.models import Order, OrderStatusEvent
 from shazlo.orders.notifications import Kind, notify_after_commit
@@ -120,6 +122,10 @@ def order_move(
                 "This order cannot be changed that way now",
                 {"code": refused_code, "from": current.value, "to": to.value},
             ) from None
+        if to is OrderStatus.CONFIRMED and order.vendor_id in vendor_ids_blocked([order.vendor_id]):
+            # Only taking on new work is refused: shipping, cancelling and returns still work, so
+            # a suspension never traps a customer's order.
+            raise vendor_not_approved()
         if to is OrderStatus.CONFIRMED and not can_confirm(
             PaymentMethod(order.payment_method), PaymentStatus(order.payment_status)
         ):
@@ -160,7 +166,7 @@ def _apply(
         order.confirmed_at = when
     elif to is OrderStatus.SHIPPED:
         order.shipped_at = when
-        order.courier, order.tracking_ref = courier[:60], tracking_ref[:80]
+        order.courier, order.tracking_ref = courier[:MAX_COURIER], tracking_ref[:MAX_TRACKING_REF]
         stock_commit(order)  # the goods have left: off the shelf for good
     elif to is OrderStatus.DELIVERED:
         if order.delivered_at is None:  # a declined return brings it back here: keep the first
@@ -224,7 +230,9 @@ def order_ship(
     )
 
 
-def order_deliver(order_id: uuid.UUID, *, actor_id: uuid.UUID | None = None) -> Order:
+def order_deliver(
+    order_id: uuid.UUID, *, actor_id: uuid.UUID | None = None, note: str = ""
+) -> Order:
     """Operations marks the order delivered, after the courier confirms. Only a shipped order
     moves: the same command sent again after the customer asked for a return must not take the
     order back to delivered (that move means "return declined", and is return_decide's)."""
@@ -233,6 +241,7 @@ def order_deliver(order_id: uuid.UUID, *, actor_id: uuid.UUID | None = None) -> 
         OrderStatus.DELIVERED,
         Actor.ADMIN,
         actor_id=actor_id,
+        reason=note,
         only_from=OrderStatus.SHIPPED,
     )
 
@@ -264,3 +273,44 @@ def order_cancel_by(
         vendor_id=vendor_id,
         only_if_unpaid=only_if_unpaid,
     )
+
+
+MAX_COURIER = 60  # the length of Order.courier
+MAX_TRACKING_REF = 80  # the length of Order.tracking_ref
+# The orders on which the courier can be recorded: after the vendor confirmed, until delivery.
+_DELIVERY_DETAIL_STATUSES = (OrderStatus.CONFIRMED, OrderStatus.SHIPPED)
+
+
+def order_set_delivery_details(order_id: uuid.UUID, courier: str, tracking_ref: str) -> Order:
+    """Operations records who is carrying an order and its tracking number.
+
+    Allowed while the order is confirmed or shipped, and repeatable. It is not a status change
+    and not part of what the vendor-admin service is told about an order, so it raises no event
+    and leaves the version alone (a version that runs ahead of its events makes the two services
+    think something was missed). A value too long for its field is refused, not cut short.
+    """
+    courier, tracking_ref = courier.strip(), tracking_ref.strip()
+    too_long = {
+        name: f"At most {limit} characters"
+        for name, value, limit in (
+            ("courier", courier, MAX_COURIER),
+            ("trackingRef", tracking_ref, MAX_TRACKING_REF),
+        )
+        if len(value) > limit
+    }
+    if too_long:
+        raise ApplicationError(
+            "Courier details are too long", {"code": "validation_error", "fields": too_long}
+        )
+    with transaction.atomic():
+        order = Order.objects.select_for_update().filter(pk=order_id).first()
+        if order is None:
+            raise _not_found()
+        if OrderStatus(order.status) not in _DELIVERY_DETAIL_STATUSES:
+            raise ApplicationError(
+                "Courier details can be recorded only for a confirmed or shipped order",
+                {"code": "invalid_transition", "from": order.status},
+            )
+        order.courier, order.tracking_ref = courier, tracking_ref
+        order.save(update_fields=["courier", "tracking_ref", "updated_at"])
+        return order

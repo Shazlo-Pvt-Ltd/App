@@ -21,12 +21,13 @@ ENV PATH="/app/.venv/bin:$PATH" \
     APP_VERSION=$GIT_SHA
 # Dummy values: collectstatic only needs the settings to import, and the production settings
 # refuse to import without these (config/django/production.py). They exist only for this one
-# command; none of them is kept in the image's environment.
+# command; none of them is kept in the image's environment. The two HMAC secrets must differ:
+# production refuses to start when they are equal.
 RUN DJANGO_SECRET_KEY=build DATABASE_URL=postgres://x@localhost/x \
     REDIS_STATE_URL=redis://localhost REDIS_CACHE_URL=redis://localhost CELERY_BROKER_URL=redis://localhost \
     FIREBASE_PROJECT_ID=build CLIENT_IP_HEADER=REMOTE_ADDR \
     INTERNAL_HMAC_SECRET_INBOUND=build-only-not-a-secret-0000000000000000 \
-    INTERNAL_HMAC_SECRET_OUTBOUND=build-only-not-a-secret-0000000000000000 \
+    INTERNAL_HMAC_SECRET_OUTBOUND=build-only-not-a-secret-1111111111111111 \
     python manage.py collectstatic --noinput
 USER app
 EXPOSE 8000

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "product.unpublished.schema.json",
+  "title": "product.unpublished payload",
+  "description": "Sent from vendor to core. A product left the shop. Core hides it and takes it out of the feed. If Core has not seen the product yet it remembers the unpublish: a product.published or product.updated with a version at or below this one is then answered stale; a higher version is a republish.",
+  "type": "object",
+  "properties": {
+    "product_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "enum": [
+        "archived",
+        "back_in_review",
+        "rejected_after_approval",
+        "vendor_suspended"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    }
+  },
+  "required": [
+    "product_id",
+    "reason",
+    "version"
+  ],
+  "additionalProperties": true,
+  "examples": [
+    {
+      "product_id": "6f3b2a10-5e7d-4c1a-9b8e-2d4f6a8c0e11",
+      "reason": "archived",
+      "version": 2
+    }
+  ]
+}

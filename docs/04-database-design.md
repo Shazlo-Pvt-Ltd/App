@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-- **Two PostgreSQL databases** on one server: `shazlo_core` (35 tables, used by the Core service) and `shazlo_vendor` (23 tables, used by the Vendor-admin service). 58 tables in total.
+- **Two PostgreSQL databases** on one server: `shazlo_core` (35 tables, used by the Core service) and `shazlo_vendor` (23 tables, used by the Vendor-admin service). 58 tables in total. A struck-through row is not a table (rows 7 and 35 of the core list), so the core list has 37 rows and 35 tables.
 - Every table has `id` (uuid) plus `created_at` and `updated_at`, except tables marked **bigint id** (append-only event tables) and tables whose primary key is named in the Columns cell.
 - Money is stored in paise (`bigint`). Times are `timestamptz` (UTC).
 - Foreign keys exist only inside one database. A column marked "(plain id)" points into the other database and has no foreign key.
@@ -48,9 +48,11 @@
 | 30 | `return_items` | return_id (FK), order_item_id (FK), quantity | (return_id) |
 | 31 | `outbox_events` (bigint id) | event_id, type, aggregate_id, version, payload, status, attempts, next_attempt_at, sent_at | Unique event_id; (status, next_attempt_at) where status = 'pending' |
 | 32 | `inbox_events` | **event_id (PK)**, type, aggregate_id, version, received_at, processed_at | PK event_id; (aggregate_id) |
-| 33 | `idempotency_keys` | scope, key, request_hash, response | Unique (scope, key) |
+| 33 | `idempotency_keys` (bigint id) | scope (the route and the id it acts on, for example `internal_v1:refund:<order id>`; just `internal_v1:resend` for a route with no id), key, request_hash (a hash of who asked and what), status_code, response, created_at | Unique (scope, key); (created_at). Rows older than a week are deleted. Django's table name is `api_idempotencykey` |
 | 34 | `notification_log` (bigint id) | user_id (FK), order_id (FK), channel, template, status, provider_message_id, error | (order_id, id); (user_id, id) |
-| 35 | `audit_log` (bigint id) | actor_id, actor_type, action, entity_type, entity_id, before, after, ip, user_agent | (entity_type, entity_id, id); (actor_id, id) |
+| 35 | ~~`audit_log`~~ | **Not built.** Core keeps no audit-log table. Who acted on an order is kept in `order_status_events.actor_id` for every internal command that moves an order to a new status, and in one log line per internal command (`X-Actor`, `docs/05-api-design.md` section 8.1). The vendor-admin database has its own `audit_log` | n/a |
+| 36 | `catalog_producttombstone` (Django's table name) | **product_id (PK, plain id)**, version, created_at | PK product_id. Only a product that was unpublished before Core ever saw it published has a row: `version` is the unpublish's, and a publish at or below it is stale. The row is deleted when a newer publish creates the real `catalog_items` row. It is not a catalog item, so it can never reach the feed or a count |
+| 37 | `catalog_vendorstate` (Django's table name) | **vendor_id (PK, plain id)**, status, status_version, commission_bps (null until a commission event arrives), commission_effective_from, commission_version, updated_at | PK vendor_id; check commission_bps is null or at most 10000; (vendor_id) where status <> 'approved' (the shop asks which vendors are not approved on every read). No row means approved. Status and commission keep separate versions |
 
 ## 3. Vendor-admin database: `shazlo_vendor` (23 tables)
 
