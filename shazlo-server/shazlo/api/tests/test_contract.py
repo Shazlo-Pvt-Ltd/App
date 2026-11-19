@@ -526,9 +526,9 @@ def test_every_code_the_services_behind_the_commands_can_raise_has_a_status() ->
     assert not unmapped, f"no status for {sorted(unmapped)}"
 
 
-def test_the_refund_state_codes_are_conflicts() -> None:
-    assert status_for("refund_sent_by_provider") == 409
-    assert status_for("refund_due") == 409
+@pytest.mark.parametrize("code", ["refund_sent_by_provider", "refund_due"])
+def test_the_refund_state_codes_are_conflicts(code: str) -> None:
+    assert status_for(code) == 409
 
 
 def test_the_readmes_error_table_lists_exactly_the_codes_with_their_statuses() -> None:

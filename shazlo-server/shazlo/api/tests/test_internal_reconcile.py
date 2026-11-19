@@ -13,6 +13,7 @@ from shazlo.api.internal import reconcile
 from shazlo.api.tests.internal_support import command, signed_headers
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.models import Order, OutboxEvent
+from shazlo.orders.selectors import VersionCursor
 from shazlo.orders.tests.factories import InventoryFactory
 from shazlo.orders.tests.support import make_serviceable, place_order
 from shazlo.orders.transitions import order_confirm
@@ -162,6 +163,17 @@ def test_text_in_the_query_that_cannot_be_a_cursor_or_a_kind_is_refused(
     client: Client, query: str
 ) -> None:
     response = get(Client(raise_request_exception=False), query)
+    assert (response.status_code, code_of(response)) == (422, "validation_error")
+
+
+def test_a_cursor_longer_than_any_this_api_hands_out_is_refused_even_if_it_would_decode(
+    client: Client,
+) -> None:
+    """Characters outside the base64 alphabet are skipped by the decoder, so padding a good cursor
+    with newlines still decodes to it. Nothing this API hands out is that long."""
+    good = reconcile._encode(VersionCursor(kind="order", id=uuid.uuid4()))
+    assert get(client, f"?cursor={good}").status_code == 200
+    response = get(client, f"?cursor={good}" + "%0A" * 200)
     assert (response.status_code, code_of(response)) == (422, "validation_error")
 
 

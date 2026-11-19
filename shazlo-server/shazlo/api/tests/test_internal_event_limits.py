@@ -76,10 +76,12 @@ def send_raw(body: bytes) -> Any:
     return client.post(URL, data=body, content_type="application/json", **signed_headers(body))
 
 
-def assert_refused(response: Any) -> None:
+def assert_refused(response: Any, *, code: str = "invalid_event") -> None:
     assert response.status_code == 422, (response.status_code, response.content[:200])
     extra = response.json()["extra"]
-    assert extra["code"] in {"validation_error", "invalid_event"}
+    # validation_error: refused at the door (the envelope, or the walk over the payload);
+    # invalid_event: refused by event_receive, which owns what an event may say.
+    assert extra["code"] == code, extra
     # Refused by a check that names the field, not by the net under the checks (a DataError).
     assert not any("cannot be stored" in problem for problem in extra.get("problems", []))
     assert not InboxEvent.objects.exists()
@@ -118,7 +120,7 @@ def assert_refused(response: Any) -> None:
     ],
 )
 def test_a_nul_anywhere_in_a_payload_is_refused(event_type: str, payload: dict[str, Any]) -> None:
-    assert_refused(send(envelope(event_type, payload)))
+    assert_refused(send(envelope(event_type, payload)), code="validation_error")
     assert not CatalogItem.objects.exists()
     assert not VendorState.objects.exists()
 
@@ -127,12 +129,14 @@ def test_a_lone_surrogate_in_a_payload_is_refused() -> None:
     body = json.dumps(envelope("product.published", product())).replace(
         "Cotton kurta", "bad " + chr(92) + "ud800 text"
     )
-    assert_refused(send_raw(body.encode()))
+    assert_refused(send_raw(body.encode()), code="validation_error")
 
 
 def test_nan_is_refused_because_postgres_json_does_not_have_it() -> None:
     head = json.dumps(envelope("product.published", product()))
-    assert_refused(send_raw((head[:-2] + ', "attributes": {"w": NaN}}}').encode()))
+    assert_refused(
+        send_raw((head[:-2] + ', "attributes": {"w": NaN}}}').encode()), code="validation_error"
+    )
 
 
 # --- numbers --------------------------------------------------------------------------------
@@ -176,9 +180,19 @@ def test_every_event_refuses_a_version_past_the_database_range(
 
 
 @pytest.mark.parametrize("when", ["0001-01-01T00:00:00+05:30", "9999-12-31T23:59:59-05:00"])
-def test_a_time_that_could_not_be_read_back_is_refused_wherever_it_appears(when: str) -> None:
+def test_an_occurred_at_that_could_not_be_read_back_is_refused(when: str) -> None:
     status = {"vendor_id": str(VENDOR), "status": "approved", "version": 1}
-    assert_refused(send(envelope("vendor.status_changed", status, occurred_at=when)))
+    assert_refused(
+        send(envelope("vendor.status_changed", status, occurred_at=when)), code="validation_error"
+    )
+    product_event = envelope("product.published", product(), occurred_at=when)
+    assert_refused(send(product_event), code="validation_error")
+    assert not VendorState.objects.exists()
+    assert not CatalogItem.objects.exists()
+
+
+@pytest.mark.parametrize("when", ["0001-01-01T00:00:00+05:30", "9999-12-31T23:59:59-05:00"])
+def test_an_effective_from_that_could_not_be_read_back_is_refused(when: str) -> None:
     commission = {
         "vendor_id": str(VENDOR),
         "commission_bps": 100,
@@ -198,7 +212,10 @@ def test_a_payload_nested_too_deep_is_refused_whatever_the_depth(levels: int) ->
     hand because json.dumps itself refuses to write such a document."""
     head = json.dumps(envelope("product.published", product()))
     nested = "[" * levels + "]" * levels
-    assert_refused(send_raw((head[:-2] + ', "attributes": {"a": ' + nested + "}}}").encode()))
+    assert_refused(
+        send_raw((head[:-2] + ', "attributes": {"a": ' + nested + "}}}").encode()),
+        code="validation_error",
+    )
 
 
 def test_the_deepest_allowed_payload_is_accepted() -> None:
