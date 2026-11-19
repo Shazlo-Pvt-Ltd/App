@@ -15,7 +15,7 @@ from django.http import HttpRequest
 from ninja import Router, Status
 from pydantic import Field
 
-from shazlo.api.internal.actors import command_actor, log_command
+from shazlo.api.internal.actors import admin_only, command_actor, log_command
 from shazlo.api.internal.idempotency import Answer, idempotency_key, run_once
 from shazlo.api.internal.schemas import ResendIn, ResendOut, VersionItem, VersionsOut
 from shazlo.core.exceptions import ApplicationError
@@ -92,9 +92,13 @@ def versions(
 @router.post("/resend", response={202: ResendOut})
 def resend(request: HttpRequest, body: ResendIn) -> Status[dict[str, Any]]:
     """Send these orders again. Each one's version goes up and a full event is written, so a
-    second run is not harmless: like a refund it needs an actor and an `Idempotency-Key`, and a
-    retry with the same key gets the first answer instead of raising the versions again."""
-    actor = command_actor(request)
+    second run is not harmless: like a refund it needs an `Idempotency-Key`, and a retry with the
+    same key gets the first answer instead of raising the versions again.
+
+    Admin only, like the refund. It reaches any order whoever owns it (there is no vendor_id to
+    limit it by), so a vendor user must not be able to raise versions and queue snapshots; the
+    nightly reconciliation acts as an admin (the id of a service account)."""
+    actor = admin_only(command_actor(request))
     key = idempotency_key(request, required=True)
 
     def command() -> Answer:

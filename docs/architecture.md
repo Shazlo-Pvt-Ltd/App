@@ -261,7 +261,7 @@ Both services expose `/internal/v1/*` on the Docker network only (Caddy returns 
 | `POST /internal/v1/orders/{id}/refund` | Admin refund | Calls Razorpay when the payment was online |
 | `POST /internal/v1/returns/{id}/decision` | Vendor approves or declines a return | Reason on decline |
 | `GET /internal/v1/versions?kind=order,inventory` | Versions for reconciliation | Cursor paged |
-| `POST /internal/v1/resend` | Ask core to re-emit order events | For given ids |
+| `POST /internal/v1/resend` | Admin: ask core to re-emit order events | For given ids; a vendor user gets `403` |
 
 Each command returns the new state of the order (or inventory row) and the version, so the portal updates immediately without waiting for the event.
 
