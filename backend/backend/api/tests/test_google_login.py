@@ -87,8 +87,9 @@ class GoogleLoginUnchangedPathsTests(TestCase):
 
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["user"]["user_id"], str(existing.user_id))
-        guest.refresh_from_db()
-        self.assertIsNone(guest.google_id)
+        # Only the existing account holds this Google id. (#88 may also move the guest's data
+        # into it and delete the guest row, so the guest itself is not checked here.)
+        self.assertEqual(list(User.objects.filter(google_id=identity["sub"])), [existing])
 
     def test_new_user_without_or_with_unknown_user_id(self):
         for user_id in (None, uuid.uuid4()):
