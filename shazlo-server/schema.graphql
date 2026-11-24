@@ -108,6 +108,7 @@ type Mutation {
   deviceUnregister(pushToken: String!): Boolean!
   swipeRecord(input: SwipeInput!): Boolean!
   swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!
+  swipeEventsRecord(inputs: [SwipeInput!]!): SwipeBatchResult!
   closetCreate(name: String!): Closet!
   closetAddItem(closetIds: [UUID!]!, productId: UUID!): [Closet!]!
   closetRemoveItem(closetId: UUID!, productId: UUID!): Closet!
@@ -268,6 +269,24 @@ enum SwipeAction {
   SAVE
   CART
   ORDER
+}
+
+type SwipeBatchResult {
+  results: [SwipeEventResult!]!
+}
+
+type SwipeEventResult {
+  clientEventId: UUID!
+  status: SwipeEventStatus!
+  code: String
+  field: String
+}
+
+enum SwipeEventStatus {
+  RECORDED
+  DUPLICATE
+  SKIPPED
+  INVALID
 }
 
 input SwipeInput {

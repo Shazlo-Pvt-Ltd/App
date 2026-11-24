@@ -1,4 +1,5 @@
-"""Feed: swipe_record (the write) and feed_get (the slate shown to the person)."""
+"""Feed: swipe_record and swipes_record (the writes) and feed_get (the slate shown to the
+person)."""
 
 import enum
 import random
@@ -32,7 +33,8 @@ MAX_POSITION = 1000
 class SwipeResult(enum.Enum):
     RECORDED = "recorded"
     DUPLICATE = "duplicate"  # this client_event_id was already recorded; nothing changed
-    UNKNOWN_PRODUCT = "unknown_product"  # missing or hidden
+    UNKNOWN_PRODUCT = "unknown_product"  # missing or hidden: processed, not stored
+    INVALID = "invalid"  # refused on its own (see SwipeOutcome.field); nothing stored
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,34 @@ class SwipeData:
     dwell_ms: int | None = None
     slate_id: uuid.UUID | None = None
     position: int | None = None
+
+
+@dataclass(frozen=True)
+class SwipeOutcome:
+    """What happened to one swipe of a batch. `field` names what was wrong with an INVALID one."""
+
+    client_event_id: uuid.UUID
+    result: SwipeResult
+    field: str | None = None
+
+
+def swipes_record(user: User, swipes: list[SwipeData]) -> list[SwipeOutcome]:
+    """Record several swipes in order and say what happened to each, in the same order.
+
+    Each swipe is its own transaction, so one that is refused (INVALID) or skipped (its product
+    is gone) does not stop the others, and the app knows exactly which ones Core kept. The app
+    deletes a queued swipe only on an answer for that swipe; after an error for the whole
+    request it sends them all again, which the client_event_id makes safe (the ones already
+    kept come back DUPLICATE).
+    """
+    outcomes = []
+    for swipe in swipes:
+        field = _invalid_field(swipe)
+        if field is not None:
+            outcomes.append(SwipeOutcome(swipe.client_event_id, SwipeResult.INVALID, field))
+            continue
+        outcomes.append(SwipeOutcome(swipe.client_event_id, swipe_record(user, swipe)))
+    return outcomes
 
 
 def swipe_record(user: User, data: SwipeData) -> SwipeResult:
@@ -75,7 +105,11 @@ def swipe_record(user: User, data: SwipeData) -> SwipeResult:
                     client_event_id=data.client_event_id,
                 )
         except IntegrityError:
-            return SwipeResult.DUPLICATE
+            # Only this person's own earlier copy of the same swipe makes it a duplicate; any
+            # other failure is a real error and must not be reported as "already recorded".
+            if SwipeEvent.objects.filter(user=user, client_event_id=data.client_event_id).exists():
+                return SwipeResult.DUPLICATE
+            raise
         profile.total_swipes = F("total_swipes") + 1
         if data.action == SwipeEvent.Action.LIKE:
             profile.total_likes = F("total_likes") + 1
@@ -188,12 +222,21 @@ def _learn(user: User, item: CatalogItem, action: str) -> None:
     )
 
 
-def _validate(data: SwipeData) -> None:
+_INVALID_MESSAGES = {"dwellMs": "Invalid dwell time", "position": "Invalid position"}
+
+
+def _invalid_field(data: SwipeData) -> str | None:
+    """The first field of the swipe that is out of bounds, or None if it is fine."""
     if data.dwell_ms is not None and not 0 <= data.dwell_ms <= MAX_DWELL_MS:
-        raise ApplicationError(
-            "Invalid dwell time", {"code": "validation_error", "field": "dwellMs"}
-        )
+        return "dwellMs"
     if data.position is not None and not 0 <= data.position <= MAX_POSITION:
+        return "position"
+    return None
+
+
+def _validate(data: SwipeData) -> None:
+    field = _invalid_field(data)
+    if field is not None:
         raise ApplicationError(
-            "Invalid position", {"code": "validation_error", "field": "position"}
+            _INVALID_MESSAGES[field], {"code": "validation_error", "field": field}
         )

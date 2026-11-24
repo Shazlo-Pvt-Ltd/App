@@ -1,4 +1,5 @@
-"""Feed operations: feed, swipeRecord and swipeRecordBatch."""
+"""Feed operations: feed, swipeRecord, swipeEventsRecord (a result per swipe, for the app's
+queue) and swipeRecordBatch (kept for older clients)."""
 
 import enum
 import uuid
@@ -15,7 +16,14 @@ from shazlo.catalog.selectors import ProductFilters
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.rate_limit import Rule
 from shazlo.feed.models import SwipeEvent
-from shazlo.feed.services import SwipeData, SwipeResult, feed_get, swipe_record
+from shazlo.feed.services import (
+    SwipeData,
+    SwipeOutcome,
+    SwipeResult,
+    feed_get,
+    swipe_record,
+    swipes_record,
+)
 from shazlo.users.models import User
 
 # A fast swiper does a few swipes a second; this leaves room for an offline queue catching up.
@@ -43,6 +51,46 @@ class SwipeInput:
     dwell_ms: int | None = None
     slate_id: uuid.UUID | None = None
     position: int | None = None
+
+
+@strawberry.enum
+class SwipeEventStatus(enum.Enum):
+    RECORDED = "recorded"  # stored now
+    DUPLICATE = "duplicate"  # this clientEventId was already stored: nothing changed
+    SKIPPED = "skipped"  # processed, NOT stored: the product is gone or hidden
+    INVALID = "invalid"  # refused on its own (see code and field): NOT stored
+
+
+_STATUS_OF = {
+    SwipeResult.RECORDED: SwipeEventStatus.RECORDED,
+    SwipeResult.DUPLICATE: SwipeEventStatus.DUPLICATE,
+    SwipeResult.UNKNOWN_PRODUCT: SwipeEventStatus.SKIPPED,
+    SwipeResult.INVALID: SwipeEventStatus.INVALID,
+}
+
+
+@strawberry.type
+class SwipeEventResult:
+    client_event_id: uuid.UUID
+    status: SwipeEventStatus
+    code: str | None  # for INVALID: "validation_error"
+    field: str | None  # for INVALID: the input field that was wrong
+
+
+@strawberry.type
+class SwipeBatchResult:
+    # One result per input, in the same order.
+    results: list[SwipeEventResult]
+
+
+def _result(outcome: SwipeOutcome) -> SwipeEventResult:
+    invalid = outcome.result is SwipeResult.INVALID
+    return SwipeEventResult(
+        client_event_id=outcome.client_event_id,
+        status=_STATUS_OF[outcome.result],
+        code="validation_error" if invalid else None,
+        field=outcome.field,
+    )
 
 
 @strawberry.enum
@@ -141,6 +189,28 @@ class FeedMutation:
             await enforce_per_uid(SWIPE_PER_USER, str(user.pk))
         await sync_to_async(_record_all)(user, [_data(i) for i in inputs])
         return True
+
+    @strawberry.mutation(permission_classes=[IsAuthenticated])
+    async def swipe_events_record(self, info: Info, inputs: list[SwipeInput]) -> SwipeBatchResult:
+        """Record up to 50 swipes in order and say what happened to each one.
+
+        Use this from the app's swipe queue: delete a queued swipe only when its own result
+        comes back. RECORDED and DUPLICATE mean Core has it; SKIPPED means the product is gone
+        and the swipe was not kept (do not show it as liked); INVALID means this one swipe was
+        refused. After an error for the whole request, send the batch again as it is: a rate
+        limit, too many swipes or a sign-in problem are refused before anything is written, and
+        any swipe kept before another failure comes back as DUPLICATE.
+        """
+        if len(inputs) > MAX_BATCH:
+            raise ApplicationError(
+                f"At most {MAX_BATCH} swipes at a time",
+                {"code": "batch_too_large", "max": MAX_BATCH},
+            )
+        user = await current_user(info)
+        for _ in inputs:  # every swipe counts against the limit, and all are charged first
+            await enforce_per_uid(SWIPE_PER_USER, str(user.pk))
+        outcomes = await sync_to_async(swipes_record)(user, [_data(i) for i in inputs])
+        return SwipeBatchResult(results=[_result(outcome) for outcome in outcomes])
 
 
 def _record_all(user: User, swipes: list[SwipeData]) -> list[SwipeResult]:

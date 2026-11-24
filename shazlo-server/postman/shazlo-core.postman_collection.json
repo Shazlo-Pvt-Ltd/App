@@ -1785,6 +1785,46 @@
           ]
         },
         {
+          "name": "swipeEventsRecord: a result for each swipe (one is for a product that is gone)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: [SwipeInput!]!) { swipeEventsRecord(inputs: $i) { results { clientEventId status code field } } }",
+                "variables": "{\n  \"i\": [\n    {\n      \"productId\": \"{{feed_a}}\",\n      \"action\": \"SAVE\",\n      \"clientEventId\": \"{{$guid}}\"\n    },\n    {\n      \"productId\": \"00000000-0000-0000-0000-000000000000\",\n      \"action\": \"LIKE\",\n      \"clientEventId\": \"{{$guid}}\"\n    }\n  ]\n}"
+              }
+            },
+            "description": "Expect RECORDED for the first and SKIPPED for the second (no such product): the app deletes a queued swipe only when its own result comes back."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('one result per swipe', () => pm.expect(pm.response.json().data.swipeEventsRecord.results.map(r => r.status)).to.eql(['RECORDED','SKIPPED']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "feed: after liking kurtas, kurtas come first",
           "request": {
             "method": "POST",
