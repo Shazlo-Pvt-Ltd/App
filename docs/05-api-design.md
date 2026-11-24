@@ -133,7 +133,8 @@ type PublicConfig { signInMethods: [SignInMethod!]!  termsVersion: String!  priv
 
 type Vendor { id: UUID!  name: String! }  # slug and logoUrl come when the catalog copy stores them
 type ProductImage { url: String!  angle: String!  position: Int! }
-type Variant { id: UUID!  size: String  color: String  pricePaise: Int!  mrpPaise: Int! }  # inStock arrives with inventory (Phase 5)
+type Variant { id: UUID!  size: String  color: String  pricePaise: Int!  mrpPaise: Int!
+               inStock: Boolean }  # false when sold out or never counted; null for a scraped item (stock is on the brand's site); one query per response
 type Product { id: UUID!  title: String!  description: String  vendor: Vendor  fabric: String
                gender: String!  images: [ProductImage!]!  variants: [Variant!]!
                minPricePaise: Int!  brandName: String  returnable: Boolean!  returnWindowDays: Int
@@ -241,7 +242,7 @@ type Mutation {
 
 ### 3.3 Behaviour that must hold
 
-- `feed` returns **10 products**: 7 from the user's strongest category, 3 from others; unseen, approved, with available stock (the `feed_eligible` flag), embedding present (`02`, flow C2). `explanation` is a short human-readable reason.
+- `feed` returns **10 products**: 7 from the user's strongest category, 3 from others; unseen, approved, with an embedding (`feed_eligible`), and for a vendor's item at least one size it still offers in stock (`catalog_variant_stock`; a scraped item is never sold here, so stock does not apply) (`02`, flow C2). A product page still opens for a sold-out item, with every size's `inStock` false. `explanation` is a short human-readable reason.
 - `swipeRecord` is idempotent on `clientEventId`; it never returns user vectors.
 - `startSession` is the only operation that creates users. It is idempotent and safe when two calls arrive together.
 - `completeSignUp` works only for the signed-in guest, only after a Google sign-in, or an email and password sign-in whose email is verified (or phone, if enabled), made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent. The versions must be the current ones from `publicConfig` (`consent_outdated` otherwise). It needs a plausible birth year (1900 to this year, `validation_error` on `birthYear` otherwise) and refuses anyone who may be under 13 this year (`age_below_minimum`). It saves the gender (default `UNSPECIFIED`) and birth year on the profile; `accountDelete` clears both.

@@ -272,7 +272,7 @@ def test_filters_apply_without_a_taste_too(user: User) -> None:
 
 
 def test_a_vendor_filter_shows_only_that_vendors_products(user: User) -> None:
-    mine = VendorCatalogItemFactory.create(feed_eligible=True)
+    mine = VendorCatalogItemFactory.create(feed_eligible=True, in_stock=True)
     ProductEmbeddingFactory.create(product=mine, embedding=vector(0, 100))
     product(KURTAS, 0, 101)
     slate = feed_get(user, ProductFilters(vendor_ids=[mine.vendor_id]))  # type: ignore[list-item]

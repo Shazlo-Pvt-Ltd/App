@@ -10,11 +10,13 @@ from typing import Any
 
 import strawberry
 from asgiref.sync import sync_to_async
+from strawberry.dataloader import DataLoader
 from strawberry.types import Info
 
+from shazlo.auth.context import request_loader
 from shazlo.auth.permissions import IsAuthenticated
 from shazlo.catalog.models import CatalogItem
-from shazlo.catalog.selectors import product_get
+from shazlo.catalog.selectors import product_get, variants_in_stock
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +34,15 @@ class ProductImage:
     position: int
 
 
+async def _load_in_stock(variant_ids: list[uuid.UUID]) -> list[bool]:
+    found = await sync_to_async(variants_in_stock)(variant_ids)
+    return [variant_id in found for variant_id in variant_ids]
+
+
+def _in_stock_loader(info: Info) -> DataLoader[uuid.UUID, bool]:
+    return request_loader(info, "catalog.in_stock", lambda: DataLoader(load_fn=_load_in_stock))
+
+
 @strawberry.type
 class Variant:
     id: uuid.UUID
@@ -39,6 +50,17 @@ class Variant:
     color: str | None
     price_paise: int
     mrp_paise: int
+    # Whether Core counts this variant's stock: true for a vendor's item, false for a scraped one.
+    stock_tracked: strawberry.Private[bool]
+
+    @strawberry.field
+    async def in_stock(self, info: Info) -> bool | None:
+        """Whether this size can be bought now. False when sold out or never counted. Null for a
+        scraped item, whose stock is on the brand's own site. Every variant in one response is
+        looked up in a single query."""
+        if not self.stock_tracked:
+            return None
+        return await _in_stock_loader(info).load(self.id)
 
 
 def images_of(item: CatalogItem) -> list[ProductImage]:
@@ -58,7 +80,7 @@ def images_of(item: CatalogItem) -> list[ProductImage]:
     return sorted(images, key=lambda image: image.position)
 
 
-def _variant(raw: Any) -> Variant | None:
+def _variant(raw: Any, *, stock_tracked: bool) -> Variant | None:
     try:
         price = int(raw["price_paise"])
         mrp = int(raw.get("mrp_paise", price))
@@ -68,15 +90,20 @@ def _variant(raw: Any) -> Variant | None:
             color=raw.get("color") or None,
             price_paise=price,
             mrp_paise=mrp,
+            stock_tracked=stock_tracked,
         )
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
 
 
+def _is_vendor_item(item: CatalogItem) -> bool:
+    return item.source == CatalogItem.Source.VENDOR and item.vendor_id is not None
+
+
 def variants_of(item: CatalogItem) -> list[Variant]:
     variants = []
     for raw in item.variants if isinstance(item.variants, list) else []:
-        variant = _variant(raw)
+        variant = _variant(raw, stock_tracked=_is_vendor_item(item))
         if variant is None:
             logger.warning("skipping a malformed variant", extra={"product_id": str(item.pk)})
         else:
@@ -104,7 +131,7 @@ class Product:
 
     @staticmethod
     def from_item(item: CatalogItem) -> "Product":
-        is_vendor_item = item.source == CatalogItem.Source.VENDOR and item.vendor_id is not None
+        is_vendor_item = _is_vendor_item(item)
         return Product(
             id=item.pk,
             title=item.title,

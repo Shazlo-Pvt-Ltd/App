@@ -42,6 +42,7 @@ from pydantic import (
 )
 
 from shazlo.catalog.models import CatalogItem, InboxEvent, ProductTombstone, VendorState
+from shazlo.catalog.services import variant_stock_relist
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.storable import (
     INT2_MAX,
@@ -440,6 +441,7 @@ def _handle_published(
     embedded_from = _embedded_from(item)
     item.feed_eligible = embedded_from is not None
     item.save()
+    variant_stock_relist(item)
     if first_image and first_image != embedded_from:
         _embed_after_commit(item.pk)
     return True

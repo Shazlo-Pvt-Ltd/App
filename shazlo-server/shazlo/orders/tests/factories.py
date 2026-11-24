@@ -6,6 +6,7 @@ import factory
 from django.utils import timezone
 from factory.django import DjangoModelFactory
 
+from shazlo.catalog.services import variant_stock_record
 from shazlo.orders.models import (
     Inventory,
     Order,
@@ -28,6 +29,14 @@ class InventoryFactory(DjangoModelFactory[Inventory]):
     vendor_id = factory.SelfAttribute("product.vendor_id")
     on_hand = 10
     reserved = 0
+
+    @factory.post_generation
+    def catalog_copy(self: Inventory, create: bool, extracted: object, **kwargs: object) -> None:
+        """The real stock writes keep catalog.VariantStock in step; a row made here does too."""
+        if create:
+            variant_stock_record(
+                self.product_id, self.variant_id, in_stock=self.on_hand - self.reserved > 0
+            )
 
 
 class OrderFactory(DjangoModelFactory[Order]):

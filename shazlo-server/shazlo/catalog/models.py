@@ -250,3 +250,37 @@ class VendorState(models.Model):
 
     def __str__(self) -> str:
         return f"vendor {self.vendor_id}: {self.status}"
+
+
+class VariantStock(models.Model):
+    """Whether a vendor variant can be bought now: the catalog's read-only copy of stock.
+
+    Stock itself lives in `orders.Inventory`, which the catalog may not import (orders sits above
+    it). The stock writes in `orders/inventory.py` keep this row in step, in the same transaction,
+    whenever a variant's available count crosses zero. Rows are written one variant at a time in
+    the same ascending order the stock rows are locked in, so this copy adds no new lock order.
+
+    `listed` is the catalog's own half: whether the product still offers the variant. A product
+    republished without a variant keeps its stock (the stock row stays), so the feed asks for a
+    variant that is both in stock and listed. A variant with no row has never been counted, which
+    counts as out of stock, the same as `orders.inventory.stock_lock` treats it.
+    """
+
+    variant_id = models.UUIDField(primary_key=True)
+    product = models.ForeignKey(CatalogItem, on_delete=models.CASCADE, related_name="variant_stock")
+    in_stock = models.BooleanField()
+    listed = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            # The feed's question, "does this product have anything to sell": only rows that do.
+            models.Index(
+                fields=["product"],
+                condition=Q(in_stock=True, listed=True),
+                name="variant_stock_sellable_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"variant {self.variant_id}: {'in stock' if self.in_stock else 'sold out'}"
