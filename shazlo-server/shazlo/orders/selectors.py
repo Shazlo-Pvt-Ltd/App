@@ -35,11 +35,6 @@ class CartView:
     subtotal_paise: int
 
 
-def is_buyable(product: CatalogItem) -> bool:
-    """Only vendor items can be bought here; scraped items link out to the original shop."""
-    return product.source == CatalogItem.Source.VENDOR and product.vendor_id is not None
-
-
 def cart_get(user: User) -> CartView:
     """The user's cart, oldest line first. Reading never creates a cart."""
     rows = (

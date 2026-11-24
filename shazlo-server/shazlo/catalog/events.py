@@ -20,10 +20,10 @@ Two more keep a signed sender from doing more than it should, whatever it sends:
   value crash the handler would be a poison pill.
 """
 
-import json
 import uuid
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from functools import reduce
 from operator import or_
@@ -31,7 +31,7 @@ from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from django.db import DataError, IntegrityError, connection, transaction
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -41,11 +41,18 @@ from pydantic import (
     model_validator,
 )
 
-from shazlo.catalog.models import CatalogItem, InboxEvent, ProductTombstone, VendorState
+from shazlo.catalog.derive import category_slug
+from shazlo.catalog.models import (
+    BrandProfile,
+    CatalogItem,
+    InboxEvent,
+    ProductEmbedding,
+    ProductTombstone,
+    VendorState,
+)
 from shazlo.catalog.services import variant_stock_relist
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.storable import (
-    INT2_MAX,
     INT4_MAX,
     Moment,
     Text,
@@ -60,7 +67,18 @@ Status = Literal["accepted", "duplicate", "stale"]
 # Stock is in orders, which sits above the catalog, so whoever calls `event_receive` passes it in
 # (see api/internal/events.py): the catalog never imports orders.
 StockedElsewhere = Callable[[uuid.UUID, set[str]], set[str]]
-Handler = Callable[[dict[str, Any], datetime | None, StockedElsewhere | None], bool]
+
+
+@dataclass(frozen=True)
+class Received:
+    """What a handler needs from the envelope: the aggregate's version (monotonic per aggregate,
+    so an event at or below the held version is stale) and when the decision happened."""
+
+    version: int
+    occurred_at: datetime | None
+
+
+Handler = Callable[[dict[str, Any], Received, StockedElsewhere | None], bool]
 
 # --- how much an event may carry ---------------------------------------------------------------
 # Every limit here is also in contracts/events/*.schema.json, and a test keeps the two in step.
@@ -68,17 +86,21 @@ Handler = Callable[[dict[str, Any], datetime | None, StockedElsewhere | None], b
 # payload (1) > attributes (2) > a value (3) > a list inside it (4): real payloads stay below five.
 # Deeper only ever means a broken or hostile sender.
 MAX_PAYLOAD_DEPTH = 8
-MAX_IMAGES = 20  # a product page shows a handful of photos
-# A garment in 10 sizes and 20 colours is 200 variants, more than any real product has. Every
-# stored variant adds entries to the GIN index on `variants`, so the bound limits that too.
+MAX_IMAGES = 10  # the contract's limit
+# The contract sets no upper bound. A garment in 10 sizes and 20 colours is 200 variants, more than
+# any real product has, and every stored variant adds entries to the GIN index on `variants`.
 MAX_VARIANTS = 200
 MAX_IMAGE_POSITION = 1000
-MAX_ATTRIBUTES = 50  # fit, neckline, sleeve, pattern, occasion, care ...
-MAX_ATTRIBUTE_KEY = 80
-MAX_ATTRIBUTES_BYTES = 8192  # as compact JSON: about a page of text per product
-MAX_DESCRIPTION = 5000
-MAX_ANGLE = 40
-MAX_VARIANT_LABEL = 40  # OrderItem.size and OrderItem.color hold this many characters
+MAX_IMAGE_ALT = 200
+MAX_DESCRIPTION = 4000
+MAX_ABOUT = 4000
+MAX_SKU = 64
+# The contract sets no bound. category_name holds 120 characters (the slug made from it is cut to
+# fit its own 80-character column), and brand categories and subcategories use the same bound.
+MAX_CATEGORY = 120
+MAX_BRAND_CATEGORIES = 20
+MAX_RETURN_WINDOW_DAYS = 30
+MAX_VARIANT_LABEL = 32  # the contract's limit (OrderItem.size and .color hold 40)
 
 
 def _http_url(url: str) -> str:
@@ -100,62 +122,61 @@ def _http_url(url: str) -> str:
     return url
 
 
+def _https_url(url: str) -> str:
+    """The contract publishes HTTPS addresses only (photos are on Cloudinary)."""
+    _http_url(url)
+    if urlsplit(url).scheme != "https":
+        raise ValueError("must be an https URL")
+    return url
+
+
+HttpsUrl = Annotated[Text, AfterValidator(_https_url)]
+
+
 class _Image(BaseModel):
-    url: Annotated[Text, AfterValidator(_http_url)] = Field(min_length=1, max_length=500)
-    angle: Text = Field(default="", max_length=MAX_ANGLE)
-    position: int = Field(ge=0, le=MAX_IMAGE_POSITION, default=0)
+    url: HttpsUrl = Field(min_length=1, max_length=500)
+    position: int = Field(ge=1, le=MAX_IMAGE_POSITION)
+    alt: Text = Field(default="", max_length=MAX_IMAGE_ALT)
 
 
 class _Variant(BaseModel):
     variant_id: uuid.UUID
+    sku: Text = Field(min_length=1, max_length=MAX_SKU)
     size: Text = Field(default="", max_length=MAX_VARIANT_LABEL)
     color: Text = Field(default="", max_length=MAX_VARIANT_LABEL)
-    price_paise: int = Field(ge=0, le=INT4_MAX)
-    mrp_paise: int = Field(ge=0, le=INT4_MAX)
-    is_active: bool = True
+    price_paise: int = Field(ge=1, le=INT4_MAX)
+    mrp_paise: int = Field(ge=1, le=INT4_MAX)
+
+    @model_validator(mode="after")
+    def _mrp_not_below_price(self) -> "_Variant":
+        if self.mrp_paise < self.price_paise:
+            raise ValueError("mrp_paise is below price_paise")
+        return self
 
 
 class ProductPublished(BaseModel):
-    """The payload of product.published and product.updated (they are the same shape)."""
+    """The payload of product.published: the product's full approved state."""
 
     product_id: uuid.UUID
     vendor_id: uuid.UUID
-    vendor_name: Text = Field(max_length=120)
-    commission_bps: int = Field(ge=0, le=10000)
+    sku: Text = Field(min_length=1, max_length=MAX_SKU)
     title: Text = Field(min_length=1, max_length=200)
     description: Text = Field(default="", max_length=MAX_DESCRIPTION)
-    category_slug: Text = Field(min_length=1, max_length=80)
-    category_name: Text = Field(min_length=1, max_length=120)
+    category: Text = Field(min_length=1, max_length=MAX_CATEGORY)
+    subcategory: Text = Field(default="", max_length=MAX_CATEGORY)
     gender: Literal["women", "men", "unisex"]
     fabric: Text = Field(default="", max_length=80)
-    attributes: dict[str, Any] = Field(
-        default={}, json_schema_extra={"maxProperties": MAX_ATTRIBUTES}
-    )
-    min_price_paise: int = Field(ge=0, le=INT4_MAX)
-    max_price_paise: int = Field(ge=0, le=INT4_MAX)
-    images: list[_Image] = Field(default=[], max_length=MAX_IMAGES)
-    variants: list[_Variant] = Field(default=[], max_length=MAX_VARIANTS)
-    returnable: bool = False
-    return_window_days: int = Field(ge=0, le=INT2_MAX, default=0)
-    version: int = Field(ge=1, le=INT4_MAX)
-
-    @field_validator("attributes")
-    @classmethod
-    def _attributes_are_small(cls, attributes: dict[str, Any]) -> dict[str, Any]:
-        if len(attributes) > MAX_ATTRIBUTES:
-            raise ValueError(f"at most {MAX_ATTRIBUTES} attributes")
-        if any(len(key) > MAX_ATTRIBUTE_KEY for key in attributes):
-            raise ValueError(f"an attribute name is longer than {MAX_ATTRIBUTE_KEY} characters")
-        # `event_receive` has already limited the nesting, so dumping cannot recurse far.
-        size = len(json.dumps(attributes, separators=(",", ":"), ensure_ascii=False).encode())
-        if size > MAX_ATTRIBUTES_BYTES:
-            raise ValueError(f"attributes take more than {MAX_ATTRIBUTES_BYTES} bytes as JSON")
-        return attributes
+    variants: list[_Variant] = Field(min_length=1, max_length=MAX_VARIANTS)
+    images: list[_Image] = Field(min_length=1, max_length=MAX_IMAGES)
+    weight_grams: int | None = Field(default=None, ge=1, le=INT4_MAX)
+    returnable: bool
+    return_window_days: int | None = Field(default=None, ge=0, le=MAX_RETURN_WINDOW_DAYS)
+    published_at: Moment
 
     @model_validator(mode="after")
-    def _prices_in_order(self) -> "ProductPublished":
-        if self.min_price_paise > self.max_price_paise:
-            raise ValueError("min_price_paise is above max_price_paise")
+    def _a_return_window_when_returnable(self) -> "ProductPublished":
+        if self.returnable and self.return_window_days is None:
+            raise ValueError("return_window_days is required when returnable is true")
         return self
 
     @model_validator(mode="after")
@@ -169,21 +190,74 @@ class ProductPublished(BaseModel):
 
 class ProductUnpublished(BaseModel):
     product_id: uuid.UUID
-    reason: Literal["archived", "back_in_review", "rejected_after_approval", "vendor_suspended"]
-    version: int = Field(ge=1, le=INT4_MAX)
+    vendor_id: uuid.UUID
+    reason: Literal[
+        "withdrawn", "archived", "back_in_review", "vendor_suspended", "rejected_after_publish"
+    ]
+    unpublished_at: Moment
 
 
 class VendorStatusChanged(BaseModel):
     vendor_id: uuid.UUID
-    status: Literal["applied", "under_review", "approved", "rejected", "suspended"]
-    version: int = Field(ge=1, le=INT4_MAX)
+    status: Literal["approved", "rejected", "suspended"]
+    reason: Text = Field(default="", max_length=500)
+    changed_at: Moment
 
 
 class VendorCommissionChanged(BaseModel):
+    """Proposed by Core as an addition to the contract (contracts/README.md)."""
+
     vendor_id: uuid.UUID
     commission_bps: int = Field(ge=0, le=10000)
     effective_from: Moment
-    version: int = Field(ge=1, le=INT4_MAX)
+
+
+class _PriceRange(BaseModel):
+    min_paise: int = Field(ge=0, le=INT4_MAX)
+    max_paise: int = Field(ge=0, le=INT4_MAX)
+
+    @model_validator(mode="after")
+    def _in_order(self) -> "_PriceRange":
+        if self.min_paise > self.max_paise:
+            raise ValueError("max_paise is below min_paise")
+        return self
+
+
+class BrandProfilePublished(BaseModel):
+    """The payload of brand_profile.published: the brand page's full approved state. `city` and
+    `sells` are Core's proposed additions to the contract, optional until the portal sends them."""
+
+    vendor_id: uuid.UUID
+    slug: Text = Field(min_length=1, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    brand_name: Text = Field(min_length=1, max_length=120)
+    tagline: Text = Field(default="", max_length=160)
+    about: Text = Field(default="", max_length=MAX_ABOUT)
+    logo_url: HttpsUrl | None = Field(default=None, max_length=500)
+    banner_url: HttpsUrl | None = Field(default=None, max_length=500)
+    website_url: HttpsUrl | None = Field(default=None, max_length=500)
+    instagram_handle: Text = Field(default="", max_length=60, pattern=r"^[A-Za-z0-9._]*$")
+    categories: list[Annotated[Text, Field(min_length=1, max_length=MAX_CATEGORY)]] = Field(
+        min_length=1, max_length=MAX_BRAND_CATEGORIES
+    )
+    price_range: _PriceRange
+    published_at: Moment
+    city: Text = Field(default="", max_length=80)
+    sells: Literal["women", "men", "both"] | None = None
+
+    @field_validator("categories")
+    @classmethod
+    def _categories_are_distinct(cls, categories: list[str]) -> list[str]:
+        if len(set(categories)) != len(categories):
+            raise ValueError("a category appears twice")
+        if any(not category.strip() for category in categories):
+            raise ValueError("a category is blank")
+        return categories
+
+
+class BrandProfileUnpublished(BaseModel):
+    vendor_id: uuid.UUID
+    reason: Literal["withdrawn", "vendor_suspended", "rejected_after_publish"]
+    unpublished_at: Moment
 
 
 def event_receive(
@@ -208,7 +282,8 @@ def event_receive(
         check_json_shape(payload, max_depth=MAX_PAYLOAD_DEPTH, name="payload")
     except ValueError as error:
         raise _refused([str(error)]) from None
-    occurred_at = _occurred_at(envelope)
+    _check_aggregate(event_type, envelope.get("aggregate"), payload)
+    received = Received(version=_version(envelope), occurred_at=_occurred_at(envelope))
 
     try:
         with transaction.atomic():
@@ -218,12 +293,13 @@ def event_receive(
                         event_id=event_id,
                         type=event_type,
                         producer=str(envelope.get("producer", ""))[:40],
+                        version=received.version,
                         payload=payload,
                         outcome=InboxEvent.Outcome.ACCEPTED,
                     )
             except IntegrityError:
-                return "duplicate"
-            applied = handler(payload, occurred_at, stocked_elsewhere)
+                return _repeat_of(event_id, event_type, received.version, payload)
+            applied = handler(payload, received, stocked_elsewhere)
             if not applied:
                 inbox.outcome = InboxEvent.Outcome.STALE
                 inbox.save(update_fields=["outcome"])
@@ -238,6 +314,48 @@ def event_receive(
         # event is refused whole as invalid, like any other bad payload, and the sender can fix it
         # and resend under the same id. Anywhere broader this would hide real bugs.
         raise _refused(["a value in the event cannot be stored"]) from error
+
+
+# Each event type's aggregate, and the payload field that names it (the aggregate id).
+_AGGREGATES: dict[str, tuple[str, str]] = {
+    "product.published": ("product", "product_id"),
+    "product.unpublished": ("product", "product_id"),
+    "vendor.status_changed": ("vendor", "vendor_id"),
+    "vendor.commission_changed": ("vendor", "vendor_id"),
+    "brand_profile.published": ("brand_profile", "vendor_id"),
+    "brand_profile.unpublished": ("brand_profile", "vendor_id"),
+}
+
+
+def _check_aggregate(event_type: str, aggregate: Any, payload: dict[str, Any]) -> None:
+    """The envelope's `aggregate` must name what the payload is about. A mismatch is a broken
+    sender; applying it would version one aggregate by another's counter."""
+    kind, id_field = _AGGREGATES[event_type]
+    if not isinstance(aggregate, dict) or aggregate.get("type") != kind:
+        raise _refused([f"aggregate.type: must be {kind!r} for {event_type}"])
+    if str(aggregate.get("id", "")).lower() != str(payload.get(id_field, "")).lower():
+        raise _refused([f"aggregate.id: must equal payload.{id_field}"])
+
+
+def _version(envelope: dict[str, Any]) -> int:
+    version = envelope.get("version")
+    if isinstance(version, bool) or not isinstance(version, int) or not 1 <= version <= INT4_MAX:
+        raise _refused([f"version: a whole number from 1 to {INT4_MAX}"])
+    return version
+
+
+def _repeat_of(
+    event_id: uuid.UUID, event_type: str, version: int, payload: dict[str, Any]
+) -> Status:
+    """An event id already received. The same event again is a harmless duplicate; another event
+    under the same id is refused (409), since accepting it would silently drop it."""
+    first = InboxEvent.objects.get(pk=event_id)
+    if (first.type, first.version, first.payload) == (event_type, version, payload):
+        return "duplicate"
+    raise ApplicationError(
+        "This event id was already used for a different event",
+        {"code": "idempotency_conflict", "eventId": str(event_id)},
+    )
 
 
 def _refused(problems: list[str]) -> ApplicationError:
@@ -314,12 +432,12 @@ def _claim_variants(
     the stock of another.
 
     Holding is not only what a product lists now. A product that dropped a variant (republished
-    without it, or marked it inactive) no longer lists it, but its stock row, reservations and old
-    orders stay, so `stocked_elsewhere` names the new ids that have stock under another product.
-    A variant id never moves: not to another vendor's product, and not to another product of the
-    same vendor (that one gets a new variant id). The same product may take its own back.
+    without it) no longer lists it, but its stock row, reservations and old orders stay, so
+    `stocked_elsewhere` names the new ids that have stock under another product. A variant id
+    never moves: not to another vendor's product, and not to another product of the same vendor
+    (that one gets a new variant id). The same product may take its own back.
     """
-    wanted = {str(v.variant_id) for v in data.variants if v.is_active}
+    wanted = {str(v.variant_id) for v in data.variants}
     held = {v.get("id") for v in item.variants if isinstance(v, dict)} if item else set()
     new = wanted - held  # ids this product already holds were checked when it took them
     if not new:
@@ -365,81 +483,88 @@ def _remember_unpublish(product_id: uuid.UUID, version: int) -> bool:
 
 def _handle_published(
     payload: dict[str, Any],
-    occurred_at: datetime | None,
+    received: Received,
     stocked_elsewhere: StockedElsewhere | None,
 ) -> bool:
     data = ProductPublished.model_validate(payload)
     _lock_product(data.product_id)
-    # The vendor's row next, so that this publish and a commission change for the vendor queue
-    # instead of passing each other. The product carries a copy of the vendor's rate: without
-    # this lock a change that commits between reading the rate and inserting a NEW product cannot
-    # see the product (it is not committed), so the product keeps the old rate for ever.
+    # The vendor's row next, so that this publish and a commission change or a brand profile for
+    # the vendor queue instead of passing each other. The product carries copies of the vendor's
+    # rate and brand name: without this lock a change that commits between reading them and
+    # inserting a NEW product cannot see the product (it is not committed), so the product would
+    # keep the old values for ever.
     #
     # Lock order, everywhere: the product (advisory lock), then the vendor's row, then the
-    # product's row. A commission change takes the vendor's row and then updates all the vendor's
-    # products, so a publish that took a product row first and the vendor's row second could wait
-    # for the change while the change waits for it. Unpublish takes the product and its row but
-    # never the vendor's, and a status event takes only the vendor's, so neither can close a
-    # cycle (tests/test_vendor_state.py checks the order from the SQL each handler runs).
+    # product's row. A commission change or a brand profile takes the vendor's row and then
+    # updates all the vendor's products, so a publish that took a product row first and the
+    # vendor's row second could wait for it while it waits for the publish. Unpublish takes the
+    # product and its row but never the vendor's, and a status event takes only the vendor's, so
+    # neither can close a cycle (tests/test_vendor_state.py checks the order from the SQL each
+    # handler runs).
     #
     # `_locked_vendor_state` creates the row when there is none. A default row (approved, no rate,
     # both versions 0) means what no row means: only statuses other than approved are looked for
-    # (selectors._blocked_vendors, and the partial index vendor_state_blocked_idx), a missing rate
-    # falls back to the event's (`_commission_for`), and every real event is newer than 0. A
-    # refused event rolls the row back with everything else.
-    _locked_vendor_state(data.vendor_id)
+    # (selectors._blocked_vendors, and the partial index vendor_state_blocked_idx), no rate means
+    # the product cannot be bought yet, and every real event is newer than 0. A refused event
+    # rolls the row back with everything else.
+    vendor = _locked_vendor_state(data.vendor_id)
     item = CatalogItem.objects.select_for_update().filter(pk=data.product_id).first()
     if item is None:
-        if not _forget_older_unpublish(data.product_id, data.version):
+        if not _forget_older_unpublish(data.product_id, received.version):
             return False
     else:
         _check_owner(item, data.vendor_id)
-        if data.version <= item.version:
+        if received.version <= item.version:
             return False
     _claim_variants(item, data, stocked_elsewhere)
+    # Read while holding the vendor's row, which every brand profile event takes first.
+    profile = BrandProfile.objects.filter(pk=data.vendor_id, published=True).first()
     images = sorted(data.images, key=lambda i: i.position)
+    prices = [v.price_paise for v in data.variants]
     fields: dict[str, Any] = {
         "source": CatalogItem.Source.VENDOR,
         "vendor_id": data.vendor_id,
-        "vendor_name": data.vendor_name,
-        "commission_bps": _commission_for(data.vendor_id, data.commission_bps),
+        "vendor_name": profile.brand_name if profile else "",
+        "commission_bps": vendor.commission_bps,  # None until the vendor's rate is known
         "title": data.title,
         "description": data.description,
-        "category_slug": data.category_slug,
-        "category_name": data.category_name,
+        "category_slug": category_slug(data.category),
+        "category_name": data.category,
         "gender": data.gender,
         "fabric": data.fabric,
-        "attributes": data.attributes,
-        "min_price_paise": data.min_price_paise,
-        "max_price_paise": data.max_price_paise,
+        "attributes": _attributes(data),
+        "min_price_paise": min(prices),
+        "max_price_paise": max(prices),
         "images": [i.model_dump() for i in images],
         "variants": [
             {
                 "id": str(v.variant_id),
+                "sku": v.sku,
                 "size": v.size,
                 "color": v.color,
                 "price_paise": v.price_paise,
                 "mrp_paise": v.mrp_paise,
             }
             for v in data.variants
-            if v.is_active
         ],
         "returnable": data.returnable,
-        "return_window_days": data.return_window_days,
-        "status": CatalogItem.Status.APPROVED,
-        "version": data.version,
-        "source_updated_at": occurred_at,
+        "return_window_days": data.return_window_days or 0,
+        # Shown only with its brand's name: without a published profile it waits, unseen.
+        "status": CatalogItem.Status.APPROVED if profile else CatalogItem.Status.AWAITING_PROFILE,
+        "version": received.version,
+        "source_updated_at": received.occurred_at,
     }
     if item is None:
         item = CatalogItem(pk=data.product_id, **fields)
     else:
         for name, value in fields.items():
             setattr(item, name, value)
-    # Only a product that already has an embedding may be shown. A product republished after
-    # being hidden keeps its old embedding, so it comes straight back.
+    # Only an approved product that already has an embedding may be shown. A product republished
+    # after being hidden keeps its old embedding, so it comes straight back. One waiting for its
+    # brand profile is embedded anyway, so it is ready the moment the profile arrives.
     first_image = images[0].url if images else ""
     embedded_from = _embedded_from(item)
-    item.feed_eligible = embedded_from is not None
+    item.feed_eligible = embedded_from is not None and item.status == CatalogItem.Status.APPROVED
     item.save()
     variant_stock_relist(item)
     if first_image and first_image != embedded_from:
@@ -447,37 +572,34 @@ def _handle_published(
     return True
 
 
+def _attributes(data: ProductPublished) -> dict[str, Any]:
+    """What the contract sends that has no column of its own: kept, but only when given."""
+    extra = {"subcategory": data.subcategory, "sku": data.sku, "weight_grams": data.weight_grams}
+    return {name: value for name, value in extra.items() if value}
+
+
 def _handle_unpublished(
     payload: dict[str, Any],
-    occurred_at: datetime | None,
+    received: Received,
     stocked_elsewhere: StockedElsewhere | None,
 ) -> bool:
     data = ProductUnpublished.model_validate(payload)
     _lock_product(data.product_id)
     item = CatalogItem.objects.select_for_update().filter(pk=data.product_id).first()
     if item is None:
-        return _remember_unpublish(data.product_id, data.version)
-    _check_owner(item, None)
-    if data.version <= item.version:
+        return _remember_unpublish(data.product_id, received.version)
+    _check_owner(item, data.vendor_id)
+    if received.version <= item.version:
         return False
     item.status = CatalogItem.Status.HIDDEN
     item.feed_eligible = False
-    item.version = data.version
-    item.source_updated_at = occurred_at
+    item.version = received.version
+    item.source_updated_at = received.occurred_at
     item.save()
     return True
 
 
 # --- vendors ----------------------------------------------------------------------------------
-
-
-def _commission_for(vendor_id: uuid.UUID, rate_in_event: int) -> int:
-    """The rate a vendor's product carries. Once a commission event has set the vendor's rate, that
-    wins over the copy inside a product event: the copy was made when the event was written, and
-    an old one arriving late must not undo a newer change (a vendor's products would then carry
-    different rates, and checkout refuses a vendor whose lines do)."""
-    rate = VendorState.objects.filter(pk=vendor_id).values_list("commission_bps", flat=True).first()
-    return rate if rate is not None else rate_in_event
 
 
 def _locked_vendor_state(vendor_id: uuid.UUID) -> VendorState:
@@ -500,31 +622,31 @@ def _locked_vendor_state(vendor_id: uuid.UUID) -> VendorState:
 
 def _handle_vendor_status(
     payload: dict[str, Any],
-    occurred_at: datetime | None,
+    received: Received,
     stocked_elsewhere: StockedElsewhere | None,
 ) -> bool:
     data = VendorStatusChanged.model_validate(payload)
     state = _locked_vendor_state(data.vendor_id)
-    if data.version <= state.status_version:
+    if received.version <= state.status_version:
         return False
     state.status = data.status
-    state.status_version = data.version
+    state.status_version = received.version
     state.save(update_fields=["status", "status_version", "updated_at"])
     return True
 
 
 def _handle_vendor_commission(
     payload: dict[str, Any],
-    occurred_at: datetime | None,
+    received: Received,
     stocked_elsewhere: StockedElsewhere | None,
 ) -> bool:
     data = VendorCommissionChanged.model_validate(payload)
     state = _locked_vendor_state(data.vendor_id)
-    if data.version <= state.commission_version:
+    if received.version <= state.commission_version:
         return False
     state.commission_bps = data.commission_bps
     state.commission_effective_from = data.effective_from
-    state.commission_version = data.version
+    state.commission_version = received.version
     state.save(
         update_fields=[
             "commission_bps",
@@ -539,11 +661,82 @@ def _handle_vendor_commission(
     return True
 
 
+# --- brand profiles ---------------------------------------------------------------------------
+
+
+def _locked_brand_profile(vendor_id: uuid.UUID) -> BrandProfile:
+    """The vendor's brand profile row, locked, made (unpublished, version 0) if there is none.
+    The caller already holds the vendor's row, so two events for one brand cannot both insert."""
+    profile, _ = BrandProfile.objects.select_for_update().get_or_create(vendor_id=vendor_id)
+    return profile
+
+
+def _handle_brand_published(
+    payload: dict[str, Any],
+    received: Received,
+    stocked_elsewhere: StockedElsewhere | None,
+) -> bool:
+    data = BrandProfilePublished.model_validate(payload)
+    _locked_vendor_state(data.vendor_id)  # first, as everywhere: see _handle_published
+    profile = _locked_brand_profile(data.vendor_id)
+    if received.version <= profile.version:
+        return False
+    profile.published = True
+    profile.slug = data.slug
+    profile.brand_name = data.brand_name
+    profile.tagline = data.tagline
+    profile.about = data.about
+    profile.logo_url = data.logo_url or ""
+    profile.banner_url = data.banner_url or ""
+    profile.website_url = data.website_url or ""
+    profile.instagram_handle = data.instagram_handle
+    profile.categories = data.categories
+    profile.price_min_paise = data.price_range.min_paise
+    profile.price_max_paise = data.price_range.max_paise
+    profile.city = data.city
+    profile.sells = data.sells or ""
+    profile.version = received.version
+    profile.published_at = data.published_at
+    profile.save()
+    products = CatalogItem.objects.filter(vendor_id=data.vendor_id)
+    # Every card and every new order shows this name. Orders already placed keep their copy.
+    products.update(vendor_name=data.brand_name)
+    # Products that waited for this profile can now be shown; into the feed once embedded.
+    embedded = ProductEmbedding.objects.filter(product=OuterRef("pk"))
+    products.filter(status=CatalogItem.Status.AWAITING_PROFILE).update(
+        status=CatalogItem.Status.APPROVED, feed_eligible=Exists(embedded)
+    )
+    return True
+
+
+def _handle_brand_unpublished(
+    payload: dict[str, Any],
+    received: Received,
+    stocked_elsewhere: StockedElsewhere | None,
+) -> bool:
+    data = BrandProfileUnpublished.model_validate(payload)
+    _locked_vendor_state(data.vendor_id)
+    profile = _locked_brand_profile(data.vendor_id)
+    if received.version <= profile.version:
+        return False
+    profile.published = False
+    profile.version = received.version
+    profile.save(update_fields=["published", "version", "updated_at"])
+    # Without its brand page a product is not shown, as when the profile never arrived. A product
+    # the vendor unpublished stays hidden; one published later waits again.
+    CatalogItem.objects.filter(vendor_id=data.vendor_id, status=CatalogItem.Status.APPROVED).update(
+        status=CatalogItem.Status.AWAITING_PROFILE, feed_eligible=False
+    )
+    return True
+
+
 _HANDLERS: dict[str, Handler] = {
+    "brand_profile.published": _handle_brand_published,
+    "brand_profile.unpublished": _handle_brand_unpublished,
     "product.published": _handle_published,
-    "product.updated": _handle_published,
     "product.unpublished": _handle_unpublished,
     "vendor.status_changed": _handle_vendor_status,
+    # Proposed by Core as an addition to the contract (contracts/README.md).
     "vendor.commission_changed": _handle_vendor_commission,
 }
 

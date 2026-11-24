@@ -98,6 +98,7 @@ jobs:
           MODAL_EMBED_URL: https://ci-only.invalid/embed
           INTERNAL_HMAC_SECRET_INBOUND: ci-only-hmac-inbound-0123456789-0123456789
           INTERNAL_HMAC_SECRET_OUTBOUND: ci-only-hmac-outbound-0123456789-012345678
+          VENDOR_PUBLISHING_KEYS: k1=ci-only-publishing-0123456789-0123456789
         run: uv run python manage.py check --deploy --fail-level WARNING
 
       - name: Record tested source and environment

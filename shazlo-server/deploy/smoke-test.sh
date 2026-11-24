@@ -46,6 +46,7 @@ FIREBASE_PROJECT_ID=smoke-test
 CLIENT_IP_HEADER=REMOTE_ADDR
 INTERNAL_HMAC_SECRET_INBOUND=$(openssl rand -hex 32)
 INTERNAL_HMAC_SECRET_OUTBOUND=$(openssl rand -hex 32)
+VENDOR_PUBLISHING_KEYS=k1=$(openssl rand -hex 32)
 OTEL_ENABLED=false
 WEB_CONCURRENCY=2
 # Production requires the real embedding model to be configured. The database is empty, so

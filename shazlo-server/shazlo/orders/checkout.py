@@ -26,7 +26,7 @@ from django.utils import timezone
 
 from shazlo.catalog.graphql import Variant, images_of, variants_of
 from shazlo.catalog.models import CatalogItem
-from shazlo.catalog.selectors import vendor_ids_blocked
+from shazlo.catalog.selectors import is_buyable, vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
 from shazlo.integrations.razorpay import online_payments_ready
 from shazlo.orders.errors import vendor_not_approved
@@ -36,7 +36,6 @@ from shazlo.orders.notifications import Kind, notify_after_commit
 from shazlo.orders.numbers import order_number
 from shazlo.orders.outbox import outbox_add
 from shazlo.orders.pricing import PricedLine, PricingError, price_order, split_by_vendor
-from shazlo.orders.selectors import is_buyable
 from shazlo.orders.services import locked_cart
 from shazlo.orders.states import Actor, OrderStatus, PaymentMethod
 from shazlo.users.models import Address, User
@@ -52,10 +51,14 @@ MAX_LABEL_LENGTH = 40
 
 
 class _Line:
-    """A cart line read at checkout: the product and variant as the catalog has them now."""
+    """A cart line read at checkout: the product and variant as the catalog has them now, and the
+    commission rate it is sold at (a buyable product always has one)."""
 
-    def __init__(self, product: CatalogItem, variant: Variant, quantity: int) -> None:
+    def __init__(
+        self, product: CatalogItem, variant: Variant, quantity: int, commission_bps: int
+    ) -> None:
         self.product, self.variant, self.quantity = product, variant, quantity
+        self.commission_bps = commission_bps
 
 
 def _invalid(field: str, message: str) -> ApplicationError:
@@ -140,7 +143,7 @@ def order_place(
                     variant_id=str(line.variant.id),
                     unit_price_paise=line.variant.price_paise,
                     quantity=line.quantity,
-                    commission_bps=line.product.commission_bps,
+                    commission_bps=line.commission_bps,
                 )
                 for line in lines
             ]
@@ -199,12 +202,13 @@ def _read_lines(cart: Cart) -> list[_Line]:
         if product.vendor_id in blocked:
             refused.append(str(row.variant_id))
             continue
-        if not is_buyable(product):
+        commission = product.commission_bps
+        if not is_buyable(product) or commission is None:
             raise ApplicationError(
                 "This product cannot be bought here",
                 {"code": "not_buyable", "productId": str(product.pk)},
             )
-        lines.append(_Line(product, variant, row.quantity))
+        lines.append(_Line(product, variant, row.quantity, commission))
     if refused:
         # All or nothing, like every other reason a line cannot be bought: the app removes
         # these lines and the person checks out again.

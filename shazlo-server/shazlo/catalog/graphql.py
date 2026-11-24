@@ -16,7 +16,7 @@ from strawberry.types import Info
 from shazlo.auth.context import request_loader
 from shazlo.auth.permissions import IsAuthenticated
 from shazlo.catalog.models import CatalogItem
-from shazlo.catalog.selectors import product_get, variants_in_stock
+from shazlo.catalog.selectors import is_buyable, product_get, variants_in_stock
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +125,8 @@ class Product:
     min_price_paise: int
     returnable: bool
     return_window_days: int
-    # Only vendor items can be bought here; scraped items send the shopper to external_url.
+    # Only vendor items can be bought here; scraped items send the shopper to external_url. A
+    # vendor's item is not buyable yet while the vendor's commission is unknown.
     buyable: bool
     external_url: str | None
 
@@ -147,7 +148,7 @@ class Product:
             min_price_paise=item.min_price_paise,
             returnable=item.returnable,
             return_window_days=item.return_window_days,
-            buyable=is_vendor_item,
+            buyable=is_buyable(item),
             external_url=item.external_url or None,
         )
 

@@ -1,6 +1,6 @@
 """An unpublish that arrives before its publish must not be forgotten.
 
-The vendor-admin service retries with backoff, so events about one product can arrive in any
+The vendor portal retries with backoff, so events about one product can arrive in any
 order. `product.unpublished` v4 for a product Core has not seen used to be acknowledged and
 stored nowhere but the inbox, so the older `product.published` v3 that arrived afterwards put
 the product on sale. Core now keeps the fact (a `ProductTombstone`) and treats it like the
@@ -13,9 +13,15 @@ import pytest
 
 from shazlo.catalog.events import event_receive
 from shazlo.catalog.models import CatalogItem, InboxEvent, ProductTombstone
-from shazlo.catalog.tests.test_events import PRODUCT_ID, envelope, published, unpublished
+from shazlo.catalog.tests.test_events import (
+    PRODUCT_ID,
+    envelope,
+    known_vendor,  # noqa: F401 - a fixture, used by pytestmark
+    published,
+    unpublished,
+)
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("known_vendor")]
 
 
 def tombstone_version() -> int | None:
@@ -42,12 +48,6 @@ def test_an_older_publish_after_that_unpublish_is_stale_and_the_product_stays_of
 def test_a_publish_at_the_same_version_is_stale_too() -> None:
     event_receive(unpublished(version=4))
     assert event_receive(envelope(published(version=4))) == "stale"
-    assert not CatalogItem.objects.exists()
-
-
-def test_the_same_rule_holds_for_product_updated() -> None:
-    event_receive(unpublished(version=4))
-    assert event_receive(envelope(published(version=2), "product.updated")) == "stale"
     assert not CatalogItem.objects.exists()
 
 
@@ -90,11 +90,7 @@ def test_an_older_publish_after_an_unpublish_of_a_product_we_hold_stays_hidden()
 
 
 def test_another_products_tombstone_does_not_hold_this_one_back() -> None:
-    other = envelope(
-        {"product_id": str(uuid.uuid4()), "reason": "archived", "version": 9},
-        "product.unpublished",
-    )
-    event_receive(other)
+    event_receive(unpublished(version=9, product_id=uuid.uuid4()))
     assert event_receive(envelope(published(version=1))) == "accepted"
     assert on_sale()
 

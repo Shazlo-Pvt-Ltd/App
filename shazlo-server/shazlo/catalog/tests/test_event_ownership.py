@@ -16,7 +16,14 @@ from shazlo.catalog import events
 from shazlo.catalog.events import event_receive
 from shazlo.catalog.models import CatalogItem, InboxEvent
 from shazlo.catalog.tests.factories import CatalogItemFactory, VendorCatalogItemFactory, variant
-from shazlo.catalog.tests.test_events import PRODUCT_ID, VENDOR_ID, envelope, published
+from shazlo.catalog.tests.test_events import (
+    PRODUCT_ID,
+    VENDOR_ID,
+    a_variant,
+    envelope,
+    published,
+    unpublished,
+)
 from shazlo.core.exceptions import ApplicationError
 
 pytestmark = pytest.mark.django_db
@@ -28,6 +35,7 @@ OTHER_PRODUCT = uuid.UUID("44444444-4444-4444-4444-444444444444")
 def one_variant(variant_id: uuid.UUID | None = None, **changes: Any) -> dict[str, Any]:
     return {
         "variant_id": str(variant_id or uuid.uuid4()),
+        "sku": "KUR-001",
         "size": "M",
         "color": "Red",
         "price_paise": 100,
@@ -71,11 +79,10 @@ def test_an_old_event_from_the_wrong_vendor_is_refused_too_not_waved_through_as_
     refused(envelope(published(vendor_id=str(OTHER_VENDOR), version=1)))
 
 
-@pytest.mark.parametrize("event_type", ["product.published", "product.updated"])
-def test_a_scraped_item_cannot_be_turned_into_a_vendor_item(event_type: str) -> None:
+def test_a_scraped_item_cannot_be_turned_into_a_vendor_item() -> None:
     scraped = CatalogItemFactory.create(title="Scraped kurta", min_price_paise=500)
     scraped_variants = list(scraped.variants)
-    refused(envelope(published(product_id=str(scraped.pk), version=2), event_type))
+    refused(envelope(published(product_id=str(scraped.pk), version=2)))
     scraped.refresh_from_db()
     assert (scraped.source, scraped.vendor_id, scraped.title) == ("scraped", None, "Scraped kurta")
     assert (scraped.min_price_paise, scraped.variants) == (500, scraped_variants)
@@ -83,11 +90,7 @@ def test_a_scraped_item_cannot_be_turned_into_a_vendor_item(event_type: str) -> 
 
 def test_an_unpublish_cannot_hide_a_scraped_item() -> None:
     scraped = CatalogItemFactory.create(feed_eligible=True)
-    unpublish = envelope(
-        {"product_id": str(scraped.pk), "reason": "archived", "version": scraped.version + 1},
-        "product.unpublished",
-    )
-    refused(unpublish)
+    refused(unpublished(version=scraped.version + 1, product_id=scraped.pk))
     scraped.refresh_from_db()
     assert (scraped.status, scraped.feed_eligible) == ("approved", True)
     assert not InboxEvent.objects.exists()
@@ -116,11 +119,14 @@ def test_a_hidden_product_still_holds_its_variants() -> None:
     refused(envelope(clash))
 
 
-def test_a_variant_that_is_inactive_is_not_stored_so_it_claims_nothing() -> None:
-    event_receive(envelope(published()))
-    inactive = one_variant(uuid.UUID(int=1), is_active=False)
+def test_a_variant_left_out_of_a_republish_is_no_longer_held_by_the_catalog() -> None:
+    """Only stock keeps a dropped variant tied to its product (the guard below); the catalog
+    itself no longer lists it."""
+    event_receive(envelope(published()))  # variants 1 and 3
+    event_receive(envelope(published(variants=[a_variant(3)], version=2)))
+    dropped = one_variant(uuid.UUID(int=1))
     assert event_receive(
-        envelope(published(product_id=str(OTHER_PRODUCT), variants=[inactive]))
+        envelope(published(product_id=str(OTHER_PRODUCT), variants=[dropped]))
     ) == ("accepted")
 
 
@@ -128,7 +134,8 @@ def test_a_product_may_keep_republishing_its_own_variants() -> None:
     event_receive(envelope(published()))
     assert event_receive(envelope(published(title="Again", version=2))) == "accepted"
     assert [v["id"] for v in CatalogItem.objects.get(pk=PRODUCT_ID).variants] == [
-        str(uuid.UUID(int=1))
+        str(uuid.UUID(int=1)),
+        str(uuid.UUID(int=3)),
     ]
 
 
@@ -139,11 +146,6 @@ def test_the_same_variant_id_twice_in_one_payload_is_refused() -> None:
     )
     assert any(str(twice) in problem for problem in problems), problems
     assert not CatalogItem.objects.exists()
-
-
-def test_the_same_variant_id_twice_is_refused_even_if_one_of_them_is_inactive() -> None:
-    twice = uuid.uuid4()
-    refused(envelope(published(variants=[one_variant(twice), one_variant(twice, is_active=False)])))
 
 
 def test_the_ownership_lookup_uses_the_variants_index() -> None:
@@ -192,8 +194,8 @@ def test_the_guard_is_asked_about_new_variant_ids_only_and_after_the_claims_lock
         return guard(product_id, ids)
 
     assert event_receive(envelope(published()), stocked_elsewhere=noting_guard) == "accepted"
-    # published() lists variant 1 (active) and variant 2 (inactive, so not stored, not claimed)
-    assert calls == [(PRODUCT_ID, {str(uuid.UUID(int=1))})]
+    # published() lists variants 1 and 3, both new to the catalog
+    assert calls == [(PRODUCT_ID, {str(uuid.UUID(int=1)), str(uuid.UUID(int=3))})]
     assert order == ["lock", "guard"]
 
 
@@ -203,11 +205,9 @@ def test_the_guard_is_not_asked_when_no_new_variant_is_claimed() -> None:
     calls.clear()
     # the same variants again, a different title: nothing new to claim
     assert event_receive(envelope(published(title="Again", version=2)), stocked_elsewhere=guard)
-    # a product with no variants, and one whose only variant is inactive
-    no_variants = published(product_id=str(OTHER_PRODUCT), variants=[])
-    assert event_receive(envelope(no_variants), stocked_elsewhere=guard) == "accepted"
-    inactive_only = published(product_id=str(uuid.uuid4()), variants=[one_variant(is_active=False)])
-    assert event_receive(envelope(inactive_only), stocked_elsewhere=guard) == "accepted"
+    # a republish that leaves a variant out: still nothing new
+    dropped = published(variants=[a_variant(1)], version=3)
+    assert event_receive(envelope(dropped), stocked_elsewhere=guard) == "accepted"
     assert calls == []
 
 

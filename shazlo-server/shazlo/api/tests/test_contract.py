@@ -16,10 +16,13 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator, ValidationError
 from pydantic import BaseModel
+from referencing import Registry, Resource
 
 from shazlo.api.internal.api import internal_api
 from shazlo.api.internal.errors import UNMAPPED, status_for
 from shazlo.catalog.events import (
+    BrandProfilePublished,
+    BrandProfileUnpublished,
     ProductPublished,
     ProductUnpublished,
     VendorCommissionChanged,
@@ -31,14 +34,10 @@ EVENTS_DIR = CONTRACTS / "events"
 ENVELOPE = EVENTS_DIR / "envelope.schema.json"
 OPENAPI = CONTRACTS / "internal-api.openapi.json"
 
-# docs/05-api-design.md section 8.4. Listed here on purpose: dropping an event from the contract
-# must be a decision someone makes in a test, not an accident.
+# The events Core sends (docs/05-api-design.md section 8.4). Listed here on purpose: dropping an
+# event from the contract must be a decision someone makes in a test, not an accident. The events
+# Core receives are the vendor portal's (contracts/publishing/), checked further down.
 EXPECTED_EVENTS = {
-    "product.published",
-    "product.updated",
-    "product.unpublished",
-    "vendor.status_changed",
-    "vendor.commission_changed",
     "order.placed",
     "order.status_changed",
     "payment.captured",
@@ -68,19 +67,6 @@ _ORDER = {
     "placed_at",
     "version",
 }
-_PRODUCT = {
-    "product_id",
-    "vendor_id",
-    "vendor_name",
-    "commission_bps",
-    "title",
-    "category_slug",
-    "category_name",
-    "gender",
-    "min_price_paise",
-    "max_price_paise",
-    "version",
-}
 _PAYMENT = {"order_ids", "amount_paise", "occurred_at"}
 # One code for each status the internal API can answer with (200 and 202 are successes).
 ALL_STATUS_CODES = (
@@ -95,11 +81,6 @@ ALL_STATUS_CODES = (
     "service_unavailable",
 )
 EXPECTED_REQUIRED = {
-    "product.published": _PRODUCT,
-    "product.updated": _PRODUCT,
-    "product.unpublished": {"product_id", "reason", "version"},
-    "vendor.status_changed": {"vendor_id", "status", "version"},
-    "vendor.commission_changed": {"vendor_id", "commission_bps", "effective_from", "version"},
     "order.placed": _ORDER | {"customer_name", "customer_phone", "address", "items"},
     "order.status_changed": {
         "order_id",
@@ -255,18 +236,29 @@ def test_every_internal_route_lives_under_internal_v1() -> None:
     assert all(path.startswith("/internal/v1/") for _, path, _ in _operations())
 
 
+PUBLISHING_HEADERS = {"X-Shazlo-Key-Id", "X-Shazlo-Timestamp", "X-Shazlo-Signature"}
+
+
 @pytest.mark.parametrize(("method", "path", "operation"), _operations(), ids=lambda v: str(v)[:40])
 def test_every_call_carries_the_signature_headers(
     method: str, path: str, operation: dict[str, Any]
 ) -> None:
-    assert _parameter_names(operation) >= SIGNATURE_HEADERS
+    """Core's signing on every call, except the vendor portal's publishing events, which carry
+    the portal's own (contracts/publishing/)."""
+    expected = (
+        PUBLISHING_HEADERS if operation.get("x-signing") == "publishing" else SIGNATURE_HEADERS
+    )
+    assert _parameter_names(operation) >= expected
 
 
 def test_only_the_dangerous_to_repeat_commands_require_an_idempotency_key() -> None:
+    """Among Core's commands. A published event carries its event id as the key (the portal's
+    contract), which is checked in test_internal_events.py."""
     needing = {
         (method, path)
         for method, path, operation in _operations()
         if "Idempotency-Key" in _parameter_names(operation)
+        and operation.get("x-signing") != "publishing"
     }
     assert needing == NEEDS_IDEMPOTENCY_KEY
 
@@ -360,15 +352,6 @@ LIMIT_KEYWORDS = (
     "maxItems",
     "maxProperties",
 )
-# The payload models Core validates inbound events with (the others flow from Core outwards).
-INBOUND_MODELS: dict[str, type[BaseModel]] = {
-    "product.published": ProductPublished,
-    "product.updated": ProductPublished,
-    "product.unpublished": ProductUnpublished,
-    "vendor.status_changed": VendorStatusChanged,
-    "vendor.commission_changed": VendorCommissionChanged,
-}
-
 Shape = dict[str, dict[str, Any]]
 
 
@@ -482,16 +465,6 @@ def test_every_routes_request_shape_and_limits_are_what_the_code_enforces(
     assert _differences(_query_shape(in_contract, contract), _query_shape(in_code, served)) == []
 
 
-@pytest.mark.parametrize("event_type", sorted(INBOUND_MODELS))
-def test_every_inbound_events_fields_and_limits_are_what_the_code_enforces(
-    event_type: str,
-) -> None:
-    model_schema = INBOUND_MODELS[event_type].model_json_schema()
-    in_code = _shape(model_schema, _resolver(model_schema))
-    contract = EVENT_SCHEMAS[event_type]
-    assert _differences(_shape(contract, _resolver(contract)), in_code) == []
-
-
 def test_the_guard_notices_a_limit_that_differs() -> None:
     """A guard that cannot fail guards nothing."""
     contract = copy.deepcopy(load(OPENAPI))
@@ -506,6 +479,170 @@ def test_the_guard_notices_a_limit_that_differs() -> None:
         "rows: limits {'minItems': 1, 'maxItems': 5000} in the contract, "
         "{'minItems': 1, 'maxItems': 500} in the code"
     ]
+
+
+# --- the vendor portal's publishing contract (contracts/publishing/, ADR 0010) ----------------
+#
+# Copied unchanged from the portal. These tests check the copy is sound and that Core's payload
+# models agree with it: the same fields, the same required ones, and the same limit wherever the
+# portal sets one. Core may add a limit only where the portal sets none, and each one is listed
+# below (and in publishing/README.md section 1), so a new one is a decision.
+
+PUBLISHING = CONTRACTS / "publishing"
+PUBLISHED_EVENTS = {
+    "brand_profile.published",
+    "brand_profile.unpublished",
+    "product.published",
+    "product.unpublished",
+    "vendor.status_changed",
+}
+# The payload models Core reads the portal's events with.
+PUBLISHED_MODELS: dict[str, type[BaseModel]] = {
+    "brand_profile.published": BrandProfilePublished,
+    "brand_profile.unpublished": BrandProfileUnpublished,
+    "product.published": ProductPublished,
+    "product.unpublished": ProductUnpublished,
+    "vendor.status_changed": VendorStatusChanged,
+}
+INT4 = 2147483647
+# (event, field path): the limits Core adds where the portal's schema sets none.
+CORE_ADDED_LIMITS: dict[tuple[str, str], dict[str, int]] = {
+    ("product.published", "variants"): {"maxItems": 200},
+    ("product.published", "category"): {"maxLength": 120},
+    ("product.published", "subcategory"): {"maxLength": 120},
+    ("product.published", "variants[].price_paise"): {"maximum": INT4},
+    ("product.published", "variants[].mrp_paise"): {"maximum": INT4},
+    ("product.published", "weight_grams"): {"maximum": INT4},
+    ("product.published", "images[].url"): {"minLength": 1, "maxLength": 500},
+    ("product.published", "images[].position"): {"maximum": 1000},
+    ("brand_profile.published", "categories"): {"maxItems": 20},
+    ("brand_profile.published", "categories[]"): {"minLength": 1, "maxLength": 120},
+    # The portal's pattern for the slug already needs one character; Core says it as a length.
+    ("brand_profile.published", "slug"): {"minLength": 1},
+    ("brand_profile.published", "logo_url"): {"maxLength": 500},
+    ("brand_profile.published", "banner_url"): {"maxLength": 500},
+    ("brand_profile.published", "website_url"): {"maxLength": 500},
+    ("brand_profile.published", "instagram_handle"): {"maxLength": 60},
+    ("brand_profile.published", "price_range.min_paise"): {"maximum": INT4},
+    ("brand_profile.published", "price_range.max_paise"): {"maximum": INT4},
+}
+# Fields Core reads that the portal does not send yet: Core's proposed additions (publishing/
+# README.md section 3), optional so that they can be sent once the portal adds them.
+CORE_PROPOSED_FIELDS = {("brand_profile.published", "city"), ("brand_profile.published", "sells")}
+
+
+def _publishing_schema(event_type: str) -> dict[str, Any]:
+    schema: dict[str, Any] = load(PUBLISHING / "schemas" / f"{event_type}.schema.json")
+    return schema
+
+
+def _publishing_validator(schema: dict[str, Any]) -> Draft202012Validator:
+    """The portal's schemas refer to their envelope by its `$id`, as JSON Schema resolves it."""
+    envelope = load(PUBLISHING / "schemas" / "envelope.schema.json")
+    registry: Registry[Any] = Registry().with_resource(
+        envelope["$id"], Resource.from_contents(envelope)
+    )
+    return Draft202012Validator(
+        schema, registry=registry, format_checker=Draft202012Validator.FORMAT_CHECKER
+    )
+
+
+def _payload_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    payload: dict[str, Any] = schema["allOf"][1]["properties"]["payload"]
+    return payload
+
+
+def test_the_publishing_contract_has_exactly_the_portals_events() -> None:
+    schemas = {
+        path.name.removesuffix(".schema.json")
+        for path in (PUBLISHING / "schemas").glob("*.schema.json")
+    }
+    assert schemas - {"envelope"} == PUBLISHED_EVENTS
+    examples = {path.stem for path in (PUBLISHING / "examples").glob("*.json")}
+    assert examples == PUBLISHED_EVENTS
+    assert set(
+        load(PUBLISHING / "schemas" / "envelope.schema.json")["properties"]["type"]["enum"]
+    ) == (PUBLISHED_EVENTS)
+
+
+@pytest.mark.parametrize("path", sorted(PUBLISHING.rglob("*.schema.json")), ids=lambda p: p.name)
+def test_every_publishing_schema_is_a_valid_json_schema(path: Path) -> None:
+    Draft202012Validator.check_schema(load(path))
+
+
+@pytest.mark.parametrize("event_type", sorted(PUBLISHED_EVENTS))
+def test_every_publishing_example_matches_its_schema(event_type: str) -> None:
+    example = load(PUBLISHING / "examples" / f"{event_type}.json")
+    _publishing_validator(_publishing_schema(event_type)).validate(example)
+
+
+def test_the_proposed_commission_event_is_a_sound_schema_with_a_matching_example() -> None:
+    """Only its payload is checked: the portal's envelope does not list the type yet (that is
+    part of the proposal)."""
+    schema = load(PUBLISHING / "proposed" / "vendor.commission_changed.schema.json")
+    Draft202012Validator.check_schema(schema)
+    example = load(PUBLISHING / "proposed" / "vendor.commission_changed.example.json")
+    validator(_payload_schema(schema)).validate(example["payload"])
+
+
+def _publishing_differences(event_type: str, contract: Shape, code: Shape) -> list[str]:
+    """What the two say differently, allowing only Core's listed additions."""
+    found = []
+    for path in sorted(set(contract) | set(code)):
+        said, done = contract.get(path), code.get(path)
+        if said is None:
+            if (event_type, path) not in CORE_PROPOSED_FIELDS:
+                found.append(f"{path}: only in the code")
+            continue
+        if done is None:
+            found.append(f"{path}: in the contract, but Core does not read it")
+            continue
+        if said["required"] != done["required"]:
+            found.append(f"{path}: required {said['required']} in the contract, {done['required']}")
+        if said["fixed"] or done["fixed"]:
+            continue
+        for keyword, value in said["limits"].items():
+            if done["limits"].get(keyword) != value:
+                found.append(f"{path}: {keyword} {value} in the contract, not in the code")
+        added = {k: v for k, v in done["limits"].items() if k not in said["limits"]}
+        if added != CORE_ADDED_LIMITS.get((event_type, path), {}):
+            found.append(f"{path}: Core adds {added}, not the listed additions")
+    return found
+
+
+@pytest.mark.parametrize("event_type", sorted(PUBLISHED_MODELS))
+def test_every_published_events_fields_and_limits_are_what_the_code_enforces(
+    event_type: str,
+) -> None:
+    model_schema = PUBLISHED_MODELS[event_type].model_json_schema()
+    in_code = _shape(model_schema, _resolver(model_schema))
+    payload = _payload_schema(_publishing_schema(event_type))
+    in_contract = _shape(payload, _resolver(payload))
+    assert _publishing_differences(event_type, in_contract, in_code) == []
+
+
+def test_the_proposed_commission_events_fields_and_limits_are_what_the_code_enforces() -> None:
+    model_schema = VendorCommissionChanged.model_json_schema()
+    payload = _payload_schema(
+        load(PUBLISHING / "proposed" / "vendor.commission_changed.schema.json")
+    )
+    in_contract, in_code = (
+        _shape(payload, _resolver(payload)),
+        _shape(model_schema, _resolver(model_schema)),
+    )
+    assert _publishing_differences("vendor.commission_changed", in_contract, in_code) == []
+
+
+def test_the_publishing_guard_notices_a_limit_that_differs() -> None:
+    """A guard that cannot fail guards nothing: the portal tightening a limit must fail here."""
+    payload = copy.deepcopy(_payload_schema(_publishing_schema("product.published")))
+    payload["properties"]["title"]["maxLength"] = 100
+    model_schema = ProductPublished.model_json_schema()
+    in_code = _shape(model_schema, _resolver(model_schema))
+    differences = _publishing_differences(
+        "product.published", _shape(payload, _resolver(payload)), in_code
+    )
+    assert differences == ["title: maxLength 100 in the contract, not in the code"]
 
 
 # --- error codes ------------------------------------------------------------------------------

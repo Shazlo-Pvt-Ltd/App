@@ -28,6 +28,7 @@ OTHER_STRONG_SECRET = "y" * 40
 GOOD_PRODUCTION_ENV = {
     "INTERNAL_HMAC_SECRET_INBOUND": STRONG_SECRET,
     "INTERNAL_HMAC_SECRET_OUTBOUND": OTHER_STRONG_SECRET,
+    "VENDOR_PUBLISHING_KEYS": "k1=" + "p" * 40,
     "DJANGO_ALLOWED_HOSTS": "api.shazlo.store",
     "FIREBASE_PROJECT_ID": "some-project",
     "CLIENT_IP_HEADER": "CF-Connecting-IP",
@@ -101,6 +102,30 @@ def test_production_refuses_a_retired_secret_that_is_a_current_one(
     current = GOOD_PRODUCTION_ENV[same_as]
     with pytest.raises(ImproperlyConfigured, match="INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS"):
         import_production(monkeypatch, INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS=current)
+
+
+def test_production_starts_with_two_publishing_keys_during_a_rotation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = import_production(monkeypatch, VENDOR_PUBLISHING_KEYS=f"k1={'p' * 40},k2={'q' * 40}")
+    assert module.VENDOR_PUBLISHING_KEYS == {"k1": "p" * 40, "k2": "q" * 40}  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        "",  # none at all: every published event would be refused
+        "k1=short",
+        f"k1={'p' * 40},k2=short",  # every key, not only the first
+        f"k1={STRONG_SECRET}",  # the same as the inbound command secret
+        f"k1={OTHER_STRONG_SECRET}",  # the same as the outbound secret
+    ],
+)
+def test_production_refuses_missing_weak_or_reused_publishing_keys(
+    monkeypatch: pytest.MonkeyPatch, keys: str
+) -> None:
+    with pytest.raises(ImproperlyConfigured, match="VENDOR_PUBLISHING_KEYS"):
+        import_production(monkeypatch, VENDOR_PUBLISHING_KEYS=keys)
 
 
 def test_production_refuses_to_start_without_a_firebase_project(

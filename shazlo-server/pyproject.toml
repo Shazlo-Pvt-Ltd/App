@@ -103,6 +103,8 @@ source_modules = [
     "shazlo.orders.stock",
     "shazlo.orders.numbers",
     "shazlo.core.signing",
+    "shazlo.core.publishing_signature",
+    "shazlo.catalog.derive",
     "shazlo.users.age",
 ]
 forbidden_modules = ["django", "strawberry", "strawberry_django", "redis", "celery", "ninja"]

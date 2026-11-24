@@ -1,5 +1,5 @@
-"""Catalog reads: product_get and product_list (with filters), which vendors are blocked, and
-which variants are in stock.
+"""Catalog reads: product_get and product_list (with filters), which vendors are blocked, which
+variants are in stock, and what Core holds of the vendor portal's aggregates.
 
 Only approved items of approved vendors are ever shown. The feed goes one step further and
 shows only items that also have an embedding (`feed_eligible`) and, for a vendor's item, a size
@@ -8,15 +8,31 @@ every size shown as sold out.
 """
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any, Literal
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import (
+    BooleanField,
+    Exists,
+    ExpressionWrapper,
+    F,
+    OuterRef,
+    Q,
+    QuerySet,
+    Value,
+)
 from django.db.models.functions import Lower
 
-from shazlo.catalog.models import CatalogItem, VariantStock, VendorState
+from shazlo.catalog.models import (
+    BrandProfile,
+    CatalogItem,
+    ProductTombstone,
+    VariantStock,
+    VendorState,
+)
 from shazlo.integrations.modal import current_model_version
 
 # The publish event queues the embedding itself, so the sweep leaves a product alone for a while
@@ -60,6 +76,17 @@ def _sellable() -> QuerySet[CatalogItem]:
     scraped catalog) are never excluded: Django adds the IS NOT NULL that SQL's NOT IN needs."""
     return CatalogItem.objects.filter(status=CatalogItem.Status.APPROVED).exclude(
         vendor_id__in=_blocked_vendors().values("vendor_id")
+    )
+
+
+def is_buyable(item: CatalogItem) -> bool:
+    """Whether the item can be bought in Shazlo. A scraped item links out to its shop instead; a
+    vendor's item waits until the vendor's commission is known, since no order is ever priced at a
+    made-up rate."""
+    return (
+        item.source == CatalogItem.Source.VENDOR
+        and item.vendor_id is not None
+        and item.commission_bps is not None
     )
 
 
@@ -124,6 +151,101 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
     if filters.source:
         items = items.filter(source=filters.source)
     return items.order_by("-created_at", "id")
+
+
+# --- what Core holds of the vendor portal's aggregates (its nightly reconciliation) ------------
+
+AggregateType = Literal["brand_profile", "product", "vendor"]
+AGGREGATE_TYPES: tuple[AggregateType, ...] = ("brand_profile", "product", "vendor")
+
+
+@dataclass(frozen=True)
+class HeldVersion:
+    aggregate_id: uuid.UUID
+    version: int
+    state: Literal["published", "unpublished"]
+
+
+@dataclass(frozen=True)
+class HeldCursor:
+    """Where a page stopped. Products are read in two parts (products Core holds, then unpublishes
+    remembered for products it never held), so the cursor says which part and the last id."""
+
+    part: int
+    id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class HeldPage:
+    items: list[HeldVersion]
+    next_cursor: HeldCursor | None
+
+
+def _vendor_products() -> QuerySet[Any]:
+    shown = ExpressionWrapper(~Q(status=CatalogItem.Status.HIDDEN), output_field=BooleanField())
+    return CatalogItem.objects.filter(source=CatalogItem.Source.VENDOR).annotate(
+        held_version=F("version"), held_published=shown
+    )
+
+
+def _remembered_unpublishes() -> QuerySet[Any]:
+    return ProductTombstone.objects.annotate(
+        held_version=F("version"), held_published=Value(False, output_field=BooleanField())
+    )
+
+
+def _brand_profiles() -> QuerySet[Any]:
+    return BrandProfile.objects.filter(version__gt=0).annotate(
+        held_version=F("version"), held_published=F("published")
+    )
+
+
+def _vendors() -> QuerySet[Any]:
+    # A row at status version 0 was made as a default by another event: it holds nothing of the
+    # vendor aggregate. Only the status version is reported; the commission's is Core's own
+    # proposal and keeps a counter of its own.
+    return VendorState.objects.filter(status_version__gt=0).annotate(
+        held_version=F("status_version"), held_published=Value(True, output_field=BooleanField())
+    )
+
+
+# Each aggregate's rows, in parts read one after the other. Every part shares the shape
+# (pk, held_version, held_published).
+_HELD: dict[AggregateType, tuple[Callable[[], QuerySet[Any]], ...]] = {
+    "brand_profile": (_brand_profiles,),
+    "product": (_vendor_products, _remembered_unpublishes),
+    "vendor": (_vendors,),
+}
+
+
+def held_versions(aggregate: AggregateType, *, after: HeldCursor | None, limit: int) -> HeldPage:
+    """One page of what Core holds of one kind of aggregate, by id, for the vendor portal to
+    compare with what it published and re-send anything Core is behind on.
+
+    Only aggregates Core has heard about are listed. A product Core never held but whose unpublish
+    it remembers (a tombstone) is listed as unpublished, so the portal does not re-send it. One row
+    past the page is read, to know whether there is a next page.
+    """
+    parts = _HELD[aggregate]
+    found: list[tuple[int, HeldVersion]] = []
+    for index in range(after.part if after else 0, len(parts)):
+        rows = parts[index]()
+        if after is not None and index == after.part:
+            rows = rows.filter(pk__gt=after.id)
+        wanted = limit + 1 - len(found)
+        for pk, version, published in rows.order_by("pk").values_list(
+            "pk", "held_version", "held_published"
+        )[:wanted]:
+            state: Literal["published", "unpublished"] = "published" if published else "unpublished"
+            found.append((index, HeldVersion(aggregate_id=pk, version=version, state=state)))
+        if len(found) > limit:
+            break
+    if len(found) <= limit:
+        return HeldPage([held for _, held in found], None)
+    last_part, last = found[limit - 1]
+    return HeldPage(
+        [held for _, held in found[:limit]], HeldCursor(part=last_part, id=last.aggregate_id)
+    )
 
 
 def no_job_running(now: datetime) -> Q:
