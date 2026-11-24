@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from django.conf import settings
+from django.contrib.postgres.aggregates import ArrayAgg
 from django.db.models import (
     BooleanField,
     CharField,
@@ -29,6 +30,7 @@ from django.db.models import (
     QuerySet,
     Value,
 )
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Lower
 
 from shazlo.catalog.derive import COLOR_FAMILIES
@@ -66,6 +68,7 @@ class ProductFilters:
     min_discount_bps: int | None = None  # at least this much off on some size
     colors: Sequence[str] = ()  # colour families (catalog/derive.py COLOR_FAMILIES)
     cities: Sequence[str] = ()  # the store's city, from its brand profile
+    brands: Sequence[str] = ()  # big labels (scraped items) by brand name, ignoring case
 
 
 def _blocked_vendors() -> QuerySet[VendorState]:
@@ -159,8 +162,14 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
         )
     if filters.categories:
         items = items.filter(category_slug__in=filters.categories)
-    if filters.vendor_ids:
-        items = items.filter(vendor_id__in=filters.vendor_ids)
+    if filters.vendor_ids or filters.brands:
+        # Local stores (by vendor) and big labels (scraped items, by brand name, ignoring case)
+        # may be picked together on the Stores filter: either kind matches.
+        stores = Q(vendor_id__in=filters.vendor_ids) if filters.vendor_ids else Q(pk__in=[])
+        if filters.brands:
+            wanted = [brand.strip().lower() for brand in filters.brands]
+            stores |= Q(source=CatalogItem.Source.SCRAPED, brand_lower__in=wanted)
+        items = items.alias(brand_lower=Lower("brand_name")).filter(stores)
     if filters.source:
         items = items.filter(source=filters.source)
     if filters.min_discount_bps:
@@ -249,6 +258,97 @@ def filter_options(gender: str | None) -> FilterOptions:
         materials=materials,
         stores=stores,
         cities=sorted({store.city for store in stores if store.city}, key=str.casefold),
+    )
+
+
+# --- the Stores screen -------------------------------------------------------------------------
+
+PREVIEW_IMAGES = 2  # the design shows two photos on each store card
+
+
+@dataclass(frozen=True)
+class Store:
+    """A local store (a vendor with a published brand profile) or a big label (scraped items of
+    one brand). `vendor_id` or `brand` is what the feed's Stores filter takes."""
+
+    kind: Literal["local", "label"]
+    vendor_id: uuid.UUID | None
+    brand: str | None
+    name: str
+    city: str
+    logo_url: str
+    genders: list[str]  # "women" and/or "men" (a unisex product counts for both)
+    preview_images: list[str]
+
+
+def _genders(found: Iterable[str]) -> list[str]:
+    present = set(found)
+    if CatalogItem.Gender.UNISEX in present:
+        present |= {CatalogItem.Gender.WOMEN, CatalogItem.Gender.MEN}
+    return [g for g in (CatalogItem.Gender.WOMEN, CatalogItem.Gender.MEN) if g in present]
+
+
+def stores_list(gender: str | None = None, search: str = "") -> list[Store]:
+    """Every store with something to swipe in the collection, local stores and labels together,
+    by name. Built from the feed's own set, so a store with nothing in the feed is not listed and
+    its counts and photos are what the shopper will see. Two grouped queries and one for profiles.
+    """
+    items = product_list(ProductFilters(gender=gender))
+    first_photo = KeyTextTransform("url", KeyTransform(0, "images"))
+    by_vendor = {
+        row["vendor_id"]: row
+        for row in items.filter(source=CatalogItem.Source.VENDOR)
+        .values("vendor_id")
+        .annotate(
+            genders=ArrayAgg("gender", distinct=True),
+            photos=ArrayAgg(first_photo, order_by="-created_at"),
+        )
+        .order_by()
+    }
+    stores = [
+        Store(
+            kind="local",
+            vendor_id=profile.vendor_id,
+            brand=None,
+            name=profile.brand_name,
+            city=profile.city,
+            logo_url=profile.logo_url,
+            genders=_genders(by_vendor[profile.vendor_id]["genders"]),
+            preview_images=[p for p in by_vendor[profile.vendor_id]["photos"] if p][
+                :PREVIEW_IMAGES
+            ],
+        )
+        for profile in BrandProfile.objects.filter(published=True, vendor_id__in=list(by_vendor))
+    ]
+    labels = (
+        items.filter(source=CatalogItem.Source.SCRAPED)
+        .exclude(brand_name="")
+        .annotate(key=Lower("brand_name"))
+        .values("key")
+        .annotate(
+            name=Max("brand_name"),
+            genders=ArrayAgg("gender", distinct=True),
+            photos=ArrayAgg(first_photo, order_by="-created_at"),
+        )
+        .order_by()
+    )
+    stores += [
+        Store(
+            kind="label",
+            vendor_id=None,
+            brand=row["name"],
+            name=row["name"],
+            city="",
+            logo_url="",
+            genders=_genders(row["genders"]),
+            preview_images=[p for p in row["photos"] if p][:PREVIEW_IMAGES],
+        )
+        for row in labels
+    ]
+    wanted = search.strip().casefold()
+    return sorted(
+        (store for store in stores if wanted in store.name.casefold()),
+        key=lambda store: (store.name.casefold(), store.kind),
     )
 
 

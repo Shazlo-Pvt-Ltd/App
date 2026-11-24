@@ -13,7 +13,7 @@ from shazlo.auth.graphql import current_user
 from shazlo.auth.permissions import IsAuthenticated
 from shazlo.auth.rate_limits import enforce_per_uid
 from shazlo.catalog.graphql import Product
-from shazlo.catalog.selectors import ProductFilters, filter_options
+from shazlo.catalog.selectors import ProductFilters, filter_options, stores_list
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.rate_limit import Rule
 from shazlo.feed.models import SwipeEvent
@@ -36,6 +36,7 @@ MAX_BATCH = 50
 # Each call ranks a few hundred products, so this is tighter than swiping.
 FEED_PER_USER = Rule("feed_user", limit=60, window_seconds=60)
 PERCENT_BPS = 100  # basis points in one percent
+MAX_STORE_SEARCH = 80
 
 
 @strawberry.enum
@@ -134,6 +135,7 @@ class FeedInput:
     min_discount_percent: int | None = None
     colors: list[ColorFamily] | None = None
     cities: list[str] | None = None  # the store's city
+    brands: list[str] | None = None  # big labels, by the `brand` of their store card
 
 
 @strawberry.type
@@ -160,6 +162,7 @@ def _feed(user: User, input: FeedInput) -> FeedBatch:  # noqa: A002
         ),
         colors=[color.value for color in input.colors or ()],
         cities=input.cities or (),
+        brands=input.brands or (),
     )
     slate = feed_get(user, filters)
     return FeedBatch(
@@ -228,6 +231,43 @@ def _filter_options(gender: ProductGender | None) -> FilterOptions:
     )
 
 
+@strawberry.enum
+class StoreKind(enum.Enum):
+    LOCAL = "local"  # a vendor selling through Shazlo
+    LABEL = "label"  # a big brand's items, bought on its own site
+
+
+@strawberry.type
+class StoreCard:
+    """One store on the Stores screen. Pass `vendorId` (a local store) or `brand` (a label) to
+    feed(input: {vendorIds / brands}) to swipe only that store."""
+
+    kind: StoreKind
+    vendor_id: uuid.UUID | None
+    brand: str | None
+    name: str
+    city: str | None
+    logo_url: str | None
+    genders: list[ProductGender]  # which collections it has something in
+    preview_images: list[str]  # up to two photos from what the feed shows
+
+
+def _stores(gender: ProductGender | None, search: str) -> list[StoreCard]:
+    return [
+        StoreCard(
+            kind=StoreKind(store.kind),
+            vendor_id=store.vendor_id,
+            brand=store.brand,
+            name=store.name,
+            city=store.city or None,
+            logo_url=store.logo_url or None,
+            genders=[ProductGender(g) for g in store.genders],
+            preview_images=store.preview_images,
+        )
+        for store in stores_list(gender.value if gender else None, search)
+    ]
+
+
 @strawberry.type
 class LikedProduct:
     product: Product
@@ -263,6 +303,20 @@ class FeedQuery:
         user = await current_user(info)
         await enforce_per_uid(FEED_PER_USER, str(user.pk))
         return await sync_to_async(_filter_options)(gender)
+
+    @strawberry.field(permission_classes=[IsAuthenticated])
+    async def stores(
+        self, info: Info, gender: ProductGender | None = None, search: str = ""
+    ) -> list[StoreCard]:
+        """The Stores screen: local stores and big labels with something to swipe in the
+        collection, by name; `search` matches part of the name, ignoring case."""
+        if len(search) > MAX_STORE_SEARCH:
+            raise ApplicationError(
+                "Search is too long", {"code": "validation_error", "field": "search"}
+            )
+        user = await current_user(info)
+        await enforce_per_uid(FEED_PER_USER, str(user.pk))
+        return await sync_to_async(_stores)(gender, search)
 
     # Guests like products too, so they have a Liked list.
     @strawberry.field(permission_classes=[IsAuthenticated])

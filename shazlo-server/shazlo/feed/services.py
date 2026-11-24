@@ -31,6 +31,8 @@ MAX_POSITION = 1000
 MIN_DISCOUNT_BPS, MAX_DISCOUNT_BPS = 100, 9900  # a discount filter is 1% to 99% off
 MAX_CITIES = 20
 MAX_CITY = 80  # BrandProfile.city holds this many characters
+MAX_BRANDS = 20
+MAX_BRAND = 120  # CatalogItem.brand_name holds this many characters
 
 
 class SwipeResult(enum.Enum):
@@ -253,6 +255,12 @@ def _validate_filters(filters: ProductFilters) -> None:
     ):
         raise ApplicationError(
             f"Name up to {MAX_CITIES} cities", {"code": "validation_error", "field": "cities"}
+        )
+    if len(filters.brands) > MAX_BRANDS or any(
+        not brand.strip() or len(brand) > MAX_BRAND for brand in filters.brands
+    ):
+        raise ApplicationError(
+            f"Name up to {MAX_BRANDS} brands", {"code": "validation_error", "field": "brands"}
         )
 
 

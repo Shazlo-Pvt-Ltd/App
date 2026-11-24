@@ -1865,6 +1865,46 @@
           ]
         },
         {
+          "name": "stores: the Stores screen for the Woman collection",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { stores(gender: WOMEN) { kind vendorId brand name city logoUrl genders previewImages } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Local stores and big labels with something in the feed. Pass vendorId or brand to feed(input: {vendorIds / brands})."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('stores', () => pm.expect(pm.response.json().data.stores).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "likedProducts: the Liked tab (the earlier LIKE of feed_a is on it)",
           "request": {
             "method": "POST",
