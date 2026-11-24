@@ -202,6 +202,7 @@ type Mutation {
   swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!   # kept for older clients; the app uses swipeEventsRecord
 swipeEventsRecord(inputs: [SwipeInput!]!): SwipeBatchResult!   # up to 50; one result per input, in order
 likeRemove(productId: UUID!): Boolean!   # the cross on a liked item; safe to repeat
+feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then call feed again
 # type SwipeBatchResult { results: [SwipeEventResult!]! }
 # type SwipeEventResult { clientEventId: UUID!  status: SwipeEventStatus!  code: String  field: String }
 # enum SwipeEventStatus { RECORDED DUPLICATE SKIPPED INVALID }
@@ -240,6 +241,7 @@ likeRemove(productId: UUID!): Boolean!   # the cross on a liked item; safe to re
 | First launch | Firebase anonymous sign-in on the phone, then `startSession`, `serverVersion` and `publicConfig` |
 | Feed | `feed`, `swipeEventsRecord` (the app's swipe queue); `swipeRecord` and `swipeRecordBatch` remain for older clients |
 | Liked tab | `likedProducts`, `likeRemove` |
+| You have seen it all | `feedRestart`, then `feed` |
 | Product details and share | `product` |
 | Filters and brand explore | `feed` with `FeedInput`, `vendors` |
 | Closets tab and closet page | `closets`, `closet`, `closetCreate`, `closetAddItem`, `closetRemoveItem`, `closetInvite`, `closetJoin`, `closetLeave`, `closetAddToCart` |
@@ -255,6 +257,7 @@ likeRemove(productId: UUID!): Boolean!   # the cross on a liked item; safe to re
 - `swipeEventsRecord` answers for every swipe, in input order, each recorded in its own transaction: `RECORDED` (stored now), `DUPLICATE` (this person already has this `clientEventId`; reported only for that, any other database failure is an error), `SKIPPED` (the product is gone or hidden: processed but **not** stored, so the app must not show it as liked), `INVALID` (this swipe alone was refused: `code` `validation_error`, `field` `dwellMs` or `position`). More than 50 is `batch_too_large`; every swipe is charged to the swipe rate limit before anything is written. After an error for the whole request the app resends the batch unchanged; what was already kept comes back `DUPLICATE`.
 - `likedProducts` lists products whose **latest** action by the person is a like, most recently liked first, paged by the like's own id (a like made while paging never shifts the next page). Only Core's recorded likes count, so a swipe still in the app's queue is not listed yet. Hidden products and blocked vendors' products are left out; sold-out ones stay. Guests have a list too.
 - `likeRemove` records an `unlike` after the like (swipe history is append-only) and changes nothing if the latest action is not a like. It does not move taste: taking something off a list is not disliking it. `unlike` is not a `SwipeAction` the app can send.
+- `feedRestart` lets products the person already swiped on come back to the feed: it remembers their latest swipe id (`user_profiles.feed_restart_after_swipe_id`), and only swipes after it keep a product out. Swiping again hides a product again; a second restart brings back what was swiped in between. Taste and the Liked list are untouched. Before any swipe it changes nothing. Counted against the feed rate limit.
 - `startSession` is the only operation that creates users. It is idempotent and safe when two calls arrive together.
 - `completeSignUp` works only for the signed-in guest, only after a Google sign-in, or an email and password sign-in whose email is verified (or phone, if enabled), made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent. The versions must be the current ones from `publicConfig` (`consent_outdated` otherwise). It needs a plausible birth year (1900 to this year, `validation_error` on `birthYear` otherwise) and refuses anyone who may be under 13 this year (`age_below_minimum`). It saves the gender (default `UNSPECIFIED`) and birth year on the profile; `accountDelete` clears both.
 - `accountDelete` needs a sign-in made in the last 5 minutes. The old token stops working at once, and the Firebase user is removed afterwards.

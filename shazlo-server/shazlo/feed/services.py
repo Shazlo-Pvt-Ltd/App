@@ -1,5 +1,5 @@
-"""Feed: swipe_record, swipes_record and like_remove (the writes) and feed_get (the slate shown
-to the person)."""
+"""Feed: swipe_record, swipes_record, like_remove and feed_restart (the writes) and feed_get
+(the slate shown to the person)."""
 
 import enum
 import random
@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Max
 
 from shazlo.catalog.models import CatalogItem, ProductEmbedding
 from shazlo.catalog.selectors import ProductFilters, product_get
@@ -139,6 +139,23 @@ def like_remove(user: User, product_id: uuid.UUID) -> None:
             SwipeEvent.objects.create(
                 user=user, product_id=product_id, action=SwipeEvent.Action.UNLIKE
             )
+
+
+def feed_restart(user: User) -> None:
+    """The "Start swiping again" button: everything the person swiped on may come back.
+
+    Remembers the person's latest swipe; swipes up to it stop hiding products, and swipes made
+    after it hide them again as usual. Taken under the same lock as swipe_record, so a swipe
+    arriving at the same moment is either before the marker or after it, never lost between.
+    Taste and the Liked list are untouched. Repeating it simply moves the marker forward.
+    """
+    with transaction.atomic():
+        profile = UserProfile.objects.select_for_update().get(user=user)
+        latest = SwipeEvent.objects.filter(user=user).aggregate(latest=Max("pk"))["latest"]
+        if latest is None:
+            return  # never swiped: nothing is hidden
+        profile.feed_restart_after_swipe_id = latest
+        profile.save(update_fields=["feed_restart_after_swipe_id", "updated_at"])
 
 
 @dataclass(frozen=True)

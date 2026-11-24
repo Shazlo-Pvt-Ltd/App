@@ -14,7 +14,7 @@ from shazlo.catalog.selectors import ProductFilters, product_list, products_visi
 from shazlo.core.exceptions import ApplicationError
 from shazlo.feed.models import SwipeEvent, UserTasteCluster
 from shazlo.feed.taste import Vector
-from shazlo.users.models import User
+from shazlo.users.models import User, UserProfile
 
 MAIN_CLUSTER = 0
 POOL_SIZE = 60  # nearest candidates fetched and re-ranked to fill a slate of 10
@@ -131,8 +131,16 @@ def candidates_random(
 
 
 def _unseen(user: User, filters: ProductFilters) -> QuerySet[CatalogItem]:
-    """Feed-eligible products matching the filters that the person has never swiped on."""
+    """Feed-eligible products matching the filters that the person has not swiped on since they
+    last chose "Start swiping again" (or ever, if they never did)."""
     swiped = SwipeEvent.objects.filter(user=user, product=OuterRef("pk"))
+    restarted_after = (
+        UserProfile.objects.filter(user=user)
+        .values_list("feed_restart_after_swipe_id", flat=True)
+        .first()
+    )
+    if restarted_after is not None:
+        swiped = swiped.filter(pk__gt=restarted_after)
     return product_list(filters).filter(~Exists(swiped))
 
 

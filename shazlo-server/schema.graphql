@@ -114,6 +114,7 @@ type Mutation {
   deviceUnregister(pushToken: String!): Boolean!
   swipeRecord(input: SwipeInput!): Boolean!
   swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!
+  feedRestart: Boolean!
   likeRemove(productId: UUID!): Boolean!
   swipeEventsRecord(inputs: [SwipeInput!]!): SwipeBatchResult!
   closetCreate(name: String!): Closet!

@@ -2038,6 +2038,46 @@
               }
             }
           ]
+        },
+        {
+          "name": "feedRestart: Start swiping again (swiped products may come back)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation { feedRestart }",
+                "variables": "{}"
+              }
+            },
+            "description": "The button on 'You have seen it all'. Then run feed again: products you swiped on can appear again. Taste and the Liked tab stay. Last in this folder on purpose: the feed checks above rely on swiped products staying out."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('done', () => pm.expect(pm.response.json().data.feedRestart).to.eql(true));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

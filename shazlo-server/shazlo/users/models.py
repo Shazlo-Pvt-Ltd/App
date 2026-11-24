@@ -87,6 +87,9 @@ class UserProfile(models.Model):
     rewards_balance = models.PositiveIntegerField(default=0)
     total_swipes = models.PositiveIntegerField(default=0)
     total_likes = models.PositiveIntegerField(default=0)
+    # "Start swiping again": swipes with an id up to this one no longer keep a product out of
+    # the feed. A swipe id, not a time, because ids only grow and two swipes can share a time.
+    feed_restart_after_swipe_id = models.BigIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

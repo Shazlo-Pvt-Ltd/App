@@ -1,5 +1,5 @@
-"""Feed operations: feed, likedProducts, likeRemove, swipeRecord, swipeEventsRecord (a result per
-swipe, for the app's queue) and swipeRecordBatch (kept for older clients)."""
+"""Feed operations: feed, feedRestart, likedProducts, likeRemove, swipeRecord, swipeEventsRecord
+(a result per swipe, for the app's queue) and swipeRecordBatch (kept for older clients)."""
 
 import enum
 import uuid
@@ -23,6 +23,7 @@ from shazlo.feed.services import (
     SwipeOutcome,
     SwipeResult,
     feed_get,
+    feed_restart,
     like_remove,
     swipe_record,
     swipes_record,
@@ -218,6 +219,15 @@ class FeedMutation:
         for _ in inputs:  # every swipe counts against the limit, however it arrives
             await enforce_per_uid(SWIPE_PER_USER, str(user.pk))
         await sync_to_async(_record_all)(user, [_data(i) for i in inputs])
+        return True
+
+    @strawberry.mutation(permission_classes=[IsAuthenticated])
+    async def feed_restart(self, info: Info) -> bool:
+        """The "Start swiping again" button on "You have seen it all": products already swiped
+        can come back to the feed. Taste and the Liked list stay. Then ask for `feed` again."""
+        user = await current_user(info)
+        await enforce_per_uid(FEED_PER_USER, str(user.pk))
+        await sync_to_async(feed_restart)(user)
         return True
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])
