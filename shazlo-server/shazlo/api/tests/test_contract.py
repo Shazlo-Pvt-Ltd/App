@@ -528,7 +528,19 @@ CORE_ADDED_LIMITS: dict[tuple[str, str], dict[str, int]] = {
 }
 # Fields Core reads that the portal does not send yet: Core's proposed additions (publishing/
 # README.md section 3), optional so that they can be sent once the portal adds them.
-CORE_PROPOSED_FIELDS = {("brand_profile.published", "city"), ("brand_profile.published", "sells")}
+CORE_PROPOSED_FIELDS = {
+    ("brand_profile.published", "city"),
+    ("brand_profile.published", "sells"),
+    ("brand_profile.published", "size_charts"),  # and everything inside it
+    ("product.published", "size_group"),
+}
+
+
+def _proposed(event_type: str, path: str) -> bool:
+    return any(
+        event == event_type and (path == field or path.startswith(f"{field}["))
+        for event, field in CORE_PROPOSED_FIELDS
+    )
 
 
 def _publishing_schema(event_type: str) -> dict[str, Any]:
@@ -591,7 +603,7 @@ def _publishing_differences(event_type: str, contract: Shape, code: Shape) -> li
     for path in sorted(set(contract) | set(code)):
         said, done = contract.get(path), code.get(path)
         if said is None:
-            if (event_type, path) not in CORE_PROPOSED_FIELDS:
+            if not _proposed(event_type, path):
                 found.append(f"{path}: only in the code")
             continue
         if done is None:

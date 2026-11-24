@@ -1194,7 +1194,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } sizeChart { sizeGroup unit columns rows { size values } photoUrl } } }",
                 "variables": "{\n  \"id\": \"{{demo_single}}\"\n}"
               }
             },
@@ -1235,7 +1235,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } sizeChart { sizeGroup unit columns rows { size values } photoUrl } } }",
                 "variables": "{\n  \"id\": \"{{demo_scraped}}\"\n}"
               }
             },
@@ -1276,7 +1276,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } sizeChart { sizeGroup unit columns rows { size values } photoUrl } } }",
                 "variables": "{\n  \"id\": \"00000000-0000-4000-8000-000000000000\"\n}"
               }
             },

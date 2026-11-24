@@ -258,6 +258,7 @@ type Product {
   returnWindowDays: Int!
   buyable: Boolean!
   externalUrl: String
+  sizeChart: SizeChart
 }
 
 enum ProductGender {
@@ -307,6 +308,19 @@ enum SignInMethod {
   GOOGLE
   EMAIL_PASSWORD
   PHONE
+}
+
+type SizeChart {
+  sizeGroup: String!
+  unit: String!
+  columns: [String!]!
+  rows: [SizeChartRow!]!
+  photoUrl: String
+}
+
+type SizeChartRow {
+  size: String!
+  values: [Float]!
 }
 
 type StatusStep {

@@ -102,6 +102,17 @@ def is_buyable(item: CatalogItem) -> bool:
     )
 
 
+def size_charts_of(vendor_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
+    """The size charts of these vendors' published brand profiles, by vendor (one query)."""
+    wanted = list(vendor_ids)
+    if not wanted:
+        return {}
+    rows = BrandProfile.objects.filter(pk__in=wanted, published=True).values_list(
+        "vendor_id", "size_charts"
+    )
+    return {vendor_id: charts or {} for vendor_id, charts in rows}
+
+
 def products_visible() -> QuerySet[CatalogItem]:
     """Every product a shopper may see: approved, of a vendor that may sell. Sold-out products
     are included (a product page or a list shows them with their sizes sold out)."""

@@ -304,6 +304,9 @@ class BrandProfile(models.Model):
     # vendor portal sends them.
     city = models.CharField(max_length=80, blank=True)
     sells = models.CharField(max_length=5, blank=True)  # "women", "men" or "both"
+    # Proposed too: the brand's size charts, {size_group: {"measurements": {size: {name: cm}},
+    # "photo_url": ...}}, from the portal's `size_charts` (one per vendor and size group).
+    size_charts = models.JSONField(default=dict, blank=True)
     version = models.PositiveIntegerField(default=0)
     published_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
