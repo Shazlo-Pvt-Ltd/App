@@ -23,6 +23,7 @@ from shazlo.users.tests.factories import UserFactory
 class InventoryFactory(DjangoModelFactory[Inventory]):
     class Meta:
         model = Inventory
+        skip_postgeneration_save = True  # catalog_copy writes another table, not this row
 
     variant_id = factory.LazyFunction(uuid.uuid4)
     product = factory.SubFactory("shazlo.catalog.tests.factories.VendorCatalogItemFactory")

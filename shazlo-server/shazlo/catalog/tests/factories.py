@@ -47,6 +47,9 @@ class VendorCatalogItemFactory(CatalogItemFactory):
     leaves it out; pass `in_stock=True` for a product with every size in stock (one size is added
     if it has none)."""
 
+    class Meta:
+        skip_postgeneration_save = True  # in_stock saves what it changes itself
+
     source = CatalogItem.Source.VENDOR
     vendor_id = factory.Faker("uuid4", cast_to=None)
     vendor_name = "Asha Textiles"
