@@ -36,6 +36,12 @@ type CartLine {
   quantity: Int!
 }
 
+type CategoryOption {
+  slug: String!
+  name: String!
+  count: Int!
+}
+
 type Closet {
   id: UUID!
   name: String!
@@ -53,6 +59,17 @@ type ClosetMember {
 enum ClosetRole {
   OWNER
   EDITOR
+}
+
+enum ColorFamily {
+  BLACK
+  WHITE
+  BLUE
+  BEIGE
+  GREY
+  GREEN
+  PINK
+  MULTICOLOUR
 }
 
 input CompleteSignUpInput {
@@ -87,12 +104,29 @@ input FeedInput {
   categories: [String!] = null
   vendorIds: [UUID!] = null
   source: String = null
+  minDiscountPercent: Int = null
+  colors: [ColorFamily!] = null
+  cities: [String!] = null
+}
+
+type FilterOptions {
+  priceRange: PriceRange
+  categories: [CategoryOption!]!
+  colors: [ColorFamily!]!
+  materials: [MaterialOption!]!
+  stores: [StoreOption!]!
+  cities: [String!]!
 }
 
 type LikedProduct {
   product: Product!
   likedAt: DateTime!
   cursor: String!
+}
+
+type MaterialOption {
+  name: String!
+  count: Int!
 }
 
 type Me {
@@ -203,6 +237,11 @@ enum PaymentStatus {
   REFUNDED
 }
 
+type PriceRange {
+  minPaise: Int!
+  maxPaise: Int!
+}
+
 type Product {
   id: UUID!
   title: String!
@@ -247,6 +286,7 @@ type Query {
   addresses: [Address!]!
   product(id: UUID!): Product
   feed(input: FeedInput!): FeedBatch!
+  feedFilterOptions(gender: ProductGender = null): FilterOptions!
   likedProducts(cursor: String = null, limit: Int = null): [LikedProduct!]!
   closets: [Closet!]!
   closet(id: UUID!): Closet
@@ -270,6 +310,12 @@ enum SignInMethod {
 type StatusStep {
   status: OrderStatus!
   at: DateTime!
+}
+
+type StoreOption {
+  vendorId: UUID!
+  name: String!
+  city: String
 }
 
 enum SwipeAction {

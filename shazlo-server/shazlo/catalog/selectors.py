@@ -16,9 +16,14 @@ from typing import Any, Literal
 from django.conf import settings
 from django.db.models import (
     BooleanField,
+    CharField,
+    Count,
     Exists,
     ExpressionWrapper,
     F,
+    Func,
+    Max,
+    Min,
     OuterRef,
     Q,
     QuerySet,
@@ -26,6 +31,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Lower
 
+from shazlo.catalog.derive import COLOR_FAMILIES
 from shazlo.catalog.models import (
     BrandProfile,
     CatalogItem,
@@ -57,6 +63,9 @@ class ProductFilters:
     categories: Sequence[str] = ()  # category slugs
     vendor_ids: Sequence[uuid.UUID] = ()
     source: str | None = None  # "vendor" or "scraped"
+    min_discount_bps: int | None = None  # at least this much off on some size
+    colors: Sequence[str] = ()  # colour families (catalog/derive.py COLOR_FAMILIES)
+    cities: Sequence[str] = ()  # the store's city, from its brand profile
 
 
 def _blocked_vendors() -> QuerySet[VendorState]:
@@ -129,6 +138,10 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
     - price: an item matches when any part of its price range falls inside the asked range
       (its lowest price is at most the ceiling, and its highest is at least the floor).
     - fabrics: compared ignoring case.
+    - discount: some size is at least this much below its MRP.
+    - colours: some size is in one of these colour families.
+    - cities: the vendor's published brand profile names one of these cities, ignoring case. A
+      scraped item has no store city, so a city filter leaves it out.
     Several values in one filter mean "any of these"; different filters all must match.
     Ordered newest first, which is only a stable default: the feed ranks by similarity.
     """
@@ -150,7 +163,93 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
         items = items.filter(vendor_id__in=filters.vendor_ids)
     if filters.source:
         items = items.filter(source=filters.source)
+    if filters.min_discount_bps:
+        items = items.filter(max_discount_bps__gte=filters.min_discount_bps)
+    if filters.colors:
+        items = items.filter(color_families__overlap=list(filters.colors))
+    if filters.cities:
+        wanted = [city.strip().lower() for city in filters.cities]
+        in_city = BrandProfile.objects.alias(city_lower=Lower("city")).filter(
+            published=True, city_lower__in=wanted
+        )
+        items = items.filter(vendor_id__in=in_city.values("vendor_id"))
     return items.order_by("-created_at", "id")
+
+
+# --- the filter screen's options ---------------------------------------------------------------
+
+MAX_MATERIALS = 50
+
+
+@dataclass(frozen=True)
+class CategoryOption:
+    slug: str
+    name: str
+    count: int
+
+
+@dataclass(frozen=True)
+class NamedCount:
+    name: str
+    count: int
+
+
+@dataclass(frozen=True)
+class StoreOption:
+    vendor_id: uuid.UUID
+    name: str
+    city: str
+
+
+@dataclass(frozen=True)
+class FilterOptions:
+    min_price_paise: int | None  # None when nothing matches
+    max_price_paise: int | None
+    categories: list[CategoryOption]
+    colors: list[str]  # colour families, in the design's order
+    materials: list[NamedCount]
+    stores: list[StoreOption]
+    cities: list[str]
+
+
+def filter_options(gender: str | None) -> FilterOptions:
+    """What the filter screen can offer for this collection: only values some product in the
+    feed (for this gender, unisex included) actually has, so no filter leads to an empty feed.
+
+    A handful of grouped queries over the feed's own set. Not cached: the screen is opened now
+    and then, and the set is the feed's indexed one; cache it if a benchmark says so.
+    """
+    items = product_list(ProductFilters(gender=gender))
+    prices = items.aggregate(low=Min("min_price_paise"), high=Max("max_price_paise"))
+    categories = [
+        CategoryOption(slug=row["category_slug"], name=row["name"], count=row["count"])
+        for row in items.values("category_slug")
+        .annotate(name=Max("category_name"), count=Count("id"))
+        .order_by("-count", "category_slug")
+    ]
+    each_family = Func(F("color_families"), function="unnest", output_field=CharField())
+    present = set(items.annotate(family=each_family).values_list("family", flat=True))
+    materials = [
+        NamedCount(name=row["name"], count=row["count"])
+        for row in items.exclude(fabric="")
+        .annotate(key=Lower("fabric"))
+        .values("key")
+        .annotate(name=Max("fabric"), count=Count("id"))
+        .order_by("-count", "key")[:MAX_MATERIALS]
+    ]
+    profiles = BrandProfile.objects.filter(
+        published=True, vendor_id__in=items.values("vendor_id")
+    ).order_by("brand_name", "vendor_id")
+    stores = [StoreOption(p.vendor_id, p.brand_name, p.city) for p in profiles]
+    return FilterOptions(
+        min_price_paise=prices["low"],
+        max_price_paise=prices["high"],
+        categories=categories,
+        colors=[family for family in COLOR_FAMILIES if family in present],
+        materials=materials,
+        stores=stores,
+        cities=sorted({store.city for store in stores if store.city}, key=str.casefold),
+    )
 
 
 # --- what Core holds of the vendor portal's aggregates (its nightly reconciliation) ------------

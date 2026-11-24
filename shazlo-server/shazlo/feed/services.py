@@ -28,6 +28,9 @@ from shazlo.users.models import User, UserProfile
 
 MAX_DWELL_MS = 3_600_000  # an hour: anything longer is a phone left on a table
 MAX_POSITION = 1000
+MIN_DISCOUNT_BPS, MAX_DISCOUNT_BPS = 100, 9900  # a discount filter is 1% to 99% off
+MAX_CITIES = 20
+MAX_CITY = 80  # BrandProfile.city holds this many characters
 
 
 class SwipeResult(enum.Enum):
@@ -239,6 +242,18 @@ def _validate_filters(filters: ProductFilters) -> None:
         )
     if filters.source not in (None, "vendor", "scraped"):
         raise ApplicationError("Unknown source", {"code": "validation_error", "field": "source"})
+    discount = filters.min_discount_bps
+    if discount is not None and not MIN_DISCOUNT_BPS <= discount <= MAX_DISCOUNT_BPS:
+        raise ApplicationError(
+            "Use a discount from 1% to 99%",
+            {"code": "validation_error", "field": "minDiscountPercent"},
+        )
+    if len(filters.cities) > MAX_CITIES or any(
+        not city.strip() or len(city) > MAX_CITY for city in filters.cities
+    ):
+        raise ApplicationError(
+            f"Name up to {MAX_CITIES} cities", {"code": "validation_error", "field": "cities"}
+        )
 
 
 def _learn(user: User, item: CatalogItem, action: str) -> None:

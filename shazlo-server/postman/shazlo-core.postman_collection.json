@@ -1825,6 +1825,46 @@
           ]
         },
         {
+          "name": "feedFilterOptions: the filter screen's choices for the Woman collection",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { feedFilterOptions(gender: WOMEN) { priceRange { minPaise maxPaise } categories { slug name count } colors materials { name count } stores { vendorId name city } cities } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Only values some product in the feed has. Pass them back in feed(input: {...}): categories, fabric, vendorIds, colors, cities, minDiscountPercent."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('options', () => pm.expect(pm.response.json().data.feedFilterOptions.categories).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "likedProducts: the Liked tab (the earlier LIKE of feed_a is on it)",
           "request": {
             "method": "POST",

@@ -6,11 +6,15 @@ only. An item reaches the feed only once it has an embedding (`feed_eligible`).
 See docs/04-database-design.md tables 8 and 9 and docs/04b-database-notes.md section 3.
 """
 
+from typing import Any
+
+from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 from django.db.models import F, Q
 from pgvector.django import HnswIndex, VectorField
 
+from shazlo.catalog.derive import color_families, max_discount_bps
 from shazlo.core.models import BaseModel
 
 EMBEDDING_DIMENSIONS = 512  # CLIP image embeddings
@@ -74,6 +78,10 @@ class CatalogItem(BaseModel):
     # The vendor-admin version that produced this copy; older publishes are ignored.
     version = models.PositiveIntegerField(default=1)
     source_updated_at = models.DateTimeField(null=True, blank=True)
+    # Worked out from `variants` on every save (catalog/derive.py), so the feed's filters read a
+    # column and an index instead of every product's JSON. Never set them by hand.
+    max_discount_bps = models.PositiveSmallIntegerField(default=0)  # biggest saving, of the MRP
+    color_families = ArrayField(models.CharField(max_length=12), default=list, blank=True)
 
     class Meta:
         constraints = [
@@ -122,10 +130,21 @@ class CatalogItem(BaseModel):
             GinIndex(
                 fields=["variants"], opclasses=["jsonb_path_ops"], name="catalog_item_variants_gin"
             ),
+            # The colour filter: "any of these families" is an array overlap.
+            GinIndex(fields=["color_families"], name="catalog_item_colors_gin"),
         ]
 
     def __str__(self) -> str:
         return self.title
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        variants = [v for v in self.variants if isinstance(v, dict)] if self.variants else []
+        self.max_discount_bps = max_discount_bps(variants)
+        self.color_families = color_families(str(v["color"]) for v in variants if v.get("color"))
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "variants" in update_fields:
+            kwargs["update_fields"] = {*update_fields, "max_discount_bps", "color_families"}
+        super().save(*args, **kwargs)
 
 
 class ProductEmbedding(models.Model):
