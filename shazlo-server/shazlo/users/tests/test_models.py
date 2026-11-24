@@ -98,6 +98,11 @@ class TestUserProfile:
         with pytest.raises(IntegrityError), transaction.atomic():
             UserProfile.objects.create(user=make_user(), rewards_balance=-1)
 
+    def test_the_database_refuses_a_birth_year_before_1900(self) -> None:
+        with pytest.raises(IntegrityError), transaction.atomic():
+            UserProfile.objects.create(user=make_user(), birth_year=1899)
+        assert UserProfile.objects.create(user=make_user(), birth_year=1900).birth_year == 1900
+
 
 @pytest.mark.django_db
 class TestAddress:

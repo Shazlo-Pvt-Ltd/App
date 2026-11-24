@@ -17,7 +17,7 @@ from shazlo.auth.session import (
     revoke_tokens_issued_before_now,
 )
 from shazlo.core.exceptions import ApplicationError
-from shazlo.users.models import User
+from shazlo.users.models import Gender, User
 from shazlo.users.services import user_anonymise, user_complete_sign_up, user_get_or_create_guest
 
 
@@ -38,6 +38,8 @@ def complete_sign_up(
     *,
     terms_version: str,
     privacy_version: str,
+    birth_year: int | None,
+    gender: Gender = Gender.UNSPECIFIED,
     first_name: str = "",
 ) -> User:
     """Turn the signed-in guest into a customer.
@@ -71,6 +73,8 @@ def complete_sign_up(
         phone=phone,
         email=email,
         first_name=first_name,
+        gender=gender,
+        birth_year=birth_year,
         terms_version=terms_version,
         privacy_version=privacy_version,
     )

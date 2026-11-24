@@ -59,6 +59,8 @@ input CompleteSignUpInput {
   termsVersion: String!
   privacyVersion: String!
   firstName: String! = ""
+  birthYear: Int = null
+  gender: UserGender! = UNSPECIFIED
 }
 
 """Date with time (isoformat)"""
@@ -93,6 +95,7 @@ type Me {
   email: String
   phone: String
   firstName: String!
+  gender: UserGender!
 }
 
 type Mutation {
@@ -222,6 +225,9 @@ type ProductImage {
 
 type PublicConfig {
   signInMethods: [SignInMethod!]!
+  termsVersion: String!
+  privacyVersion: String!
+  minAppVersion: String!
 }
 
 type Query {
@@ -274,6 +280,13 @@ input SwipeInput {
 }
 
 scalar UUID
+
+enum UserGender {
+  WOMEN
+  MEN
+  OTHER
+  UNSPECIFIED
+}
 
 type Variant {
   id: UUID!

@@ -62,6 +62,8 @@
 | `verification_required` | 422 | core | `completeSignUp` without a verified phone or email (an anonymous sign-in proves nothing) |
 | `email_not_verified` | 422 | core | `completeSignUp` with an email and password account whose email is not verified yet: send the verification email, and refresh the token once the link has been clicked |
 | `consent_required` | 422 | core | Terms or privacy version missing or too long |
+| `consent_outdated` | 422 | core | `completeSignUp` with a terms or privacy version other than the current one in `publicConfig`: show the current text and send its version |
+| `age_below_minimum` | 422 | core | `completeSignUp` with a birth year that means the person may be under 13 this year (only the year is known, so the rule takes the younger end) |
 | `forbidden` | 403 | core | Internal API: a vendor user called an admin-only command (`deliver`, `delivery`, `payment-collected`, `refund`, `resend`) |
 | `not_found` | 404 | both | Unknown id, or not yours |
 | `validation_error` | 422 | both | Bad input; `extra.fields` lists problems. The internal API also gives `extra.problems`, a list of schema problems (section 8.5) |
@@ -122,10 +124,12 @@ enum PaymentStatus { PENDING PAID FAILED REFUNDED }
 
 enum Role { GUEST CUSTOMER }
 enum DevicePlatform { ANDROID IOS WEB }
-type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: String! }   # gender and rewards arrive with their phases
+enum UserGender { WOMEN MEN OTHER UNSPECIFIED }   # the app shows OTHER as "Non-binary", UNSPECIFIED as "Prefer not to say"
+type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: String!  gender: UserGender! }   # gender picks the collection shown first; rewards arrive with their phase
 
-type PublicConfig { minAppVersion: String!  onlinePaymentsEnabled: Boolean!
-                    paymentMethods: [PaymentMethod!]!  launchCities: [String!]! }
+type PublicConfig { signInMethods: [SignInMethod!]!  termsVersion: String!  privacyVersion: String!
+                    minAppVersion: String! }   # the versions completeSignUp accepts (settings LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION, MIN_APP_VERSION)
+# [Target] paymentMethods and onlinePaymentsEnabled come with checkout attempts (B21), from the api layer, since publicConfig's auth layer cannot read the orders settings
 
 type Vendor { id: UUID!  name: String! }  # slug and logoUrl come when the catalog copy stores them
 type ProductImage { url: String!  angle: String!  position: Int! }
@@ -162,7 +166,8 @@ input FeedInput { gender: ProductGender  minPricePaise: Int  maxPricePaise: Int 
                   categories: [String!]  vendorIds: [UUID!]  source: String }   # closetId arrives with closets (Phase 4)
 input SwipeInput { productId: UUID!  action: SwipeAction!  dwellMs: Int  slateId: UUID
                    position: Int  clientEventId: UUID! }
-input CompleteSignUpInput { termsVersion: String!  privacyVersion: String!  firstName: String = "" }
+input CompleteSignUpInput { termsVersion: String!  privacyVersion: String!  firstName: String = ""
+                            birthYear: Int  gender: UserGender = UNSPECIFIED }   # birthYear is optional in the schema (backward compatible) but required by the service
 # phone and email are never sent: core takes them from the verified Firebase token
 input AddressInput { id: UUID  recipientName: String!  phone: String!  line1: String!
                      line2: String  landmark: String  city: String!  state: String!
@@ -239,7 +244,7 @@ type Mutation {
 - `feed` returns **10 products**: 7 from the user's strongest category, 3 from others; unseen, approved, with available stock (the `feed_eligible` flag), embedding present (`02`, flow C2). `explanation` is a short human-readable reason.
 - `swipeRecord` is idempotent on `clientEventId`; it never returns user vectors.
 - `startSession` is the only operation that creates users. It is idempotent and safe when two calls arrive together.
-- `completeSignUp` works only for the signed-in guest, only after a Google sign-in, or an email and password sign-in whose email is verified (or phone, if enabled), made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent.
+- `completeSignUp` works only for the signed-in guest, only after a Google sign-in, or an email and password sign-in whose email is verified (or phone, if enabled), made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent. The versions must be the current ones from `publicConfig` (`consent_outdated` otherwise). It needs a plausible birth year (1900 to this year, `validation_error` on `birthYear` otherwise) and refuses anyone who may be under 13 this year (`age_below_minimum`). It saves the gender (default `UNSPECIFIED`) and birth year on the profile; `accountDelete` clears both.
 - `accountDelete` needs a sign-in made in the last 5 minutes. The old token stops working at once, and the Firebase user is removed afterwards.
 - A missing, expired or bad token never breaks a public operation; it is only judged when a protected field uses it. `unauthenticated` carries a `reason` the app acts on: `expired` means refresh the Firebase token and retry once, anything else means sign in again.
 - `closetJoin` takes a share token (a revocable invite), not a closet id.

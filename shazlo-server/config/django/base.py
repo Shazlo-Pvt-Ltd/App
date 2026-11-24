@@ -89,6 +89,7 @@ LOGGING_CONFIG = None
 # GraphQL introspection is off unless a settings module turns it on (local and test only).
 GRAPHQL_INTROSPECTION = False
 
+from config.settings.accounts import *  # noqa: E402
 from config.settings.celery import *  # noqa: E402
 from config.settings.cors import *  # noqa: E402
 from config.settings.firebase import *  # noqa: E402
