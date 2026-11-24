@@ -1,8 +1,9 @@
-"""Feed operations: feed, swipeRecord, swipeEventsRecord (a result per swipe, for the app's
-queue) and swipeRecordBatch (kept for older clients)."""
+"""Feed operations: feed, likedProducts, likeRemove, swipeRecord, swipeEventsRecord (a result per
+swipe, for the app's queue) and swipeRecordBatch (kept for older clients)."""
 
 import enum
 import uuid
+from datetime import datetime
 
 import strawberry
 from asgiref.sync import sync_to_async
@@ -16,11 +17,13 @@ from shazlo.catalog.selectors import ProductFilters
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.rate_limit import Rule
 from shazlo.feed.models import SwipeEvent
+from shazlo.feed.selectors import liked_products
 from shazlo.feed.services import (
     SwipeData,
     SwipeOutcome,
     SwipeResult,
     feed_get,
+    like_remove,
     swipe_record,
     swipes_record,
 )
@@ -141,6 +144,22 @@ def _feed(user: User, input: FeedInput) -> FeedBatch:  # noqa: A002
 
 
 @strawberry.type
+class LikedProduct:
+    product: Product
+    liked_at: datetime
+    cursor: str  # pass the last one back as `cursor` for the next page
+
+
+def _liked(user: User, cursor: str | None, limit: int | None) -> list[LikedProduct]:
+    return [
+        LikedProduct(
+            product=Product.from_item(like.product), liked_at=like.liked_at, cursor=like.cursor
+        )
+        for like in liked_products(user, cursor=cursor, limit=limit)
+    ]
+
+
+@strawberry.type
 class FeedQuery:
     # Guests get a feed too: it is the first thing a new person sees.
     @strawberry.field(permission_classes=[IsAuthenticated])
@@ -149,6 +168,17 @@ class FeedQuery:
         user = await current_user(info)
         await enforce_per_uid(FEED_PER_USER, str(user.pk))
         return await sync_to_async(_feed)(user, input)
+
+    # Guests like products too, so they have a Liked list.
+    @strawberry.field(permission_classes=[IsAuthenticated])
+    async def liked_products(
+        self, info: Info, cursor: str | None = None, limit: int | None = None
+    ) -> list[LikedProduct]:
+        """The Liked tab: what the person liked and has not taken back, newest first (20 a page,
+        50 at most). Only Core's recorded likes count; a swipe still in the app's queue is not
+        here yet. Sold-out products stay, with their sizes sold out."""
+        user = await current_user(info)
+        return await sync_to_async(_liked)(user, cursor, limit)
 
 
 def _data(swipe: SwipeInput) -> SwipeData:
@@ -188,6 +218,15 @@ class FeedMutation:
         for _ in inputs:  # every swipe counts against the limit, however it arrives
             await enforce_per_uid(SWIPE_PER_USER, str(user.pk))
         await sync_to_async(_record_all)(user, [_data(i) for i in inputs])
+        return True
+
+    @strawberry.mutation(permission_classes=[IsAuthenticated])
+    async def like_remove(self, info: Info, product_id: uuid.UUID) -> bool:
+        """Take a product off the Liked list (the cross on a liked item). Safe to repeat: true
+        whether or not it was on the list."""
+        user = await current_user(info)
+        await enforce_per_uid(SWIPE_PER_USER, str(user.pk))
+        await sync_to_async(like_remove)(user, product_id)
         return True
 
     @strawberry.mutation(permission_classes=[IsAuthenticated])

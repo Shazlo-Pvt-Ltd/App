@@ -1,5 +1,5 @@
-"""Feed: swipe_record and swipes_record (the writes) and feed_get (the slate shown to the
-person)."""
+"""Feed: swipe_record, swipes_record and like_remove (the writes) and feed_get (the slate shown
+to the person)."""
 
 import enum
 import random
@@ -116,6 +116,29 @@ def swipe_record(user: User, data: SwipeData) -> SwipeResult:
         profile.save(update_fields=["total_swipes", "total_likes", "updated_at"])
         _learn(user, item, data.action)
     return SwipeResult.RECORDED
+
+
+def like_remove(user: User, product_id: uuid.UUID) -> None:
+    """Take a product off the person's Liked list. Safe to repeat.
+
+    Swipe history is append-only, so this records an UNLIKE after the like instead of deleting
+    it; the Liked list follows each person's latest action per product. Nothing is recorded when
+    the latest action is not a like (already removed, never liked, or a product that is gone).
+    Taste is left alone: taking something off a list is not the same as disliking it.
+    """
+    with transaction.atomic():
+        # The same lock as swipe_record, so a like and its removal cannot pass each other.
+        UserProfile.objects.select_for_update().get(user=user)
+        latest = (
+            SwipeEvent.objects.filter(user=user, product_id=product_id)
+            .order_by("-pk")
+            .values_list("action", flat=True)
+            .first()
+        )
+        if latest == SwipeEvent.Action.LIKE:
+            SwipeEvent.objects.create(
+                user=user, product_id=product_id, action=SwipeEvent.Action.UNLIKE
+            )
 
 
 @dataclass(frozen=True)

@@ -63,6 +63,12 @@ def _sellable() -> QuerySet[CatalogItem]:
     )
 
 
+def products_visible() -> QuerySet[CatalogItem]:
+    """Every product a shopper may see: approved, of a vendor that may sell. Sold-out products
+    are included (a product page or a list shows them with their sizes sold out)."""
+    return _sellable()
+
+
 def product_get(product_id: uuid.UUID) -> CatalogItem | None:
     """One approved item of an approved vendor, or None. A hidden item, or one whose vendor is
     blocked, looks exactly like one that does not exist."""

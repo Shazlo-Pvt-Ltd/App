@@ -89,6 +89,12 @@ input FeedInput {
   source: String = null
 }
 
+type LikedProduct {
+  product: Product!
+  likedAt: DateTime!
+  cursor: String!
+}
+
 type Me {
   id: UUID!
   role: Role!
@@ -108,6 +114,7 @@ type Mutation {
   deviceUnregister(pushToken: String!): Boolean!
   swipeRecord(input: SwipeInput!): Boolean!
   swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!
+  likeRemove(productId: UUID!): Boolean!
   swipeEventsRecord(inputs: [SwipeInput!]!): SwipeBatchResult!
   closetCreate(name: String!): Closet!
   closetAddItem(closetIds: [UUID!]!, productId: UUID!): [Closet!]!
@@ -239,6 +246,7 @@ type Query {
   addresses: [Address!]!
   product(id: UUID!): Product
   feed(input: FeedInput!): FeedBatch!
+  likedProducts(cursor: String = null, limit: Int = null): [LikedProduct!]!
   closets: [Closet!]!
   closet(id: UUID!): Closet
   cart: Cart!

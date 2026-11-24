@@ -1825,6 +1825,86 @@
           ]
         },
         {
+          "name": "likedProducts: the Liked tab (the earlier LIKE of feed_a is on it)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { likedProducts(limit: 20) { cursor likedAt product { id title variants { size inStock } } } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Products whose latest action by you is a like, newest first. Pass the last cursor back as `cursor` for the next page."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('a list', () => pm.expect(pm.response.json().data.likedProducts).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "likeRemove: take feed_a off the Liked tab (safe to repeat)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($id: UUID!) { likeRemove(productId: $id) }",
+                "variables": "{\n  \"id\": \"{{feed_a}}\"\n}"
+              }
+            },
+            "description": "Records an unlike after the like; true whether or not it was liked."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('done', () => pm.expect(pm.response.json().data.likeRemove).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "feed: after liking kurtas, kurtas come first",
           "request": {
             "method": "POST",
