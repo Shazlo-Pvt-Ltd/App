@@ -1,0 +1,10 @@
+# Reseed the test API, then start the app as if it was just installed.
+appId: com.shazlo.mobile
+---
+- runScript: ../scripts/reseed.js
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    permissions:
+      # Android asks at launch; a denied permission shows an alert over the app.
+      notifications: allow

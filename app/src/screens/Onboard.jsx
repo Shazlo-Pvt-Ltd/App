@@ -204,6 +204,7 @@ const OnboardScreen = () => {
               </View>
 
       <TouchableOpacity
+        testID="continue-as-guest"
         style={styles.buttonContainer}
         onPress={quicksignup}
         disabled={loading}

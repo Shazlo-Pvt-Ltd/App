@@ -1,0 +1,35 @@
+# The legacy API with seed data on http://localhost:8000, for running the app's Maestro
+# flows on your own machine (app/docs/device-testing.md):
+#
+#   docker compose -f backend/backend/devicetest/compose.yaml up --build
+#
+# Order emails are written to backend/backend/devicetest/emails/ instead of being sent.
+name: shazlo-devicetest
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: shazlo_devicetest
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shazlo_devicetest"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: ..
+      dockerfile: devicetest/Dockerfile
+    environment:
+      DB_HOST: db
+      DEVICE_TEST_EMAIL_DIR: /emails
+    volumes:
+      - ./emails:/emails
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy

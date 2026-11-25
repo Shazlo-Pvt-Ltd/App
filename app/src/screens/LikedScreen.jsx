@@ -148,7 +148,7 @@ const dispatch=useDispatch();
     getCart()
   }, [page])
   const renderItem = ({ item }) => (
-    <View style={styles.card}>
+    <View testID="liked-card" style={styles.card}>
       <TouchableWithoutFeedback onPress={()=>{setshowprod(item); }}>
       <Image source={{ uri: `${API_BASE_URL}/v1/items/getimage?url=${encodeURIComponent(item.image_url)}` }} style={styles.image} />
       </TouchableWithoutFeedback>
@@ -156,7 +156,7 @@ const dispatch=useDispatch();
         <Text style={styles.title}>
           {item.store}
         </Text>
-        <Text style={styles.brand}>{item.title.split('-')[0].length > 16
+        <Text testID="liked-card-title" style={styles.brand}>{item.title.split('-')[0].length > 16
           ? item.title.split('-')[0].slice(0, 16) + '...'
           : item.title.split('-')[0]}</Text>
         <Text style={styles.price}>{item.price}</Text>
@@ -164,6 +164,7 @@ const dispatch=useDispatch();
         {/* Closet and Bag both record an action the recommendations count. */}
         <View style={styles.actionRow}>
           <TouchableOpacity
+            testID="liked-closet"
             accessibilityRole="button"
             accessibilityLabel="Save to closet"
             style={styles.roundButton}
@@ -172,6 +173,7 @@ const dispatch=useDispatch();
             <Image source={require('../assets/images/bookmark.png')} style={styles.roundIcon} />
           </TouchableOpacity>
           <TouchableOpacity
+            testID="liked-bag"
             accessibilityRole="button"
             accessibilityLabel="Add to bag"
             style={[styles.roundButton, addedItemId === item.item_id && styles.roundButtonDone]}
@@ -181,7 +183,7 @@ const dispatch=useDispatch();
             {addingItemId === item.item_id ? (
               <ActivityIndicator color="black" size="small" />
             ) : addedItemId === item.item_id ? (
-              <Text style={styles.doneText}>✓</Text>
+              <Text testID="liked-bag-done" style={styles.doneText}>✓</Text>
             ) : (
               <Image source={require('../assets/images/add-to-bag.png')} style={styles.roundIcon} />
             )}
@@ -189,6 +191,7 @@ const dispatch=useDispatch();
         </View>
 
         <TouchableOpacity
+          testID="liked-remove"
           accessibilityRole="button"
           accessibilityLabel="Remove from liked"
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -258,7 +261,7 @@ const dispatch=useDispatch();
       { !loading && likedItems.length === 0 && (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', marginBottom: 300 }}>
           <Image source={require('../assets/images/heart.png')} style={{ width: 80, height: 80, marginBottom: 20, tintColor: '#bbb' }} />
-          <Text style={{ fontSize: 18, color: 'black', marginBottom: 8 }}>Nothing liked yet!</Text>
+          <Text testID="liked-empty" style={{ fontSize: 18, color: 'black', marginBottom: 8 }}>Nothing liked yet!</Text>
           <Text style={{ fontSize: 15, color: '#888', textAlign: 'center' }}>Swipe right on anything you love and it will wait for you here.</Text>
         </View>
       )}

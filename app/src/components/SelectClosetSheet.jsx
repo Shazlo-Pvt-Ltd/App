@@ -188,7 +188,7 @@ const SelectClosetSheet = forwardRef(
        <View style={styles.item}>
   <Text style={styles.itemText}>{item.name}</Text>
 
-  <TouchableOpacity onPress={() => toggleSelect(item.closet_id)}>
+  <TouchableOpacity testID="closet-sheet-toggle" onPress={() => toggleSelect(item.closet_id)}>
     <View
       style={[
         styles.iconButton,
@@ -234,9 +234,9 @@ const SelectClosetSheet = forwardRef(
               },
             ]}
           >
-            <Text style={styles.title}>Adding to Closet</Text>
+            <Text testID="closet-sheet-title" style={styles.title}>Adding to Closet</Text>
             <TouchableWithoutFeedback onPress={close}>
-              <Text style={[{ fontSize: 20 }]}>✕</Text>
+              <Text testID="closet-sheet-close" style={[{ fontSize: 20 }]}>✕</Text>
             </TouchableWithoutFeedback>
           </View>
 
@@ -255,6 +255,7 @@ const SelectClosetSheet = forwardRef(
           {creatingNew ? (
             <View style={styles.newClosetContainer}>
               <TextInput
+                testID="closet-sheet-name"
                 placeholder="Enter closet name"
                 placeholderTextColor="#888"
                 value={newClosetName}
@@ -262,6 +263,7 @@ const SelectClosetSheet = forwardRef(
                 style={styles.newClosetInput}
               />
               <TouchableOpacity
+                testID="closet-sheet-create-confirm"
                 onPress={handleCreateCloset}
                 style={styles.tickButton}
                 disabled={loadingnewcloset}
@@ -275,7 +277,7 @@ const SelectClosetSheet = forwardRef(
             </View>
           ) : (
             <TouchableWithoutFeedback onPress={() => setCreatingNew(true)}>
-              <View style={styles.createButton}>
+              <View testID="closet-sheet-create" style={styles.createButton}>
                 <Text style={styles.createText}>Create New Closet</Text>
                 <View
                   style={{
@@ -344,6 +346,7 @@ const SelectClosetSheet = forwardRef(
     </Text>
 
     <TouchableOpacity
+      testID="closet-sheet-join"
       activeOpacity={0.9}
       onPress={() => handleScreenChange('Profile')}
       style={{

@@ -1,0 +1,7 @@
+# Build context is backend/backend (see compose.yaml).
+.env
+env/
+**/__pycache__/
+**/*.pyc
+devicetest/emails/
+staticfiles/

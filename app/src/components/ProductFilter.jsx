@@ -174,7 +174,7 @@ export default function ProductFilterDialog({
           ]}
         />
 
-        <Animated.View style={[styles.dialog, dialogAnimatedStyle]}>
+        <Animated.View testID="filter-dialog-product" style={[styles.dialog, dialogAnimatedStyle]}>
           <DialogCloseButton onClose={onClose} />
           <Text style={styles.title}>Select Product Types</Text>
 

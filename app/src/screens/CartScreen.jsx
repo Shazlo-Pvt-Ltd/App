@@ -273,7 +273,7 @@ const CartScreen = ({closets, setClosets}) => {
   const buttonDisabled = busy || (step === 'cart' && !isGuest && missingSizes > 0);
 
   const renderItem = ({ item }) => (
-    <View style={styles.card}>
+    <View testID="bag-item" style={styles.card}>
       <TouchableWithoutFeedback onPress={() => { setshowprod(item); }}>
         <Image
           source={{ uri: `${API_BASE_URL}/v1/items/getimage?url=${encodeURIComponent(item.image_url)}` }}
@@ -282,7 +282,7 @@ const CartScreen = ({closets, setClosets}) => {
       </TouchableWithoutFeedback>
       <View style={styles.info}>
         <Text style={styles.title}>{item.store}</Text>
-        <Text style={styles.brand}>
+        <Text testID="bag-item-title" style={styles.brand}>
           {item.title.split('-')[0].length > 16
             ? item.title.split('-')[0].slice(0, 16) + '...'
             : item.title.split('-')[0]}
@@ -291,13 +291,14 @@ const CartScreen = ({closets, setClosets}) => {
           {item.price}
           {(item.quantity || 1) > 1 ? `  × ${item.quantity}` : ''}
         </Text>
-        <Text style={[styles.sizeLabel, !item.size && styles.sizeMissing]}>
+        <Text testID="bag-item-size" style={[styles.sizeLabel, !item.size && styles.sizeMissing]}>
           {item.size ? `Size: ${item.size}` : 'Size: not selected'}
         </Text>
         <View style={styles.sizeRow}>
           {(item.sizes || []).map((size) => (
             <TouchableOpacity
               key={size}
+              testID={`bag-size-${size}`}
               accessibilityRole="button"
               accessibilityState={{ selected: item.size === size }}
               onPress={() => pickSize(item.item_id, size)}
@@ -314,6 +315,7 @@ const CartScreen = ({closets, setClosets}) => {
         />
 
         <TouchableOpacity
+          testID="bag-remove"
           accessibilityLabel="Remove from bag"
           onPress={() => removeItem(item.item_id)}
           style={styles.trashBtn}
@@ -330,7 +332,7 @@ const CartScreen = ({closets, setClosets}) => {
   const renderAddressStep = () => (
     <ScrollView style={styles.addressForm} keyboardShouldPersistTaps="handled">
       <View style={styles.rowBetween}>
-        <Text style={styles.inputLabel}>{!addingnewadd ? 'Deliver to' : 'Add Address'}</Text>
+        <Text testID="address-form-title" style={styles.inputLabel}>{!addingnewadd ? 'Deliver to' : 'Add Address'}</Text>
         {addresses.length > 0 && (
           <TouchableWithoutFeedback onPress={() => { setaddingnewadd(!addingnewadd); setSelectedAddress(null); }}>
             <View style={styles.addressButton}>
@@ -342,6 +344,7 @@ const CartScreen = ({closets, setClosets}) => {
       {addingnewadd ? (
         <>
           <TextInput
+            testID="address-line"
             style={styles.inputBox}
             placeholder="e.g. Flat no, Street, Area"
             placeholderTextColor="grey"
@@ -350,6 +353,7 @@ const CartScreen = ({closets, setClosets}) => {
           />
           <Text style={styles.inputLabel}>Landmark</Text>
           <TextInput
+            testID="address-landmark"
             style={styles.inputBox}
             placeholder="e.g. Near Iscon Mall"
             placeholderTextColor="grey"
@@ -358,6 +362,7 @@ const CartScreen = ({closets, setClosets}) => {
           />
           <Text style={styles.inputLabel}>City</Text>
           <TextInput
+            testID="address-city"
             style={styles.inputBox}
             placeholder="e.g. Ahmedabad"
             placeholderTextColor="grey"
@@ -366,6 +371,7 @@ const CartScreen = ({closets, setClosets}) => {
           />
           <Text style={styles.inputLabel}>State</Text>
           <TextInput
+            testID="address-state"
             style={styles.inputBox}
             placeholder="e.g. Gujarat"
             placeholderTextColor="grey"
@@ -374,6 +380,7 @@ const CartScreen = ({closets, setClosets}) => {
           />
           <Text style={styles.inputLabel}>Pincode</Text>
           <TextInput
+            testID="address-pincode"
             style={styles.inputBox}
             placeholder="e.g. 380015"
             placeholderTextColor="grey"
@@ -394,6 +401,7 @@ const CartScreen = ({closets, setClosets}) => {
       )}
       <Text style={styles.inputLabel}>Phone number</Text>
       <TextInput
+        testID="address-phone"
         style={styles.inputBox}
         placeholder="The brand calls this to confirm"
         placeholderTextColor="grey"
@@ -444,7 +452,7 @@ const CartScreen = ({closets, setClosets}) => {
 
   const renderPlacedStep = () => (
     <ScrollView style={styles.addressForm}>
-      <Text style={styles.placedTitle}>Your order is placed!</Text>
+      <Text testID="order-placed" style={styles.placedTitle}>Your order is placed!</Text>
       <Text style={styles.reviewText}>
         Pay {rupees(placedOrder?.total_amount || 0)} in cash when it arrives. The brand will call you to confirm.
       </Text>
@@ -484,11 +492,11 @@ const CartScreen = ({closets, setClosets}) => {
     <SafeAreaView style={styles.container}>
       <View style={styles.headerRow}>
         {step !== 'cart' && step !== 'placed' && (
-          <TouchableOpacity accessibilityLabel="Back" onPress={goBack} style={styles.backBtn}>
+          <TouchableOpacity testID="bag-back" accessibilityLabel="Back" onPress={goBack} style={styles.backBtn}>
             <Text style={styles.backText}>‹ Back</Text>
           </TouchableOpacity>
         )}
-        <Text style={styles.header}>
+        <Text testID="bag-header" style={styles.header}>
           {step === 'address' ? 'Delivery' : step === 'review' ? 'Review order' : 'My Bag'}
         </Text>
       </View>
@@ -509,7 +517,7 @@ const CartScreen = ({closets, setClosets}) => {
       ) : step === 'cart' && cartItems.length === 0 ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', marginBottom: 300 }}>
           <Image source={require('../assets/images/shopping-bag.png')} style={{ width: 150, height: 150, marginBottom: 20 }} />
-          <Text style={{ fontSize: 18, color: 'black', marginBottom: 8 }}>Empty Bag Alert!</Text>
+          <Text testID="bag-empty" style={{ fontSize: 18, color: 'black', marginBottom: 8 }}>Empty Bag Alert!</Text>
           <Text style={{ fontSize: 15, color: '#888' }}>Swipe up on anything you want to buy</Text>
         </View>
       ) : (
@@ -524,8 +532,8 @@ const CartScreen = ({closets, setClosets}) => {
               <Text style={styles.subtotalValue}>{rupees(total)}</Text>
             </View>
           )}
-          {!!errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
-          <TouchableWithoutFeedback disabled={buttonDisabled} onPress={handleCheckout}>
+          {!!errorMsg && <Text testID="bag-error" style={styles.errorText}>{errorMsg}</Text>}
+          <TouchableWithoutFeedback testID="bag-checkout" disabled={buttonDisabled} onPress={handleCheckout}>
             <View style={[styles.checkoutButton, buttonDisabled && styles.checkoutButtonDisabled]}>
               {busy ? (
                 <ActivityIndicator size="small" color="white" />

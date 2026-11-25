@@ -18,3 +18,7 @@ Thumbs.db
 
 # Throwaway Firebase test page: it holds the project's web API key, never commit it
 scripts/firebase-spike/
+
+# Device tests (app/docs/device-testing.md): order emails the test API writes, CI output
+backend/backend/devicetest/emails/
+e2e-output/
