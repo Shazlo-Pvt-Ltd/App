@@ -3,5 +3,13 @@
 {$DOMAIN} {
 	tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin-key.pem
 	encode zstd gzip
+
+	# The internal API (/internal/v1, signed calls between Core and vendor-admin) is for the Docker
+	# network only: vendor-admin calls web:8000 directly, never this public address. Answering 404
+	# here, before anything is proxied, means the signature check is never the only thing standing
+	# between the internet and these routes. `path` is case-insensitive and sees the decoded path.
+	@internal path /internal /internal/*
+	respond @internal 404
+
 	reverse_proxy web:8000
 }

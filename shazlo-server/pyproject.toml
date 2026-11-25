@@ -43,6 +43,7 @@ dev = [
     "factory-boy",
     "pre-commit",
     "import-linter>=2.16",
+    "jsonschema>=4.26.0",
 ]
 
 [tool.uv]
@@ -101,5 +102,6 @@ source_modules = [
     "shazlo.orders.pricing",
     "shazlo.orders.stock",
     "shazlo.orders.numbers",
+    "shazlo.core.signing",
 ]
 forbidden_modules = ["django", "strawberry", "strawberry_django", "redis", "celery", "ninja"]

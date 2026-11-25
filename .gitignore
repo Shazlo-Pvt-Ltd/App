@@ -22,3 +22,5 @@ scripts/firebase-spike/
 # Device tests (app/docs/device-testing.md): order emails the test API writes, CI output
 backend/backend/devicetest/emails/
 e2e-output/
+# Django collectstatic output for the legacy API (backend/backend/DEPLOY.md)
+backend/backend/staticfiles/

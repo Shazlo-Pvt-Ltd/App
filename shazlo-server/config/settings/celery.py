@@ -52,6 +52,12 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 300.0,
         "options": {"expires": 300.0},
     },
+    # Idempotency keys older than a week can never be replayed usefully: forget them.
+    "purge-old-idempotency-keys": {
+        "task": "shazlo.api.tasks.purge_old_idempotency_keys",
+        "schedule": 86400.0,
+        "options": {"expires": 86400.0},
+    },
     # Order timers (shazlo/orders/timers.py). The unpaid-online window is 15 minutes, so that
     # one runs every minute; the others work in hours and run every ten.
     "remind-vendors-of-unconfirmed-orders": {
