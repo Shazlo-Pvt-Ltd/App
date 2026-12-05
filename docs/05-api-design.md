@@ -128,7 +128,7 @@ enum UserGender { WOMEN MEN OTHER UNSPECIFIED }   # the app shows OTHER as "Non-
 type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: String!  gender: UserGender! }   # gender picks the collection shown first; rewards arrive with their phase
 
 type PublicConfig { signInMethods: [SignInMethod!]!  termsVersion: String!  privacyVersion: String!
-                    minAppVersion: String! }   # the versions completeSignUp accepts (settings LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION, MIN_APP_VERSION)
+                    minAppVersion: String!  webBaseUrl: String! }   # the versions completeSignUp accepts (settings LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION, MIN_APP_VERSION); webBaseUrl is PUBLIC_WEB_BASE_URL, the website share links open
 # [Target] paymentMethods and onlinePaymentsEnabled come with checkout attempts (B21), from the api layer, since publicConfig's auth layer cannot read the orders settings
 
 type Vendor { id: UUID!  name: String! }  # slug and logoUrl come when the catalog copy stores them
@@ -139,7 +139,10 @@ type SizeChart { sizeGroup: String!  unit: String!  columns: [String!]!  rows: [
 type Product { id: UUID!  title: String!  description: String  vendor: Vendor  fabric: String
                gender: String!  images: [ProductImage!]!  variants: [Variant!]!
                minPricePaise: Int!  brandName: String  returnable: Boolean!  returnWindowDays: Int
-               buyable: Boolean!  externalUrl: String }
+               buyable: Boolean!  externalUrl: String  shareUrl: String! }
+# shareUrl (B30): {webBaseUrl}/p/{slug}--{id}. The slug is the title in plain ASCII (accents dropped, other scripts
+# give "product"); it never contains "--", so the website takes the id from after the last "--" and calls the
+# product preview below. A closet invite link is {webBaseUrl}/c/{token}, built by the app from closetInvite's token.
 
 type FeedBatch { slateId: UUID!  products: [Product!]!  category: String  explanation: String }
 
@@ -306,7 +309,7 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
 | --- | --- | --- | --- | --- | --- |
 | `POST /api/v1/public/vendor-applications` | vendor-admin | Website vendor application (replaces the Google Form and the legacy Node service) | `brand_name`, `owner_name`, `phone`, `email`, `city`, `instagram_or_website`, `product_types[]`, `price_min_paise`, `price_max_paise`, `about`, a spam-check token | `201 {id, status: "applied"}` | `validation_error`, `rate_limited`; a duplicate application returns the existing id |
 | `GET /v1/public/closet-invites/{token}` (MVP: `GET /v1/public/closets/{id}`) | core | Preview for the closet landing page | none | `{closet_name, item_count, previews[] (3 or 4 images)}` | `not_found` (also when revoked or expired); 429 with `Retry-After` over 60 a minute per address (shared with `closetInvitePreview`) |
-| `GET /v1/public/products/{id}` | core | Preview for the product landing page; approved items only; reads the catalog copy | none | `{title, vendor_name, price_paise, image_url}` | `not_found` |
+| `GET /v1/public/products/{id}` | core | Preview for the product landing page (the id from `shareUrl`); approved items only; reads the catalog copy | none | `{title, vendor_name, price_paise, image_url}` | `not_found`; 429 with `Retry-After` over 60 a minute per address |
 | `GET /v1/public/config` | core | Minimum app version, launch cities, `online_payments_enabled`, `payment_methods`, feature flags | none | `{min_app_version, serviceable_pincodes_hint, online_payments_enabled, payment_methods[], flags}` | none |
 | `GET /v1/serviceability?pincode=` | core | Is delivery available (launch pincode list) | `pincode` | `{serviceable}` | none |
 | `POST /v1/public/contact` | core | Website contact form | `name`, `email`, `message` | `202` | `rate_limited` |

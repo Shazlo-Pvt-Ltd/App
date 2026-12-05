@@ -293,6 +293,7 @@ type Product {
   returnWindowDays: Int!
   buyable: Boolean!
   externalUrl: String
+  shareUrl: String!
   sizeChart: SizeChart
 }
 
@@ -313,6 +314,7 @@ type PublicConfig {
   termsVersion: String!
   privacyVersion: String!
   minAppVersion: String!
+  webBaseUrl: String!
 }
 
 type Query {

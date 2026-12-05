@@ -74,6 +74,9 @@ class PublicConfig:
     privacy_version: str
     # Older apps must update before continuing.
     min_app_version: str
+    # The website share links open. Products come with their own `shareUrl`; a closet invite
+    # link is this followed by /c/ and the token closetInvite returns.
+    web_base_url: str
 
 
 @strawberry.type
@@ -89,6 +92,7 @@ class AuthQuery:
             terms_version=settings.LEGAL_TERMS_VERSION,
             privacy_version=settings.LEGAL_PRIVACY_VERSION,
             min_app_version=settings.MIN_APP_VERSION,
+            web_base_url=settings.PUBLIC_WEB_BASE_URL,
         )
 
     @strawberry.field(permission_classes=[IsAuthenticated])
