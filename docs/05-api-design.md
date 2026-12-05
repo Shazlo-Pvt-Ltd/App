@@ -150,7 +150,9 @@ type CartLine { id: UUID!  variant: Variant!  product: Product!  quantity: Int! 
 type Cart { lines: [CartLine!]!  subtotalPaise: Int! }
 
 type Address { id: UUID!  recipientName: String!  phone: String!  line1: String!  line2: String
-               landmark: String  city: String!  state: String!  pincode: String!  isDefault: Boolean! }
+               landmark: String  city: String!  state: String!  pincode: String!  isDefault: Boolean!
+               label: AddressLabel! }   # the tag on the address card
+enum AddressLabel { HOME WORK OTHER }   # a new address is OTHER unless one is chosen
 
 type OrderItem { id: UUID!  title: String!  size: String  color: String  imageUrl: String
                  unitPricePaise: Int!  quantity: Int! }   # id is what returnRequest takes
@@ -177,7 +179,7 @@ input CompleteSignUpInput { termsVersion: String!  privacyVersion: String!  firs
 # phone and email are never sent: core takes them from the verified Firebase token
 input AddressInput { id: UUID  recipientName: String!  phone: String!  line1: String!
                      line2: String  landmark: String  city: String!  state: String!
-                     pincode: String!  isDefault: Boolean }
+                     pincode: String!  isDefault: Boolean  label: AddressLabel }   # isDefault and label: leave out to keep the current value
 input OrderPlaceInput { addressId: UUID!  paymentMethod: PaymentMethod!  note: String }
 
 type Query {

@@ -127,6 +127,11 @@ class ServiceablePincode(BaseModel):
 
 
 class Address(BaseModel):
+    class Label(models.TextChoices):
+        HOME = "home"
+        WORK = "work"
+        OTHER = "other"
+
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="addresses")
     recipient_name = models.CharField(max_length=120)
     phone = models.CharField(max_length=16)
@@ -137,6 +142,8 @@ class Address(BaseModel):
     state = models.CharField(max_length=80)
     pincode = models.CharField(max_length=6)
     is_default = models.BooleanField(default=False)
+    # The tag on the address card (the design's "Home" and "Work").
+    label = models.CharField(max_length=5, choices=Label, default=Label.OTHER)
 
     class Meta:
         constraints = [
