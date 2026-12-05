@@ -38,7 +38,7 @@ def _closets() -> QuerySet[Closet]:
         Prefetch(
             "closet_items",
             queryset=ClosetItem.objects.filter(product__status=CatalogItem.Status.APPROVED)
-            .select_related("product")
+            .select_related("product", "added_by")
             .order_by("-added_at", "id"),
         ),
     )
@@ -84,6 +84,10 @@ class ClosetPreview:
     name: str
     item_count: int
     image_urls: list[str]
+    # For "Asha invited you": None when the inviter gave no name or has deleted their account.
+    inviter_first_name: str | None
+    member_count: int
+    role: str  # the role joining gives: ClosetMember.Role.EDITOR or VIEWER
 
 
 def invite_is_usable(invite: ClosetInvite) -> bool:
@@ -98,7 +102,9 @@ def closet_preview(token: str) -> ClosetPreview | None:
     """What a shared closet link shows before the app is installed. A revoked, expired, used-up
     or unknown token all look the same: None."""
     invite = (
-        ClosetInvite.objects.select_related("closet").filter(token_hash=token_hash(token)).first()
+        ClosetInvite.objects.select_related("closet", "created_by")
+        .filter(token_hash=token_hash(token))
+        .first()
     )
     if invite is None or not invite_is_usable(invite):
         return None
@@ -114,4 +120,16 @@ def closet_preview(token: str) -> ClosetPreview | None:
             urls.append(images[0].url)
         if len(urls) == PREVIEW_IMAGES:
             break
-    return ClosetPreview(name=invite.closet.name, item_count=len(items), image_urls=urls)
+    inviter = invite.created_by
+    return ClosetPreview(
+        name=invite.closet.name,
+        item_count=len(items),
+        image_urls=urls,
+        # Account deletion blanks the name, so a deleted inviter is shown as no one, like one
+        # who never gave a name.
+        inviter_first_name=(inviter.first_name or None) if inviter else None,
+        member_count=ClosetMember.objects.filter(
+            closet=invite.closet, user__deleted_at__isnull=True
+        ).count(),
+        role=invite.role,
+    )

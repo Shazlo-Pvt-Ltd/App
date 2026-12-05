@@ -1,7 +1,8 @@
 """Closets: named, shareable collections of products.
 
-See docs/04-database-design.md tables 14 to 17. A closet has members (an owner and editors)
-who all see and change the same items. People join through an invite token, never by closet id.
+See docs/04-database-design.md tables 14 to 17. A closet has members: an owner and editors,
+who all see and change the same items, and viewers, who only see them. People join through an
+invite token, never by closet id.
 """
 
 from django.conf import settings
@@ -27,6 +28,7 @@ class ClosetMember(models.Model):
     class Role(models.TextChoices):
         OWNER = "owner"
         EDITOR = "editor"
+        VIEWER = "viewer"  # sees the closet and can buy from it, but cannot change it
 
     closet = models.ForeignKey(Closet, on_delete=models.CASCADE, related_name="memberships")
     user = models.ForeignKey(
@@ -80,11 +82,19 @@ class ClosetInvite(models.Model):
     max_uses = models.PositiveSmallIntegerField()
     uses = models.PositiveSmallIntegerField(default=0)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    # The role the link gives: editor or viewer, never owner.
+    role = models.CharField(
+        max_length=10, choices=ClosetMember.Role, default=ClosetMember.Role.EDITOR
+    )
 
     class Meta:
         constraints = [
             models.CheckConstraint(
                 condition=Q(uses__lte=models.F("max_uses")), name="closet_invite_uses_within_max"
+            ),
+            models.CheckConstraint(
+                condition=Q(role__in=[ClosetMember.Role.EDITOR, ClosetMember.Role.VIEWER]),
+                name="closet_invite_role_not_owner",
             ),
         ]
         indexes = [models.Index(fields=["closet"], name="closet_invite_closet_idx")]

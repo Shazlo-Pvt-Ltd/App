@@ -2705,6 +2705,50 @@
           ]
         },
         {
+          "name": "closetInvitePreview in GraphQL (no sign-in)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($t: String!) { closetInvitePreview(token: $t) { closetName itemCount inviterFirstName memberCount role } }",
+                "variables": "{\n  \"t\": \"{{invite_token}}\"\n}"
+              }
+            },
+            "description": "What the app shows for an invite link before joining: who invited you and as what."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const p = pm.response.json().data.closetInvitePreview;",
+                  "pm.test('the closet and an edit invite', () => { pm.expect(p.closetName).to.eql('Wedding'); pm.expect(p.role).to.eql('EDITOR'); pm.expect(p.memberCount).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "closetJoin as B with a wrong token (not_found)",
           "request": {
             "method": "POST",
