@@ -1,3 +1,4 @@
+import io
 import json
 import logging
 from datetime import UTC, datetime, timedelta
@@ -10,6 +11,7 @@ from django.core.management.base import CommandError
 
 from shazlo.auth import deletion
 from shazlo.auth.deletion import (
+    enqueue_firebase_deletion,
     finish_firebase_deletion,
     pending_deletion_ids,
     sweep_pending_deletions,
@@ -74,6 +76,18 @@ def test_without_a_configured_admin_the_deletion_stays_pending(
     assert "not configured" in caplog.text
 
 
+def test_the_production_log_names_the_user_whose_deletion_is_left_pending(
+    monkeypatch: pytest.MonkeyPatch, production_log: io.StringIO
+) -> None:
+    monkeypatch.setattr(deletion, "get_identity_admin", lambda: None)
+    user = pending("uid-1")
+    finish_firebase_deletion(user.id)
+    lines = [json.loads(text) for text in production_log.getvalue().splitlines()]
+    event = "Firebase deletion not configured, leaving it pending"
+    [line] = [line for line in lines if line["event"] == event]
+    assert line.get("user") == str(user.id)
+
+
 def test_there_is_nothing_to_do_for_an_account_that_is_not_pending() -> None:
     admin = FakeAdmin()
     live = UserFactory.create(external_auth_id="uid-live")  # not deleted
@@ -130,6 +144,17 @@ def test_the_command_reports_and_fails_loudly_when_something_is_still_pending(
     pending()
     with pytest.raises(CommandError, match="1 deletion"):
         call_command("finish_firebase_deletions")
+
+
+def test_the_production_log_names_the_user_whose_deletion_waits_for_the_sweep(
+    caplog: pytest.LogCaptureFixture, production_log: io.StringIO
+) -> None:
+    caplog.set_level(logging.INFO, logger="shazlo.auth.deletion")
+    user = pending()
+    enqueue_firebase_deletion(user.id)
+    lines = [json.loads(text) for text in production_log.getvalue().splitlines()]
+    [line] = [line for line in lines if line["event"] == "Firebase deletion waiting for the sweep"]
+    assert line.get("user") == str(user.id)
 
 
 # --- the Firebase admin client --------------------------------------------------------

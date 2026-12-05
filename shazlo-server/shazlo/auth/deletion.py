@@ -9,13 +9,15 @@ Everything here is safe to run twice, so a lost job, a Firebase outage or a Redi
 delays the clean-up; the sweep (manage.py finish_firebase_deletions) picks up what is left.
 """
 
-import logging
 import uuid
+
+import structlog
 
 from shazlo.auth.identity_admin import AdminError, IdentityAdmin, get_identity_admin
 from shazlo.users.models import User
 
-logger = logging.getLogger(__name__)
+# structlog, not logging: production's JSON formatter drops stdlib `extra=` fields.
+logger = structlog.get_logger(__name__)
 
 
 def pending_deletion_ids(limit: int = 100) -> list[uuid.UUID]:
@@ -36,9 +38,7 @@ def finish_firebase_deletion(user_id: uuid.UUID, admin: IdentityAdmin | None = N
         return True
     admin = admin or get_identity_admin()
     if admin is None:
-        logger.error(
-            "Firebase deletion not configured, leaving it pending", extra={"user": str(user_id)}
-        )
+        logger.error("Firebase deletion not configured, leaving it pending", user=str(user_id))
         return False
     try:
         admin.delete_user(user.external_auth_id)
@@ -70,4 +70,4 @@ def enqueue_firebase_deletion(user_id: uuid.UUID) -> None:
     (shazlo/auth/tasks.py) finishes it within ten minutes, retrying on later runs if Firebase
     was unavailable; `manage.py finish_firebase_deletions` does the same by hand.
     """
-    logger.info("Firebase deletion waiting for the sweep", extra={"user": str(user_id)})
+    logger.info("Firebase deletion waiting for the sweep", user=str(user_id))

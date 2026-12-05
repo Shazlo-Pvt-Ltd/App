@@ -1,14 +1,19 @@
 """Shared pytest fixtures for every module's tests."""
 
+import io
+import logging
 import uuid
 from collections.abc import Callable, Iterator
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
+import structlog
 from django.test import Client
 
 from shazlo.auth.firebase import FetchedKeys, GoogleKeySource, get_verifier
 from shazlo.auth.tests import firebase_support
+from shazlo.core.observability import logging as obs_logging
 from shazlo.core.redis import state
 from shazlo.orders.tests.fake_fcm import FakeFcm
 from shazlo.orders.tests.fake_razorpay import KEY_ID, WEBHOOK_SECRET, FakeRazorpay
@@ -102,3 +107,28 @@ def fcm(monkeypatch: pytest.MonkeyPatch) -> FakeFcm:
     fake = FakeFcm()
     monkeypatch.setattr("shazlo.orders.notifications.get_fcm_client", lambda: fake)
     return fake
+
+
+@pytest.fixture
+def production_log(monkeypatch: pytest.MonkeyPatch) -> Iterator[io.StringIO]:
+    """Root logging rendered exactly as production renders it, into a buffer."""
+    monkeypatch.setattr(obs_logging, "_pid", None)
+    monkeypatch.setattr(obs_logging, "_listener", obs_logging._listener)  # restored afterwards
+    monkeypatch.setattr(obs_logging.logging.handlers, "QueueListener", Mock())
+    root = logging.getLogger()
+    saved_handlers, saved_level = root.handlers[:], root.level
+    saved_structlog = structlog.get_config()
+    obs_logging.setup_logging("INFO")
+    formatter = root.handlers[0].formatter
+    root.handlers = saved_handlers
+    root.setLevel(saved_level)
+    structlog.configure(**saved_structlog)
+
+    buffer = io.StringIO()
+    handler = logging.StreamHandler(buffer)
+    handler.setFormatter(formatter)
+    root.addHandler(handler)
+    try:
+        yield buffer
+    finally:
+        root.removeHandler(handler)
