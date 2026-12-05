@@ -62,6 +62,13 @@ for _key_id, _secret in VENDOR_PUBLISHING_KEYS.items():
         )
 if not FIREBASE_PROJECT_ID:
     raise ImproperlyConfigured("FIREBASE_PROJECT_ID must be set in production")
+if not FIREBASE_PROJECT_NUMBER.isdigit():
+    # Without it App Check is not measured, and the project id given by mistake would count every
+    # genuine token as invalid.
+    raise ImproperlyConfigured(
+        "FIREBASE_PROJECT_NUMBER must be set in production to the numeric project number "
+        "(Firebase console, Project settings), not the project id"
+    )
 if not CLIENT_IP_HEADER:
     raise ImproperlyConfigured(
         "CLIENT_IP_HEADER must be set in production, for example CF-Connecting-IP behind "
