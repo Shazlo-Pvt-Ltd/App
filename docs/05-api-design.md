@@ -674,6 +674,7 @@ Rules: events are add-only (adding a field is allowed; removing one needs a new 
 | `accountDelete` | core | 5 per day per person | n/a |
 | Vendor `login` | vendor-admin | 10 per minute per IP and 5 per hour per account | n/a |
 | Admin `login` | vendor-admin | 5 per minute per IP | n/a |
+| Core's Django admin login (`POST /<DJANGO_ADMIN_URL>login/`) | core | 5 per minute per IP and 10 per hour per username from any IP (spaces trimmed and NFKC as Django reads it; kept hashed). Checked before the password, so a refused attempt costs no hash; refused with 429 and `Retry-After`. Lets attempts through if Redis is down, like every limit here | n/a |
 | `POST /public/vendor-applications` | vendor-admin | 5 per hour per IP; one open application per email | Same email returns the existing application |
 | `POST /public/contact` | core | 5 per hour per IP | n/a |
 | `swipeRecord` | core | 300 per minute per user | `clientEventId` |
@@ -727,6 +728,7 @@ In the MVP these routes also stop trusting `user_id` from the request body (the 
 - Razorpay secret and webhook secret exist **only in core's** settings; the vendor-admin service has no payment credentials.
 - CORS allow-list: on vendor-admin only the portal and admin origins; on core only the website's swipe-demo origin; mobile apps do not use CORS.
 - No CSRF tokens needed for bearer-token APIs; SQLAdmin keeps its own session and CSRF protection and sits behind Cloudflare Access.
+- Core's own Django admin (users and serviceable pincodes) is served on the public Core host at `DJANGO_ADMIN_URL` (default `admin/`), with Django's session and CSRF protection. No documented rule puts it behind Cloudflare Access; its login is rate-limited per IP and per username (section 9). Nothing creates a staff account: one exists only if an operator runs `createsuperuser`.
 - Presigned or signed upload URLs expire in minutes and are locked to the declared type and size.
 - Webhook bodies are verified before parsing; events are stored once.
 - Internal HMAC over the method, path, query, body, sender, actor, idempotency key and a one-time nonce (section 8.1), with a 60 second window and a different secret per direction; a replayed nonce is refused, and if the nonce store is down core refuses (503) rather than guess; `/internal/*` blocked on every public hostname and reachable only on the Docker network; a body over 2,621,440 bytes is refused (`413`) before the signature is looked at; commands record `X-Actor` in the order's status history (`order_status_events.actor_id`, for every command that moves an order) and in one log line per command. Core has no audit-log table (the `audit_log` of section 6 is in the vendor-admin database).
