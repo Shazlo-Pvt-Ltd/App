@@ -677,13 +677,21 @@ Rules: events are add-only (adding a field is allowed; removing one needs a new 
 | `POST /public/vendor-applications` | vendor-admin | 5 per hour per IP; one open application per email | Same email returns the existing application |
 | `POST /public/contact` | core | 5 per hour per IP | n/a |
 | `swipeRecord` | core | 300 per minute per user | `clientEventId` |
-| `orderPlace` | core | 10 per hour per user | `Idempotency-Key` (required), unique per customer |
+| `orderPlace` | core | 10 per minute per user | The `idempotencyKey` argument (required), unique per customer |
 | `checkoutStart`, `checkoutConfirm`, `checkoutCancel` | core | 30 per minute per user, together | Start: `idempotencyKey`; confirm: the attempt id |
+| `feed`, `feedFilterOptions`, `stores` | core | 60 per minute per user (one count, shared with `feedRestart`) and 600 per minute per IP, each counted across all three. The per-user limit is checked first, so requests it refuses do not count against everyone else on the same IP (B22: guests cost nothing to create, so the per-IP limit stops many guests on one network; IPv6 is counted by /64) | n/a |
+| `addressSave`, `addressDelete` | core | 30 per minute per user, together | n/a |
+| `deviceRegister`, `deviceUnregister` | core | 30 per minute per user, together | The push token: registering it again moves it, not duplicates it |
+| `serviceability` (public) | core | 300 per minute per IP | n/a |
+| `closetInvitePreview` (public), `GET /api/v1/public/products/{id}` | core | 60 per minute per IP each | n/a |
 | Razorpay webhook | core | Provider IPs only plus signature | Event id |
 | Image presign | vendor-admin | 60 per hour per vendor | n/a |
 | Stock set | vendor-admin | 120 per minute per vendor | `expected_version` |
 | Internal API | both | 600 per minute per direction | Command key, `event_id` |
-| Others | each | 120 per minute per user | Optional `Idempotency-Key` |
+| Other core writes | core | per user: cart 120 per minute, closets 60 (joins 10), order changes 30, swipes 300 | n/a: GraphQL reads no `Idempotency-Key` header |
+| Core reads by the signed-in owner (`me`, `cart`, `addresses` (at most 10), `orders` and `likedProducts` (both paged), `order`, `closet`, `checkoutAttempt`, `checkoutAttemptByKey`) | core | not limited: each is an indexed query filtered by the owner | n/a |
+| `closets` | core | not limited. Not paged: every closet the person is in (at most 50, each up to 500 items) comes in one answer | n/a |
+| `product` | core | not limited: one product by its id, open to guests (catalog data, not the person's own) | n/a |
 
 These numbers are starting values `[Assumption]`; Cloudflare rules add a first layer.
 

@@ -14,6 +14,8 @@ from strawberry.types import Info
 
 from shazlo.auth.graphql import current_user
 from shazlo.auth.permissions import IsAuthenticated, IsCustomer
+from shazlo.auth.rate_limits import enforce_per_ip, enforce_per_uid
+from shazlo.core.rate_limit import Rule
 from shazlo.users.graphql import Address, AddressInput, DevicePlatform
 from shazlo.users.models import Address as AddressModel
 from shazlo.users.models import Device
@@ -26,13 +28,21 @@ from shazlo.users.services import (
     device_unregister,
 )
 
+# Each write is a few rows; these stop a loop, not a person editing their addresses.
+ADDRESS_WRITE_PER_USER = Rule("address_write_user", limit=30, window_seconds=60)
+DEVICE_WRITE_PER_USER = Rule("device_write_user", limit=30, window_seconds=60)
+# Public, so counted by network. Generous: the app may ask as someone types a pincode, and many
+# phones on a mobile network share one IPv4 address.
+SERVICEABILITY_PER_IP = Rule("serviceability_ip", limit=300, window_seconds=60)
+
 
 @strawberry.type
 class AccountQuery:
     @strawberry.field
-    async def serviceability(self, pincode: str) -> bool:
+    async def serviceability(self, info: Info, pincode: str) -> bool:
         """Do we deliver to this pincode? Public: the app asks while someone types an address,
         before they have signed up. Not a secret, and one indexed lookup."""
+        await enforce_per_ip(info, SERVICEABILITY_PER_IP)
         return await sync_to_async(pincode_is_serviceable)(pincode)
 
     @strawberry.field(permission_classes=[IsCustomer])
@@ -46,6 +56,7 @@ class AccountMutation:
     @strawberry.mutation(permission_classes=[IsCustomer])
     async def address_save(self, info: Info, input: AddressInput) -> Address:  # noqa: A002
         user = await current_user(info)
+        await enforce_per_uid(ADDRESS_WRITE_PER_USER, str(user.pk))
         saved = await sync_to_async(address_save)(
             user,
             AddressData(
@@ -67,6 +78,7 @@ class AccountMutation:
     @strawberry.mutation(permission_classes=[IsCustomer])
     async def address_delete(self, info: Info, id: uuid.UUID) -> bool:  # noqa: A002
         user = await current_user(info)
+        await enforce_per_uid(ADDRESS_WRITE_PER_USER, str(user.pk))
         await sync_to_async(address_delete)(user, id)
         return True
 
@@ -81,6 +93,7 @@ class AccountMutation:
         app_version: str | None = None,
     ) -> bool:
         user = await current_user(info)
+        await enforce_per_uid(DEVICE_WRITE_PER_USER, str(user.pk))
         await sync_to_async(device_register)(
             user,
             push_token=push_token,
@@ -92,5 +105,6 @@ class AccountMutation:
     @strawberry.mutation(permission_classes=[IsAuthenticated])
     async def device_unregister(self, info: Info, push_token: str) -> bool:
         user = await current_user(info)
+        await enforce_per_uid(DEVICE_WRITE_PER_USER, str(user.pk))
         await sync_to_async(device_unregister)(user, push_token)
         return True
