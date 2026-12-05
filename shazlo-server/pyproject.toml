@@ -102,6 +102,7 @@ source_modules = [
     "shazlo.orders.pricing",
     "shazlo.orders.stock",
     "shazlo.orders.numbers",
+    "shazlo.orders.attempt_rules",
     "shazlo.core.signing",
     "shazlo.core.publishing_signature",
     "shazlo.catalog.derive",

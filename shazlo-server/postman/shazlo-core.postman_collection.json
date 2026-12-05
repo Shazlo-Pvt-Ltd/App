@@ -154,6 +154,22 @@
     {
       "key": "privacy_version",
       "value": "2026-11-21"
+    },
+    {
+      "key": "checkout_key",
+      "value": ""
+    },
+    {
+      "key": "attempt_id",
+      "value": ""
+    },
+    {
+      "key": "attempt_order_id",
+      "value": ""
+    },
+    {
+      "key": "checkout_line_id",
+      "value": ""
     }
   ],
   "item": [
@@ -5016,6 +5032,717 @@
                   "pm.test('refused with signup_required', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('signup_required'));"
                 ]
               }
+            }
+          ]
+        },
+        {
+          "name": "9y. Checkout in two steps (B21): what the app uses instead of orderPlace",
+          "item": [
+            {
+              "name": "a. Put one single-size kurta in the cart",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise lines { id quantity variant { id } } } }",
+                    "variables": "{\n  \"v\": \"{{demo_single_variant}}\",\n  \"q\": 1\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const lines = pm.response.json().data.cartAdd.lines;",
+                      "pm.test('in the cart', () => pm.expect(lines.length).to.eql(1));",
+                      "pm.collectionVariables.set('checkout_line_id', lines[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "b. checkoutStart: the quote the review screen shows (places nothing)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($input: CheckoutStartInput!, $key: String!) { checkoutStart(input: $input, idempotencyKey: $key) { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } }",
+                    "variables": "{\n  \"input\": {\n    \"addressId\": \"{{checkout_address_id}}\",\n    \"paymentMethod\": \"COD\",\n    \"note\": \"Postman two-step\"\n  },\n  \"key\": \"{{checkout_key}}\"\n}"
+                  }
+                },
+                "description": "The app's checkout (ADR 0006): start stores a quote of the bag for 30 minutes and places nothing. Only confirm places orders, and only exactly this quote."
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.set('checkout_key', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "pm.test('no errors', () => pm.expect(body.errors).to.be.undefined);",
+                      "const a = body.data.checkoutStart;",
+                      "pm.test('open, with nothing placed yet', () => { pm.expect(a.status).to.eql('OPEN'); pm.expect(a.reason).to.eql(null); pm.expect(a.orders).to.eql([]); });",
+                      "pm.test('the server priced it', () => { pm.expect(a.lines[0].quantity).to.eql(1); pm.expect(a.lines[0].lineTotalPaise).to.eql(a.lines[0].unitPricePaise); pm.expect(a.totalPaise).to.eql(a.groups.reduce((s, g) => s + g.totalPaise, 0)); });",
+                      "pm.test('it goes to the address chosen', () => pm.expect(a.deliveryAddress.pincode).to.eql('380015'));",
+                      "pm.collectionVariables.set('attempt_id', a.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "c. checkoutStart with the SAME key (the same attempt, nothing new)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($input: CheckoutStartInput!, $key: String!) { checkoutStart(input: $input, idempotencyKey: $key) { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } }",
+                    "variables": "{\n  \"input\": {\n    \"addressId\": \"{{checkout_address_id}}\",\n    \"paymentMethod\": \"COD\",\n    \"note\": \"Postman two-step\"\n  },\n  \"key\": \"{{checkout_key}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "pm.test('no errors', () => pm.expect(body.errors).to.be.undefined);",
+                      "pm.test('the same attempt', () => pm.expect(body.data.checkoutStart.id).to.eql(pm.collectionVariables.get('attempt_id')));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "d. checkoutStart with the same key and another note (refused: idempotency_conflict)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($input: CheckoutStartInput!, $key: String!) { checkoutStart(input: $input, idempotencyKey: $key) { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } }",
+                    "variables": "{\n  \"input\": {\n    \"addressId\": \"{{checkout_address_id}}\",\n    \"paymentMethod\": \"COD\",\n    \"note\": \"Something else\"\n  },\n  \"key\": \"{{checkout_key}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const e = pm.response.json().errors[0].extensions;",
+                      "pm.test('idempotency_conflict', () => pm.expect(e.code).to.eql('idempotency_conflict'));",
+                      "pm.test('names the attempt to resolve first', () => pm.expect(e.extra.attemptId).to.eql(pm.collectionVariables.get('attempt_id')));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "e. checkoutAttemptByKey: find it again after a lost response",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ($key: String!) { checkoutAttemptByKey(idempotencyKey: $key) { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } }",
+                    "variables": "{\n  \"key\": \"{{checkout_key}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const a = pm.response.json().data.checkoutAttemptByKey;",
+                      "pm.test('found, still open', () => { pm.expect(a.id).to.eql(pm.collectionVariables.get('attempt_id')); pm.expect(a.status).to.eql('OPEN'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "f. checkoutAttempt as B (null: someone else's attempt does not exist for you)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_b}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ($id: UUID!) { checkoutAttempt(id: $id) { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } }",
+                    "variables": "{\n  \"id\": \"{{attempt_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('null', () => pm.expect(pm.response.json().data.checkoutAttempt).to.eql(null));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "g. checkoutConfirm as B (not_found, nothing placed)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token_b}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($id: UUID!) { checkoutConfirm(attemptId: $id) { attempt { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } payment { provider razorpayOrderId amountPaise keyId } } }",
+                    "variables": "{\n  \"id\": \"{{attempt_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('not_found', () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql('not_found'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "h. checkoutConfirm: places exactly the quote",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($id: UUID!) { checkoutConfirm(attemptId: $id) { attempt { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } payment { provider razorpayOrderId amountPaise keyId } } }",
+                    "variables": "{\n  \"id\": \"{{attempt_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "pm.test('no errors', () => pm.expect(body.errors).to.be.undefined);",
+                      "const p = body.data.checkoutConfirm;",
+                      "pm.test('committed, one placed order of the quoted total', () => { pm.expect(p.attempt.status).to.eql('COMMITTED'); pm.expect(p.attempt.orders.length).to.eql(1); pm.expect(p.attempt.orders[0].status).to.eql('PLACED'); pm.expect(p.attempt.orders[0].totalPaise).to.eql(p.attempt.totalPaise); });",
+                      "pm.test('cash: no payment intent', () => pm.expect(p.payment).to.eql(null));",
+                      "pm.collectionVariables.set('attempt_order_id', p.attempt.orders[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "i. checkoutConfirm again (the same order, nothing new)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($id: UUID!) { checkoutConfirm(attemptId: $id) { attempt { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } payment { provider razorpayOrderId amountPaise keyId } } }",
+                    "variables": "{\n  \"id\": \"{{attempt_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "pm.test('no errors', () => pm.expect(body.errors).to.be.undefined);",
+                      "const orders = body.data.checkoutConfirm.attempt.orders;",
+                      "pm.test('the same order', () => pm.expect(orders.map(o => o.id)).to.eql([pm.collectionVariables.get('attempt_order_id')]));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "j. checkoutCancel after the confirm (returns the commit; the order stands)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($id: UUID!) { checkoutCancel(attemptId: $id) { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } }",
+                    "variables": "{\n  \"id\": \"{{attempt_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const a = pm.response.json().data.checkoutCancel;",
+                      "pm.test('still committed, with its order', () => { pm.expect(a.status).to.eql('COMMITTED'); pm.expect(a.orders[0].id).to.eql(pm.collectionVariables.get('attempt_order_id')); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "k. The cart is empty after confirming",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "{ cart { subtotalPaise lines { id quantity variant { id } } } }",
+                    "variables": "{}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('empty', () => pm.expect(pm.response.json().data.cart.lines.length).to.eql(0));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "l. Put one kurta in the cart again",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($v: UUID!, $q: Int!) { cartAdd(variantId: $v, quantity: $q) { subtotalPaise lines { id quantity variant { id } } } }",
+                    "variables": "{\n  \"v\": \"{{demo_single_variant}}\",\n  \"q\": 1\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const lines = pm.response.json().data.cartAdd.lines;",
+                      "pm.collectionVariables.set('checkout_line_id', lines[0].id);",
+                      "pm.test('in the cart', () => pm.expect(lines.length).to.eql(1));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "m. checkoutStart with a new key",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($input: CheckoutStartInput!, $key: String!) { checkoutStart(input: $input, idempotencyKey: $key) { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } }",
+                    "variables": "{\n  \"input\": {\n    \"addressId\": \"{{checkout_address_id}}\",\n    \"paymentMethod\": \"COD\",\n    \"note\": \"Postman two-step, cancelled\"\n  },\n  \"key\": \"{{checkout_key}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.set('checkout_key', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "pm.test('no errors', () => pm.expect(body.errors).to.be.undefined);",
+                      "pm.collectionVariables.set('attempt_id', body.data.checkoutStart.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "n. checkoutCancel: the person backs out of the review",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($id: UUID!) { checkoutCancel(attemptId: $id) { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } }",
+                    "variables": "{\n  \"id\": \"{{attempt_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const a = pm.response.json().data.checkoutCancel;",
+                      "pm.test('cancelled by the customer', () => { pm.expect(a.status).to.eql('CANCELLED'); pm.expect(a.reason).to.eql('CANCELLED_BY_CUSTOMER'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "o. checkoutConfirm after the cancel (refused: attempt_closed, nothing placed)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($id: UUID!) { checkoutConfirm(attemptId: $id) { attempt { id status reason reasonExtra expiresAt paymentMethod totalPaise note lines { variantId title quantity unitPricePaise lineTotalPaise } groups { vendor { name } subtotalPaise deliveryFeePaise totalPaise } deliveryAddress { recipientName city pincode } orders { id status totalPaise } } payment { provider razorpayOrderId amountPaise keyId } } }",
+                    "variables": "{\n  \"id\": \"{{attempt_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const e = pm.response.json().errors[0].extensions;",
+                      "pm.test('attempt_closed with the stored outcome', () => { pm.expect(e.code).to.eql('attempt_closed'); pm.expect(e.extra.status).to.eql('cancelled'); pm.expect(e.extra.reason).to.eql('cancelled_by_customer'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "p. Take that kurta out of the cart",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($l: UUID!) { cartRemove(lineId: $l) { subtotalPaise lines { id quantity variant { id } } } }",
+                    "variables": "{\n  \"l\": \"{{checkout_line_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('cart empty', () => pm.expect(pm.response.json().data.cartRemove.lines.length).to.eql(0));"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         }

@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from shazlo.catalog.models import CatalogItem
 from shazlo.core.models import BaseModel
+from shazlo.orders.attempt_rules import AttemptReason, AttemptStatus
 from shazlo.orders.states import (
     Actor,
     OrderStatus,
@@ -202,6 +203,87 @@ class Order(BaseModel):
 
     def __str__(self) -> str:
         return self.number
+
+
+_ATTEMPT_CLOSED = [s.value for s in AttemptStatus if s is not AttemptStatus.OPEN]
+_ATTEMPT_ENDED_BY_REASON = [
+    AttemptStatus.REJECTED.value,
+    AttemptStatus.CANCELLED.value,
+    AttemptStatus.EXPIRED.value,
+]
+
+
+class CheckoutAttempt(BaseModel):
+    """Checkout in two steps (ADR 0006): start stores the quote the person reviews, and confirm
+    places exactly that quote or nothing. The orders it places use the attempt's id as their
+    idempotency key, so order_one_per_checkout_key also stops a second set of orders."""
+
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="checkout_attempts"
+    )
+    # The app's key for the start. A repeat with the same key returns this attempt.
+    idempotency_key = models.CharField(max_length=64)
+    intent = models.CharField(max_length=64)  # attempt_rules.intent_of: what start was asked for
+    payment_method = models.CharField(max_length=20, choices=_choices(PaymentMethod))
+    # The quote: lines with their unit prices, each vendor's figures, the total, the address
+    # copied as it was, and the note. Confirm compares the cart with it, never the reverse.
+    snapshot = models.JSONField()
+    status = models.CharField(
+        max_length=12, choices=_choices(AttemptStatus), default=AttemptStatus.OPEN.value
+    )
+    reason = models.CharField(max_length=24, choices=_choices(AttemptReason), blank=True)
+    reason_extra = models.JSONField(default=dict, blank=True)  # e.g. the short stock lines
+    checkout_group_id = models.UUIDField(null=True, blank=True)  # the orders, once committed
+    expires_at = models.DateTimeField()
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["customer", "idempotency_key"], name="checkout_attempt_one_per_key"
+            ),
+            # Start supersedes the open one under the person's lock; this is the last defence.
+            models.UniqueConstraint(
+                fields=["customer"],
+                condition=Q(status=AttemptStatus.OPEN.value),
+                name="checkout_attempt_one_open",
+            ),
+            models.CheckConstraint(
+                condition=Q(reason="") | _one_of("reason", AttemptReason),
+                name="checkout_attempt_reason_is_known",
+            ),
+            models.CheckConstraint(
+                condition=_one_of("payment_method", PaymentMethod),
+                name="checkout_attempt_payment_method_is_known",
+            ),
+            # Lists every status, so it also refuses an unknown one.
+            models.CheckConstraint(
+                condition=(Q(status=AttemptStatus.OPEN.value) & Q(decided_at__isnull=True))
+                | (Q(status__in=_ATTEMPT_CLOSED) & Q(decided_at__isnull=False)),
+                name="checkout_attempt_decided_when_closed",
+            ),
+            models.CheckConstraint(
+                condition=(Q(status__in=_ATTEMPT_ENDED_BY_REASON) & ~Q(reason=""))
+                | (~Q(status__in=_ATTEMPT_ENDED_BY_REASON) & Q(reason="")),
+                name="checkout_attempt_reason_when_ended",
+            ),
+            models.CheckConstraint(
+                condition=Q(status=AttemptStatus.COMMITTED.value, checkout_group_id__isnull=False)
+                | (~Q(status=AttemptStatus.COMMITTED.value) & Q(checkout_group_id__isnull=True)),
+                name="checkout_attempt_orders_when_committed",
+            ),
+        ]
+        indexes = [
+            # The expiry sweep looks for open attempts by age.
+            models.Index(
+                fields=["expires_at"],
+                condition=Q(status=AttemptStatus.OPEN.value),
+                name="checkout_attempt_open_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.pk} ({self.status})"
 
 
 class OrderItem(models.Model):

@@ -6,7 +6,7 @@ from strawberry.extensions import DisableIntrospection, MaxAliasesLimiter, Query
 from strawberry.extensions.base_extension import SchemaExtension
 from strawberry.tools import merge_types
 
-from shazlo.api.checkout_graphql import CheckoutMutation
+from shazlo.api.checkout_graphql import CheckoutMutation, CheckoutQuery
 from shazlo.api.closet_cart_graphql import ClosetCartMutation
 from shazlo.api.extensions import OperationSpanName, mask_unexpected_errors
 from shazlo.auth.account_graphql import AccountMutation, AccountQuery
@@ -37,6 +37,7 @@ Query = merge_types(
         ClosetQuery,
         CartQuery,
         OrderQuery,
+        CheckoutQuery,
     ),
 )
 Mutation = merge_types(

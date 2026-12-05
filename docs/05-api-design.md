@@ -98,7 +98,8 @@
 | `file_too_large` | 413 | vendor-admin | Upload over the limit |
 | `unsupported_media_type` | 415 | vendor-admin | Wrong file type |
 | `rate_limited` | 429 | both | Too many requests |
-| `idempotency_conflict` | 409 | both | Same key used with a different request body (internal API: also from another actor) |
+| `idempotency_conflict` | 409 | both | Same key used with a different request body (internal API: also from another actor). `checkoutStart`: the key already made an attempt for another address, method or note; `extra.attemptId` names it |
+| `attempt_closed` | 409 | core | `checkoutConfirm` on an attempt that has ended; `extra.attemptId`, `extra.status`, `extra.reason` and `extra.reasonExtra` are the stored values and are the same every time |
 | `payload_too_large` | 413 | core | Internal API: a body over 2,621,440 bytes |
 | `service_unavailable` | 503 | vendor-admin, core | Vendor-admin could not reach core within the sender's timeout for a command (the command may or may not have been done: section 8.5), or core cannot check sign-in keys or the revocation marker for a sensitive call (safe to retry, and the app must not sign the person out), or, on the internal API, core cannot reach the store that remembers nonces (nothing was done: retry with a new nonce; no `Retry-After`) |
 
@@ -190,6 +191,21 @@ input AddressInput { id: UUID  recipientName: String!  phone: String!  line1: St
                      line2: String  landmark: String  city: String!  state: String!
                      pincode: String!  isDefault: Boolean  label: AddressLabel }   # isDefault and label: leave out to keep the current value
 input OrderPlaceInput { addressId: UUID!  paymentMethod: PaymentMethod!  note: String }
+input CheckoutStartInput { addressId: UUID!  paymentMethod: PaymentMethod!  note: String }
+
+# Checkout attempts (B21, ADR 0006 in the app's docs): the app checks out with these, never orderPlace.
+enum CheckoutAttemptStatus { OPEN COMMITTED REJECTED CANCELLED EXPIRED }
+enum CheckoutAttemptReason { SUPERSEDED CANCELLED_BY_CUSTOMER EXPIRED CART_CHANGED PRICE_CHANGED
+                             STOCK_UNAVAILABLE NOT_SERVICEABLE VENDOR_NOT_APPROVED PAYMENT_UNAVAILABLE }
+type CheckoutAttempt { id: UUID!  status: CheckoutAttemptStatus!  reason: CheckoutAttemptReason  reasonExtra: JSON
+                       expiresAt: DateTime!  paymentMethod: PaymentMethod!  lines: [CheckoutLine!]!  groups: [CheckoutGroup!]!
+                       totalPaise: Int!  deliveryAddress: CheckoutAddress!  note: String  orders: [Order!]! }   # the stored quote; orders only when COMMITTED
+type CheckoutLine { productId: UUID!  variantId: UUID!  title: String!  size: String  color: String  imageUrl: String
+                    quantity: Int!  unitPricePaise: Int!  lineTotalPaise: Int! }
+type CheckoutGroup { vendor: Vendor!  subtotalPaise: Int!  deliveryFeePaise: Int!  totalPaise: Int! }   # one per vendor: each becomes one order
+type CheckoutAddress { recipientName: String!  phone: String!  line1: String!  line2: String!  landmark: String!
+                       city: String!  state: String!  pincode: String! }   # the address as it was at start
+type CheckoutConfirmPayload { attempt: CheckoutAttempt!  payment: PaymentIntent }   # payment only for ONLINE
 
 type Query {
   me: Me!
@@ -210,6 +226,8 @@ likedProducts(cursor: String, limit: Int): [LikedProduct!]!   # the Liked tab; 2
   serviceability(pincode: String!): Boolean!
   orders(cursor: String, limit: Int): [Order!]!
   order(id: UUID!): Order
+  checkoutAttempt(id: UUID!): CheckoutAttempt                       # null if missing or not yours
+  checkoutAttemptByKey(idempotencyKey: String!): CheckoutAttempt    # the attempt a checkoutStart with this key made
   serverVersion: String!
 }
 
@@ -244,6 +262,9 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
   addressDelete(id: UUID!): Boolean!
 
   orderPlace(input: OrderPlaceInput!, idempotencyKey: String!): OrderPlacePayload!   # one core transaction
+  checkoutStart(input: CheckoutStartInput!, idempotencyKey: String!): CheckoutAttempt!   # quotes; places nothing, holds no stock
+  checkoutConfirm(attemptId: UUID!): CheckoutConfirmPayload!   # places exactly the quote, or attempt_closed
+  checkoutCancel(attemptId: UUID!): CheckoutAttempt!           # the fence: returns the attempt as it ended
   orderCancel(id: UUID!, reason: String): Order!
   returnRequest(orderId: UUID!, itemIds: [UUID!]!, reason: String!): Order!
 
@@ -294,6 +315,7 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
 - Error codes added in Phase 4: `closet_limit`, `closet_full`, `too_many_invites`, `not_owner`, `quantity_limit`, `cart_full`, `not_buyable`, `cannot_add_to_cart`, `signup_required`, `rate_limited` (closet writes 60 per minute, joins 10 per minute, cart writes 120 per minute).
 - **`orderPlace` is one core transaction:** it checks the signed-in user, address, pincode and cart; reads prices and the vendor's commission rate from the catalog copy and stores the catalog versions used; locks the variant `inventory` rows in ascending id order and reserves stock; creates one order per vendor with items, reservations, status events and outbox rows; for `ONLINE` it also creates the Razorpay order and returns the `payment` payload; then clears the cart and records an `order` swipe. It returns `stock_unavailable` for any variant that is short, and `online_payments_disabled` when the switch is off. **It never calls the vendor-admin service**, so checkout works while that service is down.
 - **Orders (built in Phase 5).** `orderPlace(input, idempotencyKey)` is one transaction. It locks the person's row (one checkout at a time); returns the orders of an earlier checkout that used the same key (the first request wins even if the cart or address differ now, and no `idempotency_conflict` is raised); checks the address is theirs and serviceable; reads the cart and the catalog prices as they are now; locks the stock rows in ascending variant id order and checks every line; then creates one order per vendor (items with the title, size, price and return policy as they were, a status history, stock reservations, an `order.placed` outbox fact), empties the cart, and after the commit records an `order` swipe (which never fails the order). `stock_unavailable` lists every short line with `wanted` and `available`; nothing is reserved unless all lines can be served. Order numbers are `SHZ-<year>-<six digits>`. `orders(cursor, limit)` is newest first, 20 by default, at most 50 (`validation_error` otherwise); `order(id)` is null for another person's order. The delivery fee is `ORDER_DELIVERY_FEE_PAISE` per order (default 0), commission is taken once on the goods subtotal, and the vendor's net is the subtotal minus commission.
+- **Checkout attempts (B21).** The app checks out in two steps so that only the bag the person reviewed can become orders. `checkoutStart(input, idempotencyKey)` locks the person's row; a key already used returns its attempt (whatever its status) if the address, method and note are the same, and `idempotency_conflict` with `extra.attemptId` if not. Otherwise it checks the method, the address (theirs and serviceable) and the cart, prices it exactly as `orderPlace` does, cancels the person's open attempt (reason `superseded`) and stores the quote for 30 minutes. It places nothing and holds no stock; a start that fails stores nothing and leaves the open attempt alone. `checkoutConfirm(attemptId)` locks the person, then the attempt: a committed attempt returns its orders again (and the same payment for `ONLINE`); any other ended attempt raises `attempt_closed`; an open one past its time becomes `expired` and raises it. An open attempt locks the cart and compares it with the quote: other lines or quantities are `cart_changed`, any other unit price, subtotal, delivery fee or total is `price_changed`, and the vendor, the area, the payment method and the stock are checked as `orderPlace` does. The first failure is stored on the attempt (status `rejected`, its reason, and the error's details in `reasonExtra`) before `attempt_closed` is returned, so a later confirm can never revive it. Otherwise the orders are created from the quote, with the address as it was at start and the attempt id as their idempotency key, and the cart is emptied. `checkoutCancel(attemptId)` is the fence: an open attempt becomes `cancelled` (reason `cancelled_by_customer`), and an ended one is returned as it is, with its orders if committed. Another person's attempt is `not_found` (null from the lookups). A sweep every five minutes marks open attempts past their time `expired`. Account deletion does not yet blank the address in a stored quote, the same as for orders (Phase 6, `customer.deleted`).
 - **Order changes.** The customer cancels with `orderCancel` while the order is `placed` or `confirmed`; later it answers `not_cancellable` with `from` and `to`; cancelling again returns the cancelled order. The vendor and admin actions are services that phase 6 will expose: `order_confirm` (an online order must be paid first: `payment_pending`), `order_ship` (courier and tracking; takes the stock off the shelf), `order_deliver`, `order_cancel_by` (a reason is required). Every change goes through one function that locks the order, checks who may move it where (`shazlo/orders/states.py`), bumps `version`, and writes the history row and the outbox fact in the same transaction. A move to the status the order already has changes nothing.
 - **Returns.** `returnRequest(orderId, itemIds, reason)` covers whole lines of a delivered order, only for items whose product allowed returns, inside the window the item had when it was bought, counted from delivery. One open return per order. The vendor approves (the units go back on the shelf and the order becomes `returned`) or declines with a reason (the order goes back to `delivered`, and the customer may ask again).
 - **Money.** Cash and UPI on delivery are marked collected by an admin after delivery, for exactly the order total. A refund can never be more than what was paid minus refunds already pending or done. Cancelling an order that was paid creates the full refund. An approved return ends as `refunded` once at least the value of the returned goods has been refunded (a smaller goodwill refund does not close it); `order_close_returned` closes a returned order that has nothing to refund, and refuses with `refund_due` while paid money is still owed. The payment status only moves forward (pending to paid or failed, paid to refunded).
@@ -656,6 +678,7 @@ Rules: events are add-only (adding a field is allowed; removing one needs a new 
 | `POST /public/contact` | core | 5 per hour per IP | n/a |
 | `swipeRecord` | core | 300 per minute per user | `clientEventId` |
 | `orderPlace` | core | 10 per hour per user | `Idempotency-Key` (required), unique per customer |
+| `checkoutStart`, `checkoutConfirm`, `checkoutCancel` | core | 30 per minute per user, together | Start: `idempotencyKey`; confirm: the attempt id |
 | Razorpay webhook | core | Provider IPs only plus signature | Event id |
 | Image presign | vendor-admin | 60 per hour per vendor | n/a |
 | Stock set | vendor-admin | 120 per minute per vendor | `expected_version` |
