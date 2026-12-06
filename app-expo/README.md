@@ -76,6 +76,10 @@ The P0 foundation is in place:
 - the full MVP route tree, with design tokens and i18n;
 - Sentry (off until a build has `SENTRY_DSN`; personal data scrubbed);
 - CI (`.github/workflows/app-ci.yml`) and EAS build profiles (`eas.json`);
+- EAS Update (`expo-updates`): preview and production builds check their `eas.json` channel on
+  launch and apply a new update on the next launch. The runtime version is a fingerprint of the
+  native code, so an update reaches only binaries it is compatible with. Development builds load
+  JavaScript from Metro instead;
 - React Native Firebase: requests carry the Firebase ID token and an App Check token (Play
   Integrity; the debug provider in development builds). Concurrent `expired` refreshes share one
   refresh, and App Check never holds a request up for more than 3 s;

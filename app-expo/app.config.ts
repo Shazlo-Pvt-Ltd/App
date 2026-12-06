@@ -7,6 +7,9 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  */
 type Variant = 'development' | 'preview' | 'production';
 
+/** The EAS project @shazlo/shazlo; builds, credentials and updates belong to it. */
+const EAS_PROJECT_ID = '45067ffc-144f-4f34-968e-9a710ee0a617';
+
 const VARIANTS: Record<Variant, { name: string; androidPackage: string; apiUrl: string | undefined }> = {
   development: {
     name: 'Shazlo (dev)',
@@ -60,6 +63,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     scheme: 'shazlo',
     // An OTA update can only reach a binary built from the same native code (section 20).
     runtimeVersion: { policy: 'fingerprint' },
+    // EAS Update (expo-updates), so a JavaScript-only fault can be fixed without a Play release
+    // (sections 13 and 20). Each build follows the channel of its eas.json profile.
+    updates: { url: `https://u.expo.dev/${EAS_PROJECT_ID}` },
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
@@ -136,8 +142,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       sentryDsn: process.env.SENTRY_DSN ?? null,
       // Public (it names the OAuth client, it grants nothing); absent means Google sign-in is off.
       googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID ?? null,
-      // The EAS project @shazlo/shazlo; builds, credentials and updates belong to it.
-      eas: { projectId: '45067ffc-144f-4f34-968e-9a710ee0a617' },
+      eas: { projectId: EAS_PROJECT_ID },
     },
   };
 };
