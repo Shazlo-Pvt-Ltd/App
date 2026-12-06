@@ -138,10 +138,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     extra: {
       variant,
       apiUrl: settings.apiUrl,
+      // Unset values stay undefined, never null: Expo copies a null in the config as {}, which
+      // lib/env rejects at startup.
       // Public by design (it only lets a client send events); absent means reporting is off.
-      sentryDsn: process.env.SENTRY_DSN ?? null,
+      sentryDsn: process.env.SENTRY_DSN,
       // Public (it names the OAuth client, it grants nothing); absent means Google sign-in is off.
-      googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID ?? null,
+      googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID,
       eas: { projectId: EAS_PROJECT_ID },
     },
   };
