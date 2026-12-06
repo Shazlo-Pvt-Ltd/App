@@ -309,7 +309,8 @@ class CheckoutQuery:
     async def checkout_attempt_by_key(
         self, info: Info, idempotency_key: str
     ) -> CheckoutAttempt | None:
-        """The attempt your checkoutStart with this key made; null if it never got that far."""
+        """The attempt your checkoutStart with this key made; null if it never got that far, or
+        if it ended without orders and has since been deleted (30 days later)."""
         user = await current_user(info)
         return await sync_to_async(
             lambda: _find(user, checkout_attempt_by_key(user, idempotency_key))

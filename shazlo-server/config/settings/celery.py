@@ -93,7 +93,8 @@ CELERY_BEAT_SCHEDULE = {
         "options": {"expires": 3600.0},
     },
     # Checkout attempts live 30 minutes. Confirm checks the time itself; this keeps the status
-    # that lookups report true.
+    # that lookups report true. The same run deletes attempts that ended without orders after
+    # 30 days and blanks a deleted account's attempts: account deletion relies on it for that.
     "expire-checkout-attempts": {
         "task": "shazlo.orders.tasks.expire_checkout_attempts",
         "schedule": 300.0,

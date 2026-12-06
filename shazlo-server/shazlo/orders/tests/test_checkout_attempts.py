@@ -1,5 +1,6 @@
 """Checkout attempts (ADR 0006): start quotes the cart, confirm places exactly that quote or
-stores why not, cancel fences it off, and the sweep expires the ones left open."""
+stores why not, cancel fences it off, and the sweep expires the ones left open and keeps the
+personal data in them no longer than needed."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -10,8 +11,12 @@ from django.db import IntegrityError, transaction
 
 from shazlo.catalog.models import CatalogItem, VendorState
 from shazlo.core.exceptions import ApplicationError
+from shazlo.orders.attempt_rules import ATTEMPT_TTL
 from shazlo.orders.attempts import (
+    ENDED_ATTEMPT_RETENTION,
+    checkout_attempts_anonymise,
     checkout_attempts_expire,
+    checkout_attempts_purge,
     checkout_cancel,
     checkout_confirm,
     checkout_start,
@@ -26,6 +31,7 @@ from shazlo.orders.models import (
 from shazlo.orders.services import cart_add
 from shazlo.orders.tests.support import customer, make_serviceable, shop
 from shazlo.users.models import Address, ServiceablePincode, User
+from shazlo.users.services import user_anonymise
 from shazlo.users.tests.factories import AddressFactory
 
 pytestmark = pytest.mark.django_db
@@ -526,6 +532,151 @@ def test_the_sweep_task_runs_the_sweep(buyer: User, address: Address) -> None:
     expire_checkout_attempts.delay()
     attempt.refresh_from_db()
     assert attempt.status == "expired"
+
+
+# --- keeping personal data no longer than needed --------------------------------------------
+
+
+def ended_without_orders(user: User, address: Address) -> list[CheckoutAttempt]:
+    """One attempt of each ending that places nothing (cancelled, expired, rejected), all
+    decided at NOW."""
+    _, variant_id = stocked_cart(user)
+    cancelled = start(user, address, key="cancelled")
+    checkout_cancel(user, cancelled.pk, now=NOW)
+    expired = start(user, address, key="expired", now=NOW - ATTEMPT_TTL)
+    checkout_attempts_expire(now=NOW)
+    rejected = start(user, address, key="rejected")
+    cart_add(user, variant_id, 1)
+    closed_with(user, rejected)
+    ended = [CheckoutAttempt.objects.get(pk=a.pk) for a in (cancelled, expired, rejected)]
+    assert [(a.status, a.decided_at) for a in ended] == [
+        ("cancelled", NOW),
+        ("expired", NOW),
+        ("rejected", NOW),
+    ]
+    return ended
+
+
+def committed(
+    user: User, address: Address, key: str = "committed", at: datetime = NOW, **kwargs: Any
+) -> CheckoutAttempt:
+    stocked_cart(user)
+    attempt = start(user, address, key=key, now=at, **kwargs)
+    checkout_confirm(user, attempt.pk, now=at)
+    attempt.refresh_from_db()
+    return attempt
+
+
+def test_attempts_that_placed_nothing_are_deleted_a_month_after_they_ended(
+    buyer: User, address: Address
+) -> None:
+    ended = ended_without_orders(buyer, address)
+
+    assert checkout_attempts_purge(now=NOW + ENDED_ATTEMPT_RETENTION - timedelta(seconds=1)) == 0
+    assert checkout_attempts_purge(now=NOW + ENDED_ATTEMPT_RETENTION) == 3
+    assert not CheckoutAttempt.objects.filter(pk__in=[a.pk for a in ended]).exists()
+
+
+def test_committed_and_open_attempts_are_not_deleted_however_old(
+    buyer: User, address: Address
+) -> None:
+    kept = committed(buyer, address)
+    open_owner = customer()
+    stocked_cart(open_owner)
+    still_open = start(open_owner, AddressFactory.create(user=open_owner))
+
+    assert checkout_attempts_purge(now=NOW + timedelta(days=365)) == 0
+    assert CheckoutAttempt.objects.filter(pk__in=[kept.pk, still_open.pk]).count() == 2
+
+
+def test_a_deleted_accounts_attempts_that_placed_nothing_are_deleted_at_once(
+    buyer: User, address: Address
+) -> None:
+    ended_without_orders(buyer, address)
+    kept = committed(buyer, address)
+    stocked_cart(buyer)
+    # Still open: it stays until it expires (its quote is blanked meanwhile).
+    still_open = start(buyer, address, key="open")
+    other = customer()
+    ended_without_orders(other, AddressFactory.create(user=other))
+    user_anonymise(buyer)
+
+    assert checkout_attempts_purge(now=NOW) == 3
+    assert set(CheckoutAttempt.objects.filter(customer=buyer)) == {kept, still_open}
+    assert CheckoutAttempt.objects.filter(customer=other).count() == 3
+
+
+def test_a_deleted_accounts_remaining_attempts_keep_no_address_or_note(
+    buyer: User, address: Address
+) -> None:
+    kept = committed(buyer, address, note="leave it with the guard")
+    stocked_cart(buyer)
+    still_open = start(buyer, address, key="open", note="call first")
+    other = customer()
+    others = committed(other, AddressFactory.create(user=other), note="ring twice")
+    user_anonymise(buyer)
+
+    assert checkout_attempts_anonymise() == 2
+
+    for attempt in (kept, still_open):
+        before = attempt.snapshot
+        assert all(before["address"][key] for key in ("recipient_name", "phone", "line1"))
+        attempt.refresh_from_db()
+        # Every key stays, so the stored quote still reads as an address; nothing else changes.
+        blank = dict.fromkeys(before["address"], "")
+        assert attempt.snapshot == {**before, "address": blank, "note": ""}
+    untouched = others.snapshot
+    others.refresh_from_db()
+    assert others.snapshot == untouched
+
+
+def test_blanking_a_deleted_accounts_attempts_is_safe_to_repeat(
+    buyer: User, address: Address
+) -> None:
+    committed(buyer, address)
+    user_anonymise(buyer)
+
+    assert checkout_attempts_anonymise() == 1
+    assert checkout_attempts_anonymise() == 0
+
+
+def test_deleting_and_blanking_work_in_batches(monkeypatch: Any) -> None:
+    monkeypatch.setattr("shazlo.orders.attempts.RETENTION_BATCH", 2)
+    for _ in range(3):
+        owner = customer()
+        owner_address = AddressFactory.create(user=owner)
+        stocked_cart(owner)
+        checkout_cancel(owner, start(owner, owner_address).pk, now=NOW)
+        committed(owner, owner_address)
+        user_anonymise(owner)
+
+    assert checkout_attempts_purge(now=NOW) == 2
+    assert checkout_attempts_purge(now=NOW) == 1
+    assert checkout_attempts_anonymise() == 2
+    assert checkout_attempts_anonymise() == 1
+
+
+def test_the_sweep_task_also_deletes_and_blanks(buyer: User, address: Address) -> None:
+    from shazlo.orders.tasks import expire_checkout_attempts
+
+    now = datetime.now(UTC)
+    long_ago = now - ENDED_ATTEMPT_RETENTION - timedelta(days=1)
+    stocked_cart(buyer)
+    old = start(buyer, address, key="old", now=long_ago)
+    checkout_cancel(buyer, old.pk, now=long_ago)
+    leaver = customer()
+    leaver_address = AddressFactory.create(user=leaver)
+    kept = committed(leaver, leaver_address, at=now)
+    stocked_cart(leaver)
+    # Still open when the account goes: the run that expires it also deletes it.
+    stale = start(leaver, leaver_address, key="stale", now=now - timedelta(hours=1))
+    user_anonymise(leaver)
+
+    expire_checkout_attempts.delay()
+
+    assert not CheckoutAttempt.objects.filter(pk__in=[old.pk, stale.pk]).exists()
+    kept.refresh_from_db()
+    assert not any(kept.snapshot["address"].values())
 
 
 # --- the database's own rules ---------------------------------------------------------------
