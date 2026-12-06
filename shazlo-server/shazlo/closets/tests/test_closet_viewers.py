@@ -232,6 +232,30 @@ def test_with_only_viewers_left_the_closet_stays_and_has_no_owner(
     assert roles(graphql, bela[1], closet_id) == {"Bela": "VIEWER"}
 
 
+def test_with_only_viewers_left_no_earlier_link_can_make_an_editor(
+    graphql: GraphQL, asha: tuple[User, str], bela: tuple[User, str], firebase: FirebaseKit
+) -> None:
+    closet_id = closet_with_viewer(graphql, asha, bela)
+    edit_link = invite(graphql, asha[1], closet_id, "EDITOR")
+    graphql(LEAVE, {"closet": closet_id}, token=asha[1])
+    cara = make_customer(firebase, "Cara")
+    for person in (bela, cara):
+        assert code_of(graphql(JOIN, {"token": edit_link}, token=person[1])) == "not_found"
+    assert roles(graphql, bela[1], closet_id) == {"Bela": "VIEWER"}
+
+
+def test_when_an_editor_takes_over_the_links_keep_working(
+    graphql: GraphQL, asha: tuple[User, str], bela: tuple[User, str], firebase: FirebaseKit
+) -> None:
+    closet_id = create(graphql, asha[1])
+    join(graphql, bela[1], invite(graphql, asha[1], closet_id, "EDITOR"))
+    view_link = invite(graphql, asha[1], closet_id, "VIEWER")
+    graphql(LEAVE, {"closet": closet_id}, token=asha[1])
+    cara = make_customer(firebase, "Cara")
+    join(graphql, cara[1], view_link)
+    assert roles(graphql, bela[1], closet_id) == {"Bela": "OWNER", "Cara": "VIEWER"}
+
+
 # --- who added what ---------------------------------------------------------------------
 
 

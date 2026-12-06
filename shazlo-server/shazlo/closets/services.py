@@ -216,8 +216,9 @@ def closet_join(user: User, token: str) -> uuid.UUID:
 def closet_leave(user: User, closet_id: uuid.UUID) -> None:
     """Leave a closet. The last person out deletes it. If the owner leaves, the editor who
     joined earliest becomes the owner; a viewer never does, so if only viewers are left the
-    closet has no owner and stays as it is, read-only. Leaving a closet you are not in does
-    nothing, so a retry succeeds and nothing is revealed about other people's closets."""
+    closet has no owner, its links are revoked and it stays as it is, read-only. Leaving a
+    closet you are not in does nothing, so a retry succeeds and nothing is revealed about other
+    people's closets."""
     closet = (
         Closet.objects.select_for_update(of=("self",))
         .filter(pk=closet_id, memberships__user=user)
@@ -237,3 +238,9 @@ def closet_leave(user: User, closet_id: uuid.UUID) -> None:
     successor = remaining.filter(role=ClosetMember.Role.EDITOR).first()
     if was_owner and successor is not None:
         ClosetMember.objects.filter(pk=successor.pk).update(role=ClosetMember.Role.OWNER)
+    elif was_owner:
+        # Only an owner may revoke a link, and none is left: an edit link still going round
+        # would make editors in a closet that nobody could lock down again.
+        ClosetInvite.objects.filter(closet=closet, revoked_at__isnull=True).update(
+            revoked_at=timezone.now()
+        )
