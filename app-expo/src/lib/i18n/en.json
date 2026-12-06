@@ -50,11 +50,16 @@
     "failed": "Failed: {{detail}}",
     "spikeGuest": "2. Guest sign-in and Core session",
     "spikeGoogle": "2. Google sign-in and Core session",
+    "testEmail": "Test account email",
+    "testPassword": "Test account password",
+    "spikeEmail": "2. Email sign-in and Core session",
     "spikeAppCheck": "3. App Check token",
     "spikeSqlcipher": "4. Encrypted database (decides Tier A or B)",
+    "spikeSnapshotSave": "4. Snapshot, step 1: save it, then force-stop the app",
+    "spikeSnapshotRestore": "4. Snapshot, step 2: restore it after reopening the app",
     "spikeSwipe": "5. Swipe card (trace frame times with Perfetto)",
     "spikeErrorStatus": "7. Core error HTTP statuses",
-    "spikeTokenRefresh": "8. Forced token refresh",
+    "spikeTokenRefresh": "8. Forced token refresh, accepted by Core",
     "swipeCard": "Drag or fling me · {{count}} flings"
   }
 }

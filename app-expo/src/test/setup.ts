@@ -50,6 +50,7 @@ jest.mock('@react-native-firebase/auth', () => ({
   GoogleAuthProvider: { credential: (idToken: string) => ({ idToken }) },
   signInAnonymously: async () => ({ user: { uid: 'test-uid' } }),
   signInWithCredential: async () => ({ user: { uid: 'test-uid' } }),
+  signInWithEmailAndPassword: async () => ({ user: { uid: 'test-uid' } }),
   signOut: async () => undefined,
 }));
 jest.mock('@react-native-google-signin/google-signin', () => ({

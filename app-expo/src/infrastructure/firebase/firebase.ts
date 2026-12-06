@@ -18,6 +18,7 @@ import {
   GoogleAuthProvider,
   signInAnonymously as firebaseSignInAnonymously,
   signInWithCredential,
+  signInWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from '@react-native-firebase/auth';
 
@@ -68,6 +69,11 @@ export async function signInAnonymously(): Promise<string> {
 /** Signs in with a Google ID token from `getGoogleIdToken`. Returns the uid. */
 export async function signInWithGoogleIdToken(idToken: string): Promise<string> {
   return (await signInWithCredential(getAuth(), GoogleAuthProvider.credential(idToken))).user.uid;
+}
+
+/** Signs in to an existing email and password account. Returns the uid. */
+export async function signInWithEmail(email: string, password: string): Promise<string> {
+  return (await signInWithEmailAndPassword(getAuth(), email, password)).user.uid;
 }
 
 export async function signOutOfFirebase(): Promise<void> {

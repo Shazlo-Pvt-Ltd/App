@@ -92,10 +92,21 @@ outside input:
   (Play upload) and 9 (install over the live app) are done by hand;
 - the Play signing check (needs the upload keystore imported into EAS and the live versionCode).
 
-Running the device spikes, once a development build is on the phone: open
-`shazlo://diagnostics`, press **Run** on each row and note the result. Run spike 4 first: it
-decides storage Tier A or B (architecture section 7). For spike 5, record a Perfetto trace while
-flinging the card 50 times.
+Running the device spikes, once a development build is on the phone and it can reach a Core
+started with `FIREBASE_PROJECT_ID=shazlo-dev` (over `adb reverse tcp:8000 tcp:8000`): open
+`shazlo://diagnostics`, press **Run** on each row and note the result.
+
+- Run spike 4 first: it decides storage Tier A or B (architecture section 7). Its snapshot check
+  spans two launches: run step 1, force-stop the app
+  (`adb shell am force-stop com.shazlo.mobile.dev`), reopen it, then run step 2.
+- Spike 2's email row signs in to a test user added in the dev Firebase console
+  (Authentication → Users). Type its email and password on the phone.
+- Spike 3 in a development build uses the App Check debug provider: first register the debug
+  secret the Firebase SDK prints to logcat (tag `DebugAppCheckProvider`) in the dev Firebase
+  console (App Check → Apps → Manage debug tokens). Play Integrity is used only by preview and
+  production builds, and by default App Check accepts it only from an install Play recognises,
+  so that half is checked on the build from Play's internal track (spike 6).
+- For spike 5, record a Perfetto trace while flinging the card 50 times.
 
 ## Build-time environment
 

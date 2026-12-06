@@ -1,93 +1,15 @@
 /**
- * Runs the real migrations on real SQLite (Node's built-in node:sqlite). SQLCipher itself is
- * not available here, so the fake platform simulates the one behaviour the recovery logic
- * depends on: a file created with key K cannot be read without K. Encryption on a device is
- * proved separately by P0 spike 4.
+ * Runs the real migrations on real SQLite through the fake platform, which simulates
+ * SQLCipher's one behaviour the recovery logic depends on (see `fakeUserDbPlatform`).
  */
-import { createHash, randomBytes } from 'crypto';
-import { existsSync, mkdtempSync, rmSync, unlinkSync } from 'fs';
+import { createHash } from 'crypto';
+import { existsSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { DatabaseSync } from 'node:sqlite';
 
-import { databaseFileName, destroyUserDb, openUserDb, type Database, type UserDbPlatform } from '../userDb';
+import { fakeUserDbPlatform } from '../../../test/fakeUserDbPlatform';
+import { databaseFileName, destroyUserDb, openUserDb } from '../userDb';
 import { SCHEMA_VERSION } from '../userDbSchema';
-
-const KEY_PRAGMA = /^PRAGMA key = "x'([0-9a-f]+)'";$/;
-
-function fakePlatform(dir: string) {
-  const secrets = new Map<string, string>();
-  /** The key each file was created with: what SQLCipher would demand on every read. */
-  const fileKeys = new Map<string, string | null>();
-
-  function wrap(fileName: string, raw: DatabaseSync): Database {
-    let providedKey: string | null = null;
-    const checkReadable = () => {
-      if (!fileKeys.has(fileName)) {
-        fileKeys.set(fileName, providedKey);
-        return;
-      }
-      if (fileKeys.get(fileName) !== providedKey) throw new Error('file is not a database');
-    };
-    return {
-      execSync(source) {
-        const key = KEY_PRAGMA.exec(source.trim());
-        if (key) {
-          providedKey = key[1] ?? null;
-          return;
-        }
-        checkReadable();
-        raw.exec(source);
-      },
-      runSync(source, ...params) {
-        checkReadable();
-        return { changes: Number(raw.prepare(source).run(...params).changes) };
-      },
-      getFirstSync<T>(source: string, ...params: (string | number | null)[]) {
-        checkReadable();
-        return (raw.prepare(source).get(...params) as T | undefined) ?? null;
-      },
-      getAllSync<T>(source: string, ...params: (string | number | null)[]) {
-        checkReadable();
-        return raw.prepare(source).all(...params) as T[];
-      },
-      withTransactionSync(task) {
-        raw.exec('BEGIN');
-        try {
-          task();
-          raw.exec('COMMIT');
-        } catch (error) {
-          raw.exec('ROLLBACK');
-          throw error;
-        }
-      },
-      closeSync() {
-        raw.close();
-      },
-    };
-  }
-
-  const platform: UserDbPlatform = {
-    openDatabase: (fileName) => wrap(fileName, new DatabaseSync(join(dir, fileName))),
-    deleteDatabase: (fileName) => {
-      for (const suffix of ['', '-wal', '-shm']) {
-        const path = join(dir, fileName + suffix);
-        if (existsSync(path)) unlinkSync(path);
-      }
-      fileKeys.delete(fileName);
-    },
-    getSecret: async (name) => secrets.get(name) ?? null,
-    setSecret: async (name, value) => {
-      secrets.set(name, value);
-    },
-    deleteSecret: async (name) => {
-      secrets.delete(name);
-    },
-    sha256Hex: async (value) => createHash('sha256').update(value).digest('hex'),
-    randomHex: (bytes) => randomBytes(bytes).toString('hex'),
-  };
-  return { platform, secrets, fileKeys };
-}
 
 const UID = 'firebase-uid-A';
 const uidHash = createHash('sha256').update(UID).digest('hex');
@@ -100,7 +22,7 @@ describe('openUserDb', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('creates an encrypted database named after the uid hash, never the uid', async () => {
-    const { platform, secrets } = fakePlatform(dir);
+    const { platform, secrets } = fakeUserDbPlatform(dir);
     const onKeyLoss = jest.fn();
     const opened = await openUserDb(platform, UID, 'sqlcipher', onKeyLoss);
 
@@ -114,7 +36,7 @@ describe('openUserDb', () => {
   });
 
   it('migrates to the current schema and records the owner in a canary', async () => {
-    const { platform } = fakePlatform(dir);
+    const { platform } = fakeUserDbPlatform(dir);
     const { db } = await openUserDb(platform, UID, 'sqlcipher', jest.fn());
     expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version;')?.user_version).toBe(SCHEMA_VERSION);
     const tables = db
@@ -126,7 +48,7 @@ describe('openUserDb', () => {
   });
 
   it('reopens the same data with the stored key', async () => {
-    const { platform } = fakePlatform(dir);
+    const { platform } = fakeUserDbPlatform(dir);
     const first = await openUserDb(platform, UID, 'sqlcipher', jest.fn());
     first.db.runSync(
       "INSERT INTO swipe_events (client_event_id, product_id, action, state, created_at) VALUES ('e1', 'p1', 'LIKE', 'pending', 1);",
@@ -140,7 +62,7 @@ describe('openUserDb', () => {
   });
 
   it('wipes, recreates and reports when the key is gone but the file remains', async () => {
-    const { platform, secrets } = fakePlatform(dir);
+    const { platform, secrets } = fakeUserDbPlatform(dir);
     (await openUserDb(platform, UID, 'sqlcipher', jest.fn())).db.closeSync();
     secrets.clear();
 
@@ -152,7 +74,7 @@ describe('openUserDb', () => {
   });
 
   it('wipes, recreates and reports when the stored key does not open the file', async () => {
-    const { platform, secrets } = fakePlatform(dir);
+    const { platform, secrets } = fakeUserDbPlatform(dir);
     (await openUserDb(platform, UID, 'sqlcipher', jest.fn())).db.closeSync();
     secrets.set(`db-key-${uidHash}`, 'f'.repeat(64));
 
@@ -165,7 +87,7 @@ describe('openUserDb', () => {
   });
 
   it('refuses a malformed key rather than placing it in a PRAGMA, and recovers', async () => {
-    const { platform, secrets } = fakePlatform(dir);
+    const { platform, secrets } = fakeUserDbPlatform(dir);
     (await openUserDb(platform, UID, 'sqlcipher', jest.fn())).db.closeSync();
     secrets.set(`db-key-${uidHash}`, "abc'; DROP TABLE meta; --");
 
@@ -177,7 +99,7 @@ describe('openUserDb', () => {
   });
 
   it('never serves a database whose canary names another identity', async () => {
-    const { platform } = fakePlatform(dir);
+    const { platform } = fakeUserDbPlatform(dir);
     const opened = await openUserDb(platform, UID, 'sqlcipher', jest.fn());
     opened.db.runSync("UPDATE meta SET value = 'someone-else' WHERE key = 'canary';");
     opened.db.closeSync();
@@ -192,7 +114,7 @@ describe('openUserDb', () => {
   });
 
   it('in Tier B opens without a key and stores no secret', async () => {
-    const { platform, secrets } = fakePlatform(dir);
+    const { platform, secrets } = fakeUserDbPlatform(dir);
     const opened = await openUserDb(platform, UID, 'none', jest.fn());
     expect(opened.outcome).toBe('opened');
     expect(secrets.size).toBe(0);
@@ -200,7 +122,7 @@ describe('openUserDb', () => {
   });
 
   it('rejects an event in a state outside the outbox vocabulary', async () => {
-    const { platform } = fakePlatform(dir);
+    const { platform } = fakeUserDbPlatform(dir);
     const { db } = await openUserDb(platform, UID, 'sqlcipher', jest.fn());
     expect(() =>
       db.runSync(
@@ -211,7 +133,7 @@ describe('openUserDb', () => {
   });
 
   it('allows only one checkout pointer row', async () => {
-    const { platform } = fakePlatform(dir);
+    const { platform } = fakeUserDbPlatform(dir);
     const { db } = await openUserDb(platform, UID, 'sqlcipher', jest.fn());
     db.runSync("INSERT INTO checkout_attempt (id, start_key, phase, updated_at) VALUES (1, 'k', 'idle', 1);");
     expect(() =>
@@ -225,7 +147,7 @@ describe('destroyUserDb', () => {
   it('removes the file and its key', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'userdb-'));
     try {
-      const { platform, secrets } = fakePlatform(dir);
+      const { platform, secrets } = fakeUserDbPlatform(dir);
       (await openUserDb(platform, UID, 'sqlcipher', jest.fn())).db.closeSync();
       await destroyUserDb(platform, uidHash);
       expect(existsSync(join(dir, databaseFileName(uidHash)))).toBe(false);
