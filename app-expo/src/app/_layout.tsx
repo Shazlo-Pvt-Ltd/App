@@ -1,4 +1,3 @@
-import { ApolloProvider } from '@apollo/client/react';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
@@ -7,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createAppServices, runStartupTasks } from '../application/bootstrap';
 import { initI18n } from '../lib/i18n';
+import { SessionProvider } from '../session/SessionProvider';
 
 initI18n();
 
@@ -18,17 +18,18 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 /**
  * Root navigator. Services are built once by the composition root (ADR 0001). The session
- * provider joins in P1, once React Native Firebase is in (decision U7).
+ * provider supplies the session state and the Apollo client for the identity signed in now.
  */
 export default function RootLayout() {
   const [services] = useState(createAppServices);
 
   useEffect(() => {
     void runStartupTasks(services);
+    void services.lifecycle.start();
   }, [services]);
 
   return (
-    <ApolloProvider client={services.client}>
+    <SessionProvider lifecycle={services.lifecycle}>
       {/* The swipe deck's gestures (section 12) need one root view above every screen. */}
       <GestureHandlerRootView style={styles.root}>
         <SafeAreaProvider>
@@ -47,7 +48,7 @@ export default function RootLayout() {
           </Stack>
         </SafeAreaProvider>
       </GestureHandlerRootView>
-    </ApolloProvider>
+    </SessionProvider>
   );
 }
 

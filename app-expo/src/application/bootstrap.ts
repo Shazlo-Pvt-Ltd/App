@@ -2,16 +2,21 @@
  * Composition root (ADR 0001): the one place that builds the app's services and wires the
  * callbacks infrastructure needs. Called once from the root layout.
  *
- * Requests carry the Firebase identity through `AuthPort`. Signing in, and the one-client-per-
- * identity rule (section 9), arrive with the session lifecycle in P1; until then the client
- * is built once and does not pin a uid (`expectedUid: null`).
+ * Requests carry the Firebase identity through `AuthPort`. The session lifecycle owns the one
+ * Apollo client per identity (section 9) and builds each through the factory given here.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ApolloClient } from '@apollo/client';
 import { createMMKV } from 'react-native-mmkv';
 
-import { createAuthPort, initFirebase } from '../infrastructure/firebase/firebase';
-import { configureGoogleSignIn } from '../infrastructure/firebase/google';
+import {
+  createAuthPort,
+  currentFirebaseUid,
+  initFirebase,
+  signInAnonymously,
+  signOutOfFirebase,
+} from '../infrastructure/firebase/firebase';
+import { configureGoogleSignIn, signOutOfGoogle } from '../infrastructure/firebase/google';
 import { createApolloClient } from '../infrastructure/graphql/client';
 import type { SessionCallbacks } from '../infrastructure/graphql/links';
 import { logger } from '../infrastructure/monitoring/logger';
@@ -19,6 +24,9 @@ import { initMonitoring } from '../infrastructure/monitoring/sentry';
 import { openPrefs, type Prefs } from '../infrastructure/storage/prefs';
 import { env } from '../lib/env';
 import { newId } from '../lib/uuid';
+import { runStartSession } from '../session/api/startSession';
+import { classifyBootFailure } from '../session/bootFailure';
+import { createSessionLifecycle, type SessionLifecycle } from '../session/sessionLifecycle';
 import { runLegacyCleanup } from './legacyCleanup';
 
 /**
@@ -28,20 +36,10 @@ import { runLegacyCleanup } from './legacyCleanup';
 const LEGACY_MMKV_ID = 'mmkv.default';
 
 export interface AppServices {
-  client: ApolloClient;
+  lifecycle: SessionLifecycle<ApolloClient>;
   prefs: Prefs;
   monitoringOn: boolean;
 }
-
-/** Placeholders until the session lifecycle exists (P1). */
-const noSession: SessionCallbacks = {
-  ensureSession: async () => {
-    logger.warn('Core asked for a session before sign-in exists');
-  },
-  onSignedOut: (reason) => {
-    logger.warn('Core refused the identity before sign-in exists', { reason });
-  },
-};
 
 export function createAppServices(): AppServices {
   const settings = env();
@@ -53,15 +51,36 @@ export function createAppServices(): AppServices {
   // Debug tokens only in development builds (section 14); they are registered in the console.
   initFirebase({ appCheckProvider: settings.variant === 'development' ? 'debug' : 'playIntegrity' });
   if (settings.googleWebClientId) configureGoogleSignIn(settings.googleWebClientId);
-  const client = createApolloClient({
-    uri: settings.graphqlUrl,
-    expectedUid: null,
-    appVersion: settings.appVersion,
-    auth: createAuthPort(),
-    session: noSession,
-    newRequestId: newId,
+  const auth = createAuthPort();
+  // Core's refusals reach the lifecycle through these; it is assigned just below, before any request.
+  const callbacks: SessionCallbacks = {
+    ensureSession: () => lifecycle.ensureSession(),
+    onSignedOut: (reason) => {
+      if (reason === 'revoked' || reason === 'account_deleted') void lifecycle.leave(reason);
+    },
+  };
+  const lifecycle = createSessionLifecycle<ApolloClient>({
+    currentUid: currentFirebaseUid,
+    signInAnonymously,
+    signOut: async () => {
+      await signOutOfGoogle();
+      await signOutOfFirebase();
+    },
+    // One client per identity (section 9): it refuses to send as anyone but `uid`.
+    createClient: (uid) =>
+      createApolloClient({
+        uri: settings.graphqlUrl,
+        expectedUid: uid,
+        appVersion: settings.appVersion,
+        auth,
+        session: callbacks,
+        newRequestId: newId,
+      }),
+    startSession: runStartSession,
+    classifyFailure: classifyBootFailure,
+    log: logger,
   });
-  return { client, prefs: openPrefs(), monitoringOn };
+  return { lifecycle, prefs: openPrefs(), monitoringOn };
 }
 
 /** Runs once per device, before any sign-in (section 13). Failures are reported, never fatal. */
