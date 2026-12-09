@@ -7,8 +7,8 @@
  * client are injected, which keeps this testable and keeps React and the SDKs out of it.
  *
  * Not here yet, because the pieces they need do not exist yet: flushing the swipe queue, closing
- * and deleting the per-user database, and the account-switch and deletion sequences (those two
- * join the sign-in and delete-account work).
+ * and deleting the per-user database (the account switch leaves a place for both), and the
+ * account deletion sequence (it needs the re-authenticate step of the delete-account work).
  */
 import {
   INITIAL_STATE,
@@ -60,6 +60,12 @@ export interface SessionLifecycle<C> {
   ensureSession(): Promise<void>;
   /** Runs the sign-out sequence, then starts a fresh guest. */
   leave(reason: ImmediateLeaveReason): Promise<void>;
+  /**
+   * A guest or customer signs in to an existing account (section 9, account switch). `signIn` does
+   * the Firebase sign-in (Google credential or email and password) and resolves when it is done.
+   * If it throws, the person goes back to whoever Firebase still holds, and the error is passed on.
+   */
+  switchAccount(signIn: () => Promise<unknown>): Promise<void>;
 }
 
 export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<C>): SessionLifecycle<C> {
@@ -150,6 +156,24 @@ export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<
       }
       dispatch({ type: 'leave_finished' });
       await start();
+    },
+
+    async switchAccount(signIn) {
+      if (dispatch({ type: 'leave_requested', reason: 'account_switch' }) !== 'moved') {
+        throw new Error('Cannot switch account in the current state');
+      }
+      replaceClient(null);
+      let failure: { error: unknown } | null = null;
+      try {
+        await signIn();
+      } catch (error) {
+        failure = { error };
+      }
+      // An account switch finishes into `initializing` either way. The start that follows reads
+      // who Firebase holds now: the new account, or, after a failed sign-in, the same guest.
+      dispatch({ type: 'leave_finished' });
+      await start();
+      if (failure) throw failure.error;
     },
   };
 }

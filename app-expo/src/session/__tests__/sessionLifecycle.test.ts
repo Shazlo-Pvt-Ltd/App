@@ -249,6 +249,80 @@ describe('leaving', () => {
   });
 });
 
+describe('switching account', () => {
+  /** A guest, ready to sign in to an existing account `u9` that Core knows as a customer. */
+  async function guestAtSignIn() {
+    const context = setup();
+    await context.lifecycle.start();
+    context.calls.length = 0;
+    const signIn = jest.fn(async () => {
+      context.calls.push('signIn');
+      context.fake.uid = 'u9';
+      context.fake.role = 'CUSTOMER';
+      return 'u9';
+    });
+    return { ...context, signIn };
+  }
+
+  it('drops the guest from memory, signs in, then starts the account as a customer', async () => {
+    const { lifecycle, calls, signIn } = await guestAtSignIn();
+    const guestClient = lifecycle.getSnapshot().client;
+
+    await lifecycle.switchAccount(signIn);
+
+    expect(guestClient.stopped).toBe(true);
+    expect(calls).toEqual(['createClient:none', 'signIn', 'createClient:u9', 'startSession:u9']);
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'customer', uid: 'u9' });
+  });
+
+  it('never signs out of Firebase: signing in replaces the guest', async () => {
+    const { lifecycle, calls, signIn } = await guestAtSignIn();
+    await lifecycle.switchAccount(signIn);
+    expect(calls).not.toContain('signOut');
+  });
+
+  it('takes no new actions while the sign-in is in progress', async () => {
+    const { lifecycle } = await guestAtSignIn();
+    let during = '';
+    await lifecycle.switchAccount(async () => {
+      during = lifecycle.getSnapshot().state.status;
+      return 'u9';
+    });
+    expect(during).toBe('leaving');
+  });
+
+  it('returns to the same guest and passes the error on when the sign-in fails', async () => {
+    const { lifecycle, calls } = await guestAtSignIn();
+    const wrongPassword = new Error('auth/invalid-credential');
+
+    await expect(
+      lifecycle.switchAccount(async () => {
+        throw wrongPassword;
+      }),
+    ).rejects.toBe(wrongPassword);
+
+    // Firebase still holds the guest, so the guest is the one who starts again.
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+    expect(calls).not.toContain('signOut');
+  });
+
+  it('refuses when there is no identity to switch from', async () => {
+    const { lifecycle, calls } = setup();
+    const signIn = jest.fn();
+    await expect(lifecycle.switchAccount(signIn)).rejects.toThrow('Cannot switch account');
+    expect(signIn).not.toHaveBeenCalled();
+    expect(calls).toEqual(['createClient:none']);
+  });
+
+  it('refuses a second switch while one is running', async () => {
+    const { lifecycle, signIn } = await guestAtSignIn();
+    const first = lifecycle.switchAccount(signIn);
+    await expect(lifecycle.switchAccount(signIn)).rejects.toThrow('Cannot switch account');
+    await first;
+    expect(signIn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('listeners', () => {
   it('tells subscribers about each change, and stops after unsubscribing', async () => {
     const { lifecycle } = setup();
