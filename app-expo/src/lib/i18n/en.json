@@ -28,6 +28,30 @@
     "orders": "Your orders",
     "orderDetail": "Order"
   },
+  "signIn": {
+    "title": "Sign in to Shazlo",
+    "subtitle": "Keep your likes, bag and orders on every phone.",
+    "google": "Continue with Google",
+    "orWithEmail": "or with email",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "newHere": "New to Shazlo?",
+    "createAccount": "Create an account",
+    "errors": {
+      "wrongCredentials": "That email and password don't match.",
+      "invalidEmail": "Enter a valid email address.",
+      "accountDisabled": "This account has been disabled. Contact support.",
+      "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
+      "offline": "No internet connection. Check it and try again.",
+      "unknown": "Sign-in did not work. Try again.",
+      "noAccount": "There is no Shazlo account for that Google account yet. Join Shazlo to create one."
+    }
+  },
+  "profile": {
+    "signIn": "Sign in",
+    "signOut": "Sign out"
+  },
   "notFound": {
     "title": "Page not found",
     "body": "This link does not lead anywhere in Shazlo."

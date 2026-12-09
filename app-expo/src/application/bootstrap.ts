@@ -14,9 +14,11 @@ import {
   currentFirebaseUid,
   initFirebase,
   signInAnonymously,
+  signInWithEmail,
+  signInWithGoogleIdToken,
   signOutOfFirebase,
 } from '../infrastructure/firebase/firebase';
-import { configureGoogleSignIn, signOutOfGoogle } from '../infrastructure/firebase/google';
+import { configureGoogleSignIn, getGoogleIdToken, signOutOfGoogle } from '../infrastructure/firebase/google';
 import { createApolloClient } from '../infrastructure/graphql/client';
 import type { SessionCallbacks } from '../infrastructure/graphql/links';
 import { logger } from '../infrastructure/monitoring/logger';
@@ -24,6 +26,7 @@ import { initMonitoring } from '../infrastructure/monitoring/sentry';
 import { openPrefs, type Prefs } from '../infrastructure/storage/prefs';
 import { env } from '../lib/env';
 import { newId } from '../lib/uuid';
+import { createAccountActions, type AccountActions } from '../session/accountActions';
 import { runStartSession } from '../session/api/startSession';
 import { classifyBootFailure } from '../session/bootFailure';
 import { createSessionLifecycle, type SessionLifecycle } from '../session/sessionLifecycle';
@@ -37,6 +40,7 @@ const LEGACY_MMKV_ID = 'mmkv.default';
 
 export interface AppServices {
   lifecycle: SessionLifecycle<ApolloClient>;
+  actions: AccountActions;
   prefs: Prefs;
   monitoringOn: boolean;
 }
@@ -80,7 +84,12 @@ export function createAppServices(): AppServices {
     classifyFailure: classifyBootFailure,
     log: logger,
   });
-  return { lifecycle, prefs: openPrefs(), monitoringOn };
+  const actions = createAccountActions(lifecycle, {
+    getGoogleIdToken,
+    signInWithGoogleIdToken,
+    signInWithEmail,
+  });
+  return { lifecycle, actions, prefs: openPrefs(), monitoringOn };
 }
 
 /** Runs once per device, before any sign-in (section 13). Failures are reported, never fatal. */
