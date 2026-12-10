@@ -17,6 +17,9 @@ from shazlo.feed.graphql import FeedMutation, FeedQuery
 from shazlo.orders.graphql import CartMutation, CartQuery
 from shazlo.orders.order_graphql import OrderMutation, OrderQuery
 
+MAX_QUERY_DEPTH = 10
+MAX_ALIASES = 15
+
 
 @strawberry.type
 class ServerQuery:
@@ -59,8 +62,8 @@ def build_schema(*, introspection: bool, mask_errors: bool = True) -> strawberry
     extensions: list[type[SchemaExtension] | Callable[[], SchemaExtension]] = [
         OperationSpanName,
         AppCheckMonitor,
-        lambda: QueryDepthLimiter(max_depth=10),
-        lambda: MaxAliasesLimiter(max_alias_count=15),
+        lambda: QueryDepthLimiter(max_depth=MAX_QUERY_DEPTH),
+        lambda: MaxAliasesLimiter(max_alias_count=MAX_ALIASES),
     ]
     if not introspection:
         extensions.append(lambda: DisableIntrospection())
