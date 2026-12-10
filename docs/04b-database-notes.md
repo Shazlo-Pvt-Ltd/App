@@ -88,6 +88,7 @@ Stock holds are **not** in Redis in this design: `stock_reservations` is a table
 | `users` (email, phone, name, birth date), `addresses`, `devices` | core | Personal | Deleted or anonymised on account deletion |
 | `swipe_events`, `user_taste_clusters`, `closets` data | core | Pseudonymous | Deleted with the account |
 | `orders`, `payments`, `refunds` (customer name, phone, address snapshot) | core | Personal and financial | Kept for the legally required period, then anonymised; **personal fields blanked on account deletion**, money rows kept |
+| `orders_checkoutattempt` (the stored quote's address copy and note) | core | Personal | An attempt that ended without orders is deleted 30 days after it ended. On account deletion such attempts are deleted at once, and the address and note are blanked in the rest. The five-minute sweep does both, not the deletion itself, so normally within five minutes |
 | `vendor_orders` (customer name, phone, address) | vendor-admin | Personal copy | Blanked when the `customer.deleted` event arrives; the rest kept for statements |
 | `vendor_users`, `vendors` | vendor-admin | Business contact data | Kept while the vendor relationship exists |
 | `audit_log`, `notification_log`, `vendor_notification_log` | both | Operational | No message bodies; keep for a fixed period |

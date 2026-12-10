@@ -10,10 +10,11 @@ Locks are always taken in the same order: the person, the attempt, the cart, the
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
@@ -42,10 +43,20 @@ from shazlo.orders.checkout import (
 )
 from shazlo.orders.models import CheckoutAttempt, Order
 from shazlo.orders.states import PaymentMethod
-from shazlo.users.models import User
+from shazlo.users.models import Address, User
 
 # The expiry sweep closes at most this many per run; a backlog is worked off over several runs.
 EXPIRE_BATCH = 500
+# An attempt that ended without orders is kept this long, so support can see why a checkout
+# stopped, then deleted with the copy of the address and the note it holds.
+ENDED_ATTEMPT_RETENTION = timedelta(days=30)
+# The retention sweep deletes, and blanks, at most this many per run.
+RETENTION_BATCH = 500
+_ENDED_WITHOUT_ORDERS = [
+    AttemptStatus.REJECTED.value,
+    AttemptStatus.CANCELLED.value,
+    AttemptStatus.EXPIRED.value,
+]
 
 
 def _not_found() -> ApplicationError:
@@ -110,8 +121,9 @@ def checkout_start(
 ) -> CheckoutAttempt:
     """Quote the cart for review. Places nothing and holds no stock.
 
-    The same key with the same request returns the same attempt, whatever its status; the same
-    key with a different request is idempotency_conflict. A new attempt cancels the person's open
+    The same key with the same request returns the same attempt, whatever its status, for as
+    long as the attempt is kept (checkout_attempts_purge); the same key with a different request
+    is idempotency_conflict. A new attempt cancels the person's open
     one (reason superseded), so only the latest review can be confirmed.
     """
     request = checkout_request(idempotency_key, payment_method, note)
@@ -275,3 +287,34 @@ def checkout_attempts_expire(*, now: datetime | None = None) -> int:
         decided_at=now,
         updated_at=now,
     )
+
+
+def checkout_attempts_purge(*, now: datetime | None = None) -> int:
+    """Delete attempts that ended without orders: 30 days after they ended, or at once if the
+    account has been deleted. Committed ones stay with their orders. Returns how many."""
+    now = now or timezone.now()
+    due = CheckoutAttempt.objects.filter(
+        Q(decided_at__lte=now - ENDED_ATTEMPT_RETENTION) | Q(customer__deleted_at__isnull=False),
+        status__in=_ENDED_WITHOUT_ORDERS,
+    ).values("pk")[:RETENTION_BATCH]
+    deleted, _ = CheckoutAttempt.objects.filter(pk__in=due).delete()
+    return deleted
+
+
+def checkout_attempts_anonymise() -> int:
+    """Blank the address and the note in the attempts a deleted account still has: committed
+    ones, kept with their orders, and an open one until it expires. Account deletion cannot do
+    it, since users sits below orders, so the sweep does. Returns how many were blanked."""
+    # Every key a stored address has, all empty, so the quote still reads as an address.
+    blank = dict.fromkeys(address_snapshot(Address()), "")
+    due = list(
+        CheckoutAttempt.objects.filter(customer__deleted_at__isnull=False)
+        .exclude(snapshot__address=blank, snapshot__note="")
+        .only("pk", "snapshot")[:RETENTION_BATCH]
+    )
+    now = timezone.now()
+    for attempt in due:
+        attempt.snapshot = {**attempt.snapshot, "address": blank, "note": ""}
+        attempt.updated_at = now
+    CheckoutAttempt.objects.bulk_update(due, ["snapshot", "updated_at"])
+    return len(due)

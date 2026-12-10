@@ -70,9 +70,16 @@ def report_unreconciled_payments() -> None:
 
 @shared_task(time_limit=60)
 def expire_checkout_attempts() -> None:
+    # Expiring first lets a deleted account's open attempt be deleted in the same run.
     expired = attempts.checkout_attempts_expire()
     if expired:
         logger.info("expired %d checkout attempts", expired)
+    deleted = attempts.checkout_attempts_purge()
+    if deleted:
+        logger.info("deleted %d ended checkout attempts", deleted)
+    blanked = attempts.checkout_attempts_anonymise()
+    if blanked:
+        logger.info("blanked the address and note in %d checkout attempts", blanked)
 
 
 @shared_task(
