@@ -6,6 +6,7 @@ portal's, which has its own section at the end."""
 import json
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -53,26 +54,31 @@ def test_a_correctly_signed_call_is_let_in(client: Client) -> None:
     assert response.json() == {"service": "core"}
 
 
-REFUSED = {
-    "no signature headers at all": {},
-    "a wrong signature": signed_headers(signature="0" * 64),
-    "the wrong secret": signed_headers(secret="some-other-secret-0123456789-0123456789"),
-    "a timestamp from an hour ago": signed_headers(timestamp=int(time.time()) - 3600),
-    "a timestamp an hour ahead": signed_headers(timestamp=int(time.time()) + 3600),
-    "a timestamp that is not a number": {**signed_headers(), "HTTP_X_TIMESTAMP": "yesterday"},
-    "the wrong sender": signed_headers(service="core"),
-    "no sender": {k: v for k, v in signed_headers().items() if k != "HTTP_X_SERVICE"},
-    "no nonce": {k: v for k, v in signed_headers().items() if k != "HTTP_X_NONCE"},
-    "a nonce that is too short": signed_headers(nonce="short"),
+# Built when each test runs, not at import: "an hour ahead" made at import is inside the allowed
+# skew by the time a slow run reaches it.
+REFUSED: dict[str, Callable[[], dict[str, Any]]] = {
+    "no signature headers at all": dict,
+    "a wrong signature": lambda: signed_headers(signature="0" * 64),
+    "the wrong secret": lambda: signed_headers(secret="some-other-secret-0123456789-0123456789"),
+    "a timestamp from an hour ago": lambda: signed_headers(timestamp=int(time.time()) - 3600),
+    "a timestamp an hour ahead": lambda: signed_headers(timestamp=int(time.time()) + 3600),
+    "a timestamp that is not a number": lambda: {
+        **signed_headers(),
+        "HTTP_X_TIMESTAMP": "yesterday",
+    },
+    "the wrong sender": lambda: signed_headers(service="core"),
+    "no sender": lambda: {k: v for k, v in signed_headers().items() if k != "HTTP_X_SERVICE"},
+    "no nonce": lambda: {k: v for k, v in signed_headers().items() if k != "HTTP_X_NONCE"},
+    "a nonce that is too short": lambda: signed_headers(nonce="short"),
 }
 
 
 @pytest.mark.parametrize("headers", REFUSED.values(), ids=REFUSED.keys())
 def test_every_kind_of_bad_call_gets_the_same_refusal(
-    client: Client, headers: dict[str, Any]
+    client: Client, headers: Callable[[], dict[str, Any]]
 ) -> None:
     """One answer for every reason, so a caller learns nothing about which check failed."""
-    response = ping(client, **headers)
+    response = ping(client, **headers())
     assert response.status_code == 401
     assert response.json() == {"message": "Unauthenticated", "extra": {"code": "unauthenticated"}}
 
@@ -153,7 +159,8 @@ CHANGED: dict[str, dict[str, Any]] = {
     "the actor removed": {"headers": {"HTTP_X_ACTOR": ""}},
     "another idempotency key": {"headers": {"HTTP_IDEMPOTENCY_KEY": "attacker-chosen"}},
     "the idempotency key removed": {"headers": {"HTTP_IDEMPOTENCY_KEY": ""}},
-    "another timestamp": {"headers": {"HTTP_X_TIMESTAMP": str(int(time.time()) - 1)}},
+    # Relative to when the test signs, so it stays fresh and is refused for the signature alone.
+    "another timestamp": {"seconds_later": 4},
     "another nonce": {"headers": {"HTTP_X_NONCE": "a-nonce-that-was-never-signed-0123"}},
 }
 
@@ -162,7 +169,10 @@ CHANGED: dict[str, dict[str, Any]] = {
 def test_a_captured_request_is_good_only_for_the_request_it_was_signed_for(
     change: dict[str, Any],
 ) -> None:
-    headers = signed_refund(timestamp=int(time.time()) - 5)
+    signed_at = int(time.time()) - 5
+    headers = signed_refund(timestamp=signed_at)
+    if "seconds_later" in change:
+        headers["HTTP_X_TIMESTAMP"] = str(signed_at + change["seconds_later"])
     replay = build(
         change.get("method", "POST"),
         change.get("path", ROUTE),
@@ -484,15 +494,19 @@ def _bad_publishing_headers(body: bytes, event_id: str) -> dict[str, dict[str, A
 
 
 EVENT = an_event()
-BAD_PUBLISHING = _bad_publishing_headers(json.dumps(EVENT).encode(), EVENT["event_id"])
+# Only the names are taken at import. The headers are signed when each test runs: "an hour ahead"
+# signed at import is inside the 60-second window by the time a slow run reaches it.
+BAD_PUBLISHING = list(_bad_publishing_headers(b"{}", "names-only"))
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("headers", BAD_PUBLISHING.values(), ids=BAD_PUBLISHING.keys())
+@pytest.mark.parametrize("case", BAD_PUBLISHING)
 def test_every_kind_of_badly_signed_event_gets_the_same_refusal(
-    client: Client, publishing: None, headers: dict[str, Any]
+    client: Client, publishing: None, case: str
 ) -> None:
-    response = send_event(client, EVENT, headers)
+    event = an_event()
+    headers = _bad_publishing_headers(json.dumps(event).encode(), event["event_id"])[case]
+    response = send_event(client, event, headers)
     assert response.status_code == 401
     assert response.json() == UNAUTHENTICATED
 
