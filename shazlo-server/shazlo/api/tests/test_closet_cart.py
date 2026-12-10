@@ -15,8 +15,8 @@ from shazlo.auth.tests.customers import code_of, make_customer
 from shazlo.auth.tests.firebase_support import FirebaseKit
 from shazlo.catalog.models import CatalogItem
 from shazlo.catalog.tests.factories import CatalogItemFactory, VendorCatalogItemFactory, variant
-from shazlo.closets.models import Closet
-from shazlo.closets.services import closet_add_item, closet_create
+from shazlo.closets.models import Closet, ClosetMember
+from shazlo.closets.services import closet_add_item, closet_create, closet_invite, closet_join
 from shazlo.orders.models import CartItem
 from shazlo.orders.services import cart_add
 from shazlo.users.models import User
@@ -58,6 +58,17 @@ def test_each_product_goes_into_the_cart_once(graphql: GraphQL, asha: tuple[User
     cart = run(graphql, asha[1], closet, first, second)["data"]["closetAddToCart"]
     assert [ln["quantity"] for ln in cart["lines"]] == [1, 1]
     assert cart["subtotalPaise"] == 120000
+
+
+def test_a_viewer_can_buy_from_a_closet_they_cannot_change(
+    graphql: GraphQL, asha: tuple[User, str], firebase: FirebaseKit
+) -> None:
+    product = VendorCatalogItemFactory.create(variants=[variant(50000)])
+    closet = closet_with(asha[0], product)
+    bela, bela_token = make_customer(firebase, "Bela")
+    closet_join(bela, closet_invite(asha[0], closet.pk, ClosetMember.Role.VIEWER))
+    cart = run(graphql, bela_token, closet, product)["data"]["closetAddToCart"]
+    assert [ln["product"]["id"] for ln in cart["lines"]] == [str(product.pk)]
 
 
 def test_a_product_already_in_the_cart_is_left_alone(

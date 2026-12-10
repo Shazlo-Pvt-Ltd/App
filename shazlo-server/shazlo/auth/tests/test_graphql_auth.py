@@ -482,6 +482,14 @@ def test_public_config_names_the_versions_sign_up_accepts_and_the_oldest_app(
     }
 
 
+def test_public_config_names_the_website_that_share_links_open(
+    graphql: GraphQL, settings: Any
+) -> None:
+    settings.PUBLIC_WEB_BASE_URL = "https://web.example.test"
+    query = "{ publicConfig { webBaseUrl } }"
+    assert graphql(query)["data"]["publicConfig"] == {"webBaseUrl": "https://web.example.test"}
+
+
 def test_the_versions_public_config_names_are_the_ones_sign_up_accepts(
     graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
 ) -> None:

@@ -10,11 +10,13 @@ from typing import Any
 
 import strawberry
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from strawberry.dataloader import DataLoader
 from strawberry.types import Info
 
 from shazlo.auth.context import request_loader
 from shazlo.auth.permissions import IsAuthenticated
+from shazlo.catalog.derive import product_share_path
 from shazlo.catalog.events import SIZE_GROUP_MEASUREMENTS, sizes_for
 from shazlo.catalog.models import CatalogItem
 from shazlo.catalog.selectors import is_buyable, product_get, size_charts_of, variants_in_stock
@@ -174,6 +176,8 @@ class Product:
     # vendor's item is not buyable yet while the vendor's commission is unknown.
     buyable: bool
     external_url: str | None
+    # The product's web link, to share: the website shows a preview and opens the app.
+    share_url: str
     # Which brand's chart, and which of its charts: not in the schema.
     chart_vendor_id: strawberry.Private[uuid.UUID | None] = None
     chart_group: strawberry.Private[str | None] = None
@@ -208,6 +212,7 @@ class Product:
             return_window_days=item.return_window_days,
             buyable=is_buyable(item),
             external_url=item.external_url or None,
+            share_url=settings.PUBLIC_WEB_BASE_URL + product_share_path(item.title, item.pk),
             chart_vendor_id=item.vendor_id if is_vendor_item else None,
             chart_group=(item.attributes or {}).get("size_group") if is_vendor_item else None,
         )

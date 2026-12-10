@@ -128,7 +128,7 @@ enum UserGender { WOMEN MEN OTHER UNSPECIFIED }   # the app shows OTHER as "Non-
 type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: String!  gender: UserGender! }   # gender picks the collection shown first; rewards arrive with their phase
 
 type PublicConfig { signInMethods: [SignInMethod!]!  termsVersion: String!  privacyVersion: String!
-                    minAppVersion: String! }   # the versions completeSignUp accepts (settings LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION, MIN_APP_VERSION)
+                    minAppVersion: String!  webBaseUrl: String! }   # the versions completeSignUp accepts (settings LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION, MIN_APP_VERSION); webBaseUrl is PUBLIC_WEB_BASE_URL, the website share links open
 # [Target] paymentMethods and onlinePaymentsEnabled come with checkout attempts (B21), from the api layer, since publicConfig's auth layer cannot read the orders settings
 
 type Vendor { id: UUID!  name: String! }  # slug and logoUrl come when the catalog copy stores them
@@ -139,12 +139,21 @@ type SizeChart { sizeGroup: String!  unit: String!  columns: [String!]!  rows: [
 type Product { id: UUID!  title: String!  description: String  vendor: Vendor  fabric: String
                gender: String!  images: [ProductImage!]!  variants: [Variant!]!
                minPricePaise: Int!  brandName: String  returnable: Boolean!  returnWindowDays: Int
-               buyable: Boolean!  externalUrl: String }
+               buyable: Boolean!  externalUrl: String  shareUrl: String! }
+# shareUrl (B30): {webBaseUrl}/p/{slug}--{id}. The slug is the title in plain ASCII (accents dropped, other scripts
+# give "product"); it never contains "--", so the website takes the id from after the last "--" and calls the
+# product preview below. A closet invite link is {webBaseUrl}/c/{token}, built by the app from closetInvite's token.
 
 type FeedBatch { slateId: UUID!  products: [Product!]!  category: String  explanation: String }
 
-type Closet { id: UUID!  name: String!  members: [ClosetMember!]!  items: [Product!]!  itemCount: Int! }
-type ClosetMember { id: UUID!  firstName: String!  role: ClosetRole! }   # OWNER | EDITOR; no phone, email or address of other members
+type Closet { id: UUID!  name: String!  members: [ClosetMember!]!  items: [Product!]!
+               entries: [ClosetEntry!]!  itemCount: Int! }   # entries: the same items, with who added each
+type ClosetMember { id: UUID!  firstName: String!  role: ClosetRole! }   # OWNER | EDITOR | VIEWER; no phone, email or address of other members
+type ClosetEntry { product: Product!  addedBy: ClosetPerson  addedAt: DateTime! }   # addedBy null once that person deleted their account
+type ClosetPerson { id: UUID!  firstName: String! }
+enum ClosetInviteRole { EDITOR VIEWER }
+type ClosetInvitePreview { closetName: String!  itemCount: Int!  previews: [String!]!  inviterFirstName: String
+                           memberCount: Int!  role: ClosetInviteRole! }   # what an invite link shows before joining
 
 type CartLine { id: UUID!  variant: Variant!  product: Product!  quantity: Int! }
 type Cart { lines: [CartLine!]!  subtotalPaise: Int! }
@@ -195,6 +204,7 @@ likedProducts(cursor: String, limit: Int): [LikedProduct!]!   # the Liked tab; 2
   vendors(cursor: String, limit: Int): [Vendor!]!
   closets: [Closet!]!
   closet(id: UUID!): Closet
+  closetInvitePreview(token: String!): ClosetInvitePreview   # no sign-in; null for a dead or unknown token
   cart: Cart!
   addresses: [Address!]!
   serviceability(pincode: String!): Boolean!
@@ -220,7 +230,7 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
   closetCreate(name: String!): Closet!
   closetAddItem(closetIds: [UUID!]!, productId: UUID!): [Closet!]!
   closetRemoveItem(closetId: UUID!, productId: UUID!): Closet!
-  closetInvite(closetId: UUID!): String!             # returns a share token, shown once (only its hash is stored)
+  closetInvite(closetId: UUID!, role: ClosetInviteRole = EDITOR): String!   # a share token, shown once (only its hash is stored)
   closetInviteRevoke(closetId: UUID!): Boolean!      # owner only; kills every active invite of the closet
   closetJoin(token: String!): Closet!
   closetLeave(closetId: UUID!): Boolean!
@@ -254,7 +264,7 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
 | You have seen it all | `feedRestart`, then `feed` |
 | Product details and share | `product` |
 | Filters and brand explore | `feed` with `FeedInput`, `vendors` |
-| Closets tab and closet page | `closets`, `closet`, `closetCreate`, `closetAddItem`, `closetRemoveItem`, `closetInvite`, `closetJoin`, `closetLeave`, `closetAddToCart` |
+| Closets tab and closet page | `closets`, `closet`, `closetCreate`, `closetAddItem`, `closetRemoveItem`, `closetInvite`, `closetInvitePreview`, `closetJoin`, `closetLeave`, `closetAddToCart` |
 | Cart | `cart`, `cartAdd`, `cartSetQuantity`, `cartRemove` |
 | Checkout | `addresses`, `addressSave`, `addressDelete`, `serviceability`, `publicConfig` (which payment methods to offer), `orderPlace` |
 | Orders | `orders`, `order`, `orderCancel`, `returnRequest` |
@@ -276,9 +286,11 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
 - `accountDelete` needs a sign-in made in the last 5 minutes. The old token stops working at once, and the Firebase user is removed afterwards.
 - A missing, expired or bad token never breaks a public operation; it is only judged when a protected field uses it. `unauthenticated` carries a `reason` the app acts on: `expired` means refresh the Firebase token and retry once, anything else means sign in again.
 - `closetJoin` takes a share token (a revocable invite), not a closet id.
-- **Closets (built in Phase 4).** All closet operations need a signed-in customer (`signup_required` for guests). A closet that is missing and one you are not a member of both answer `not_found`. An invite lasts 14 days and up to 20 uses (a person who is already a member does not use one); `closetInviteRevoke` is owner only (`not_owner` otherwise). `closetLeave` is safe to repeat; the owner leaving passes ownership to the longest-standing member, and the last member leaving deletes the closet. Limits: 50 closets per person (`closet_limit`), 500 items (`closet_full`), 20 members (`closet_full`), 10 active invites (`too_many_invites`). `closetAddItem` adds to several closets or none. Members who deleted their account are not listed or counted.
+- **Closets (built in Phase 4).** All closet operations need a signed-in customer (`signup_required` for guests). A closet that is missing and one you are not a member of both answer `not_found`. An invite lasts 14 days and up to 20 uses (a person who is already a member does not use one); `closetInviteRevoke` is owner only (`not_owner` otherwise). `closetLeave` is safe to repeat; the owner leaving passes ownership to the longest-standing editor (never a viewer: with only viewers left the closet has no owner, its links are revoked, since nobody is left who could, and it stays read-only), and the last member leaving deletes the closet. Limits: 50 closets per person (`closet_limit`), 500 items (`closet_full`), 20 members (`closet_full`), 10 active invites (`too_many_invites`). `closetAddItem` adds to several closets or none. Members who deleted their account are not listed or counted.
+- **Viewers (B29).** `closetInvite(role: VIEWER)` makes a view-only link (the default stays `EDITOR`). The owner and editors may make either kind; a viewer may not invite. A viewer sees the closet, may `closetAddToCart` from it and may leave, but `closetAddItem`, `closetRemoveItem` and `closetInvite` answer `closet_read_only` (a viewer already knows the closet exists, so this is not hidden behind `not_found`). `closetAddItem` to several closets fails whole if any is view-only. A viewer who opens an edit link becomes an editor (using one of its places); an editor who opens a view link stays an editor. `closetInvitePreview` needs no sign-in and shows the closet's name, item count, up to four images, the inviter's first name (null once they deleted their account), the member count and the role joining gives; it shares a limit of 60 a minute per address with the REST preview below.
 - **Cart (built in Phase 4).** Quantity is 1 to 20 per line (`quantity_limit` when adding would pass 20) and at most 50 lines (`cart_full`). The subtotal is always computed on the server from current catalog prices; nothing is stored on the line. Every cart write locks the person's cart, so two taps arriving together both count. `cartRemove` of a line that is already gone succeeds. Scraped products cannot be bought here (`not_buyable`). Lines whose product was hidden or whose variant was removed are left out of the cart.
 - `closetAddToCart` adds one of each product, leaves lines already in the cart alone, and is all or nothing: if any product has several sizes or is not buyable it fails with `cannot_add_to_cart` and `extensions.extra` lists `needsVariant`, `notBuyable` and `vendorNotApproved` (the vendor is suspended or otherwise not approved) product ids, so the app can ask for a size. Taste signal is not trained from closet activity; the app sends a `save` swipe once.
+- Error code added with viewers (B29): `closet_read_only`.
 - Error codes added in Phase 4: `closet_limit`, `closet_full`, `too_many_invites`, `not_owner`, `quantity_limit`, `cart_full`, `not_buyable`, `cannot_add_to_cart`, `signup_required`, `rate_limited` (closet writes 60 per minute, joins 10 per minute, cart writes 120 per minute).
 - **`orderPlace` is one core transaction:** it checks the signed-in user, address, pincode and cart; reads prices and the vendor's commission rate from the catalog copy and stores the catalog versions used; locks the variant `inventory` rows in ascending id order and reserves stock; creates one order per vendor with items, reservations, status events and outbox rows; for `ONLINE` it also creates the Razorpay order and returns the `payment` payload; then clears the cart and records an `order` swipe. It returns `stock_unavailable` for any variant that is short, and `online_payments_disabled` when the switch is off. **It never calls the vendor-admin service**, so checkout works while that service is down.
 - **Orders (built in Phase 5).** `orderPlace(input, idempotencyKey)` is one transaction. It locks the person's row (one checkout at a time); returns the orders of an earlier checkout that used the same key (the first request wins even if the cart or address differ now, and no `idempotency_conflict` is raised); checks the address is theirs and serviceable; reads the cart and the catalog prices as they are now; locks the stock rows in ascending variant id order and checks every line; then creates one order per vendor (items with the title, size, price and return policy as they were, a status history, stock reservations, an `order.placed` outbox fact), empties the cart, and after the commit records an `order` swipe (which never fails the order). `stock_unavailable` lists every short line with `wanted` and `available`; nothing is reserved unless all lines can be served. Order numbers are `SHZ-<year>-<six digits>`. `orders(cursor, limit)` is newest first, 20 by default, at most 50 (`validation_error` otherwise); `order(id)` is null for another person's order. The delivery fee is `ORDER_DELIVERY_FEE_PAISE` per order (default 0), commission is taken once on the goods subtotal, and the vendor's net is the subtotal minus commission.
@@ -296,8 +308,8 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
 | Method and path | Service | Purpose | Key input | Success | Notable errors |
 | --- | --- | --- | --- | --- | --- |
 | `POST /api/v1/public/vendor-applications` | vendor-admin | Website vendor application (replaces the Google Form and the legacy Node service) | `brand_name`, `owner_name`, `phone`, `email`, `city`, `instagram_or_website`, `product_types[]`, `price_min_paise`, `price_max_paise`, `about`, a spam-check token | `201 {id, status: "applied"}` | `validation_error`, `rate_limited`; a duplicate application returns the existing id |
-| `GET /v1/public/closet-invites/{token}` (MVP: `GET /v1/public/closets/{id}`) | core | Preview for the closet landing page | none | `{closet_name, item_count, previews[] (3 or 4 images)}` | `not_found` (also when revoked or expired) |
-| `GET /v1/public/products/{id}` | core | Preview for the product landing page; approved items only; reads the catalog copy | none | `{title, vendor_name, price_paise, image_url}` | `not_found` |
+| `GET /v1/public/closet-invites/{token}` (MVP: `GET /v1/public/closets/{id}`) | core | Preview for the closet landing page | none | `{closet_name, item_count, previews[] (3 or 4 images)}` | `not_found` (also when revoked or expired); 429 with `Retry-After` over 60 a minute per address (shared with `closetInvitePreview`) |
+| `GET /v1/public/products/{id}` | core | Preview for the product landing page (the id from `shareUrl`); approved items only; reads the catalog copy | none | `{title, vendor_name, price_paise, image_url}` | `not_found`; 429 with `Retry-After` over 60 a minute per address |
 | `GET /v1/public/config` | core | Minimum app version, launch cities, `online_payments_enabled`, `payment_methods`, feature flags | none | `{min_app_version, serviceable_pincodes_hint, online_payments_enabled, payment_methods[], flags}` | none |
 | `GET /v1/serviceability?pincode=` | core | Is delivery available (launch pincode list) | `pincode` | `{serviceable}` | none |
 | `POST /v1/public/contact` | core | Website contact form | `name`, `email`, `message` | `202` | `rate_limited` |

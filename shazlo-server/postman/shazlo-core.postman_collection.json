@@ -336,7 +336,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "{ publicConfig { signInMethods termsVersion privacyVersion minAppVersion } }",
+                "query": "{ publicConfig { signInMethods termsVersion privacyVersion minAppVersion webBaseUrl } }",
                 "variables": "{}"
               }
             },
@@ -352,7 +352,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('phone is hidden by default', () => pm.expect(pm.response.json().data.publicConfig.signInMethods).to.eql(['GUEST','GOOGLE','EMAIL_PASSWORD']));",
-                  "const config = pm.response.json().data.publicConfig; pm.collectionVariables.set('terms_version', config.termsVersion); pm.collectionVariables.set('privacy_version', config.privacyVersion);"
+                  "const config = pm.response.json().data.publicConfig; pm.collectionVariables.set('terms_version', config.termsVersion); pm.collectionVariables.set('privacy_version', config.privacyVersion);",
+                  "pm.test('names the website share links open', () => pm.expect(pm.response.json().data.publicConfig.webBaseUrl).to.match(/^https?:\\/\\//));"
                 ]
               }
             }
@@ -1195,7 +1196,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } sizeChart { sizeGroup unit columns rows { size values } photoUrl } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise shareUrl variants { id size pricePaise inStock } sizeChart { sizeGroup unit columns rows { size values } photoUrl } } }",
                 "variables": "{\n  \"id\": \"{{demo_single}}\"\n}"
               }
             },
@@ -1208,7 +1209,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const p = pm.response.json().data.product;",
-                  "pm.test('found, buyable, one variant', () => { pm.expect(p).to.be.an('object'); pm.expect(p.buyable).to.eql(true); pm.expect(p.variants.length).to.eql(1); });"
+                  "pm.test('found, buyable, one variant', () => { pm.expect(p).to.be.an('object'); pm.expect(p.buyable).to.eql(true); pm.expect(p.variants.length).to.eql(1); });",
+                  "pm.test('a share link ending in the id', () => pm.expect(p.shareUrl).to.match(new RegExp('/p/[a-z0-9-]+--' + p.id + '$')));"
                 ]
               }
             }
@@ -2699,6 +2701,50 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetInvitePreview in GraphQL (no sign-in)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($t: String!) { closetInvitePreview(token: $t) { closetName itemCount inviterFirstName memberCount role } }",
+                "variables": "{\n  \"t\": \"{{invite_token}}\"\n}"
+              }
+            },
+            "description": "What the app shows for an invite link before joining: who invited you and as what."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const p = pm.response.json().data.closetInvitePreview;",
+                  "pm.test('the closet and an edit invite', () => { pm.expect(p.closetName).to.eql('Wedding'); pm.expect(p.role).to.eql('EDITOR'); pm.expect(p.memberCount).to.eql(1); });"
                 ]
               }
             }

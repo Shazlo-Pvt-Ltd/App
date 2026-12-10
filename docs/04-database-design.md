@@ -32,7 +32,7 @@
 | 14 | `closets` | name, created_by (FK users) | (created_by) |
 | 15 | `closet_members` | closet_id (FK), user_id (FK), role, joined_at | Unique (closet_id, user_id); (user_id) |
 | 16 | `closet_items` | closet_id (FK), product_id (FK catalog_items), added_by (FK users), added_at | Unique (closet_id, product_id) |
-| 17 | `closet_invites` | closet_id (FK), token, created_by (FK), expires_at, max_uses, uses, revoked_at | Unique token; (closet_id) |
+| 17 | `closet_invites` | closet_id (FK), token, created_by (FK), expires_at, max_uses, uses, revoked_at, role (editor or viewer: the role joining gives) | Unique token; (closet_id); check role is not owner |
 | 18 | `carts` | user_id (FK) | Unique user_id |
 | 19 | `cart_items` | cart_id (FK), variant_id (plain id), product_id (FK catalog_items), quantity | Unique (cart_id, variant_id); check quantity between 1 and 20 |
 | 20 | `inventory` | **variant_id (PK, plain id)**, product_id (FK catalog_items), vendor_id (plain id), on_hand, reserved, version | PK variant_id; (product_id); (vendor_id); check on_hand >= 0, reserved >= 0, reserved <= on_hand |
@@ -100,5 +100,5 @@
 | Payment status | `pending`, `paid`, `failed`, `refunded` | core, vendor (copy) |
 | Reservation status | `held`, `committed`, `released` | core |
 | Swipe action | `like`, `dislike`, `save`, `cart`, `order` | core |
-| Closet member role | `owner`, `editor` | core |
+| Closet member role | `owner`, `editor`, `viewer` (sees and buys, cannot change) | core |
 | Event type | `product.published`, `product.updated`, `product.unpublished`, `vendor.status_changed`, `vendor.commission_changed`, `order.placed`, `order.status_changed`, `payment.captured`, `payment.refunded`, `order.confirmation_overdue`, `customer.deleted` | both |

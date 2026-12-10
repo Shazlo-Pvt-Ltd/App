@@ -55,7 +55,28 @@ type Closet {
   name: String!
   members: [ClosetMember!]!
   items: [Product!]!
+  entries: [ClosetEntry!]!
   itemCount: Int!
+}
+
+type ClosetEntry {
+  product: Product!
+  addedBy: ClosetPerson
+  addedAt: DateTime!
+}
+
+type ClosetInvitePreview {
+  closetName: String!
+  itemCount: Int!
+  previews: [String!]!
+  inviterFirstName: String
+  memberCount: Int!
+  role: ClosetInviteRole!
+}
+
+enum ClosetInviteRole {
+  EDITOR
+  VIEWER
 }
 
 type ClosetMember {
@@ -64,9 +85,15 @@ type ClosetMember {
   role: ClosetRole!
 }
 
+type ClosetPerson {
+  id: UUID!
+  firstName: String!
+}
+
 enum ClosetRole {
   OWNER
   EDITOR
+  VIEWER
 }
 
 enum ColorFamily {
@@ -163,7 +190,7 @@ type Mutation {
   closetCreate(name: String!): Closet!
   closetAddItem(closetIds: [UUID!]!, productId: UUID!): [Closet!]!
   closetRemoveItem(closetId: UUID!, productId: UUID!): Closet!
-  closetInvite(closetId: UUID!): String!
+  closetInvite(closetId: UUID!, role: ClosetInviteRole! = EDITOR): String!
   closetInviteRevoke(closetId: UUID!): Boolean!
   closetJoin(token: String!): Closet!
   closetLeave(closetId: UUID!): Boolean!
@@ -266,6 +293,7 @@ type Product {
   returnWindowDays: Int!
   buyable: Boolean!
   externalUrl: String
+  shareUrl: String!
   sizeChart: SizeChart
 }
 
@@ -286,6 +314,7 @@ type PublicConfig {
   termsVersion: String!
   privacyVersion: String!
   minAppVersion: String!
+  webBaseUrl: String!
 }
 
 type Query {
@@ -301,6 +330,7 @@ type Query {
   likedProducts(cursor: String = null, limit: Int = null): [LikedProduct!]!
   closets: [Closet!]!
   closet(id: UUID!): Closet
+  closetInvitePreview(token: String!): ClosetInvitePreview
   cart: Cart!
   orders(cursor: String = null, limit: Int = null): [Order!]!
   order(id: UUID!): Order

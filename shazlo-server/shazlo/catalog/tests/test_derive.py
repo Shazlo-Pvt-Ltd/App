@@ -1,11 +1,18 @@
+import uuid
+
 import pytest
 
 from shazlo.catalog.derive import (
     FALLBACK_SLUG,
+    MAX_SHARE_SLUG,
     MAX_SLUG,
+    SHARE_ID_SEPARATOR,
+    SHARE_SLUG_FALLBACK,
     category_slug,
     color_families,
     max_discount_bps,
+    product_share_path,
+    share_slug,
 )
 
 
@@ -86,3 +93,43 @@ def test_a_colour_belongs_to_the_families_its_words_name(
 
 def test_families_come_in_the_designs_order_whatever_the_order_of_the_sizes() -> None:
     assert color_families(["Pink", "Black"]) == ["black", "pink"]
+
+
+# --- share links ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("title", "slug"),
+    [
+        ("Block-Print Kurta (Blue)", "block-print-kurta-blue"),
+        ("  Co-ord   Set  ", "co-ord-set"),
+        ("2-piece night_wear", "2-piece-night-wear"),
+        ("Café Crème Dress", "cafe-creme-dress"),  # accents dropped, letters kept
+        ("કુર્તા", SHARE_SLUG_FALLBACK),  # another script: the id alone finds the product
+        ("Silk साड़ी", "silk"),
+        ("!!!", SHARE_SLUG_FALLBACK),
+        ("", SHARE_SLUG_FALLBACK),
+    ],
+)
+def test_a_title_becomes_a_plain_ascii_slug(title: str, slug: str) -> None:
+    assert share_slug(title) == slug
+
+
+def test_a_long_title_is_cut_without_a_trailing_dash() -> None:
+    slug = share_slug("word " * 40)
+    assert len(slug) <= MAX_SHARE_SLUG and not slug.endswith("-")
+
+
+@pytest.mark.parametrize("title", ["A -- B", "x" * 59 + " y", "Kurta - - Set", "--", "a--b"])
+def test_the_id_is_always_what_follows_the_last_separator(title: str) -> None:
+    product_id = uuid.UUID("0b3f8c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e")
+    path = product_share_path(title, product_id)
+    assert path.startswith("/p/")
+    slug, _, tail = path.removeprefix("/p/").rpartition(SHARE_ID_SEPARATOR)
+    assert uuid.UUID(tail) == product_id
+    assert SHARE_ID_SEPARATOR not in slug and slug.isascii()
+
+
+def test_a_product_link_has_the_slug_then_the_id() -> None:
+    product_id = uuid.UUID("0b3f8c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e")
+    assert product_share_path("Red Kurta", product_id) == f"/p/red-kurta--{product_id}"

@@ -8,6 +8,7 @@ spacing.
 
 import re
 import unicodedata
+import uuid
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -64,3 +65,25 @@ def color_families(colors: Iterable[str]) -> list[str]:
     "Off-White" is white, "Black & White" is both, "Multi-colour" is multicolour."""
     words = {word for color in colors for word in _WORDS.findall(color.casefold())}
     return [family for family, names in COLOR_FAMILIES.items() if words & names]
+
+
+MAX_SHARE_SLUG = 60
+SHARE_SLUG_FALLBACK = "product"
+# Between the readable words and the id. A slug never contains it (its words are joined by single
+# hyphens), so the id is always what follows the last one.
+SHARE_ID_SEPARATOR = "--"
+
+
+def share_slug(title: str) -> str:
+    """The readable part of a product's web link: `"Block-Print Kurta (Blue)"` becomes
+    `"block-print-kurta-blue"`. Plain ASCII, because links are pasted into chats that may not
+    keep anything else intact: accents are dropped (`"Café"` becomes `"cafe"`), and a title in
+    another script gives `"product"`. Only the id after it finds the product."""
+    ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    words = "".join(c if c.isalnum() else " " for c in ascii_title.lower()).split()
+    return "-".join(words)[:MAX_SHARE_SLUG].rstrip("-") or SHARE_SLUG_FALLBACK
+
+
+def product_share_path(title: str, product_id: uuid.UUID) -> str:
+    """The path of a product's web link: `/p/block-print-kurta--<id>`."""
+    return f"/p/{share_slug(title)}{SHARE_ID_SEPARATOR}{product_id}"
