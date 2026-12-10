@@ -146,6 +146,14 @@
     {
       "key": "cart_line_far",
       "value": ""
+    },
+    {
+      "key": "terms_version",
+      "value": "2026-11-21"
+    },
+    {
+      "key": "privacy_version",
+      "value": "2026-11-21"
     }
   ],
   "item": [
@@ -307,7 +315,7 @@
           ]
         },
         {
-          "name": "publicConfig: sign-in methods",
+          "name": "publicConfig: sign-in methods and consent versions",
           "request": {
             "method": "POST",
             "header": [
@@ -328,11 +336,11 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "{ publicConfig { signInMethods } }",
+                "query": "{ publicConfig { signInMethods termsVersion privacyVersion minAppVersion } }",
                 "variables": "{}"
               }
             },
-            "description": "Expect GUEST, GOOGLE, EMAIL_PASSWORD. PHONE appears only when FIREBASE_ALLOWED_PROVIDERS includes it.",
+            "description": "Expect GUEST, GOOGLE, EMAIL_PASSWORD. PHONE appears only when FIREBASE_ALLOWED_PROVIDERS includes it. Saves the terms and privacy versions that completeSignUp accepts.",
             "auth": {
               "type": "noauth"
             }
@@ -343,7 +351,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('phone is hidden by default', () => pm.expect(pm.response.json().data.publicConfig.signInMethods).to.eql(['GUEST','GOOGLE','EMAIL_PASSWORD']));"
+                  "pm.test('phone is hidden by default', () => pm.expect(pm.response.json().data.publicConfig.signInMethods).to.eql(['GUEST','GOOGLE','EMAIL_PASSWORD']));",
+                  "const config = pm.response.json().data.publicConfig; pm.collectionVariables.set('terms_version', config.termsVersion); pm.collectionVariables.set('privacy_version', config.privacyVersion);"
                 ]
               }
             }
@@ -728,7 +737,7 @@
               "mode": "graphql",
               "graphql": {
                 "query": "mutation ($input: CompleteSignUpInput!) { completeSignUp(input: $input) { id role email } }",
-                "variables": "{\n  \"input\": {\n    \"termsVersion\": \"2026-10\",\n    \"privacyVersion\": \"2026-10\",\n    \"firstName\": \"Asha\"\n  }\n}"
+                "variables": "{\n  \"input\": {\n    \"termsVersion\": \"{{terms_version}}\",\n    \"privacyVersion\": \"{{privacy_version}}\",\n    \"firstName\": \"Asha\",\n    \"birthYear\": 1995\n  }\n}"
               }
             },
             "description": "A guest has no verified phone or email, so Core refuses (code verification_required).",
@@ -778,7 +787,7 @@
               "mode": "graphql",
               "graphql": {
                 "query": "mutation ($input: CompleteSignUpInput!) { completeSignUp(input: $input) { id role email } }",
-                "variables": "{\n  \"input\": {\n    \"termsVersion\": \"2026-10\",\n    \"privacyVersion\": \"2026-10\",\n    \"firstName\": \"Asha\"\n  }\n}"
+                "variables": "{\n  \"input\": {\n    \"termsVersion\": \"{{terms_version}}\",\n    \"privacyVersion\": \"{{privacy_version}}\",\n    \"firstName\": \"Asha\",\n    \"birthYear\": 1995\n  }\n}"
               }
             },
             "description": "Run 0b (fresh sign-in) then startSession, then this. Expect role CUSTOMER and your email. A second call fails with already_signed_up. If you get sign_in_stale, repeat 0b: the sign-in must be under 5 minutes old."
@@ -1130,7 +1139,7 @@
               "mode": "graphql",
               "graphql": {
                 "query": "mutation ($input: CompleteSignUpInput!) { completeSignUp(input: $input) { id role } }",
-                "variables": "{\n  \"input\": {\n    \"termsVersion\": \"2026-10\",\n    \"privacyVersion\": \"2026-10\",\n    \"firstName\": \"Bela\"\n  }\n}"
+                "variables": "{\n  \"input\": {\n    \"termsVersion\": \"{{terms_version}}\",\n    \"privacyVersion\": \"{{privacy_version}}\",\n    \"firstName\": \"Bela\",\n    \"birthYear\": 1995\n  }\n}"
               }
             },
             "description": "Run 5a just before: the sign-in must be under 5 minutes old. A second call says already_signed_up, which is fine.",

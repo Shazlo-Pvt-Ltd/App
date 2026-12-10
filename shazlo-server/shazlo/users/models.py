@@ -5,6 +5,7 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 from shazlo.core.models import BaseModel
+from shazlo.users.age import EARLIEST_BIRTH_YEAR
 
 # E.164: a "+", then 8 to 15 digits, the first not zero. Checked in the database too.
 PHONE_E164_REGEX = r"^\+[1-9][0-9]{7,14}$"
@@ -79,6 +80,8 @@ class UserProfile(models.Model):
     )
     gender = models.CharField(max_length=12, choices=Gender.choices, default=Gender.UNSPECIFIED)
     date_of_birth = models.DateField(null=True, blank=True)
+    # Sign-up asks for the year only (users/age.py): enough for the minimum-age rule.
+    birth_year = models.PositiveSmallIntegerField(null=True, blank=True)
     language = models.CharField(max_length=8, default="en")
     marketing_opt_in = models.BooleanField(default=False)
     rewards_balance = models.PositiveIntegerField(default=0)
@@ -86,6 +89,14 @@ class UserProfile(models.Model):
     total_likes = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(birth_year__isnull=True) | Q(birth_year__gte=EARLIEST_BIRTH_YEAR),
+                name="user_profile_birth_year_plausible",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"profile of {self.user_id}"

@@ -6,10 +6,12 @@ import re
 import uuid
 from dataclasses import dataclass
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
+from shazlo.users.age import MINIMUM_AGE_YEARS, birth_year_is_plausible, old_enough
 from shazlo.users.models import (
     PHONE_E164_REGEX,
     PINCODE_REGEX,
@@ -75,6 +77,36 @@ def _check_not_taken(user: User) -> None:
         )
 
 
+def _check_consent(terms: str, privacy: str) -> None:
+    for version in (terms, privacy):
+        if not version or len(version) > MAX_CONSENT_VERSION_LENGTH:
+            raise ApplicationError(
+                "Accept the terms and the privacy policy to continue",
+                {"code": "consent_required"},
+            )
+    # Consent counts only for the text the person was shown, which is the current text.
+    if (terms, privacy) != (settings.LEGAL_TERMS_VERSION, settings.LEGAL_PRIVACY_VERSION):
+        raise ApplicationError(
+            "The terms or privacy policy have changed; read them again to continue",
+            {"code": "consent_outdated"},
+        )
+
+
+def _check_birth_year(birth_year: int | None) -> int:
+    current_year = timezone.localdate().year
+    if birth_year is None or not birth_year_is_plausible(birth_year, current_year):
+        raise ApplicationError(
+            "Invalid year of birth",
+            {"code": "validation_error", "fields": {"birthYear": "Enter the year you were born"}},
+        )
+    if not old_enough(birth_year, current_year):
+        raise ApplicationError(
+            f"You must be at least {MINIMUM_AGE_YEARS} to use Shazlo",
+            {"code": "age_below_minimum"},
+        )
+    return birth_year
+
+
 @transaction.atomic
 def user_complete_sign_up(
     user_id: uuid.UUID,
@@ -82,6 +114,8 @@ def user_complete_sign_up(
     phone: str | None,
     email: str | None,
     first_name: str,
+    gender: Gender,
+    birth_year: int | None,
     terms_version: str,
     privacy_version: str,
 ) -> User:
@@ -91,12 +125,8 @@ def user_complete_sign_up(
     the verified token, never from a request field. The same row, so the guest's data stays.
     """
     terms, privacy = terms_version.strip(), privacy_version.strip()
-    for version in (terms, privacy):
-        if not version or len(version) > MAX_CONSENT_VERSION_LENGTH:
-            raise ApplicationError(
-                "Accept the terms and the privacy policy to continue",
-                {"code": "consent_required"},
-            )
+    _check_consent(terms, privacy)
+    year_of_birth = _check_birth_year(birth_year)
     if phone is not None and not re.fullmatch(PHONE_E164_REGEX, phone):
         raise ApplicationError("Invalid phone number", {"code": "invalid_phone"})
 
@@ -123,6 +153,9 @@ def user_complete_sign_up(
         raise ApplicationError(
             "An account with these details already exists", {"code": "account_exists"}
         ) from None
+    UserProfile.objects.update_or_create(
+        user=user, defaults={"gender": gender, "birth_year": year_of_birth}
+    )
     Consent.objects.bulk_create(
         [
             Consent(user=user, kind=Consent.Kind.TERMS, version=terms),
@@ -153,7 +186,7 @@ def user_anonymise(user: User) -> None:
     user.devices.all().delete()
     user.social_identities.all().delete()
     UserProfile.objects.filter(user=user).update(
-        gender=Gender.UNSPECIFIED, date_of_birth=None, marketing_opt_in=False
+        gender=Gender.UNSPECIFIED, date_of_birth=None, birth_year=None, marketing_opt_in=False
     )
 
 

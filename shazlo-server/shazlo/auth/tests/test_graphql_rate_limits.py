@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 import redis
+from django.conf import settings
 from django.test import Client
 
 from shazlo.auth.rate_limits import (
@@ -30,8 +31,14 @@ START = "mutation { startSession { id } }"
 ME = "{ me { id } }"
 SIGN_UP = "mutation ($input: CompleteSignUpInput!) { completeSignUp(input: $input) { id } }"
 DELETE = "mutation { accountDelete }"
-BLANK_CONSENT = {"input": {"termsVersion": "", "privacyVersion": ""}}
-GOOD_CONSENT = {"input": {"termsVersion": "v1", "privacyVersion": "v1"}}
+BLANK_CONSENT = {"input": {"termsVersion": "", "privacyVersion": "", "birthYear": 1995}}
+GOOD_CONSENT = {
+    "input": {
+        "termsVersion": settings.LEGAL_TERMS_VERSION,
+        "privacyVersion": settings.LEGAL_PRIVACY_VERSION,
+        "birthYear": 1995,
+    }
+}
 
 
 def call(

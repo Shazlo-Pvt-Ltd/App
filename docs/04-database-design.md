@@ -17,7 +17,7 @@
 | # | Table | Columns | Indexes and constraints |
 | --- | --- | --- | --- |
 | 1 | `users` | email, phone, **external_auth_id** (the Firebase uid), password (unusable: sign-in is Firebase), first_name, last_name, display_name, is_guest, is_active, is_staff, is_superuser, last_login, deleted_at | Unique lower(email) where not null; unique phone where not null; **unique external_auth_id where not null** (the lookup for every request that misses the cache; never blank); (is_guest, created_at) |
-| 2 | `user_profiles` | **user_id (PK, FK users)**, gender, date_of_birth, language, marketing_opt_in, rewards_balance, total_swipes, total_likes | PK user_id |
+| 2 | `user_profiles` | **user_id (PK, FK users)**, gender, date_of_birth, birth_year (set at sign-up; the age rule needs only the year), language, marketing_opt_in, rewards_balance, total_swipes, total_likes | PK user_id; CHECK birth_year is null or at least 1900 |
 | 3 | `addresses` | user_id (FK), recipient_name, phone, line1, line2, landmark, city, state, pincode, is_default | (user_id); unique (user_id) where is_default |
 | 4 | `devices` | user_id (FK), platform, push_token, app_version, last_seen_at | Unique push_token; (user_id) |
 | 5 | `social_identities` | user_id (FK), provider, subject, email_at_link | Unique (provider, subject). Not used while Firebase is the only provider (ADR 0009); kept in case a second provider appears |
