@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "envelope.schema.json",
   "title": "Event envelope",
-  "description": "Every event delivery. `version` is the version of the event TYPE's shape (add-only: adding a field keeps it, removing one needs a new type); it is always 1 today and Core refuses any other value. The payload carries its own entity `version`, which the receiver compares with what it holds: an event whose payload `version` is not higher is ignored (status `stale`).",
+  "description": "Every event Core sends (the vendor portal's events use their own envelope: ../publishing/). `version` is the version of the event TYPE's shape (add-only: adding a field keeps it, removing one needs a new type); it is always 1 today and Core refuses any other value. The payload carries its own entity `version`, which the receiver compares with what it holds: an event whose payload `version` is not higher is ignored (status `stale`).",
   "type": "object",
   "properties": {
     "event_id": {
@@ -16,12 +16,7 @@
         "order.placed",
         "order.status_changed",
         "payment.captured",
-        "payment.refunded",
-        "product.published",
-        "product.unpublished",
-        "product.updated",
-        "vendor.commission_changed",
-        "vendor.status_changed"
+        "payment.refunded"
       ]
     },
     "version": {
@@ -36,10 +31,9 @@
     },
     "producer": {
       "enum": [
-        "core",
-        "vendor"
+        "core"
       ],
-      "description": "Who made the event. Core accepts `vendor` only on POST /internal/v1/events; the other event types flow from Core outwards."
+      "description": "These are the events Core sends to the vendor-admin service. The vendor portal's publishing events, which Core receives on POST /internal/v1/events, use the portal's own envelope (../publishing/schemas/envelope.schema.json)."
     },
     "payload": {
       "type": "object",

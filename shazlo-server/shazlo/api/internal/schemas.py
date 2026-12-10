@@ -119,6 +119,19 @@ class VersionsOut(Schema):
     next_cursor: str | None
 
 
+class HeldVersionItem(Schema):
+    """The vendor portal's reconciliation (its contract's `VersionPage`)."""
+
+    aggregate_id: uuid.UUID
+    version: int
+    state: Literal["published", "unpublished"]
+
+
+class HeldVersionsOut(Schema):
+    items: list[HeldVersionItem]
+    next_cursor: str | None
+
+
 class ResendOut(Schema):
     queued: int
 

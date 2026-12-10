@@ -28,6 +28,7 @@ RUN DJANGO_SECRET_KEY=build DATABASE_URL=postgres://x@localhost/x \
     FIREBASE_PROJECT_ID=build CLIENT_IP_HEADER=REMOTE_ADDR \
     INTERNAL_HMAC_SECRET_INBOUND=build-only-not-a-secret-0000000000000000 \
     INTERNAL_HMAC_SECRET_OUTBOUND=build-only-not-a-secret-1111111111111111 \
+    VENDOR_PUBLISHING_KEYS=build=build-only-not-a-secret-2222222222222222 \
     python manage.py collectstatic --noinput
 USER app
 EXPOSE 8000

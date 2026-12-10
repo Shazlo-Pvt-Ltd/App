@@ -1,4 +1,7 @@
-"""The signed internal API: who is let in, what a refusal looks like, and the rate limit."""
+"""The signed internal API: who is let in, what a refusal looks like, and the rate limit.
+
+Commands use Core's own signing; the vendor portal's publishing events (POST /events) use the
+portal's, which has its own section at the end."""
 
 import json
 import logging
@@ -15,10 +18,15 @@ from shazlo.api.tests.internal_support import (
     ADMIN,
     CONTRACT,
     PREVIOUS_SECRET,
+    PUBLISHING_KEY_ID,
+    PUBLISHING_SECRET,
     SECRET,
     fresh_nonce,
+    post_published,
+    published_headers,
     signed_headers,
 )
+from shazlo.catalog.tests.test_events import VENDOR_ID, WHEN, envelope
 from shazlo.core import signing
 from shazlo.core.rate_limit import Rule
 
@@ -260,8 +268,15 @@ def contract_parameters() -> dict[str, dict[str, Any]]:
 
 
 def operations() -> list[dict[str, Any]]:
+    """Every route signed Core's way: all of them but the publishing events, which the vendor
+    portal signs its own way (see the publishing section below)."""
     spec = json.loads(CONTRACT.read_text(encoding="utf-8"))
-    return [op for item in spec["paths"].values() for op in item.values()]
+    return [
+        op
+        for path, item in spec["paths"].items()
+        if path != "/internal/v1/events"
+        for op in item.values()
+    ]
 
 
 def names_on(operation: dict[str, Any]) -> set[str]:
@@ -295,6 +310,14 @@ def test_resend_is_described_as_a_command_with_an_actor_and_a_key() -> None:
     spec = json.loads(CONTRACT.read_text(encoding="utf-8"))
     names = names_on(spec["paths"]["/internal/v1/resend"]["post"])
     assert {"X-Actor", "Idempotency-Key"} <= names
+
+
+def test_the_contract_describes_the_events_route_with_the_publishing_headers() -> None:
+    spec = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    names = names_on(spec["paths"]["/internal/v1/events"]["post"])
+    assert {"X-Shazlo-Key-Id", "X-Shazlo-Timestamp", "X-Shazlo-Signature"} <= names
+    assert "Idempotency-Key" in names
+    assert not {"X-Service", "X-Nonce", "X-Signature"} & names
 
 
 # --- the rate limit ---------------------------------------------------------------------------
@@ -369,6 +392,8 @@ def test_each_error_code_has_its_status(code: str, status: int) -> None:
 
 # --- a body larger than Django will read -------------------------------------------------------
 
+TOO_LARGE = {"message": "Request body too large", "extra": {"code": "payload_too_large"}}
+
 
 @pytest.mark.parametrize("signed", [True, False])
 def test_a_body_over_the_size_limit_is_refused_with_413_not_a_500(
@@ -380,17 +405,205 @@ def test_a_body_over_the_size_limit_is_refused_with_413_not_a_500(
     or not."""
     settings.DATA_UPLOAD_MAX_MEMORY_SIZE = 1000
     body = b"x" * 1001
-    path = "/internal/v1/events"
     headers: dict[str, Any] = {"HTTP_X_SERVICE": "vendor"}
     if signed:
-        headers = signed_headers(body, path=path)
-    response = client.post(path, data=body, content_type="application/json", **headers)
+        headers = signed_headers(body, method="POST", path=ROUTE, actor=ADMIN, key="refund-1")
+    response = client.post(ROUTE, data=body, content_type="application/json", **headers)
     assert response.status_code == 413
-    assert response.json() == {
-        "message": "Request body too large",
-        "extra": {"code": "payload_too_large"},
-    }
+    assert response.json() == TOO_LARGE
 
 
 def test_413_is_in_the_status_map() -> None:
     assert status_for("payload_too_large") == 413
+
+
+# --- the publishing door: the vendor portal's own signing ----------------------------------------
+#
+# POST /events is signed the vendor portal's way (contracts/publishing): X-Shazlo-Key-Id,
+# X-Shazlo-Timestamp and X-Shazlo-Signature, `v1=` and the HMAC-SHA256 of "{timestamp}.{body}".
+
+EVENTS = "/internal/v1/events"
+UNAUTHENTICATED = {"message": "Unauthenticated", "extra": {"code": "unauthenticated"}}
+
+
+@pytest.fixture
+def publishing(internal_secret: None) -> None:
+    """The publishing key Core expects (set by `internal_secret`)."""
+
+
+def an_event() -> dict[str, Any]:
+    payload = {"vendor_id": str(VENDOR_ID), "status": "suspended", "changed_at": WHEN}
+    return envelope(payload, "vendor.status_changed")
+
+
+def send_event(client: Client, event: dict[str, Any], headers: dict[str, Any]) -> Any:
+    body = json.dumps(event).encode()
+    return client.post(EVENTS, data=body, content_type="application/json", **headers)
+
+
+@pytest.mark.django_db
+def test_a_correctly_signed_event_is_let_in(client: Client, publishing: None) -> None:
+    response = post_published(client, an_event())
+    assert response.status_code == 200, response.content
+
+
+def _bad_publishing_headers(body: bytes, event_id: str) -> dict[str, dict[str, Any]]:
+    good = published_headers(body, event_id=event_id)
+    now = int(time.time())
+
+    def without(name: str) -> dict[str, Any]:
+        return {k: v for k, v in good.items() if k != name}
+
+    return {
+        "no signature headers at all": {"HTTP_IDEMPOTENCY_KEY": event_id},
+        "no key id": without("HTTP_X_SHAZLO_KEY_ID"),
+        "no timestamp": without("HTTP_X_SHAZLO_TIMESTAMP"),
+        "no signature": without("HTTP_X_SHAZLO_SIGNATURE"),
+        "a key id nobody configured": published_headers(body, event_id=event_id, key_id="k9"),
+        "the wrong secret": published_headers(
+            body, event_id=event_id, secret="some-other-secret-0123456789-0123456789"
+        ),
+        "Core's command secret": published_headers(body, event_id=event_id, secret=SECRET),
+        "a timestamp 61 seconds old": published_headers(
+            body, event_id=event_id, timestamp=now - 61
+        ),
+        "a timestamp an hour ahead": published_headers(
+            body, event_id=event_id, timestamp=now + 3600
+        ),
+        "a timestamp that is not a number": {**good, "HTTP_X_SHAZLO_TIMESTAMP": "yesterday"},
+        "a signature without its scheme": {
+            **good,
+            "HTTP_X_SHAZLO_SIGNATURE": good["HTTP_X_SHAZLO_SIGNATURE"].removeprefix("v1="),
+        },
+        "a wrong signature": {**good, "HTTP_X_SHAZLO_SIGNATURE": "v1=" + "0" * 64},
+        "Core's own command signing": {
+            **signed_headers(body, method="POST", path=EVENTS),
+            "HTTP_IDEMPOTENCY_KEY": event_id,
+        },
+    }
+
+
+EVENT = an_event()
+BAD_PUBLISHING = _bad_publishing_headers(json.dumps(EVENT).encode(), EVENT["event_id"])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("headers", BAD_PUBLISHING.values(), ids=BAD_PUBLISHING.keys())
+def test_every_kind_of_badly_signed_event_gets_the_same_refusal(
+    client: Client, publishing: None, headers: dict[str, Any]
+) -> None:
+    response = send_event(client, EVENT, headers)
+    assert response.status_code == 401
+    assert response.json() == UNAUTHENTICATED
+
+
+@pytest.mark.django_db
+def test_a_timestamp_inside_the_window_is_let_in(client: Client, publishing: None) -> None:
+    event = an_event()
+    body = json.dumps(event).encode()
+    headers = published_headers(body, event_id=event["event_id"], timestamp=int(time.time()) - 55)
+    assert send_event(client, event, headers).status_code == 200
+
+
+@pytest.mark.django_db
+def test_an_event_body_changed_after_signing_is_refused(client: Client, publishing: None) -> None:
+    event = an_event()
+    signed_for = json.dumps(event).encode()
+    sent = signed_for.replace(b"suspended", b"approved")
+    headers = published_headers(signed_for, event_id=event["event_id"])
+    response = client.post(EVENTS, data=sent, content_type="application/json", **headers)
+    assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_either_of_two_active_keys_is_let_in_during_a_rotation(
+    client: Client, settings: Any, publishing: None
+) -> None:
+    settings.VENDOR_PUBLISHING_KEYS = {
+        PUBLISHING_KEY_ID: PUBLISHING_SECRET,
+        "k2": "second-publishing-secret-0123456789-01",
+    }
+    old, new = an_event(), an_event()
+    assert post_published(client, old).status_code == 200
+    second = post_published(
+        client, new, key_id="k2", secret="second-publishing-secret-0123456789-01"
+    )
+    assert second.status_code == 200
+    # each key opens only with its own secret
+    crossed = post_published(client, an_event(), key_id="k2", secret=PUBLISHING_SECRET)
+    assert crossed.status_code == 401
+
+
+def test_with_no_publishing_key_configured_no_event_gets_in(client: Client, settings: Any) -> None:
+    settings.VENDOR_PUBLISHING_KEYS = {}
+    response = post_published(client, an_event(), secret="")
+    assert response.status_code == 401
+
+
+def test_a_refused_event_is_logged_with_its_reason_but_not_the_signature(
+    client: Client, publishing: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING)
+    event = an_event()
+    body = json.dumps(event).encode()
+    signature = "v1=" + "ab" * 32
+    headers = published_headers(
+        body, event_id=event["event_id"], timestamp=int(time.time()) - 3600, signature=signature
+    )
+    send_event(client, event, headers)
+    assert "internal call refused: stale_timestamp" in caplog.text
+    assert signature not in caplog.text
+
+
+@pytest.mark.parametrize("signed", [True, False])
+def test_an_event_body_over_256_kb_is_refused_with_413_before_the_signature_is_checked(
+    client: Client, settings: Any, publishing: None, signed: bool
+) -> None:
+    """The contract's limit. A forged oversized body gets 413, not 401: the size is looked at
+    first, so no HMAC is ever worked out over a body Core would refuse anyway."""
+    body = b"x" * (settings.VENDOR_PUBLISHING_MAX_BODY_BYTES + 1)
+    headers = (
+        published_headers(body, event_id=str(EVENT["event_id"]))
+        if signed
+        else {"HTTP_X_SHAZLO_SIGNATURE": "v1=" + "0" * 64}
+    )
+    response = client.post(EVENTS, data=body, content_type="application/json", **headers)
+    assert response.status_code == 413
+    assert response.json() == TOO_LARGE
+
+
+@pytest.fixture
+def tight_publishing_limit(monkeypatch: pytest.MonkeyPatch, rate_limits: Any) -> None:
+    rule = Rule("internal_publishing_test", limit=3, window_seconds=60)
+    monkeypatch.setattr(auth, "PUBLISHING_RATE", rule)
+
+
+@pytest.mark.django_db
+def test_too_many_signed_events_are_slowed_down_per_key(
+    client: Client, settings: Any, publishing: None, tight_publishing_limit: None
+) -> None:
+    second_secret = "second-publishing-secret-0123456789-01"
+    settings.VENDOR_PUBLISHING_KEYS = {PUBLISHING_KEY_ID: PUBLISHING_SECRET, "k2": second_secret}
+    event = an_event()  # the same event again is a harmless duplicate
+    for _ in range(3):
+        assert post_published(client, event).status_code == 200
+    response = post_published(client, event)
+    assert response.status_code == 429
+    assert response.json()["extra"]["code"] == "rate_limited"
+    assert int(response["Retry-After"]) >= 1
+    # the budget is per key: the other active key is not slowed down
+    assert post_published(client, event, key_id="k2", secret=second_secret).status_code == 200
+
+
+@pytest.mark.django_db
+def test_forged_events_do_not_use_up_the_real_senders_budget(
+    client: Client, publishing: None, tight_publishing_limit: None
+) -> None:
+    event = an_event()
+    for _ in range(10):
+        assert (
+            post_published(client, event, secret="forged-secret-0123456789-0123456789").status_code
+            == 401
+        )
+    for _ in range(3):
+        assert post_published(client, event).status_code == 200

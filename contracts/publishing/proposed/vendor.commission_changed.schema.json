@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.shazlo.store/central-ingest/v1/proposed/vendor.commission_changed.schema.json",
+  "title": "vendor.commission_changed (proposed by Core)",
+  "description": "PROPOSED by Core on 2026-11-25, not yet in the vendor portal's contract. The vendor's agreed commission (the portal's `commissions.agreed_bps`). Core accepts it today; until it arrives for a vendor, that vendor's products are shown but cannot be bought (Core never prices an order at a made-up rate). The envelope's `type` enum and `aggregate.type` (`vendor`) need this type added.",
+  "allOf": [
+    {
+      "$ref": "../schemas/envelope.schema.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "vendor.commission_changed"
+        },
+        "aggregate": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "vendor"
+            }
+          }
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "vendor_id",
+            "commission_bps",
+            "effective_from"
+          ],
+          "properties": {
+            "vendor_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "commission_bps": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "description": "Basis points: 1500 is 15%. Applies to new orders only."
+            },
+            "effective_from": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
