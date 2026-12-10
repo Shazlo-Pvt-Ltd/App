@@ -15,6 +15,7 @@ from strawberry.types import Info
 from shazlo.auth.graphql import current_user
 from shazlo.auth.permissions import IsAuthenticated, IsCustomer
 from shazlo.users.graphql import Address, AddressInput, DevicePlatform
+from shazlo.users.models import Address as AddressModel
 from shazlo.users.models import Device
 from shazlo.users.selectors import address_list, pincode_is_serviceable
 from shazlo.users.services import (
@@ -59,6 +60,7 @@ class AccountMutation:
             ),
             address_id=input.id,
             is_default=input.is_default,
+            label=AddressModel.Label(input.label.value) if input.label else None,
         )
         return Address.from_model(saved)
 

@@ -832,8 +832,8 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "mutation ($input: AddressInput!) { addressSave(input: $input) { id recipientName pincode isDefault } }",
-                "variables": "{\n  \"input\": {\n    \"recipientName\": \"Asha Patel\",\n    \"phone\": \"+919876543210\",\n    \"line1\": \"12 Test Road\",\n    \"city\": \"Ahmedabad\",\n    \"state\": \"Gujarat\",\n    \"pincode\": \"380015\",\n    \"isDefault\": true\n  }\n}"
+                "query": "mutation ($input: AddressInput!) { addressSave(input: $input) { id recipientName pincode isDefault label } }",
+                "variables": "{\n  \"input\": {\n    \"recipientName\": \"Asha Patel\",\n    \"phone\": \"+919876543210\",\n    \"line1\": \"12 Test Road\",\n    \"city\": \"Ahmedabad\",\n    \"state\": \"Gujarat\",\n    \"pincode\": \"380015\",\n    \"isDefault\": true,\n    \"label\": \"HOME\"\n  }\n}"
               }
             },
             "description": ""
@@ -846,6 +846,7 @@
                 "exec": [
                   "const a = pm.response.json().data && pm.response.json().data.addressSave;",
                   "pm.test('saved', () => pm.expect(a).to.be.an('object'));",
+                  "pm.test('labelled HOME', () => pm.expect(a && a.label).to.eql('HOME'));",
                   "if (a) { pm.collectionVariables.set('address_id', a.id); }"
                 ]
               }
@@ -874,7 +875,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "{ addresses { id recipientName pincode isDefault } }",
+                "query": "{ addresses { id recipientName pincode isDefault label } }",
                 "variables": "{}"
               }
             },

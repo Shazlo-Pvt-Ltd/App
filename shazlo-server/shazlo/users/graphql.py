@@ -56,6 +56,13 @@ class DevicePlatform(Enum):
     WEB = Device.Platform.WEB.value
 
 
+@strawberry.enum
+class AddressLabel(Enum):
+    HOME = AddressModel.Label.HOME.value
+    WORK = AddressModel.Label.WORK.value
+    OTHER = AddressModel.Label.OTHER.value
+
+
 @strawberry.type
 class Address:
     id: uuid.UUID
@@ -68,6 +75,7 @@ class Address:
     state: str
     pincode: str
     is_default: bool
+    label: AddressLabel
 
     @staticmethod
     def from_model(address: AddressModel) -> "Address":
@@ -82,6 +90,7 @@ class Address:
             state=address.state,
             pincode=address.pincode,
             is_default=address.is_default,
+            label=AddressLabel(address.label),
         )
 
 
@@ -97,3 +106,4 @@ class AddressInput:
     line2: str | None = None
     landmark: str | None = None
     is_default: bool | None = None  # leave out to keep the current setting
+    label: AddressLabel | None = None  # leave out to keep it (a new address is OTHER)

@@ -250,11 +250,13 @@ def address_save(
     *,
     address_id: uuid.UUID | None = None,
     is_default: bool | None = None,
+    label: Address.Label | None = None,
 ) -> Address:
     """Create an address (no `address_id`) or edit one of the user's own.
 
     `is_default=None` means "leave it as it is"; the very first address becomes the
-    default on its own. Making one the default clears the flag on the others.
+    default on its own. Making one the default clears the flag on the others. `label=None`
+    likewise keeps the label (a new address is "other").
     """
     fields = _clean_address(data)
     # Lock the user's row so two requests for the same user take turns. Without it, two
@@ -287,6 +289,8 @@ def address_save(
         address.is_default = True
     elif make_default is False:
         address.is_default = False
+    if label is not None:
+        address.label = label
     address.save()
     return address
 

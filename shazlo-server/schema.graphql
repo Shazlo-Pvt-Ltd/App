@@ -9,6 +9,7 @@ type Address {
   state: String!
   pincode: String!
   isDefault: Boolean!
+  label: AddressLabel!
 }
 
 input AddressInput {
@@ -22,6 +23,13 @@ input AddressInput {
   line2: String = null
   landmark: String = null
   isDefault: Boolean = null
+  label: AddressLabel = null
+}
+
+enum AddressLabel {
+  HOME
+  WORK
+  OTHER
 }
 
 type Cart {
