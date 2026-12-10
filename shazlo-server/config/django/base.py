@@ -88,6 +88,11 @@ LOGGING_CONFIG = None
 
 # GraphQL introspection is off unless a settings module turns it on (local and test only).
 GRAPHQL_INTROSPECTION = False
+# Only documents on the persisted-query list run (shazlo/api/persisted.py) unless a settings
+# module allows query text (local and test only).
+GRAPHQL_PERSISTED_QUERIES_ONLY = True
+# A feed request with every capped filter full is about a third of this.
+GRAPHQL_MAX_BODY_BYTES = 64 * 1024
 
 from config.settings.accounts import *  # noqa: E402
 from config.settings.celery import *  # noqa: E402

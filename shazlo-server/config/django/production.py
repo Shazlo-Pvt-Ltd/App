@@ -77,3 +77,5 @@ if not CLIENT_IP_HEADER:
     )
 if GRAPHQL_INTROSPECTION:
     raise ImproperlyConfigured("GraphQL introspection must be off in production")
+if not GRAPHQL_PERSISTED_QUERIES_ONLY:
+    raise ImproperlyConfigured("GraphQL must run persisted queries only in production")

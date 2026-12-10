@@ -8,8 +8,8 @@
 #   - the image passes `check --deploy` with production settings;
 #   - migrations apply to an empty database and none are left over;
 #   - the web healthcheck in the compose file passes (compose waits for it);
-#   - /readyz reaches Postgres and Redis, GraphQL answers through gunicorn, and plain http is
-#     redirected to https;
+#   - /readyz reaches Postgres and Redis, GraphQL runs a persisted query through gunicorn and
+#     refuses query text and an oversized body, and plain http is redirected to https;
 #   - the signed internal API accepts a signed call and refuses a replay, a signature made for
 #     another route, a wrong secret and a wrong sender (through gunicorn, with production settings);
 #   - both workers answer, and every beat task runs once on a real worker and succeeds;
@@ -111,6 +111,7 @@ compose up -d --wait --wait-timeout 180 web worker worker-embeddings beat
 
 step "HTTP through gunicorn"
 compose exec -T web python - <<'PY'
+import hashlib
 import http.client
 import json
 import os
@@ -130,13 +131,25 @@ status, _, body = call("/readyz")
 assert status == 200, (status, body)
 assert json.loads(body) == {"status": "ok", "postgres": "ok", "redis_state": "ok"}, body
 
-status, _, body = call("/graphql", json.dumps({"query": "{ serverVersion }"}))
+# Production runs only persisted queries, sent by id as the app sends them
+# (shazlo/api/persisted_documents/core.json holds this one).
+document = "query ServerVersion { serverVersion }"
+persisted = {"version": 1, "sha256Hash": "sha256:" + hashlib.sha256(document.encode()).hexdigest()}
+status, _, body = call("/graphql", json.dumps({"extensions": {"persistedQuery": persisted}}))
 assert status == 200, (status, body)
 assert json.loads(body)["data"]["serverVersion"], body
 
+status, _, body = call("/graphql", json.dumps({"query": "{ serverVersion }"}))
+assert status == 200, (status, body)
+assert json.loads(body)["errors"][0]["extensions"]["code"] == "persisted_query_required", body
+
+status, _, body = call("/graphql", " " * (64 * 1024 + 1))
+assert status == 413, (status, body)
+assert json.loads(body)["errors"][0]["extensions"]["code"] == "payload_too_large", body
+
 status, location, _ = call("/healthz", proto="http")
 assert status == 301 and location == f"https://{host}/healthz", (status, location)
-print("readyz ok, graphql ok, http redirected to https")
+print("readyz ok, graphql persisted only and size limited, http redirected to https")
 PY
 
 step "Signed internal API through gunicorn (production settings, shared replay store)"

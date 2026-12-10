@@ -37,11 +37,11 @@ GOOD_PRODUCTION_ENV = {
 }
 
 
-def import_production(monkeypatch: pytest.MonkeyPatch, **changes: str) -> ModuleType:
-    """Import the production settings as if the server were starting with this environment.
+def forget_settings(monkeypatch: pytest.MonkeyPatch, **changes: str) -> None:
+    """Set this environment and drop the cached settings modules, so the next import reads it.
 
-    The settings modules read the environment when first imported, so the cached ones are
-    dropped to force a fresh read. monkeypatch puts everything back afterwards."""
+    The settings modules read the environment when first imported. monkeypatch puts everything
+    back afterwards."""
     for key, value in {**GOOD_PRODUCTION_ENV, **changes}.items():
         monkeypatch.setenv(key, value)
     for name in (
@@ -52,6 +52,11 @@ def import_production(monkeypatch: pytest.MonkeyPatch, **changes: str) -> Module
         "config.settings.rate_limit",
     ):
         monkeypatch.delitem(sys.modules, name, raising=False)
+
+
+def import_production(monkeypatch: pytest.MonkeyPatch, **changes: str) -> ModuleType:
+    """Import the production settings as if the server were starting with this environment."""
+    forget_settings(monkeypatch, **changes)
     return importlib.import_module("config.django.production")
 
 
@@ -170,3 +175,24 @@ def test_production_accepts_any_named_header(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_the_client_ip_header_is_empty_by_default_for_local_development() -> None:
     assert settings.CLIENT_IP_HEADER == ""
+
+
+def test_production_runs_persisted_queries_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = import_production(monkeypatch)
+    assert module.GRAPHQL_PERSISTED_QUERIES_ONLY is True  # type: ignore[attr-defined]
+
+
+def test_production_refuses_to_start_accepting_query_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The switch reads no environment variable; this is the guard against someone turning it
+    off in base.py."""
+    forget_settings(monkeypatch)
+    base = importlib.import_module("config.django.base")
+    monkeypatch.setattr(base, "GRAPHQL_PERSISTED_QUERIES_ONLY", False)
+    with pytest.raises(ImproperlyConfigured, match="persisted queries"):
+        importlib.import_module("config.django.production")
+
+
+def test_development_and_tests_accept_query_text() -> None:
+    assert settings.GRAPHQL_PERSISTED_QUERIES_ONLY is False
