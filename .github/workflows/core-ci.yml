@@ -93,6 +93,7 @@ jobs:
           DJANGO_SETTINGS_MODULE: config.django.production
           DJANGO_ALLOWED_HOSTS: api.shazlo.store
           FIREBASE_PROJECT_ID: ci-only-project
+          FIREBASE_PROJECT_NUMBER: "0"
           CLIENT_IP_HEADER: CF-Connecting-IP
           USE_MODAL: "true"
           MODAL_EMBED_URL: https://ci-only.invalid/embed

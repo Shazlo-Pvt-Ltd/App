@@ -11,7 +11,7 @@ from strawberry.types import Info
 
 from shazlo.auth.graphql import current_user
 from shazlo.auth.permissions import IsAuthenticated
-from shazlo.auth.rate_limits import enforce_per_uid
+from shazlo.auth.rate_limits import enforce_per_ip, enforce_per_uid
 from shazlo.catalog.graphql import Product
 from shazlo.catalog.selectors import ProductFilters, filter_options, stores_list
 from shazlo.core.exceptions import ApplicationError
@@ -35,6 +35,11 @@ SWIPE_PER_USER = Rule("swipe_user", limit=300, window_seconds=60)
 MAX_BATCH = 50
 # Each call ranks a few hundred products, so this is tighter than swiping.
 FEED_PER_USER = Rule("feed_user", limit=60, window_seconds=60)
+# Guests cost nothing to create, so the per-person limit alone can be dodged with many of them.
+# Ten people browsing at full speed: many phones on a mobile network share one IPv4 address
+# (IPv6 is counted by /64). Checked after the per-person limit, so requests that limit refuses
+# do not use up the allowance of everyone else behind the same address.
+FEED_PER_IP = Rule("feed_ip", limit=600, window_seconds=60)
 PERCENT_BPS = 100  # basis points in one percent
 MAX_STORE_SEARCH = 80
 
@@ -292,6 +297,7 @@ class FeedQuery:
         """Ten products to swipe through: 7 from the strongest category, 3 to explore."""
         user = await current_user(info)
         await enforce_per_uid(FEED_PER_USER, str(user.pk))
+        await enforce_per_ip(info, FEED_PER_IP)
         return await sync_to_async(_feed)(user, input)
 
     @strawberry.field(permission_classes=[IsAuthenticated])
@@ -302,6 +308,7 @@ class FeedQuery:
         both): price range, categories, colours, materials, stores and cities."""
         user = await current_user(info)
         await enforce_per_uid(FEED_PER_USER, str(user.pk))
+        await enforce_per_ip(info, FEED_PER_IP)
         return await sync_to_async(_filter_options)(gender)
 
     @strawberry.field(permission_classes=[IsAuthenticated])
@@ -316,6 +323,7 @@ class FeedQuery:
             )
         user = await current_user(info)
         await enforce_per_uid(FEED_PER_USER, str(user.pk))
+        await enforce_per_ip(info, FEED_PER_IP)
         return await sync_to_async(_stores)(gender, search)
 
     # Guests like products too, so they have a Liked list.

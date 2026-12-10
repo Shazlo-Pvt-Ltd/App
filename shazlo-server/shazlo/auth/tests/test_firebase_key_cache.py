@@ -1,32 +1,16 @@
 import logging
 import threading
-from collections.abc import Callable
 
 import pytest
 
 from shazlo.auth.firebase import KeyCache
 from shazlo.auth.identity import AuthUnavailable, InvalidToken
-from shazlo.auth.tests.firebase_support import FakeClock, FakeKeySource, public_key
+from shazlo.auth.tests.firebase_support import Background, FakeClock, FakeKeySource, public_key
 
 MAX_AGE = 1000  # seconds the fake keys stay fresh
 AHEAD = 100.0  # refresh this long before they expire
 MIN_INTERVAL = 30.0
 MAX_STALE = 6 * 3600.0
-
-
-class Background:
-    """Collects work the cache wants to do in the background so a test can run it by hand."""
-
-    def __init__(self) -> None:
-        self.pending: list[Callable[[], None]] = []
-
-    def __call__(self, work: Callable[[], None]) -> None:
-        self.pending.append(work)
-
-    def run_all(self) -> None:
-        work, self.pending = self.pending, []
-        for job in work:
-            job()
 
 
 @pytest.fixture
@@ -317,3 +301,111 @@ def test_simultaneous_requests_after_expiry_cause_one_fetch(
         thread.join()
     assert slow.calls == 2  # the first fetch plus one shared refresh
     assert "expired Firebase signing keys" not in caplog.text
+
+
+# --- answering without waiting (key_now, for the App Check monitor) -----------------------
+
+
+def test_without_waiting_a_new_process_still_waits_once_for_its_first_keys(
+    cache: KeyCache, source: FakeKeySource
+) -> None:
+    assert cache.key_now("kid-1") is not None
+    assert source.calls == 1
+
+
+def test_without_waiting_a_fresh_key_comes_from_memory(
+    cache: KeyCache, source: FakeKeySource, clock: FakeClock, background: Background
+) -> None:
+    first = cache.key_now("kid-1")
+    clock.advance(10)
+    assert cache.key_now("kid-1") is first
+    assert source.calls == 1
+    assert background.pending == []
+
+
+def test_without_waiting_near_expiry_a_refresh_starts_behind_the_request(
+    cache: KeyCache, source: FakeKeySource, clock: FakeClock, background: Background
+) -> None:
+    cache.key_now("kid-1")
+    clock.advance(MAX_AGE - AHEAD + 1)
+    assert cache.key_now("kid-1") is not None
+    assert source.calls == 1
+    assert len(background.pending) == 1
+
+
+def test_without_waiting_expired_keys_answer_while_the_refresh_runs_behind(
+    cache: KeyCache, source: FakeKeySource, clock: FakeClock, background: Background
+) -> None:
+    cache.key_now("kid-1")
+    clock.advance(MAX_AGE + 1)
+    assert cache.key_now("kid-1") is not None
+    assert source.calls == 1  # the request did not wait for Google
+    background.run_all()
+    assert source.calls == 2
+
+
+def test_without_waiting_an_unknown_key_id_is_invalid_now_and_looked_for_behind(
+    cache: KeyCache, source: FakeKeySource, clock: FakeClock, background: Background
+) -> None:
+    cache.key_now("kid-1")
+    source.keys = {"kid-1": public_key(), "kid-new": public_key("second")}
+    clock.advance(MIN_INTERVAL + 1)
+    with pytest.raises(InvalidToken):
+        cache.key_now("kid-new")
+    assert source.calls == 1
+    background.run_all()
+    assert cache.key_now("kid-new") is not None  # the rotated key arrived behind the request
+
+
+def test_without_waiting_an_unknown_key_id_with_expired_keys_is_unavailable_not_invalid(
+    cache: KeyCache, clock: FakeClock
+) -> None:
+    """With expired keys a key id we have not seen may be one Google has just started using."""
+    cache.key_now("kid-1")
+    clock.advance(MAX_AGE + 1)
+    with pytest.raises(AuthUnavailable):
+        cache.key_now("kid-new")
+
+
+def test_without_waiting_keys_past_the_stale_limit_are_unavailable(
+    cache: KeyCache, source: FakeKeySource, clock: FakeClock, background: Background
+) -> None:
+    cache.key_now("kid-1")
+    clock.advance(MAX_AGE + MAX_STALE + 60)
+    with pytest.raises(AuthUnavailable):
+        cache.key_now("kid-1")
+    assert source.calls == 1
+    assert len(background.pending) == 1
+
+
+def test_without_waiting_a_failed_first_fetch_is_not_waited_for_again(
+    cache: KeyCache, source: FakeKeySource, clock: FakeClock, background: Background
+) -> None:
+    source.fail = True
+    with pytest.raises(AuthUnavailable):
+        cache.key_now("kid-1")
+    clock.advance(1)
+    with pytest.raises(AuthUnavailable):
+        cache.key_now("kid-1")
+    assert source.calls == 1  # only the very first lookup waited
+    source.fail = False
+    clock.advance(MIN_INTERVAL)
+    with pytest.raises(AuthUnavailable):
+        cache.key_now("kid-1")
+    background.run_all()
+    assert cache.key_now("kid-1") is not None
+
+
+def test_during_an_outage_a_refresh_is_not_started_for_every_request(
+    cache: KeyCache, source: FakeKeySource, clock: FakeClock, background: Background
+) -> None:
+    cache.key_now("kid-1")
+    source.fail = True
+    clock.advance(MAX_AGE + 1)
+    cache.key_now("kid-1")
+    background.run_all()  # the refresh fails
+    for _ in range(100):
+        clock.advance(0.1)
+        cache.key_now("kid-1")
+    assert background.pending == []  # nothing new before the minimum interval has passed
+    assert source.calls == 2

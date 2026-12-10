@@ -15,3 +15,4 @@ USE_RAZORPAY = False
 USE_R2 = False
 USE_WHATSAPP = False
 ONLINE_PAYMENTS_ENABLED = False
+FIREBASE_PROJECT_NUMBER = ""  # App Check off; the monitor's tests set it with fake Google keys

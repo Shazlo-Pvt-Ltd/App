@@ -8,7 +8,7 @@ from strawberry.tools import merge_types
 
 from shazlo.api.checkout_graphql import CheckoutMutation, CheckoutQuery
 from shazlo.api.closet_cart_graphql import ClosetCartMutation
-from shazlo.api.extensions import OperationSpanName, mask_unexpected_errors
+from shazlo.api.extensions import AppCheckMonitor, OperationSpanName, mask_unexpected_errors
 from shazlo.auth.account_graphql import AccountMutation, AccountQuery
 from shazlo.auth.graphql import AuthMutation, AuthQuery
 from shazlo.catalog.graphql import CatalogQuery
@@ -58,6 +58,7 @@ Mutation = merge_types(
 def build_schema(*, introspection: bool, mask_errors: bool = True) -> strawberry.Schema:
     extensions: list[type[SchemaExtension] | Callable[[], SchemaExtension]] = [
         OperationSpanName,
+        AppCheckMonitor,
         lambda: QueryDepthLimiter(max_depth=10),
         lambda: MaxAliasesLimiter(max_alias_count=15),
     ]

@@ -162,8 +162,33 @@ class KeyCache:
             raise AuthUnavailable  # never had any keys, so nothing can be checked
         raise InvalidToken("invalid")  # a key id nobody published
 
+    def key_now(self, kid: str) -> RSAPublicKey:
+        """Like key_for, but never waits for Google, except for a new process's first fetch
+        (otherwise its first requests would all look like an outage).
+
+        For a caller that only observes, such as the App Check monitor, whose check must not add
+        a network wait to the operation it watches. Anything to fetch is fetched in the
+        background, and the answer comes from memory: a fresh key, or an expired one within
+        `max_stale`. A key id the fresh keys lack is InvalidToken, as in key_for, though a
+        just-rotated key is then refused until the refresh behind it lands. Otherwise
+        AuthUnavailable.
+        """
+        if self._last_attempt == float("-inf"):
+            return self.key_for(kid)
+        now = self._clock()
+        key = self._keys.get(kid)
+        fresh = now < self._fresh_until
+        if key is None or now >= self._refresh_at:
+            self._refresh_in_background()
+        if key is not None and now - self._fresh_until <= self._max_stale:
+            return key
+        if fresh:
+            raise InvalidToken("invalid")
+        raise AuthUnavailable
+
     def _refresh_in_background(self) -> None:
-        if self._refreshing:
+        # Too soon after the last attempt the refresh would do nothing, so no thread is started.
+        if self._refreshing or self._clock() - self._last_attempt < self._min_refetch_interval:
             return
         self._refreshing = True
         seen = self._generation

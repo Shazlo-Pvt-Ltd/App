@@ -1,9 +1,13 @@
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from typing import cast
 
+from django.conf import settings
 from graphql.error import GraphQLError
 from opentelemetry import trace
 from strawberry.extensions import MaskErrors, SchemaExtension
 
+from shazlo.auth.app_check import HEADER, app_check_observe
+from shazlo.auth.context import GraphQLContext
 from shazlo.core.exceptions import ApplicationError
 
 
@@ -16,6 +20,25 @@ class OperationSpanName(SchemaExtension):
         span = trace.get_current_span()
         span.update_name(f"graphql {name}")
         span.set_attribute("graphql.operation.name", name)
+        yield
+
+
+class AppCheckMonitor(SchemaExtension):
+    """B7a: check each operation's App Check token and count the outcome, refusing nothing.
+    Runs after validation, so a query GraphQL itself refuses is not counted, and the operation
+    type is known (B7b will enforce on mutations, so the count is split by it). Async, because
+    /graphql runs the schema asynchronously and enforcement will have to wait for the check.
+    Off while FIREBASE_PROJECT_NUMBER is unset (development and tests)."""
+
+    async def on_execute(self) -> AsyncIterator[None]:
+        if settings.FIREBASE_PROJECT_NUMBER:
+            execution = self.execution_context
+            request = cast(GraphQLContext, execution.context).request
+            await app_check_observe(
+                request.headers.get(HEADER),
+                operation_type=execution.operation_type.value,
+                operation=execution.operation_name or "anonymous",
+            )
         yield
 
 

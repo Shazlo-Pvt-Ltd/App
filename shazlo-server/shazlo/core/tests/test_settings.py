@@ -13,6 +13,7 @@ def test_firebase_defaults_are_safe() -> None:
     assert settings.FIREBASE_MAX_SIGN_IN_AGE_SECONDS == 300
     assert settings.AUTH_REVOCATION_FLOOR_SECONDS > 3600  # outlives the longest ID token
     assert settings.FIREBASE_CERTS_URL.startswith("https://")
+    assert settings.FIREBASE_APP_CHECK_JWKS_URL.startswith("https://")
 
 
 def test_internal_defaults_are_safe() -> None:
@@ -31,6 +32,7 @@ GOOD_PRODUCTION_ENV = {
     "VENDOR_PUBLISHING_KEYS": "k1=" + "p" * 40,
     "DJANGO_ALLOWED_HOSTS": "api.shazlo.store",
     "FIREBASE_PROJECT_ID": "some-project",
+    "FIREBASE_PROJECT_NUMBER": "123456789012",
     "CLIENT_IP_HEADER": "CF-Connecting-IP",
 }
 
@@ -133,6 +135,16 @@ def test_production_refuses_to_start_without_a_firebase_project(
 ) -> None:
     with pytest.raises(ImproperlyConfigured, match="FIREBASE_PROJECT_ID"):
         import_production(monkeypatch, FIREBASE_PROJECT_ID="")
+
+
+@pytest.mark.parametrize("number", ["", "some-project", "12 34"])
+def test_production_refuses_to_start_without_a_numeric_firebase_project_number(
+    monkeypatch: pytest.MonkeyPatch, number: str
+) -> None:
+    """App Check tokens name the project by number. Without it nothing can be measured, and the
+    project id pasted by mistake would count every genuine token as invalid."""
+    with pytest.raises(ImproperlyConfigured, match="FIREBASE_PROJECT_NUMBER"):
+        import_production(monkeypatch, FIREBASE_PROJECT_NUMBER=number)
 
 
 @pytest.mark.parametrize("blank", ["", "   "])

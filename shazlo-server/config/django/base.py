@@ -7,7 +7,7 @@ CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=[])
 ADMIN_URL = env("DJANGO_ADMIN_URL", default="admin/")
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "shazlo.core.admin_site.ShazloAdminConfig",  # Django's admin, with login attempts limited
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",

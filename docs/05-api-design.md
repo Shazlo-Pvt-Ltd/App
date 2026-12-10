@@ -43,7 +43,7 @@
 | Auth: customer app (core) | `Authorization: Bearer <Firebase ID token>`. The person signs in with Firebase on the phone (anonymous guest, Google, or email and password; phone OTP only if switched on); core verifies the token itself (audience is the Firebase project id, no call to Firebase per request) and finds its own user by the Firebase uid. The role (`guest`, `customer`) comes from core's database, never from token claims. The token lasts one hour and the Firebase SDK on the phone refreshes it; core issues no customer tokens (ADR 0009) |
 | Auth: vendor and admin (vendor-admin) | `Authorization: Bearer <access token>`, issued by the vendor-admin service, audience `vendor`, its own signing key. Access token 15 minutes, refresh token 7 days with rotation. A token from one service is **never** accepted by the other |
 | Auth: internal | HMAC signature headers, section 8.1. No user tokens |
-| Headers | `X-Request-Id` (returned on every response and **passed on to the other service** so one request can be traced across both), `X-App-Version` (sent by the app), `Idempotency-Key` (required on order placement, optional on other writes) |
+| Headers | `X-Request-Id` (returned on every response and **passed on to the other service** so one request can be traced across both), `X-App-Version` (sent by the app), `X-Firebase-AppCheck` (sent by the app on every request: the Firebase App Check token, section 11), `Idempotency-Key` (required on order placement, optional on other writes) |
 | Errors (REST, both services) | `{"message": "...", "extra": {"code": "...", "fields": {...}}}` with the HTTP status below |
 | Errors (GraphQL) | A GraphQL error with `extensions: {code, extra}` |
 | Unknown or someone else's object | `404`, never `403` |
@@ -674,16 +674,25 @@ Rules: events are add-only (adding a field is allowed; removing one needs a new 
 | `accountDelete` | core | 5 per day per person | n/a |
 | Vendor `login` | vendor-admin | 10 per minute per IP and 5 per hour per account | n/a |
 | Admin `login` | vendor-admin | 5 per minute per IP | n/a |
+| Core's Django admin login (`POST /<DJANGO_ADMIN_URL>login/`) | core | 5 per minute per IP and 10 per hour per username from any IP (spaces trimmed and NFKC as Django reads it; kept hashed). Checked before the password, so a refused attempt costs no hash; refused with 429 and `Retry-After`. Lets attempts through if Redis is down, like every limit here | n/a |
 | `POST /public/vendor-applications` | vendor-admin | 5 per hour per IP; one open application per email | Same email returns the existing application |
 | `POST /public/contact` | core | 5 per hour per IP | n/a |
 | `swipeRecord` | core | 300 per minute per user | `clientEventId` |
-| `orderPlace` | core | 10 per hour per user | `Idempotency-Key` (required), unique per customer |
+| `orderPlace` | core | 10 per minute per user | The `idempotencyKey` argument (required), unique per customer |
 | `checkoutStart`, `checkoutConfirm`, `checkoutCancel` | core | 30 per minute per user, together | Start: `idempotencyKey`; confirm: the attempt id |
+| `feed`, `feedFilterOptions`, `stores` | core | 60 per minute per user (one count, shared with `feedRestart`) and 600 per minute per IP, each counted across all three. The per-user limit is checked first, so requests it refuses do not count against everyone else on the same IP (B22: guests cost nothing to create, so the per-IP limit stops many guests on one network; IPv6 is counted by /64) | n/a |
+| `addressSave`, `addressDelete` | core | 30 per minute per user, together | n/a |
+| `deviceRegister`, `deviceUnregister` | core | 30 per minute per user, together | The push token: registering it again moves it, not duplicates it |
+| `serviceability` (public) | core | 300 per minute per IP | n/a |
+| `closetInvitePreview` (public), `GET /api/v1/public/products/{id}` | core | 60 per minute per IP each | n/a |
 | Razorpay webhook | core | Provider IPs only plus signature | Event id |
 | Image presign | vendor-admin | 60 per hour per vendor | n/a |
 | Stock set | vendor-admin | 120 per minute per vendor | `expected_version` |
 | Internal API | both | 600 per minute per direction | Command key, `event_id` |
-| Others | each | 120 per minute per user | Optional `Idempotency-Key` |
+| Other core writes | core | per user: cart 120 per minute, closets 60 (joins 10), order changes 30, swipes 300 | n/a: GraphQL reads no `Idempotency-Key` header |
+| Core reads by the signed-in owner (`me`, `cart`, `addresses` (at most 10), `orders` and `likedProducts` (both paged), `order`, `closet`, `checkoutAttempt`, `checkoutAttemptByKey`) | core | not limited: each is an indexed query filtered by the owner | n/a |
+| `closets` | core | not limited. Not paged: every closet the person is in (at most 50, each up to 500 items) comes in one answer | n/a |
+| `product` | core | not limited: one product by its id, open to guests (catalog data, not the person's own) | n/a |
 
 These numbers are starting values `[Assumption]`; Cloudflare rules add a first layer.
 
@@ -719,10 +728,12 @@ In the MVP these routes also stop trusting `user_id` from the request body (the 
 - Razorpay secret and webhook secret exist **only in core's** settings; the vendor-admin service has no payment credentials.
 - CORS allow-list: on vendor-admin only the portal and admin origins; on core only the website's swipe-demo origin; mobile apps do not use CORS.
 - No CSRF tokens needed for bearer-token APIs; SQLAdmin keeps its own session and CSRF protection and sits behind Cloudflare Access.
+- Core's own Django admin (users and serviceable pincodes) is served on the public Core host at `DJANGO_ADMIN_URL` (default `admin/`), with Django's session and CSRF protection. No documented rule puts it behind Cloudflare Access; its login is rate-limited per IP and per username (section 9). Nothing creates a staff account: one exists only if an operator runs `createsuperuser`.
 - Presigned or signed upload URLs expire in minutes and are locked to the declared type and size.
 - Webhook bodies are verified before parsing; events are stored once.
 - Internal HMAC over the method, path, query, body, sender, actor, idempotency key and a one-time nonce (section 8.1), with a 60 second window and a different secret per direction; a replayed nonce is refused, and if the nonce store is down core refuses (503) rather than guess; `/internal/*` blocked on every public hostname and reachable only on the Docker network; a body over 2,621,440 bytes is refused (`413`) before the signature is looked at; commands record `X-Actor` in the order's status history (`order_status_events.actor_id`, for every command that moves an order) and in one log line per command. Core has no audit-log table (the `audit_log` of section 6 is in the vendor-admin database).
 - GraphQL (core): persisted queries, depth and alias limits, no introspection in production.
+- App Check (core, B7a: **monitor mode, nothing is refused**): every GraphQL operation's `X-Firebase-AppCheck` token is verified locally against Google's published App Check keys (JWKS, cached like the ID-token keys): RS256, `typ` JWT, issuer exactly `https://firebaseappcheck.googleapis.com/<project number>`, `projects/<project number>` in the audience, not expired; the app id is the subject. The outcome (`valid`, `missing`, `invalid`, `expired` (only for a token that is otherwise ours), `unavailable` when Google's keys cannot be fetched, or `error` when the check itself fails, which is logged with its traceback and never fails the operation) is counted in the metric `app_check.requests` by outcome and operation type (query or mutation). Every outcome other than `valid` is logged as `App Check token not valid` with the fields `outcome`, `operation_type` and `operation` (the operation name, cut to 100 characters), never the token. The check never waits for Google except for a new process's first key fetch: expired keys are used (up to the stale limit) while a refresh runs behind the request, and a key id not yet known counts as `invalid` (`unavailable` if the keys have expired) until that refresh lands. A query GraphQL itself refuses is not counted. Off while `FIREBASE_PROJECT_NUMBER` is empty; production refuses to start without it. Enforcement (B7b: refuse `startSession` and every mutation without a valid token, code `app_check_failed`) comes after a 7-day monitor shows at least 99% of mutations valid.
 - Logs never contain passwords, tokens, HMAC secrets, card or payment details, or message bodies; `X-Request-Id` is the shared trace key.
 
 ## 12. Testing and clients
