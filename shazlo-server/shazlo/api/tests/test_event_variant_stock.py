@@ -17,7 +17,7 @@ import pytest
 from django.test import Client
 
 from shazlo.api.tests.internal_support import post_signed
-from shazlo.catalog.models import CatalogItem, InboxEvent
+from shazlo.catalog.models import CatalogItem, InboxEvent, VariantStock
 from shazlo.catalog.tests.test_events import PRODUCT_ID, VENDOR_ID, envelope, published
 from shazlo.orders.models import Inventory
 from shazlo.orders.tests.factories import InventoryFactory
@@ -137,6 +137,20 @@ def test_a_variant_id_never_moves_to_another_product_not_even_of_the_same_vendor
     assert response.json()["extra"]["problems"] == [
         f"variants: {variant_id} belongs to another product"
     ]
+
+
+def test_a_republish_that_drops_a_size_unlists_it_and_one_that_brings_it_back_relists_it(
+    client: Client,
+) -> None:
+    """The catalog's copy of stock (catalog.VariantStock) keeps the stock but follows the listing,
+    so the feed stops offering a dropped size and offers it again when it returns."""
+    variant_id = stocked_variant(client)
+    assert VariantStock.objects.get(pk=variant_id).listed is True
+    send(client, "product.published", published(variants=[], version=2))
+    assert VariantStock.objects.get(pk=variant_id).listed is False
+    send(client, "product.published", published(variants=[a_variant(variant_id)], version=3))
+    copy = VariantStock.objects.get(pk=variant_id)
+    assert (copy.listed, copy.in_stock) == (True, True)
 
 
 def test_a_variant_without_stock_is_free_once_its_product_drops_it(client: Client) -> None:

@@ -20,6 +20,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 
 from shazlo.catalog.models import CatalogItem
+from shazlo.catalog.services import variant_stock_record
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.models import Inventory, Order, StockReservation
 from shazlo.orders.states import ReservationStatus
@@ -47,11 +48,19 @@ def _stock_of(row: Inventory) -> Stock:
 
 
 def _save(row: Inventory, stock: Stock) -> None:
-    """Write the new numbers into a locked row and bump its version."""
+    """Write the new numbers into a locked row and bump its version.
+
+    Every change to stock goes through here (or `_stock_set`'s first count), so this is where the
+    catalog's copy of "can it be bought" (catalog.VariantStock) is kept in step, in the same
+    transaction. It is written only when the answer changes, not on every reservation.
+    """
+    was_in_stock = _stock_of(row).available > 0
     Inventory.objects.filter(pk=row.pk).update(
         on_hand=stock.on_hand, reserved=stock.reserved, version=F("version") + 1
     )
     row.on_hand, row.reserved, row.version = stock.on_hand, stock.reserved, row.version + 1
+    if (stock.available > 0) != was_in_stock:
+        variant_stock_record(row.product_id, row.variant_id, in_stock=stock.available > 0)
 
 
 def stock_set(
@@ -117,9 +126,11 @@ def _stock_set(
         # The owner's first count: there is no version yet, so the caller must say 0 (or nothing).
         if expected_version not in (None, 0):
             raise ApplicationError("Stale stock count", {"code": "stale_version", "version": 0})
-        return Inventory.objects.create(
+        created = Inventory.objects.create(
             variant_id=variant_id, product=product, vendor_id=product.vendor_id, on_hand=on_hand
         )
+        variant_stock_record(product.pk, variant_id, in_stock=on_hand > 0)
+        return created
     if expected_version is not None and expected_version != row.version:
         raise ApplicationError(
             "Stale stock count", {"code": "stale_version", "version": row.version}

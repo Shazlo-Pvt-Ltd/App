@@ -1,7 +1,10 @@
-"""Catalog reads: product_get and product_list (with filters), and which vendors are blocked.
+"""Catalog reads: product_get and product_list (with filters), which vendors are blocked, and
+which variants are in stock.
 
 Only approved items of approved vendors are ever shown. The feed goes one step further and
-shows only items that also have an embedding (`feed_eligible`), which `product_list` enforces.
+shows only items that also have an embedding (`feed_eligible`) and, for a vendor's item, a size
+in stock; `product_list` enforces both. A product page still opens for a sold-out item, with
+every size shown as sold out.
 """
 
 import uuid
@@ -10,10 +13,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.db.models.functions import Lower
 
-from shazlo.catalog.models import CatalogItem, VendorState
+from shazlo.catalog.models import CatalogItem, VariantStock, VendorState
 from shazlo.integrations.modal import current_model_version
 
 # The publish event queues the embedding itself, so the sweep leaves a product alone for a while
@@ -60,15 +63,40 @@ def _sellable() -> QuerySet[CatalogItem]:
     )
 
 
+def products_visible() -> QuerySet[CatalogItem]:
+    """Every product a shopper may see: approved, of a vendor that may sell. Sold-out products
+    are included (a product page or a list shows them with their sizes sold out)."""
+    return _sellable()
+
+
 def product_get(product_id: uuid.UUID) -> CatalogItem | None:
     """One approved item of an approved vendor, or None. A hidden item, or one whose vendor is
     blocked, looks exactly like one that does not exist."""
     return _sellable().filter(pk=product_id).first()
 
 
+def variants_in_stock(variant_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of these variants can be bought now. One query on the primary key."""
+    wanted = list(variant_ids)
+    if not wanted:
+        return set()
+    return set(
+        VariantStock.objects.filter(pk__in=wanted, in_stock=True).values_list("pk", flat=True)
+    )
+
+
+def _has_something_to_sell() -> Q:
+    """A vendor item needs at least one size it still offers in stock. A scraped item is never
+    sold here (the shopper is sent to the brand), so stock does not apply to it."""
+    sellable_variant = VariantStock.objects.filter(
+        product=OuterRef("pk"), in_stock=True, listed=True
+    )
+    return Q(source=CatalogItem.Source.SCRAPED) | Q(Exists(sellable_variant))
+
+
 def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]:
-    """Items that can appear in the feed (approved, of an approved vendor, with an embedding)
-    and match the filters.
+    """Items that can appear in the feed (approved, of an approved vendor, with an embedding,
+    and for a vendor's item, something in stock) and match the filters.
 
     - gender: an item for "unisex" matches a women's or a men's search too.
     - price: an item matches when any part of its price range falls inside the asked range
@@ -78,7 +106,7 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
     Ordered newest first, which is only a stable default: the feed ranks by similarity.
     """
     filters = filters or ProductFilters()
-    items = _sellable().filter(feed_eligible=True)
+    items = _sellable().filter(_has_something_to_sell(), feed_eligible=True)
     if filters.gender:
         items = items.filter(Q(gender=filters.gender) | Q(gender=CatalogItem.Gender.UNISEX))
     if filters.min_price_paise is not None:

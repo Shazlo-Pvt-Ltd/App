@@ -1,5 +1,5 @@
-"""Catalog writes: embedding_store, embedding_failure_record and embeddings_requeue (more to
-come: product_create, stock_set)."""
+"""Catalog writes: embedding_store, embedding_failure_record, embeddings_requeue, and the
+stock read model (variant_stock_record, variant_stock_relist)."""
 
 import logging
 import uuid
@@ -9,7 +9,7 @@ from datetime import datetime
 from django.db import transaction
 from django.utils import timezone
 
-from shazlo.catalog.models import CatalogItem, ProductEmbedding
+from shazlo.catalog.models import CatalogItem, ProductEmbedding, VariantStock
 from shazlo.catalog.selectors import embedding_candidates, no_job_running
 from shazlo.integrations.modal import current_model_version, embed_image
 
@@ -114,6 +114,42 @@ def embeddings_requeue(
             raise
         handed += 1
     return handed
+
+
+def variant_stock_record(product_id: uuid.UUID, variant_id: uuid.UUID, *, in_stock: bool) -> None:
+    """Note that a vendor variant has just become buyable, or sold out.
+
+    Called by the stock writes in orders/inventory.py, inside their transaction and while they
+    hold the variant's stock row, so this copy commits or rolls back with the stock itself.
+    One upsert on the primary key; `listed` is the catalog's to set and is left as it is.
+    """
+    VariantStock.objects.update_or_create(
+        variant_id=variant_id,
+        defaults={"in_stock": in_stock},
+        create_defaults={"product_id": product_id, "in_stock": in_stock},
+    )
+
+
+def variant_stock_relist(product: CatalogItem) -> None:
+    """After a publish: mark which of the product's counted variants it still offers.
+
+    The rows are locked in ascending variant order, the order the stock writes take them in,
+    before they are changed, so a publish and a checkout touching the same variants queue instead
+    of waiting on each other. The caller holds the product's row.
+    """
+    listed = {
+        uuid.UUID(raw["id"])
+        for raw in product.variants
+        if isinstance(raw, dict) and isinstance(raw.get("id"), str)
+    }
+    rows = list(
+        VariantStock.objects.select_for_update().filter(product=product).order_by("variant_id")
+    )
+    changed = [row for row in rows if row.listed != (row.variant_id in listed)]
+    now = timezone.now()
+    for row in changed:
+        row.listed, row.updated_at = row.variant_id in listed, now
+    VariantStock.objects.bulk_update(changed, ["listed", "updated_at"])
 
 
 def _first_image_url(item: CatalogItem | None) -> str:

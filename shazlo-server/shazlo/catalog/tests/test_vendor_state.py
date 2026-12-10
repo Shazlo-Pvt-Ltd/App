@@ -61,7 +61,7 @@ def in_shop(vendor: uuid.UUID | None, **fields: Any) -> CatalogItem:
     if vendor is None:
         return CatalogItemFactory.create(feed_eligible=True, variants=[variant()], **fields)
     return VendorCatalogItemFactory.create(
-        vendor_id=vendor, feed_eligible=True, variants=[variant()], **fields
+        vendor_id=vendor, feed_eligible=True, variants=[variant()], in_stock=True, **fields
     )
 
 

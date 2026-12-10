@@ -1194,7 +1194,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } }",
                 "variables": "{\n  \"id\": \"{{demo_single}}\"\n}"
               }
             },
@@ -1235,7 +1235,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } }",
                 "variables": "{\n  \"id\": \"{{demo_scraped}}\"\n}"
               }
             },
@@ -1276,7 +1276,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } }",
                 "variables": "{\n  \"id\": \"00000000-0000-4000-8000-000000000000\"\n}"
               }
             },
@@ -1387,7 +1387,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query { feed(input: {}) { slateId category explanation products { id title buyable externalUrl minPricePaise variants { id size pricePaise } } } }",
+                "query": "query { feed(input: {}) { slateId category explanation products { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } } }",
                 "variables": "{}"
               }
             },
@@ -1785,6 +1785,126 @@
           ]
         },
         {
+          "name": "swipeEventsRecord: a result for each swipe (one is for a product that is gone)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($i: [SwipeInput!]!) { swipeEventsRecord(inputs: $i) { results { clientEventId status code field } } }",
+                "variables": "{\n  \"i\": [\n    {\n      \"productId\": \"{{feed_a}}\",\n      \"action\": \"SAVE\",\n      \"clientEventId\": \"{{$guid}}\"\n    },\n    {\n      \"productId\": \"00000000-0000-0000-0000-000000000000\",\n      \"action\": \"LIKE\",\n      \"clientEventId\": \"{{$guid}}\"\n    }\n  ]\n}"
+              }
+            },
+            "description": "Expect RECORDED for the first and SKIPPED for the second (no such product): the app deletes a queued swipe only when its own result comes back."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('one result per swipe', () => pm.expect(pm.response.json().data.swipeEventsRecord.results.map(r => r.status)).to.eql(['RECORDED','SKIPPED']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "likedProducts: the Liked tab (the earlier LIKE of feed_a is on it)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { likedProducts(limit: 20) { cursor likedAt product { id title variants { size inStock } } } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Products whose latest action by you is a like, newest first. Pass the last cursor back as `cursor` for the next page."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('a list', () => pm.expect(pm.response.json().data.likedProducts).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "likeRemove: take feed_a off the Liked tab (safe to repeat)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($id: UUID!) { likeRemove(productId: $id) }",
+                "variables": "{\n  \"id\": \"{{feed_a}}\"\n}"
+              }
+            },
+            "description": "Records an unlike after the like; true whether or not it was liked."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('done', () => pm.expect(pm.response.json().data.likeRemove).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "feed: after liking kurtas, kurtas come first",
           "request": {
             "method": "POST",
@@ -1914,6 +2034,46 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('refused', () => pm.expect(pm.response.json().errors).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "feedRestart: Start swiping again (swiped products may come back)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation { feedRestart }",
+                "variables": "{}"
+              }
+            },
+            "description": "The button on 'You have seen it all'. Then run feed again: products you swiped on can appear again. Taste and the Liked tab stay. Last in this folder on purpose: the feed checks above rely on swiped products staying out."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('done', () => pm.expect(pm.response.json().data.feedRestart).to.eql(true));"
                 ]
               }
             }

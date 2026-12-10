@@ -9,7 +9,7 @@ permissions.py).
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, TypeVar, cast
 
 from django.http import HttpRequest, HttpResponse
@@ -69,10 +69,22 @@ class GraphQLContext:
     request: HttpRequest
     response: HttpResponse
     auth: AuthContext
+    # Per-request batch loaders (see `request_loader`), keyed by name. They live and die with
+    # the request, so nothing one person loads is ever served to another.
+    loaders: dict[str, Any] = field(default_factory=dict)
 
 
 def context_of(info: Info) -> GraphQLContext:
     return cast(GraphQLContext, info.context)
+
+
+def request_loader[Loader](info: Info, name: str, make: Callable[[], Loader]) -> Loader:
+    """The request's loader called `name`, made on first use. A loader batches what the fields
+    of one response ask for (for example every variant's stock in a feed) into one query."""
+    loaders = context_of(info).loaders
+    if name not in loaders:
+        loaders[name] = make()
+    return cast(Loader, loaders[name])
 
 
 def authenticate_header(authorization: str | None) -> AuthContext:
