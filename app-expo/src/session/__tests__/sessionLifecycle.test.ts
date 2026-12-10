@@ -323,6 +323,43 @@ describe('switching account', () => {
   });
 });
 
+describe('upgrading a guest', () => {
+  async function startedGuest() {
+    const context = setup();
+    await context.lifecycle.start();
+    return context;
+  }
+
+  it('goes guest, upgrading, customer on the same uid and the same client', async () => {
+    const { lifecycle } = await startedGuest();
+    const client = lifecycle.getSnapshot().client;
+
+    expect(lifecycle.startUpgrade()).toBe(true);
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'upgrading', uid: 'guest-1' });
+    lifecycle.finishUpgrade();
+
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'customer', uid: 'guest-1' });
+    expect(lifecycle.getSnapshot().client).toBe(client);
+  });
+
+  it('goes back to the guest when the person gives up', async () => {
+    const { lifecycle } = await startedGuest();
+    lifecycle.startUpgrade();
+    lifecycle.abandonUpgrade();
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+  });
+
+  it('refuses to start from anything but a guest, and says so', async () => {
+    const { lifecycle, fake, deps } = setup();
+    fake.uid = 'u1';
+    fake.role = 'CUSTOMER';
+    await lifecycle.start();
+    expect(lifecycle.startUpgrade()).toBe(false);
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'customer', uid: 'u1' });
+    expect(deps.log.warn).toHaveBeenCalled();
+  });
+});
+
 describe('listeners', () => {
   it('tells subscribers about each change, and stops after unsubscribing', async () => {
     const { lifecycle } = setup();

@@ -29,7 +29,7 @@ export default function RootLayout() {
   }, [services]);
 
   return (
-    <SessionProvider lifecycle={services.lifecycle} actions={services.actions}>
+    <SessionProvider lifecycle={services.lifecycle} actions={services.actions} signUp={services.signUp}>
       {/* The swipe deck's gestures (section 12) need one root view above every screen. */}
       <GestureHandlerRootView style={styles.root}>
         <SafeAreaProvider>

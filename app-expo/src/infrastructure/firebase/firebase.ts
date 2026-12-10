@@ -13,13 +13,19 @@ import {
   ReactNativeFirebaseAppCheckProvider,
 } from '@react-native-firebase/app-check';
 import {
+  EmailAuthProvider,
   getAuth,
   getIdToken,
   GoogleAuthProvider,
+  linkWithCredential,
+  reauthenticateWithCredential,
+  reload,
+  sendEmailVerification as firebaseSendEmailVerification,
   signInAnonymously as firebaseSignInAnonymously,
   signInWithCredential,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  unlink,
 } from '@react-native-firebase/auth';
 
 import type { AuthPort } from '../graphql/links';
@@ -78,4 +84,48 @@ export async function signInWithEmail(email: string, password: string): Promise<
 
 export async function signOutOfFirebase(): Promise<void> {
   await firebaseSignOut(getAuth());
+}
+
+// Sign-up (section 9): the guest's Firebase user gets an email or Google credential, so the uid
+// stays the same and everything the guest did carries over.
+
+function signedInUser() {
+  const user = getAuth().currentUser;
+  if (!user) throw new Error('No signed-in Firebase user');
+  return user;
+}
+
+export async function linkEmailPassword(email: string, password: string): Promise<void> {
+  await linkWithCredential(signedInUser(), EmailAuthProvider.credential(email, password));
+}
+
+export async function linkGoogleIdToken(idToken: string): Promise<void> {
+  await linkWithCredential(signedInUser(), GoogleAuthProvider.credential(idToken));
+}
+
+export async function unlinkPasswordProvider(): Promise<void> {
+  await unlink(signedInUser(), EmailAuthProvider.PROVIDER_ID);
+}
+
+export async function sendVerificationEmail(): Promise<void> {
+  await firebaseSendEmailVerification(signedInUser());
+}
+
+/** Reloads the user from Firebase, then says whether its email is verified. */
+export async function reloadEmailVerified(): Promise<boolean> {
+  await reload(signedInUser());
+  return signedInUser().emailVerified;
+}
+
+export async function reauthenticateWithPassword(email: string, password: string): Promise<void> {
+  await reauthenticateWithCredential(signedInUser(), EmailAuthProvider.credential(email, password));
+}
+
+export async function reauthenticateWithGoogleIdToken(idToken: string): Promise<void> {
+  await reauthenticateWithCredential(signedInUser(), GoogleAuthProvider.credential(idToken));
+}
+
+/** Forces a fresh ID token, so a verified email and a fresh sign-in show in it. */
+export async function refreshFirebaseIdToken(): Promise<void> {
+  await getIdToken(signedInUser(), true);
 }

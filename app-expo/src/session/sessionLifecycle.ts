@@ -66,6 +66,12 @@ export interface SessionLifecycle<C> {
    * If it throws, the person goes back to whoever Firebase still holds, and the error is passed on.
    */
   switchAccount(signIn: () => Promise<unknown>): Promise<void>;
+  /** A guest begins linking, verifying or completing sign-up. False when the state does not allow it. */
+  startUpgrade(): boolean;
+  /** Sign-up is complete: the same uid, the same client, now a customer. */
+  finishUpgrade(): void;
+  /** The person gave up or it failed for good; back to being a guest. */
+  abandonUpgrade(): void;
 }
 
 export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<C>): SessionLifecycle<C> {
@@ -175,5 +181,9 @@ export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<
       await start();
       if (failure) throw failure.error;
     },
+
+    startUpgrade: () => dispatch({ type: 'upgrade_started' }) === 'moved',
+    finishUpgrade: () => void dispatch({ type: 'upgrade_succeeded' }),
+    abandonUpgrade: () => void dispatch({ type: 'upgrade_abandoned' }),
   };
 }

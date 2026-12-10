@@ -13,10 +13,18 @@ import {
   createAuthPort,
   currentFirebaseUid,
   initFirebase,
+  linkEmailPassword,
+  linkGoogleIdToken,
+  reauthenticateWithGoogleIdToken,
+  reauthenticateWithPassword,
+  refreshFirebaseIdToken,
+  reloadEmailVerified,
+  sendVerificationEmail,
   signInAnonymously,
   signInWithEmail,
   signInWithGoogleIdToken,
   signOutOfFirebase,
+  unlinkPasswordProvider,
 } from '../infrastructure/firebase/firebase';
 import { configureGoogleSignIn, getGoogleIdToken, signOutOfGoogle } from '../infrastructure/firebase/google';
 import { createApolloClient } from '../infrastructure/graphql/client';
@@ -27,9 +35,11 @@ import { openPrefs, type Prefs } from '../infrastructure/storage/prefs';
 import { env } from '../lib/env';
 import { newId } from '../lib/uuid';
 import { createAccountActions, type AccountActions } from '../session/accountActions';
+import { runCompleteSignUp } from '../session/api/completeSignUp';
 import { runStartSession } from '../session/api/startSession';
 import { classifyBootFailure } from '../session/bootFailure';
 import { createSessionLifecycle, type SessionLifecycle } from '../session/sessionLifecycle';
+import { createSignUpActions, type SignUpActions } from '../session/signUpActions';
 import { runLegacyCleanup } from './legacyCleanup';
 
 /**
@@ -41,6 +51,7 @@ const LEGACY_MMKV_ID = 'mmkv.default';
 export interface AppServices {
   lifecycle: SessionLifecycle<ApolloClient>;
   actions: AccountActions;
+  signUp: SignUpActions;
   prefs: Prefs;
   monitoringOn: boolean;
 }
@@ -89,7 +100,21 @@ export function createAppServices(): AppServices {
     signInWithGoogleIdToken,
     signInWithEmail,
   });
-  return { lifecycle, actions, prefs: openPrefs(), monitoringOn };
+  const signUp = createSignUpActions(lifecycle, {
+    getGoogleIdToken,
+    signInWithGoogleIdToken,
+    linkEmailPassword,
+    linkGoogle: linkGoogleIdToken,
+    unlinkPassword: unlinkPasswordProvider,
+    sendVerificationEmail,
+    reloadEmailVerified,
+    reauthenticateWithPassword,
+    reauthenticateWithGoogle: reauthenticateWithGoogleIdToken,
+    refreshIdToken: refreshFirebaseIdToken,
+    // The same client the person is using: the uid does not change when a guest signs up.
+    completeSignUp: (input) => runCompleteSignUp(lifecycle.getSnapshot().client, input),
+  });
+  return { lifecycle, actions, signUp, prefs: openPrefs(), monitoringOn };
 }
 
 /** Runs once per device, before any sign-in (section 13). Failures are reported, never fatal. */

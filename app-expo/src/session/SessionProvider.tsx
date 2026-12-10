@@ -5,10 +5,12 @@ import { createContext, useContext, useSyncExternalStore, type ReactNode } from 
 import type { AccountActions } from './accountActions';
 import type { SessionState } from './domain/session';
 import type { SessionLifecycle } from './sessionLifecycle';
+import type { SignUpActions } from './signUpActions';
 
 interface SessionContextValue {
   state: SessionState;
   actions: AccountActions;
+  signUp: SignUpActions;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -21,15 +23,17 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export function SessionProvider({
   lifecycle,
   actions,
+  signUp,
   children,
 }: {
   lifecycle: SessionLifecycle<ApolloClient>;
   actions: AccountActions;
+  signUp: SignUpActions;
   children: ReactNode;
 }) {
   const { state, client } = useSyncExternalStore(lifecycle.subscribe, lifecycle.getSnapshot);
   return (
-    <SessionContext.Provider value={{ state, actions }}>
+    <SessionContext.Provider value={{ state, actions, signUp }}>
       <ApolloProvider client={client}>{children}</ApolloProvider>
     </SessionContext.Provider>
   );
@@ -47,4 +51,8 @@ export function useSessionState(): SessionState {
 
 export function useAccountActions(): AccountActions {
   return useSessionContext().actions;
+}
+
+export function useSignUpActions(): SignUpActions {
+  return useSessionContext().signUp;
 }
