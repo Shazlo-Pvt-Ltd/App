@@ -19,6 +19,10 @@ services:
       interval: 15s
       timeout: 3s
       retries: 3
+      # gunicorn has taken 45 s and more to start listening on a loaded host. Failures in the
+      # first 60 s do not count towards the retries, so `up --wait` does not give up on a slow
+      # start. Docker 25+ checks every 5 s during that time, so a fast start is still seen quickly.
+      start_period: 60s
 
   worker:
     <<: *app

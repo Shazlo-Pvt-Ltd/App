@@ -63,10 +63,16 @@ services:
       POSTGRES_PASSWORD: smoke
       POSTGRES_DB: shazlo
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "shazlo", "-d", "shazlo"]
+      # Over TCP: on first start the image runs a temporary server on the Unix socket only while
+      # it creates the database, then restarts. A socket check passes against that temporary
+      # server and lets migrations start while it shuts down.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shazlo", "-d", "shazlo"]
       interval: 2s
       timeout: 3s
       retries: 30
+      # initdb on first start has taken minutes on a loaded machine. Failures in the first
+      # 120 s do not count towards the retries.
+      start_period: 120s
 EOF
 
 compose() {
@@ -186,7 +192,12 @@ print("signed ping ok, replay refused, wrong route refused, wrong secret refused
 PY
 
 step "Both workers answer"
-pong="$(compose exec -T worker celery -A config inspect ping --timeout 10)"
+# Only a worker already connected to the broker hears a ping, and web being healthy says
+# nothing about the workers: on a loaded machine one has connected a minute after starting.
+for _ in $(seq 1 12); do
+  pong="$(compose exec -T worker celery -A config inspect ping --timeout 5 || true)"
+  printf '%s\n' "$pong" | grep -q "2 nodes online" && break
+done
 printf '%s\n' "$pong"
 printf '%s\n' "$pong" | grep -q "2 nodes online"
 
