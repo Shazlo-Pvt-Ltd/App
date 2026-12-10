@@ -1,4 +1,5 @@
 export { Button, type ButtonProps } from './primitives/Button';
+export { Checkbox, type CheckboxProps } from './primitives/Checkbox';
 export { Screen, type ScreenProps } from './primitives/Screen';
 export { Text, type TextProps } from './primitives/Text';
 export { TextField, type TextFieldProps } from './primitives/TextField';

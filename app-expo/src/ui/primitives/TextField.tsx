@@ -5,15 +5,22 @@ import { Text } from './Text';
 
 export interface TextFieldProps extends Pick<
   TextInputProps,
-  'value' | 'onChangeText' | 'keyboardType' | 'autoComplete' | 'textContentType' | 'secureTextEntry' | 'editable'
+  | 'value'
+  | 'onChangeText'
+  | 'keyboardType'
+  | 'autoComplete'
+  | 'textContentType'
+  | 'secureTextEntry'
+  | 'editable'
+  | 'autoCapitalize'
 > {
   label: string;
   /** Shown under the field in the danger colour; the border turns the same colour. */
   error?: string;
 }
 
-/** A labelled text input. Never auto-capitalises or auto-corrects: it is used for emails and passwords. */
-export function TextField({ label, error, editable = true, ...input }: TextFieldProps) {
+/** A labelled text input. Does not auto-correct, and does not auto-capitalise unless asked (emails, passwords). */
+export function TextField({ label, error, editable = true, autoCapitalize = 'none', ...input }: TextFieldProps) {
   return (
     <View style={styles.field}>
       <Text variant="label">{label}</Text>
@@ -21,7 +28,7 @@ export function TextField({ label, error, editable = true, ...input }: TextField
         {...input}
         editable={editable}
         accessibilityLabel={label}
-        autoCapitalize="none"
+        autoCapitalize={autoCapitalize}
         autoCorrect={false}
         style={[styles.input, error ? styles.inputError : null]}
         placeholderTextColor={colors.textSecondary}
