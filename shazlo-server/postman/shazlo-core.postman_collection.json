@@ -1194,7 +1194,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } sizeChart { sizeGroup unit columns rows { size values } photoUrl } } }",
                 "variables": "{\n  \"id\": \"{{demo_single}}\"\n}"
               }
             },
@@ -1235,7 +1235,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } sizeChart { sizeGroup unit columns rows { size values } photoUrl } } }",
                 "variables": "{\n  \"id\": \"{{demo_scraped}}\"\n}"
               }
             },
@@ -1276,7 +1276,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } } }",
+                "query": "query ($id: UUID!) { product(id: $id) { id title buyable externalUrl minPricePaise variants { id size pricePaise inStock } sizeChart { sizeGroup unit columns rows { size values } photoUrl } } }",
                 "variables": "{\n  \"id\": \"00000000-0000-4000-8000-000000000000\"\n}"
               }
             },
@@ -1819,6 +1819,86 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('one result per swipe', () => pm.expect(pm.response.json().data.swipeEventsRecord.results.map(r => r.status)).to.eql(['RECORDED','SKIPPED']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "feedFilterOptions: the filter screen's choices for the Woman collection",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { feedFilterOptions(gender: WOMEN) { priceRange { minPaise maxPaise } categories { slug name count } colors materials { name count } stores { vendorId name city } cities } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Only values some product in the feed has. Pass them back in feed(input: {...}): categories, fabric, vendorIds, colors, cities, minDiscountPercent."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('options', () => pm.expect(pm.response.json().data.feedFilterOptions.categories).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "stores: the Stores screen for the Woman collection",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query { stores(gender: WOMEN) { kind vendorId brand name city logoUrl genders previewImages } }",
+                "variables": "{}"
+              }
+            },
+            "description": "Local stores and big labels with something in the feed. Pass vendorId or brand to feed(input: {vendorIds / brands})."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('stores', () => pm.expect(pm.response.json().data.stores).to.be.an('array'));"
                 ]
               }
             }

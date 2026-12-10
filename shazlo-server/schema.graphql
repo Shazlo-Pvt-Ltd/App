@@ -36,6 +36,12 @@ type CartLine {
   quantity: Int!
 }
 
+type CategoryOption {
+  slug: String!
+  name: String!
+  count: Int!
+}
+
 type Closet {
   id: UUID!
   name: String!
@@ -53,6 +59,17 @@ type ClosetMember {
 enum ClosetRole {
   OWNER
   EDITOR
+}
+
+enum ColorFamily {
+  BLACK
+  WHITE
+  BLUE
+  BEIGE
+  GREY
+  GREEN
+  PINK
+  MULTICOLOUR
 }
 
 input CompleteSignUpInput {
@@ -87,12 +104,30 @@ input FeedInput {
   categories: [String!] = null
   vendorIds: [UUID!] = null
   source: String = null
+  minDiscountPercent: Int = null
+  colors: [ColorFamily!] = null
+  cities: [String!] = null
+  brands: [String!] = null
+}
+
+type FilterOptions {
+  priceRange: PriceRange
+  categories: [CategoryOption!]!
+  colors: [ColorFamily!]!
+  materials: [MaterialOption!]!
+  stores: [StoreOption!]!
+  cities: [String!]!
 }
 
 type LikedProduct {
   product: Product!
   likedAt: DateTime!
   cursor: String!
+}
+
+type MaterialOption {
+  name: String!
+  count: Int!
 }
 
 type Me {
@@ -203,6 +238,11 @@ enum PaymentStatus {
   REFUNDED
 }
 
+type PriceRange {
+  minPaise: Int!
+  maxPaise: Int!
+}
+
 type Product {
   id: UUID!
   title: String!
@@ -218,6 +258,7 @@ type Product {
   returnWindowDays: Int!
   buyable: Boolean!
   externalUrl: String
+  sizeChart: SizeChart
 }
 
 enum ProductGender {
@@ -247,6 +288,8 @@ type Query {
   addresses: [Address!]!
   product(id: UUID!): Product
   feed(input: FeedInput!): FeedBatch!
+  feedFilterOptions(gender: ProductGender = null): FilterOptions!
+  stores(gender: ProductGender = null, search: String! = ""): [StoreCard!]!
   likedProducts(cursor: String = null, limit: Int = null): [LikedProduct!]!
   closets: [Closet!]!
   closet(id: UUID!): Closet
@@ -267,9 +310,44 @@ enum SignInMethod {
   PHONE
 }
 
+type SizeChart {
+  sizeGroup: String!
+  unit: String!
+  columns: [String!]!
+  rows: [SizeChartRow!]!
+  photoUrl: String
+}
+
+type SizeChartRow {
+  size: String!
+  values: [Float]!
+}
+
 type StatusStep {
   status: OrderStatus!
   at: DateTime!
+}
+
+type StoreCard {
+  kind: StoreKind!
+  vendorId: UUID
+  brand: String
+  name: String!
+  city: String
+  logoUrl: String
+  genders: [ProductGender!]!
+  previewImages: [String!]!
+}
+
+enum StoreKind {
+  LOCAL
+  LABEL
+}
+
+type StoreOption {
+  vendorId: UUID!
+  name: String!
+  city: String
 }
 
 enum SwipeAction {

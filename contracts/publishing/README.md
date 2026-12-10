@@ -47,9 +47,16 @@ The vendor's agreed rate (`commissions.agreed_bps`). Schema and example: [`propo
 
 The portal's schema has `additionalProperties: false` on the payload, so it needs these two properties added before it can send them.
 
-### 3.3 Size charts (next)
+### 3.3 Size charts on the brand profile, and a size group on each product
 
-The app shows a size guide on each product. The portal keeps charts per vendor and size group (`size_charts`: tops, bottoms, dresses, jackets; centimetres). Core will propose a `size_chart.published` event and an optional `size_group` on `product.published` when it builds the size guide.
+The app shows a size guide on each product. The portal keeps one chart per vendor and size group (`size_charts`), so Core proposes sending them with the brand profile, which already carries the vendor's full state, rather than as a new event:
+
+| Where | Field | Shape |
+| --- | --- | --- |
+| `brand_profile.published` | `size_charts` (optional, at most 4) | `[{"size_group": "tops" \| "bottoms" \| "dresses" \| "jackets", "measurements": {"M": {"chest": 96, "length": null}}, "photo_url": "https://..."}]`, one per group |
+| `product.published` | `size_group` (optional) | which of the brand's charts the product uses |
+
+The rules are the portal's own (`services/size_charts.py`): each group's measurements (bottoms: waist, hip, inseam, length; tops and jackets: chest, shoulder, sleeve, length; dresses: bust, waist, hip, length), letter sizes and "One size" (bottoms also waist sizes 26 to 40), centimetres above 0 and at most 300 with at most one decimal, `null` for a blank measurement. A republished profile replaces all charts. A product without `size_group`, or whose brand has no chart for it, has no size guide.
 
 ### 3.4 Pay on delivery (later)
 

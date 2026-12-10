@@ -154,6 +154,50 @@ class _Variant(BaseModel):
         return self
 
 
+# Size charts, as the vendor portal keeps them (its services/size_charts.py): one per size group,
+# in centimetres above 0 and at most 300 with at most one decimal. Proposed by Core as an optional
+# part of brand_profile.published (contracts/publishing/README.md section 3.3).
+SizeGroup = Literal["tops", "bottoms", "dresses", "jackets"]
+SIZE_GROUP_MEASUREMENTS: dict[str, tuple[str, ...]] = {
+    "bottoms": ("waist", "hip", "inseam", "length"),
+    "tops": ("chest", "shoulder", "sleeve", "length"),
+    "dresses": ("bust", "waist", "hip", "length"),
+    "jackets": ("chest", "shoulder", "sleeve", "length"),
+}
+LETTER_SIZES = ("XS", "S", "M", "L", "XL", "XXL", "3XL", "One size")
+WAIST_SIZES = tuple(str(n) for n in range(26, 41))
+MAX_MEASUREMENT_CM = 300
+
+
+def sizes_for(group: str) -> tuple[str, ...]:
+    return (*LETTER_SIZES, *WAIST_SIZES) if group == "bottoms" else LETTER_SIZES
+
+
+class _SizeChart(BaseModel):
+    size_group: SizeGroup
+    # {"M": {"chest": 96, "length": null}}: every measurement of the group, null when blank.
+    measurements: dict[str, dict[str, float | None]]
+    photo_url: HttpsUrl | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _sizes_and_measurements_belong_to_the_group(self) -> "_SizeChart":
+        names, sizes = SIZE_GROUP_MEASUREMENTS[self.size_group], sizes_for(self.size_group)
+        for size, values in self.measurements.items():
+            if size not in sizes:
+                raise ValueError(f"{size!r} is not a size of {self.size_group}")
+            unknown = set(values) - set(names)
+            if unknown:
+                raise ValueError(f"{sorted(unknown)[0]!r} is not measured for {self.size_group}")
+            for value in values.values():
+                if value is not None and (
+                    not 0 < value <= MAX_MEASUREMENT_CM or round(value, 1) != value
+                ):
+                    raise ValueError(
+                        f"a measurement is above 0 and at most {MAX_MEASUREMENT_CM} cm, one decimal"
+                    )
+        return self
+
+
 class ProductPublished(BaseModel):
     """The payload of product.published: the product's full approved state."""
 
@@ -172,6 +216,8 @@ class ProductPublished(BaseModel):
     returnable: bool
     return_window_days: int | None = Field(default=None, ge=0, le=MAX_RETURN_WINDOW_DAYS)
     published_at: Moment
+    # Proposed by Core: which of the brand's size charts this product uses.
+    size_group: SizeGroup | None = None
 
     @model_validator(mode="after")
     def _a_return_window_when_returnable(self) -> "ProductPublished":
@@ -243,6 +289,15 @@ class BrandProfilePublished(BaseModel):
     published_at: Moment
     city: Text = Field(default="", max_length=80)
     sells: Literal["women", "men", "both"] | None = None
+    size_charts: list[_SizeChart] = Field(default=[], max_length=len(SIZE_GROUP_MEASUREMENTS))
+
+    @field_validator("size_charts")
+    @classmethod
+    def _one_chart_per_group(cls, charts: list[_SizeChart]) -> list[_SizeChart]:
+        groups = [chart.size_group for chart in charts]
+        if len(set(groups)) != len(groups):
+            raise ValueError("a size group appears twice")
+        return charts
 
     @field_validator("categories")
     @classmethod
@@ -574,7 +629,12 @@ def _handle_published(
 
 def _attributes(data: ProductPublished) -> dict[str, Any]:
     """What the contract sends that has no column of its own: kept, but only when given."""
-    extra = {"subcategory": data.subcategory, "sku": data.sku, "weight_grams": data.weight_grams}
+    extra = {
+        "subcategory": data.subcategory,
+        "sku": data.sku,
+        "weight_grams": data.weight_grams,
+        "size_group": data.size_group,
+    }
     return {name: value for name, value in extra.items() if value}
 
 
@@ -695,6 +755,10 @@ def _handle_brand_published(
     profile.price_max_paise = data.price_range.max_paise
     profile.city = data.city
     profile.sells = data.sells or ""
+    profile.size_charts = {
+        chart.size_group: {"measurements": chart.measurements, "photo_url": chart.photo_url or ""}
+        for chart in data.size_charts
+    }
     profile.version = received.version
     profile.published_at = data.published_at
     profile.save()

@@ -15,8 +15,9 @@ from strawberry.types import Info
 
 from shazlo.auth.context import request_loader
 from shazlo.auth.permissions import IsAuthenticated
+from shazlo.catalog.events import SIZE_GROUP_MEASUREMENTS, sizes_for
 from shazlo.catalog.models import CatalogItem
-from shazlo.catalog.selectors import is_buyable, product_get, variants_in_stock
+from shazlo.catalog.selectors import is_buyable, product_get, size_charts_of, variants_in_stock
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +113,50 @@ def variants_of(item: CatalogItem) -> list[Variant]:
 
 
 @strawberry.type
+class SizeChartRow:
+    size: str
+    values: list[float | None]  # in the order of `columns`; null when the brand left it blank
+
+
+@strawberry.type
+class SizeChart:
+    """The brand's size guide for this kind of garment (the design's size guide sheet)."""
+
+    size_group: str  # tops, bottoms, dresses or jackets: the app picks the diagram by it
+    unit: str  # always "cm"
+    columns: list[str]  # the measurements, for example waist, hip, inseam, length
+    rows: list[SizeChartRow]  # in size order
+    photo_url: str | None
+
+
+async def _load_size_charts(vendor_ids: list[uuid.UUID]) -> list[dict[str, Any]]:
+    found = await sync_to_async(size_charts_of)(vendor_ids)
+    return [found.get(vendor_id, {}) for vendor_id in vendor_ids]
+
+
+def _size_chart_loader(info: Info) -> DataLoader[uuid.UUID, dict[str, Any]]:
+    return request_loader(
+        info, "catalog.size_charts", lambda: DataLoader(load_fn=_load_size_charts)
+    )
+
+
+def _chart(group: str, stored: dict[str, Any]) -> SizeChart:
+    columns = list(SIZE_GROUP_MEASUREMENTS[group])
+    measurements: dict[str, dict[str, float | None]] = stored.get("measurements", {})
+    sizes = [size for size in sizes_for(group) if size in measurements]
+    return SizeChart(
+        size_group=group,
+        unit="cm",
+        columns=columns,
+        rows=[
+            SizeChartRow(size=size, values=[measurements[size].get(name) for name in columns])
+            for size in sizes
+        ],
+        photo_url=stored.get("photo_url") or None,
+    )
+
+
+@strawberry.type
 class Product:
     id: uuid.UUID
     title: str
@@ -129,6 +174,19 @@ class Product:
     # vendor's item is not buyable yet while the vendor's commission is unknown.
     buyable: bool
     external_url: str | None
+    # Which brand's chart, and which of its charts: not in the schema.
+    chart_vendor_id: strawberry.Private[uuid.UUID | None] = None
+    chart_group: strawberry.Private[str | None] = None
+
+    @strawberry.field
+    async def size_chart(self, info: Info) -> SizeChart | None:
+        """The size guide, when the product names its size group and its brand has that chart.
+        Every product in one response is looked up in a single query."""
+        if self.chart_vendor_id is None or self.chart_group not in SIZE_GROUP_MEASUREMENTS:
+            return None
+        charts = await _size_chart_loader(info).load(self.chart_vendor_id)
+        stored = charts.get(self.chart_group)
+        return _chart(self.chart_group, stored) if stored else None
 
     @staticmethod
     def from_item(item: CatalogItem) -> "Product":
@@ -150,6 +208,8 @@ class Product:
             return_window_days=item.return_window_days,
             buyable=is_buyable(item),
             external_url=item.external_url or None,
+            chart_vendor_id=item.vendor_id if is_vendor_item else None,
+            chart_group=(item.attributes or {}).get("size_group") if is_vendor_item else None,
         )
 
 

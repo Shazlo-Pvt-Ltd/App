@@ -135,6 +135,7 @@ type Vendor { id: UUID!  name: String! }  # slug and logoUrl come when the catal
 type ProductImage { url: String!  angle: String!  position: Int! }
 type Variant { id: UUID!  size: String  color: String  pricePaise: Int!  mrpPaise: Int!
                inStock: Boolean }  # false when sold out or never counted; null for a scraped item (stock is on the brand's site); one query per response
+type SizeChart { sizeGroup: String!  unit: String!  columns: [String!]!  rows: [SizeChartRow!]!  photoUrl: String }   # Product.sizeChart; SizeChartRow { size: String!  values: [Float] }
 type Product { id: UUID!  title: String!  description: String  vendor: Vendor  fabric: String
                gender: String!  images: [ProductImage!]!  variants: [Variant!]!
                minPricePaise: Int!  brandName: String  returnable: Boolean!  returnWindowDays: Int
@@ -164,7 +165,11 @@ type OrderPlacePayload { orders: [Order!]!  payment: PaymentIntent }   # payment
 
 enum ProductGender { WOMEN MEN UNISEX }   # what a product is for; the profile `Gender` enum above is the person's
 input FeedInput { gender: ProductGender  minPricePaise: Int  maxPricePaise: Int  fabric: [String!]
-                  categories: [String!]  vendorIds: [UUID!]  source: String }   # closetId arrives with closets (Phase 4)
+                  categories: [String!]  vendorIds: [UUID!]  source: String
+                  minDiscountPercent: Int  colors: [ColorFamily!]  cities: [String!]  brands: [String!] }   # closetId arrives with closets (Phase 4)
+enum ColorFamily { BLACK WHITE BLUE BEIGE GREY GREEN PINK MULTICOLOUR }   # the design's list; vendors' free-text colours map onto it (catalog/derive.py)
+type FilterOptions { priceRange: PriceRange  categories: [CategoryOption!]!  colors: [ColorFamily!]!
+                     materials: [MaterialOption!]!  stores: [StoreOption!]!  cities: [String!]! }   # only values some product in the feed has
 input SwipeInput { productId: UUID!  action: SwipeAction!  dwellMs: Int  slateId: UUID
                    position: Int  clientEventId: UUID! }
 input CompleteSignUpInput { termsVersion: String!  privacyVersion: String!  firstName: String = ""
@@ -179,6 +184,9 @@ type Query {
   me: Me!
   publicConfig: PublicConfig!
   feed(input: FeedInput!): FeedBatch!
+feedFilterOptions(gender: ProductGender): FilterOptions!
+stores(gender: ProductGender, search: String = ""): [StoreCard!]!   # the Stores screen: local stores and big labels, by name
+# type StoreCard { kind: StoreKind!  vendorId: UUID  brand: String  name: String!  city: String  logoUrl: String  genders: [ProductGender!]!  previewImages: [String!]! }   # StoreKind: LOCAL | LABEL   # the filter screen's choices for the Woman or Man collection
 likedProducts(cursor: String, limit: Int): [LikedProduct!]!   # the Liked tab; 20 a page, 50 at most
 # type LikedProduct { product: Product!  likedAt: DateTime!  cursor: String! }
   product(id: UUID!): Product
@@ -257,6 +265,9 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
 - `swipeEventsRecord` answers for every swipe, in input order, each recorded in its own transaction: `RECORDED` (stored now), `DUPLICATE` (this person already has this `clientEventId`; reported only for that, any other database failure is an error), `SKIPPED` (the product is gone or hidden: processed but **not** stored, so the app must not show it as liked), `INVALID` (this swipe alone was refused: `code` `validation_error`, `field` `dwellMs` or `position`). More than 50 is `batch_too_large`; every swipe is charged to the swipe rate limit before anything is written. After an error for the whole request the app resends the batch unchanged; what was already kept comes back `DUPLICATE`.
 - `likedProducts` lists products whose **latest** action by the person is a like, most recently liked first, paged by the like's own id (a like made while paging never shifts the next page). Only Core's recorded likes count, so a swipe still in the app's queue is not listed yet. Hidden products and blocked vendors' products are left out; sold-out ones stay. Guests have a list too.
 - `likeRemove` records an `unlike` after the like (swipe history is append-only) and changes nothing if the latest action is not a like. It does not move taste: taking something off a list is not disliking it. `unlike` is not a `SwipeAction` the app can send.
+- The feed's filters (all optional, all must match; several values in one mean "any of these"): `minDiscountPercent` 1 to 99 (some size at least that far below its MRP, rounded down); `colors` (some size in one of these families: a vendor's free-text colour belongs to the families its words name, and a colour outside the design's eight, such as maroon, matches none); `cities` (up to 20; the store's city from its published brand profile, ignoring case; a scraped item has no city and is left out). Out of range is `validation_error` naming the field. `feedFilterOptions` lists only what the feed holds for the collection (unisex products count for both): price range, categories with counts, colour families, materials (fabrics, grouped ignoring case, top 50), stores with a published profile, and their cities. Not cached: a few grouped queries over the feed's indexed set.
+- `stores` lists every store with something to swipe in the collection: local stores (a vendor with a published brand profile: name, city, logo) and big labels (scraped items of one brand, grouped ignoring case), with the collections they have something in (unisex counts for both) and the two newest photos the feed shows. `search` (at most 80 characters) matches part of the name. The feed's Stores filter takes local stores as `vendorIds` and labels as `brands` (at most 20, ignoring case); picking both kinds shows either.
+- `Product.sizeChart` is the brand's size guide for the product's size group: columns are that group's measurements (centimetres), rows are in size order (XS to 3XL, One size, then waist sizes), a blank measurement is null. Null when the product names no size group, its brand has no chart for it, or it is a scraped item. Every product in one response is looked up in a single query. The charts arrive with the brand profile (contracts/publishing/README.md section 3.3, proposed by core).
 - `feedRestart` lets products the person already swiped on come back to the feed: it remembers their latest swipe id (`user_profiles.feed_restart_after_swipe_id`), and only swipes after it keep a product out. Swiping again hides a product again; a second restart brings back what was swiped in between. Taste and the Liked list are untouched. Before any swipe it changes nothing. Counted against the feed rate limit.
 - `startSession` is the only operation that creates users. It is idempotent and safe when two calls arrive together.
 - `completeSignUp` works only for the signed-in guest, only after a Google sign-in, or an email and password sign-in whose email is verified (or phone, if enabled), made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent. The versions must be the current ones from `publicConfig` (`consent_outdated` otherwise). It needs a plausible birth year (1900 to this year, `validation_error` on `birthYear` otherwise) and refuses anyone who may be under 13 this year (`age_below_minimum`). It saves the gender (default `UNSPECIFIED`) and birth year on the profile; `accountDelete` clears both.

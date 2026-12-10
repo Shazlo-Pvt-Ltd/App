@@ -14,18 +14,26 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from django.conf import settings
+from django.contrib.postgres.aggregates import ArrayAgg
 from django.db.models import (
     BooleanField,
+    CharField,
+    Count,
     Exists,
     ExpressionWrapper,
     F,
+    Func,
+    Max,
+    Min,
     OuterRef,
     Q,
     QuerySet,
     Value,
 )
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Lower
 
+from shazlo.catalog.derive import COLOR_FAMILIES
 from shazlo.catalog.models import (
     BrandProfile,
     CatalogItem,
@@ -57,6 +65,10 @@ class ProductFilters:
     categories: Sequence[str] = ()  # category slugs
     vendor_ids: Sequence[uuid.UUID] = ()
     source: str | None = None  # "vendor" or "scraped"
+    min_discount_bps: int | None = None  # at least this much off on some size
+    colors: Sequence[str] = ()  # colour families (catalog/derive.py COLOR_FAMILIES)
+    cities: Sequence[str] = ()  # the store's city, from its brand profile
+    brands: Sequence[str] = ()  # big labels (scraped items) by brand name, ignoring case
 
 
 def _blocked_vendors() -> QuerySet[VendorState]:
@@ -88,6 +100,17 @@ def is_buyable(item: CatalogItem) -> bool:
         and item.vendor_id is not None
         and item.commission_bps is not None
     )
+
+
+def size_charts_of(vendor_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
+    """The size charts of these vendors' published brand profiles, by vendor (one query)."""
+    wanted = list(vendor_ids)
+    if not wanted:
+        return {}
+    rows = BrandProfile.objects.filter(pk__in=wanted, published=True).values_list(
+        "vendor_id", "size_charts"
+    )
+    return {vendor_id: charts or {} for vendor_id, charts in rows}
 
 
 def products_visible() -> QuerySet[CatalogItem]:
@@ -129,6 +152,10 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
     - price: an item matches when any part of its price range falls inside the asked range
       (its lowest price is at most the ceiling, and its highest is at least the floor).
     - fabrics: compared ignoring case.
+    - discount: some size is at least this much below its MRP.
+    - colours: some size is in one of these colour families.
+    - cities: the vendor's published brand profile names one of these cities, ignoring case. A
+      scraped item has no store city, so a city filter leaves it out.
     Several values in one filter mean "any of these"; different filters all must match.
     Ordered newest first, which is only a stable default: the feed ranks by similarity.
     """
@@ -146,11 +173,194 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
         )
     if filters.categories:
         items = items.filter(category_slug__in=filters.categories)
-    if filters.vendor_ids:
-        items = items.filter(vendor_id__in=filters.vendor_ids)
+    if filters.vendor_ids or filters.brands:
+        # Local stores (by vendor) and big labels (scraped items, by brand name, ignoring case)
+        # may be picked together on the Stores filter: either kind matches.
+        stores = Q(vendor_id__in=filters.vendor_ids) if filters.vendor_ids else Q(pk__in=[])
+        if filters.brands:
+            wanted = [brand.strip().lower() for brand in filters.brands]
+            stores |= Q(source=CatalogItem.Source.SCRAPED, brand_lower__in=wanted)
+        items = items.alias(brand_lower=Lower("brand_name")).filter(stores)
     if filters.source:
         items = items.filter(source=filters.source)
+    if filters.min_discount_bps:
+        items = items.filter(max_discount_bps__gte=filters.min_discount_bps)
+    if filters.colors:
+        items = items.filter(color_families__overlap=list(filters.colors))
+    if filters.cities:
+        wanted = [city.strip().lower() for city in filters.cities]
+        in_city = BrandProfile.objects.alias(city_lower=Lower("city")).filter(
+            published=True, city_lower__in=wanted
+        )
+        items = items.filter(vendor_id__in=in_city.values("vendor_id"))
     return items.order_by("-created_at", "id")
+
+
+# --- the filter screen's options ---------------------------------------------------------------
+
+MAX_MATERIALS = 50
+
+
+@dataclass(frozen=True)
+class CategoryOption:
+    slug: str
+    name: str
+    count: int
+
+
+@dataclass(frozen=True)
+class NamedCount:
+    name: str
+    count: int
+
+
+@dataclass(frozen=True)
+class StoreOption:
+    vendor_id: uuid.UUID
+    name: str
+    city: str
+
+
+@dataclass(frozen=True)
+class FilterOptions:
+    min_price_paise: int | None  # None when nothing matches
+    max_price_paise: int | None
+    categories: list[CategoryOption]
+    colors: list[str]  # colour families, in the design's order
+    materials: list[NamedCount]
+    stores: list[StoreOption]
+    cities: list[str]
+
+
+def filter_options(gender: str | None) -> FilterOptions:
+    """What the filter screen can offer for this collection: only values some product in the
+    feed (for this gender, unisex included) actually has, so no filter leads to an empty feed.
+
+    A handful of grouped queries over the feed's own set. Not cached: the screen is opened now
+    and then, and the set is the feed's indexed one; cache it if a benchmark says so.
+    """
+    items = product_list(ProductFilters(gender=gender))
+    prices = items.aggregate(low=Min("min_price_paise"), high=Max("max_price_paise"))
+    categories = [
+        CategoryOption(slug=row["category_slug"], name=row["name"], count=row["count"])
+        for row in items.values("category_slug")
+        .annotate(name=Max("category_name"), count=Count("id"))
+        .order_by("-count", "category_slug")
+    ]
+    each_family = Func(F("color_families"), function="unnest", output_field=CharField())
+    present = set(items.annotate(family=each_family).values_list("family", flat=True))
+    materials = [
+        NamedCount(name=row["name"], count=row["count"])
+        for row in items.exclude(fabric="")
+        .annotate(key=Lower("fabric"))
+        .values("key")
+        .annotate(name=Max("fabric"), count=Count("id"))
+        .order_by("-count", "key")[:MAX_MATERIALS]
+    ]
+    profiles = BrandProfile.objects.filter(
+        published=True, vendor_id__in=items.values("vendor_id")
+    ).order_by("brand_name", "vendor_id")
+    stores = [StoreOption(p.vendor_id, p.brand_name, p.city) for p in profiles]
+    return FilterOptions(
+        min_price_paise=prices["low"],
+        max_price_paise=prices["high"],
+        categories=categories,
+        colors=[family for family in COLOR_FAMILIES if family in present],
+        materials=materials,
+        stores=stores,
+        cities=sorted({store.city for store in stores if store.city}, key=str.casefold),
+    )
+
+
+# --- the Stores screen -------------------------------------------------------------------------
+
+PREVIEW_IMAGES = 2  # the design shows two photos on each store card
+
+
+@dataclass(frozen=True)
+class Store:
+    """A local store (a vendor with a published brand profile) or a big label (scraped items of
+    one brand). `vendor_id` or `brand` is what the feed's Stores filter takes."""
+
+    kind: Literal["local", "label"]
+    vendor_id: uuid.UUID | None
+    brand: str | None
+    name: str
+    city: str
+    logo_url: str
+    genders: list[str]  # "women" and/or "men" (a unisex product counts for both)
+    preview_images: list[str]
+
+
+def _genders(found: Iterable[str]) -> list[str]:
+    present = set(found)
+    if CatalogItem.Gender.UNISEX in present:
+        present |= {CatalogItem.Gender.WOMEN, CatalogItem.Gender.MEN}
+    return [g for g in (CatalogItem.Gender.WOMEN, CatalogItem.Gender.MEN) if g in present]
+
+
+def stores_list(gender: str | None = None, search: str = "") -> list[Store]:
+    """Every store with something to swipe in the collection, local stores and labels together,
+    by name. Built from the feed's own set, so a store with nothing in the feed is not listed and
+    its counts and photos are what the shopper will see. Two grouped queries and one for profiles.
+    """
+    items = product_list(ProductFilters(gender=gender))
+    first_photo = KeyTextTransform("url", KeyTransform(0, "images"))
+    by_vendor = {
+        row["vendor_id"]: row
+        for row in items.filter(source=CatalogItem.Source.VENDOR)
+        .values("vendor_id")
+        .annotate(
+            genders=ArrayAgg("gender", distinct=True),
+            photos=ArrayAgg(first_photo, order_by="-created_at"),
+        )
+        .order_by()
+    }
+    stores = [
+        Store(
+            kind="local",
+            vendor_id=profile.vendor_id,
+            brand=None,
+            name=profile.brand_name,
+            city=profile.city,
+            logo_url=profile.logo_url,
+            genders=_genders(by_vendor[profile.vendor_id]["genders"]),
+            preview_images=[p for p in by_vendor[profile.vendor_id]["photos"] if p][
+                :PREVIEW_IMAGES
+            ],
+        )
+        for profile in BrandProfile.objects.filter(published=True, vendor_id__in=list(by_vendor))
+    ]
+    labels = (
+        items.filter(source=CatalogItem.Source.SCRAPED)
+        .exclude(brand_name="")
+        .annotate(key=Lower("brand_name"))
+        .values("key")
+        .annotate(
+            name=Max("brand_name"),
+            genders=ArrayAgg("gender", distinct=True),
+            photos=ArrayAgg(first_photo, order_by="-created_at"),
+        )
+        .order_by()
+    )
+    stores += [
+        Store(
+            kind="label",
+            vendor_id=None,
+            brand=row["name"],
+            name=row["name"],
+            city="",
+            logo_url="",
+            genders=_genders(row["genders"]),
+            preview_images=[p for p in row["photos"] if p][:PREVIEW_IMAGES],
+        )
+        for row in labels
+    ]
+    wanted = search.strip().casefold()
+    return sorted(
+        (store for store in stores if wanted in store.name.casefold()),
+        key=lambda store: (store.name.casefold(), store.kind),
+    )
 
 
 # --- what Core holds of the vendor portal's aggregates (its nightly reconciliation) ------------
