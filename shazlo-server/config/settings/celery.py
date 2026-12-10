@@ -92,4 +92,11 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 3600.0,
         "options": {"expires": 3600.0},
     },
+    # Checkout attempts live 30 minutes. Confirm checks the time itself; this keeps the status
+    # that lookups report true.
+    "expire-checkout-attempts": {
+        "task": "shazlo.orders.tasks.expire_checkout_attempts",
+        "schedule": 300.0,
+        "options": {"expires": 300.0},
+    },
 }

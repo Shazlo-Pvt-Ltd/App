@@ -17,7 +17,7 @@ from django.db import models
 from shazlo.catalog.graphql import Variant, variants_of
 from shazlo.catalog.models import CatalogItem
 from shazlo.core.exceptions import ApplicationError
-from shazlo.orders.models import CartItem, Inventory, Order
+from shazlo.orders.models import CartItem, CheckoutAttempt, Inventory, Order
 from shazlo.users.models import User
 
 
@@ -71,6 +71,13 @@ def order_get(user: User, order_id: uuid.UUID) -> Order | None:
 def order_list_by_ids(user: User, ids: list[uuid.UUID]) -> list[Order]:
     """These orders of the person, with their items and history loaded."""
     return list(_orders().filter(customer=user, pk__in=ids))
+
+
+def order_list_by_group(user: User, checkout_group_id: uuid.UUID) -> list[Order]:
+    """The orders one checkout made, with their items and history loaded."""
+    return list(
+        _orders().filter(customer=user, checkout_group_id=checkout_group_id).order_by("number")
+    )
 
 
 def order_cursor(order: Order) -> str:
@@ -173,3 +180,15 @@ def versions_page(kinds: Sequence[str], *, after: VersionCursor | None, limit: i
         items = items[:limit]
         return VersionsPage(items, VersionCursor(items[-1].kind, items[-1].id))
     return VersionsPage(items, None)
+
+
+def checkout_attempt_get(user: User, attempt_id: uuid.UUID) -> CheckoutAttempt | None:
+    """The person's own attempt; None for one that does not exist or is someone else's."""
+    return CheckoutAttempt.objects.filter(pk=attempt_id, customer=user).first()
+
+
+def checkout_attempt_by_key(user: User, idempotency_key: str) -> CheckoutAttempt | None:
+    """The attempt the person's start with this key made, if it got that far."""
+    return CheckoutAttempt.objects.filter(
+        customer=user, idempotency_key=idempotency_key.strip()
+    ).first()

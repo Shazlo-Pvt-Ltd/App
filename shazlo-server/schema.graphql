@@ -50,6 +50,82 @@ type CategoryOption {
   count: Int!
 }
 
+type CheckoutAddress {
+  recipientName: String!
+  phone: String!
+  line1: String!
+  line2: String!
+  landmark: String!
+  city: String!
+  state: String!
+  pincode: String!
+}
+
+type CheckoutAttempt {
+  id: UUID!
+  status: CheckoutAttemptStatus!
+  reason: CheckoutAttemptReason
+  reasonExtra: JSON
+  expiresAt: DateTime!
+  paymentMethod: PaymentMethod!
+  lines: [CheckoutLine!]!
+  groups: [CheckoutGroup!]!
+  totalPaise: Int!
+  deliveryAddress: CheckoutAddress!
+  note: String
+  orders: [Order!]!
+}
+
+enum CheckoutAttemptReason {
+  SUPERSEDED
+  CANCELLED_BY_CUSTOMER
+  EXPIRED
+  CART_CHANGED
+  PRICE_CHANGED
+  STOCK_UNAVAILABLE
+  NOT_SERVICEABLE
+  VENDOR_NOT_APPROVED
+  PAYMENT_UNAVAILABLE
+}
+
+enum CheckoutAttemptStatus {
+  OPEN
+  COMMITTED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+type CheckoutConfirmPayload {
+  attempt: CheckoutAttempt!
+  payment: PaymentIntent
+}
+
+type CheckoutGroup {
+  vendor: Vendor!
+  subtotalPaise: Int!
+  deliveryFeePaise: Int!
+  totalPaise: Int!
+}
+
+type CheckoutLine {
+  productId: UUID!
+  variantId: UUID!
+  title: String!
+  size: String
+  color: String
+  imageUrl: String
+  quantity: Int!
+  unitPricePaise: Int!
+  lineTotalPaise: Int!
+}
+
+input CheckoutStartInput {
+  addressId: UUID!
+  paymentMethod: PaymentMethod!
+  note: String = null
+}
+
 type Closet {
   id: UUID!
   name: String!
@@ -154,6 +230,11 @@ type FilterOptions {
   cities: [String!]!
 }
 
+"""
+The `JSON` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf).
+"""
+scalar JSON @specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")
+
 type LikedProduct {
   product: Product!
   likedAt: DateTime!
@@ -199,6 +280,9 @@ type Mutation {
   cartRemove(lineId: UUID!): Cart!
   closetAddToCart(closetId: UUID!, productIds: [UUID!]!): Cart!
   orderPlace(input: OrderPlaceInput!, idempotencyKey: String!): OrderPlacePayload!
+  checkoutStart(input: CheckoutStartInput!, idempotencyKey: String!): CheckoutAttempt!
+  checkoutConfirm(attemptId: UUID!): CheckoutConfirmPayload!
+  checkoutCancel(attemptId: UUID!): CheckoutAttempt!
   orderCancel(id: UUID!, reason: String = null): Order!
   returnRequest(orderId: UUID!, itemIds: [UUID!]!, reason: String!): Order!
 }
@@ -334,6 +418,8 @@ type Query {
   cart: Cart!
   orders(cursor: String = null, limit: Int = null): [Order!]!
   order(id: UUID!): Order
+  checkoutAttempt(id: UUID!): CheckoutAttempt
+  checkoutAttemptByKey(idempotencyKey: String!): CheckoutAttempt
 }
 
 enum Role {
