@@ -1,0 +1,57 @@
+import type { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import type { ComponentProps, ReactNode } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+
+import { useTranslation } from '../lib/i18n';
+import { accountAccess } from '../session/domain/session';
+import { useSessionState } from '../session/SessionProvider';
+import { colors, JoinGate, Screen } from '../ui';
+
+/** The parts of the app that need an account. Each has its own line on the join gate. */
+export type AccountArea = 'bag' | 'orders' | 'addresses' | 'checkout';
+
+const ICONS: Record<AccountArea, ComponentProps<typeof Ionicons>['name']> = {
+  bag: 'bag-outline',
+  orders: 'receipt-outline',
+  addresses: 'location-outline',
+  checkout: 'card-outline',
+};
+
+/**
+ * Wraps a route that needs an account (section 9, guest gating). A customer sees the screen; a
+ * guest sees the join gate, whose buttons open the sign-up and sign-in flows; while the session is
+ * starting or changing identity, a loading state. Core still enforces every rule: this only decides
+ * what to show.
+ */
+export function RequireAccount({ area, children }: { area: AccountArea; children: ReactNode }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const access = accountAccess(useSessionState());
+
+  if (access === 'allowed') return <>{children}</>;
+
+  if (access === 'waiting') {
+    return (
+      <Screen>
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.brand} accessibilityLabel={t('joinGate.loading')} />
+        </View>
+      </Screen>
+    );
+  }
+
+  return (
+    <JoinGate
+      icon={ICONS[area]}
+      title={t(`joinGate.${area}.title`)}
+      body={t(`joinGate.${area}.body`)}
+      joinLabel={t('joinGate.join')}
+      signInLabel={t('joinGate.haveAccount')}
+      onJoin={() => router.push('/sign-up')}
+      onSignIn={() => router.push('/sign-in')}
+    />
+  );
+}
+
+const styles = StyleSheet.create({ center: { flex: 1, alignItems: 'center', justifyContent: 'center' } });

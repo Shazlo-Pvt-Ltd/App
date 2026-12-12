@@ -1,3 +1,10 @@
+import { RequireAccount } from '../../application/RequireAccount';
 import { CartScreen } from '../../features/cart';
 
-export default CartScreen;
+export default function CartRoute() {
+  return (
+    <RequireAccount area="bag">
+      <CartScreen />
+    </RequireAccount>
+  );
+}

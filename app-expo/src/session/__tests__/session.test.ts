@@ -1,5 +1,6 @@
 import {
   acceptsActions,
+  accountAccess,
   flushesSwipesBeforeLeaving,
   INITIAL_STATE,
   transition,
@@ -145,5 +146,20 @@ describe('what the screens may do', () => {
     ['account_deleted', false],
   ])('sends the unsent swipes before leaving for %s: %s', (reason, expected) => {
     expect(flushesSwipesBeforeLeaving(reason)).toBe(expected);
+  });
+});
+
+describe('screens that need an account', () => {
+  it.each<[string, SessionState, ReturnType<typeof accountAccess>]>([
+    ['customer', customer, 'allowed'],
+    ['guest', guest, 'join'],
+    ['upgrading', upgrading, 'join'],
+    ['unauthenticated', { status: 'unauthenticated' }, 'join'],
+    ['error', { status: 'error', failure: 'offline' }, 'join'],
+    // Still starting or changing identity: wait rather than flash the gate or someone else's screen.
+    ['initializing', INITIAL_STATE, 'waiting'],
+    ['leaving', { status: 'leaving', uid: 'u1', reason: 'sign_out' }, 'waiting'],
+  ])('%s', (_name, state, expected) => {
+    expect(accountAccess(state)).toBe(expected);
   });
 });

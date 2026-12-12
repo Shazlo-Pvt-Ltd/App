@@ -94,6 +94,27 @@
     "interrupted": "Your sign-up was interrupted. Start again to get a new email.",
     "startAgain": "Start again"
   },
+  "joinGate": {
+    "join": "JOIN NOW",
+    "haveAccount": "I have an account",
+    "loading": "Loading",
+    "bag": {
+      "title": "Your bag lives in your account",
+      "body": "Create an account to add pieces to your bag and check out."
+    },
+    "orders": {
+      "title": "Your orders live in your account",
+      "body": "Create an account to place orders and track them."
+    },
+    "addresses": {
+      "title": "Addresses live in your account",
+      "body": "Create an account to save where your orders go."
+    },
+    "checkout": {
+      "title": "Checking out needs an account",
+      "body": "Create an account to place your order."
+    }
+  },
   "profile": {
     "signIn": "Sign in",
     "signOut": "Sign out"

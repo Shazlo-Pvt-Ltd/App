@@ -155,3 +155,22 @@ export function acceptsActions(state: SessionState): boolean {
 export function flushesSwipesBeforeLeaving(reason: LeaveReason): boolean {
   return reason === 'sign_out' || reason === 'account_switch';
 }
+
+/**
+ * What a screen that needs an account (bag, orders, addresses, checkout) may show (section 9, guest
+ * gating). Only a customer sees it. While the session starts or changes identity the screen waits,
+ * so it neither flashes the join gate nor shows the person leaving. Everyone else is asked to join.
+ */
+export type AccountAccess = 'allowed' | 'waiting' | 'join';
+
+export function accountAccess(state: SessionState): AccountAccess {
+  switch (state.status) {
+    case 'customer':
+      return 'allowed';
+    case 'initializing':
+    case 'leaving':
+      return 'waiting';
+    default:
+      return 'join';
+  }
+}

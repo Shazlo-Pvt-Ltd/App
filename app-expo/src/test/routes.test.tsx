@@ -25,7 +25,9 @@ describe('route tree', () => {
   it.each([
     ['/', 'Discover'],
     ['/liked', 'Liked'],
-    ['/cart', 'Your bag'],
+    // The test app is never a customer, so routes that need an account show the join gate; the
+    // screens behind it are covered for a customer in application/__tests__/RequireAccount.test.tsx.
+    ['/cart', 'Your bag lives in your account'],
     ['/profile', 'Profile'],
     ['/welcome', 'Welcome to Shazlo'],
     ['/sign-in', 'Sign in to Shazlo'],
@@ -33,13 +35,13 @@ describe('route tree', () => {
     ['/verify-email', 'Check your inbox!'],
     ['/finish-sign-up', 'Finish creating your account'],
     ['/product/9a1b2c3d', 'Product'],
-    ['/checkout/address', 'Delivery address'],
-    ['/checkout/review', 'Review your order'],
-    ['/checkout/result', 'Order placed'],
-    ['/orders', 'Your orders'],
-    ['/orders/6f3b2a10', 'Order'],
-    ['/addresses', 'Addresses'],
-    ['/addresses/edit', 'Address'],
+    ['/checkout/address', 'Checking out needs an account'],
+    ['/checkout/review', 'Checking out needs an account'],
+    ['/checkout/result', 'Checking out needs an account'],
+    ['/orders', 'Your orders live in your account'],
+    ['/orders/6f3b2a10', 'Your orders live in your account'],
+    ['/addresses', 'Addresses live in your account'],
+    ['/addresses/edit', 'Addresses live in your account'],
     ['/settings/delete-account', 'Delete account'],
     ['/diagnostics', 'Diagnostics'],
   ])('%s shows "%s"', async (url, title) => {

@@ -6,7 +6,8 @@ import { Text } from './Text';
 export interface ButtonProps {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary';
+  /** `accent` is the gold call to action, such as JOIN NOW. */
+  variant?: 'primary' | 'secondary' | 'accent';
   disabled?: boolean;
   /** Shows a spinner and blocks repeat taps while an action is in flight. */
   busy?: boolean;
@@ -31,11 +32,7 @@ export function Button({
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.base,
-        primary ? styles.primary : styles.secondary,
-        (pressed || inactive) && styles.dimmed,
-      ]}
+      style={({ pressed }) => [styles.base, styles[variant], (pressed || inactive) && styles.dimmed]}
     >
       {busy ? (
         <ActivityIndicator color={primary ? colors.textOnBrand : colors.brand} />
@@ -57,6 +54,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primary: { backgroundColor: colors.brand },
+  accent: { backgroundColor: colors.accent },
   secondary: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.brand },
   dimmed: { opacity: 0.6 },
 });
