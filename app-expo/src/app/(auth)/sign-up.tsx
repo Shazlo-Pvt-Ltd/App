@@ -1,14 +1,17 @@
 import { useRouter } from 'expo-router';
 
+import { useCloseSignIn } from '../../application/closeSignIn';
 import { SignUpScreen } from '../../features/account';
 
 export default function SignUpRoute() {
   const router = useRouter();
+  const close = useCloseSignIn();
   return (
     <SignUpScreen
       onVerifyEmail={() => router.push('/verify-email')}
-      onDone={() => (router.canDismiss() ? router.dismissAll() : router.replace('/'))}
+      onDone={close}
       onSignIn={() => router.replace('/sign-in')}
+      onFinishSignUp={() => router.push('/finish-sign-up')}
     />
   );
 }

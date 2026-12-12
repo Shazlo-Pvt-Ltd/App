@@ -10,8 +10,10 @@ import { PRIVACY_URL, SIGN_UP_FAILURE_KEYS, TERMS_URL } from '../signUpMessages'
 export interface SignUpScreenProps {
   /** The verification email was sent: go to the verify-email screen. */
   onVerifyEmail: () => void;
-  /** Signed up (or signed in to the Google account that already existed): close. */
+  /** Signed up, or signed in to a Google account that already had a Shazlo account: close. */
   onDone: () => void;
+  /** Signed in with a Google account that has no Shazlo account yet: ask for its details. */
+  onFinishSignUp: () => void;
   onSignIn: () => void;
 }
 
@@ -38,7 +40,7 @@ function openLink(url: string) {
   void Linking.openURL(url).catch(() => undefined);
 }
 
-export function SignUpScreen({ onVerifyEmail, onDone, onSignIn }: SignUpScreenProps) {
+export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp }: SignUpScreenProps) {
   const { t } = useTranslation();
   const signUp = useSignUpActions();
   const session = useSessionState();
@@ -63,11 +65,21 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn }: SignUpScreenPr
       case 'verification_sent':
         return onVerifyEmail();
       case 'completed':
-      case 'existing_account':
         return onDone();
       default:
         setMessage(messageFor(outcome));
     }
+  }
+
+  /** The same "Continue with Google" as on Sign in: signs in, or asks for the details of a new account. */
+  async function continueWithGoogle() {
+    setBusy(true);
+    setMessage(null);
+    const outcome = await signUp.continueWithGoogle();
+    setBusy(false);
+    if (outcome.outcome === 'signed_in') onDone();
+    else if (outcome.outcome === 'needs_details') onFinishSignUp();
+    else if (outcome.outcome === 'failed') setMessage(messageFor(outcome));
   }
 
   const text = (field: Message['field']) => (message?.field === field ? t(message.key) : undefined);
@@ -154,9 +166,9 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn }: SignUpScreenPr
         <Button
           label={t('signUp.google')}
           variant="secondary"
-          // Google needs the first name and the terms, like the email form; the rest it supplies.
-          disabled={unavailable || firstName.trim() === '' || !acceptedTerms}
-          onPress={() => void run(() => signUp.signUpWithGoogle({ firstName, acceptedTerms }))}
+          // The first name and the terms are asked for after the account is chosen, only if it is new.
+          disabled={unavailable}
+          onPress={() => void continueWithGoogle()}
         />
 
         <View style={styles.footer}>

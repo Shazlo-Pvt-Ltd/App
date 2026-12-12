@@ -3,15 +3,18 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { initI18n } from '../../../lib/i18n';
 import type { AccountActions, SignInOutcome } from '../../../session/accountActions';
 import type { SessionState } from '../../../session/domain/session';
+import type { GoogleOutcome, SignUpActions } from '../../../session/signUpActions';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { SignInScreen } from '../screens/SignInScreen';
 
 let mockState: SessionState;
 let mockActions: AccountActions;
+let mockSignUp: SignUpActions;
 
 jest.mock('../../../session/SessionProvider', () => ({
   useSessionState: () => mockState,
   useAccountActions: () => mockActions,
+  useSignUpActions: () => mockSignUp,
 }));
 
 beforeAll(() => {
@@ -20,9 +23,26 @@ beforeAll(() => {
 
 function actionsReturning(outcome: SignInOutcome): AccountActions {
   return {
-    signInWithGoogle: jest.fn(async () => outcome),
     signInWithEmail: jest.fn(async () => outcome),
     signOut: jest.fn(async () => undefined),
+  };
+}
+
+/** Only "Continue with Google" is used by these screens; the rest must not be called. */
+function googleReturning(outcome: GoogleOutcome): SignUpActions {
+  const unused = jest.fn(async () => {
+    throw new Error('not used by this screen');
+  });
+  return {
+    continueWithGoogle: jest.fn(async () => outcome),
+    startEmailSignUp: unused,
+    pendingEmail: jest.fn(() => null),
+    resendVerification: unused,
+    checkEmailVerified: unused,
+    changeEmail: unused,
+    pendingGoogleFirstName: jest.fn(() => null),
+    finishGoogleSignUp: unused,
+    abandonGoogleSignUp: jest.fn(),
   };
 }
 
@@ -30,6 +50,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockState = { status: 'guest', uid: 'g1' };
   mockActions = actionsReturning({ outcome: 'signed_in' });
+  mockSignUp = googleReturning({ outcome: 'signed_in' });
 });
 
 async function fillAndSubmit(email = 'riya@example.com', password = 'secret-1') {
@@ -41,7 +62,9 @@ async function fillAndSubmit(email = 'riya@example.com', password = 'secret-1') 
 describe('SignInScreen', () => {
   const onDone = jest.fn();
   const onCreateAccount = jest.fn();
-  const open = () => render(<SignInScreen onDone={onDone} onCreateAccount={onCreateAccount} />);
+  const onFinishSignUp = jest.fn();
+  const open = () =>
+    render(<SignInScreen onDone={onDone} onCreateAccount={onCreateAccount} onFinishSignUp={onFinishSignUp} />);
 
   it('keeps Sign in disabled until the email and password are filled', async () => {
     await open();
@@ -70,21 +93,42 @@ describe('SignInScreen', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('says to join when Google has no Shazlo account yet', async () => {
-    mockActions = actionsReturning({ outcome: 'no_account' });
-    await open();
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
-    expect(await screen.findByText(/no Shazlo account for that Google account/)).toBeTruthy();
-    expect(onDone).not.toHaveBeenCalled();
-  });
+  describe('Continue with Google', () => {
+    const pressGoogle = () => fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
 
-  it('does nothing visible when the Google picker is cancelled', async () => {
-    mockActions = actionsReturning({ outcome: 'cancelled' });
-    await open();
-    await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
-    await waitFor(() => expect(mockActions.signInWithGoogle).toHaveBeenCalled());
-    expect(onDone).not.toHaveBeenCalled();
-    expect(screen.queryByRole('alert')).toBeNull();
+    it('closes when the Google account is already a Shazlo customer', async () => {
+      await open();
+      await pressGoogle();
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(onFinishSignUp).not.toHaveBeenCalled();
+    });
+
+    it('goes on to the details step for a Google account that is new to Shazlo, instead of a dead end', async () => {
+      mockSignUp = googleReturning({ outcome: 'needs_details', firstName: 'Riya' });
+      await open();
+      await pressGoogle();
+      await waitFor(() => expect(onFinishSignUp).toHaveBeenCalledTimes(1));
+      expect(onDone).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('does nothing visible when the picker is closed', async () => {
+      mockSignUp = googleReturning({ outcome: 'cancelled' });
+      await open();
+      await pressGoogle();
+      await waitFor(() => expect(mockSignUp.continueWithGoogle).toHaveBeenCalled());
+      expect(onDone).not.toHaveBeenCalled();
+      expect(onFinishSignUp).not.toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('says what went wrong when it fails', async () => {
+      mockSignUp = googleReturning({ outcome: 'failed', failure: 'offline' });
+      await open();
+      await pressGoogle();
+      expect(await screen.findByText('No internet connection. Check it and try again.')).toBeTruthy();
+      expect(onDone).not.toHaveBeenCalled();
+    });
   });
 
   it('is off while the session is changing', async () => {

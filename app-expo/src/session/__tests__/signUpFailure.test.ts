@@ -13,6 +13,9 @@ describe('classifySignUpFailure', () => {
     [firebaseError('auth/network-request-failed'), 'offline'],
     [firebaseError('auth/operation-not-allowed'), 'unknown'],
     [coreError('account_exists'), 'account_exists'],
+    // Core's own codes when another account already holds the email or the phone number.
+    [coreError('email_taken'), 'account_exists'],
+    [coreError('phone_taken'), 'account_exists'],
     [coreError('consent_required'), 'consent_required'],
     [coreError('something_else'), 'unknown'],
     [new AppError({ kind: 'network', code: 'network', message: 'Network request failed' }), 'offline'],

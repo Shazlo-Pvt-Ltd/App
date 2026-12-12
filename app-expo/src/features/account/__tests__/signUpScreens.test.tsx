@@ -3,7 +3,8 @@ import { Linking } from 'react-native';
 
 import { initI18n } from '../../../lib/i18n';
 import type { SessionState } from '../../../session/domain/session';
-import type { SignUpActions, SignUpOutcome } from '../../../session/signUpActions';
+import type { GoogleOutcome, SignUpActions, SignUpOutcome } from '../../../session/signUpActions';
+import { FinishSignUpScreen } from '../screens/FinishSignUpScreen';
 import { SignUpScreen } from '../screens/SignUpScreen';
 import { VerifyEmailScreen } from '../screens/VerifyEmailScreen';
 
@@ -19,14 +20,22 @@ beforeAll(() => {
   initI18n();
 });
 
-function signUpReturning(outcome: SignUpOutcome, pendingEmail: string | null = 'riya@example.com'): SignUpActions {
+function signUpReturning(
+  outcome: SignUpOutcome,
+  pendingEmail: string | null = 'riya@example.com',
+  google: GoogleOutcome = { outcome: 'cancelled' },
+  pendingGoogleFirstName: string | null = 'Riya',
+): SignUpActions {
   return {
     startEmailSignUp: jest.fn(async () => outcome),
     pendingEmail: jest.fn(() => pendingEmail),
     resendVerification: jest.fn(async () => outcome),
     checkEmailVerified: jest.fn(async () => outcome),
     changeEmail: jest.fn(async () => undefined),
-    signUpWithGoogle: jest.fn(async () => outcome),
+    continueWithGoogle: jest.fn(async () => google),
+    pendingGoogleFirstName: jest.fn(() => pendingGoogleFirstName),
+    finishGoogleSignUp: jest.fn(async () => outcome),
+    abandonGoogleSignUp: jest.fn(),
   };
 }
 
@@ -40,7 +49,16 @@ describe('SignUpScreen', () => {
   const onVerifyEmail = jest.fn();
   const onDone = jest.fn();
   const onSignIn = jest.fn();
-  const open = () => render(<SignUpScreen onVerifyEmail={onVerifyEmail} onDone={onDone} onSignIn={onSignIn} />);
+  const onFinishSignUp = jest.fn();
+  const open = () =>
+    render(
+      <SignUpScreen
+        onVerifyEmail={onVerifyEmail}
+        onDone={onDone}
+        onSignIn={onSignIn}
+        onFinishSignUp={onFinishSignUp}
+      />,
+    );
 
   const createButton = () => screen.getByRole('button', { name: 'Create account' });
   const googleButton = () => screen.getByRole('button', { name: 'Continue with Google' });
@@ -103,37 +121,32 @@ describe('SignUpScreen', () => {
     expect(screen.queryByTestId('error-Email')).toBeNull();
   });
 
-  it('needs the first name and the terms before Google, and closes when Google finishes', async () => {
-    mockSignUp = signUpReturning({ outcome: 'completed' });
+  it('offers Continue with Google straight away; the details come after, and only for a new account', async () => {
+    mockSignUp = signUpReturning({ outcome: 'verification_sent' }, null, {
+      outcome: 'needs_details',
+      firstName: 'Riya',
+    });
     await open();
-    expect(googleButton().props.accessibilityState.disabled).toBe(true);
-    await agree(); // terms accepted, but no first name yet
-    expect(googleButton().props.accessibilityState.disabled).toBe(true);
-    await fireEvent.changeText(screen.getByLabelText('First name'), 'Riya');
     expect(googleButton().props.accessibilityState.disabled).toBe(false);
-
     await fireEvent.press(googleButton());
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(mockSignUp.signUpWithGoogle).toHaveBeenCalledWith({ firstName: 'Riya', acceptedTerms: true });
-  });
-
-  it('also closes when the Google account already had a Shazlo account', async () => {
-    mockSignUp = signUpReturning({ outcome: 'existing_account' });
-    await open();
-    await fireEvent.changeText(screen.getByLabelText('First name'), 'Riya');
-    await agree();
-    await fireEvent.press(googleButton());
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-  });
-
-  it('does nothing when the Google picker is cancelled', async () => {
-    mockSignUp = signUpReturning({ outcome: 'cancelled' });
-    await open();
-    await fireEvent.changeText(screen.getByLabelText('First name'), 'Riya');
-    await agree();
-    await fireEvent.press(googleButton());
-    await waitFor(() => expect(mockSignUp.signUpWithGoogle).toHaveBeenCalled());
+    await waitFor(() => expect(onFinishSignUp).toHaveBeenCalledTimes(1));
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('closes when the Google account is already a Shazlo customer', async () => {
+    mockSignUp = signUpReturning({ outcome: 'verification_sent' }, null, { outcome: 'signed_in' });
+    await open();
+    await fireEvent.press(googleButton());
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(onFinishSignUp).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the Google picker is closed', async () => {
+    await open();
+    await fireEvent.press(googleButton());
+    await waitFor(() => expect(mockSignUp.continueWithGoogle).toHaveBeenCalled());
+    expect(onDone).not.toHaveBeenCalled();
+    expect(onFinishSignUp).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -216,5 +229,58 @@ describe('VerifyEmailScreen', () => {
     expect(screen.queryByRole('button', { name: 'I have verified my email' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Start again' }));
     expect(onChangeEmail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FinishSignUpScreen', () => {
+  const onDone = jest.fn();
+  const onStartAgain = jest.fn();
+  const open = () => render(<FinishSignUpScreen onDone={onDone} onStartAgain={onStartAgain} />);
+  const createButton = () => screen.getByRole('button', { name: 'Create account' });
+
+  it('suggests the first name from Google and needs the terms before creating the account', async () => {
+    mockSignUp = signUpReturning({ outcome: 'completed' });
+    await open();
+    expect(screen.getByLabelText('First name').props.value).toBe('Riya');
+    expect(createButton().props.accessibilityState.disabled).toBe(true);
+
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'I agree to the Terms and Privacy Policy' }));
+    await fireEvent.press(createButton());
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(mockSignUp.finishGoogleSignUp).toHaveBeenCalledWith({ firstName: 'Riya', acceptedTerms: true });
+  });
+
+  it('needs a first name', async () => {
+    mockSignUp = signUpReturning({ outcome: 'completed' }, null, { outcome: 'cancelled' }, '');
+    await open();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'I agree to the Terms and Privacy Policy' }));
+    expect(createButton().props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByLabelText('First name'), 'Pratik');
+    expect(createButton().props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('says what went wrong and stays', async () => {
+    mockSignUp = signUpReturning({ outcome: 'failed', failure: 'account_exists' });
+    await open();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'I agree to the Terms and Privacy Policy' }));
+    await fireEvent.press(createButton());
+    expect(await screen.findByText('An account with these details already exists. Sign in instead.')).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('offers to start again when nothing is waiting', async () => {
+    mockSignUp = signUpReturning({ outcome: 'completed' }, null, { outcome: 'cancelled' }, null);
+    await open();
+    expect(screen.queryByLabelText('First name')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Start again' }));
+    expect(onStartAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the waiting sign-up when the person leaves the screen', async () => {
+    const { unmount } = await open();
+    expect(mockSignUp.abandonGoogleSignUp).not.toHaveBeenCalled();
+    await unmount();
+    expect(mockSignUp.abandonGoogleSignUp).toHaveBeenCalledTimes(1);
   });
 });

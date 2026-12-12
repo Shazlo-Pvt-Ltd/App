@@ -36,6 +36,8 @@ export function classifySignUpFailure(error: unknown): SignUpFailure {
   if (appError.kind !== 'core') return 'unknown';
   switch (appError.code) {
     case 'account_exists':
+    case 'email_taken':
+    case 'phone_taken':
       return 'account_exists';
     case 'consent_required':
       return 'consent_required';

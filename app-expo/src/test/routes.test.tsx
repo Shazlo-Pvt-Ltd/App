@@ -31,6 +31,7 @@ describe('route tree', () => {
     ['/sign-in', 'Sign in to Shazlo'],
     ['/sign-up', 'Create your account'],
     ['/verify-email', 'Check your inbox!'],
+    ['/finish-sign-up', 'Finish creating your account'],
     ['/product/9a1b2c3d', 'Product'],
     ['/checkout/address', 'Delivery address'],
     ['/checkout/review', 'Review your order'],

@@ -14,7 +14,7 @@ import {
   signInWithEmail,
   signInWithGoogleIdToken,
 } from '../../infrastructure/firebase/firebase';
-import { getGoogleIdToken } from '../../infrastructure/firebase/google';
+import { getGoogleAccount } from '../../infrastructure/firebase/google';
 import { createCache } from '../../infrastructure/graphql/cache';
 import type { DiagnosticsQuery } from '../../infrastructure/graphql/gql/graphql';
 import type { AuthPort } from '../../infrastructure/graphql/links';
@@ -31,9 +31,9 @@ export async function guestSessionSpike(client: ApolloClient): Promise<string> {
 
 /** Spike 2: Google sign-in through Firebase, then Core's session. */
 export async function googleSessionSpike(client: ApolloClient): Promise<string> {
-  const idToken = await getGoogleIdToken();
-  if (idToken === null) return 'cancelled by the person';
-  const uid = await signInWithGoogleIdToken(idToken);
+  const account = await getGoogleAccount();
+  if (account === null) return 'cancelled by the person';
+  const uid = await signInWithGoogleIdToken(account.idToken);
   const { data } = await client.mutate({ mutation: DIAGNOSTICS_START_SESSION });
   return `uid ${uid.slice(0, 6)}…, Core role ${data?.startSession.role ?? 'unknown'}`;
 }

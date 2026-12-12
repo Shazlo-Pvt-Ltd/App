@@ -45,7 +45,7 @@
       "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
       "offline": "No internet connection. Check it and try again.",
       "unknown": "Sign-in did not work. Try again.",
-      "noAccount": "There is no Shazlo account for that Google account yet. Join Shazlo to create one."
+      "noAccount": "There is no Shazlo account for this sign-in yet. Create an account to continue."
     }
   },
   "signUp": {
@@ -74,6 +74,13 @@
       "consentRequired": "Accept the Terms and Privacy Policy to continue.",
       "unknown": "Sign-up did not work. Try again."
     }
+  },
+  "finishSignUp": {
+    "title": "Finish creating your account",
+    "body": "You're signed in with Google. Add your first name and accept the terms to create your Shazlo account.",
+    "submit": "Create account",
+    "interrupted": "This sign-up was interrupted. Start again with Continue with Google.",
+    "startAgain": "Start again"
   },
   "verifyEmail": {
     "title": "Check your inbox!",

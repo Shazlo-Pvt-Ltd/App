@@ -30,6 +30,8 @@ import {
 
 import type { AuthPort } from '../graphql/links';
 import { createFirebaseAuthPort } from './authPort';
+import { logger } from '../monitoring/logger';
+import { describeIdToken } from './tokenClaims';
 
 export interface FirebaseConfig {
   /** `debug` in development builds (register the logged token in the console), Play Integrity otherwise. */
@@ -72,7 +74,7 @@ export async function signInAnonymously(): Promise<string> {
   return (await firebaseSignInAnonymously(getAuth())).user.uid;
 }
 
-/** Signs in with a Google ID token from `getGoogleIdToken`. Returns the uid. */
+/** Signs in with a Google ID token from `getGoogleAccount`. Returns the uid. */
 export async function signInWithGoogleIdToken(idToken: string): Promise<string> {
   return (await signInWithCredential(getAuth(), GoogleAuthProvider.credential(idToken))).user.uid;
 }
@@ -127,5 +129,7 @@ export async function reauthenticateWithGoogleIdToken(idToken: string): Promise<
 
 /** Forces a fresh ID token, so a verified email and a fresh sign-in show in it. */
 export async function refreshFirebaseIdToken(): Promise<void> {
-  await getIdToken(signedInUser(), true);
+  const token = await getIdToken(signedInUser(), true);
+  // Says how Core will see this sign-in (provider, verified email, age), without any personal detail.
+  logger.info('ID token after refresh', { ...describeIdToken(token, Math.floor(Date.now() / 1000)) });
 }

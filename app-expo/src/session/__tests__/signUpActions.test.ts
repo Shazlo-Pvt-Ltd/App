@@ -5,14 +5,22 @@ import { createSignUpActions, type SignUpDeps } from '../signUpActions';
 
 const firebaseError = (code: string) => Object.assign(new Error(code), { code });
 const coreError = (code: string) => new AppError({ kind: 'core', code, message: code });
+/** What React Native Firebase really sends on the phone for these two cases: a generic code, with the reason only in the message. */
+const nativeError = (message: string) =>
+  Object.assign(new Error(`[auth/unknown] ${message}`), { code: 'auth/unknown' });
+const ALREADY_LINKED = 'User has already been linked to the given provider.';
+const ALREADY_IN_USE = 'This credential is already associated with a different user account.';
+const EMAIL_IN_USE = 'The email address is already in use by another account.';
 
 const EMAIL = { firstName: ' Riya ', email: ' riya@example.com ', password: 'shazlo-demo-1', acceptedTerms: true };
-const GOOGLE = { firstName: 'Riya', acceptedTerms: true };
+const DETAILS = { firstName: ' Riya ', acceptedTerms: true };
 
 /** The real lifecycle over a fake Firebase and Core, started as the guest `guest-1`. */
-async function setup(overrides: Partial<SignUpDeps> | ((calls: string[]) => Partial<SignUpDeps>) = {}) {
+type Fake = { uid: string | null; role: Role };
+
+async function setup(overrides: Partial<SignUpDeps> | ((calls: string[], fake: Fake) => Partial<SignUpDeps>) = {}) {
   const calls: string[] = [];
-  const fake = { uid: null as string | null, role: 'GUEST' as Role };
+  const fake: Fake = { uid: null, role: 'GUEST' };
   const lifecycle = createSessionLifecycle({
     currentUid: () => fake.uid,
     signInAnonymously: async () => (fake.uid = 'guest-1'),
@@ -30,8 +38,12 @@ async function setup(overrides: Partial<SignUpDeps> | ((calls: string[]) => Part
       calls.push(args.length > 0 ? `${name}(${args.join(',')})` : name);
       return result;
     };
+  const log = { warn: jest.fn() };
   const deps: SignUpDeps = {
-    getGoogleIdToken: record('getGoogleIdToken', 'google-token') as SignUpDeps['getGoogleIdToken'],
+    getGoogleAccount: record('getGoogleAccount', {
+      idToken: 'google-token',
+      givenName: 'Riya',
+    }) as SignUpDeps['getGoogleAccount'],
     signInWithGoogleIdToken: async (idToken) => {
       calls.push(`signInWithGoogleIdToken(${idToken})`);
       fake.uid = 'u9';
@@ -49,11 +61,12 @@ async function setup(overrides: Partial<SignUpDeps> | ((calls: string[]) => Part
     completeSignUp: async (input) => {
       calls.push(`completeSignUp(${input.firstName},${input.termsVersion},${input.privacyVersion})`);
     },
-    ...(typeof overrides === 'function' ? overrides(calls) : overrides),
+    log,
+    ...(typeof overrides === 'function' ? overrides(calls, fake) : overrides),
   };
   const actions = createSignUpActions(lifecycle, deps);
   const status = () => lifecycle.getSnapshot().state.status;
-  return { actions, lifecycle, calls, status };
+  return { actions, lifecycle, calls, status, log };
 }
 
 describe('signing up with email', () => {
@@ -105,6 +118,21 @@ describe('signing up with email', () => {
       'linkEmailPassword(riya@example.com,shazlo-demo-1)',
       'sendVerificationEmail',
     ]);
+  });
+
+  it('replaces an earlier link when the phone reports "already linked" with the generic code', async () => {
+    let first = true;
+    const { actions, calls } = await setup((calls) => ({
+      linkEmailPassword: async (email, password) => {
+        calls.push(`linkEmailPassword(${email},${password})`);
+        if (first) {
+          first = false;
+          throw nativeError(ALREADY_LINKED);
+        }
+      },
+    }));
+    expect(await actions.startEmailSignUp(EMAIL)).toEqual({ outcome: 'verification_sent' });
+    expect(calls).toContain('unlinkPassword');
   });
 
   it('goes back to guest when the verification email cannot be sent', async () => {
@@ -204,64 +232,114 @@ describe('after the verification email', () => {
   });
 });
 
-describe('signing up with Google', () => {
-  it('links Google to the guest, signs in again, then completes sign-up', async () => {
+describe('continuing with Google', () => {
+  it('links a new Google account to the guest, then asks only for the first name and the terms', async () => {
     const { actions, calls, status } = await setup();
-    expect(await actions.signUpWithGoogle(GOOGLE)).toEqual({ outcome: 'completed' });
-    expect(calls).toEqual([
-      'getGoogleIdToken',
-      'linkGoogle(google-token)',
-      'reauthenticateWithGoogle(google-token)',
-      'refreshIdToken',
-      'completeSignUp(Riya,1,1)',
-    ]);
+
+    expect(await actions.continueWithGoogle()).toEqual({ outcome: 'needs_details', firstName: 'Riya' });
+    // Linked to the guest's own Firebase user, so the guest's swipes carry over. Nothing sent to Core yet.
+    expect(calls).toEqual(['getGoogleAccount', 'linkGoogle(google-token)']);
+    expect(status()).toBe('upgrading');
+    expect(actions.pendingGoogleFirstName()).toBe('Riya');
+
+    calls.length = 0;
+    expect(await actions.finishGoogleSignUp(DETAILS)).toEqual({ outcome: 'completed' });
+    expect(calls).toEqual(['reauthenticateWithGoogle(google-token)', 'refreshIdToken', 'completeSignUp(Riya,1,1)']);
     expect(status()).toBe('customer');
+    expect(actions.pendingGoogleFirstName()).toBeNull();
   });
 
-  it('does nothing when the person cancels the picker, or has not accepted the terms', async () => {
-    const cancelled = await setup({ getGoogleIdToken: async () => null });
-    expect(await cancelled.actions.signUpWithGoogle(GOOGLE)).toEqual({ outcome: 'cancelled' });
-    expect(cancelled.status()).toBe('guest');
-
-    const refused = await setup();
-    expect(await refused.actions.signUpWithGoogle({ ...GOOGLE, acceptedTerms: false })).toEqual({
-      outcome: 'failed',
-      failure: 'consent_required',
-    });
-    expect(refused.calls).toEqual([]);
+  it('suggests an empty first name when Google gives none', async () => {
+    const { actions } = await setup({ getGoogleAccount: async () => ({ idToken: 'google-token', givenName: null }) });
+    expect(await actions.continueWithGoogle()).toEqual({ outcome: 'needs_details', firstName: '' });
   });
 
-  it('carries on when Google was already linked by an earlier try', async () => {
-    const { actions, status } = await setup({
-      linkGoogle: async () => {
-        throw firebaseError('auth/provider-already-linked');
-      },
-    });
-    expect(await actions.signUpWithGoogle(GOOGLE)).toEqual({ outcome: 'completed' });
-    expect(status()).toBe('customer');
-  });
-
-  it('takes a Google account that already has a Shazlo account through the account switch', async () => {
-    const { actions, calls, status } = await setup({
-      linkGoogle: async () => {
-        throw firebaseError('auth/credential-already-in-use');
-      },
-    });
-    expect(await actions.signUpWithGoogle(GOOGLE)).toEqual({ outcome: 'existing_account' });
-    expect(calls).toContain('signInWithGoogleIdToken(google-token)');
-    expect(calls).not.toContain('completeSignUp(Riya,1,1)');
-    expect(status()).toBe('customer');
-  });
-
-  it('goes back to guest when completing fails', async () => {
-    const { actions, status } = await setup({
-      completeSignUp: async () => {
-        throw coreError('account_exists');
-      },
-    });
-    expect(await actions.signUpWithGoogle(GOOGLE)).toEqual({ outcome: 'failed', failure: 'account_exists' });
+  it('does nothing when the person closes the picker', async () => {
+    const { actions, calls, status } = await setup({ getGoogleAccount: async () => null });
+    expect(await actions.continueWithGoogle()).toEqual({ outcome: 'cancelled' });
+    expect(calls).toEqual([]);
     expect(status()).toBe('guest');
   });
+
+  it.each([
+    ['credential-already-in-use', () => firebaseError('auth/credential-already-in-use')],
+    ['the generic code, credential message', () => nativeError(ALREADY_IN_USE)],
+    ['email-already-in-use', () => firebaseError('auth/email-already-in-use')],
+    ['the generic code, email message', () => nativeError(EMAIL_IN_USE)],
+  ])('signs straight in when the Google account is already a Shazlo customer (%s)', async (_name, error) => {
+    const { actions, calls, status } = await setup({
+      linkGoogle: async () => {
+        throw error();
+      },
+    });
+    expect(await actions.continueWithGoogle()).toEqual({ outcome: 'signed_in' });
+    expect(calls).toContain('signInWithGoogleIdToken(google-token)');
+    expect(calls.some((call) => call.startsWith('completeSignUp'))).toBe(false);
+    expect(status()).toBe('customer');
+    expect(actions.pendingGoogleFirstName()).toBeNull();
+  });
+
+  it('asks for the details when the Google account signed in before but never finished sign-up', async () => {
+    const { actions, status } = await setup((calls, fake) => ({
+      linkGoogle: async () => {
+        throw nativeError(ALREADY_IN_USE);
+      },
+      signInWithGoogleIdToken: async () => {
+        fake.uid = 'u9';
+        fake.role = 'GUEST';
+        return 'u9';
+      },
+    }));
+    expect(await actions.continueWithGoogle()).toEqual({ outcome: 'needs_details', firstName: 'Riya' });
+    expect(await actions.finishGoogleSignUp(DETAILS)).toEqual({ outcome: 'completed' });
+    expect(status()).toBe('customer');
+  });
+
+  // "Already linked" only says that SOME Google account is linked to this Firebase user. Re-authenticating
+  // with a different one fails with auth/user-mismatch (seen on a device), so the chosen account is
+  // signed in to first.
+  it.each([
+    ['the provider-already-linked code', () => firebaseError('auth/provider-already-linked')],
+    ['the generic code with the message', () => nativeError(ALREADY_LINKED)],
+  ])('carries on when the same Google account was linked by an earlier try (%s)', async (_name, error) => {
+    const { actions, status } = await setup((calls, fake) => ({
+      linkGoogle: async () => {
+        throw error();
+      },
+      // Same account: signing in with it keeps the same Firebase user, still a guest in Core.
+      signInWithGoogleIdToken: async () => fake.uid,
+    }));
+    expect(await actions.continueWithGoogle()).toEqual({ outcome: 'needs_details', firstName: 'Riya' });
+    expect(await actions.finishGoogleSignUp(DETAILS)).toEqual({ outcome: 'completed' });
+    expect(status()).toBe('customer');
+  });
+
+  it.each([
+    ['CUSTOMER' as const, { outcome: 'signed_in' }],
+    ['GUEST' as const, { outcome: 'needs_details', firstName: 'Riya' }],
+  ])(
+    'signs in to the chosen account when a different Google account is already linked (Core role %s)',
+    async (role, expected) => {
+      let signedInWithChosenAccount = false;
+      const { actions } = await setup((calls, fake) => ({
+        linkGoogle: async () => {
+          throw nativeError(ALREADY_LINKED);
+        },
+        // Firebase refuses to re-authenticate the current user with another person's Google account.
+        reauthenticateWithGoogle: async () => {
+          if (!signedInWithChosenAccount) throw firebaseError('auth/user-mismatch');
+        },
+        signInWithGoogleIdToken: async () => {
+          signedInWithChosenAccount = true;
+          fake.uid = 'u9';
+          fake.role = role;
+          return 'u9';
+        },
+      }));
+      expect(await actions.continueWithGoogle()).toEqual(expected);
+      if (role === 'GUEST') expect(await actions.finishGoogleSignUp(DETAILS)).toEqual({ outcome: 'completed' });
+    },
+  );
 
   it('goes back to guest when linking fails for another reason', async () => {
     const { actions, status } = await setup({
@@ -269,8 +347,106 @@ describe('signing up with Google', () => {
         throw firebaseError('auth/network-request-failed');
       },
     });
-    expect(await actions.signUpWithGoogle(GOOGLE)).toEqual({ outcome: 'failed', failure: 'offline' });
+    expect(await actions.continueWithGoogle()).toEqual({ outcome: 'failed', failure: 'offline' });
     expect(status()).toBe('guest');
+    expect(actions.pendingGoogleFirstName()).toBeNull();
+  });
+});
+
+describe('finishing a Google sign-up', () => {
+  async function waitingForDetails(overrides: Partial<SignUpDeps> = {}) {
+    const context = await setup(overrides);
+    await context.actions.continueWithGoogle();
+    context.calls.length = 0;
+    return context;
+  }
+
+  it('refuses without the terms accepted, and sends nothing', async () => {
+    const { actions, calls, status } = await waitingForDetails();
+    expect(await actions.finishGoogleSignUp({ ...DETAILS, acceptedTerms: false })).toEqual({
+      outcome: 'failed',
+      failure: 'consent_required',
+    });
+    expect(calls).toEqual([]);
+    expect(status()).toBe('upgrading');
+  });
+
+  it('keeps the details step open when Core refuses, so the person can try again or go back', async () => {
+    const { actions, status } = await waitingForDetails({
+      completeSignUp: async () => {
+        throw coreError('email_taken');
+      },
+    });
+    expect(await actions.finishGoogleSignUp(DETAILS)).toEqual({ outcome: 'failed', failure: 'account_exists' });
+    expect(status()).toBe('upgrading');
+    expect(actions.pendingGoogleFirstName()).toBe('Riya');
+  });
+
+  it('cannot finish when no Google sign-up is waiting, and says so in the log', async () => {
+    const { actions, log } = await setup();
+    expect(await actions.finishGoogleSignUp(DETAILS)).toEqual({ outcome: 'failed', failure: 'unknown' });
+    expect(log.warn).toHaveBeenCalledWith(
+      'Sign-up step failed',
+      expect.objectContaining({ step: 'finish_google_sign_up', code: 'wrong_state' }),
+    );
+  });
+
+  it('going back drops the waiting sign-up and leaves a plain guest', async () => {
+    const { actions, status } = await waitingForDetails();
+    actions.abandonGoogleSignUp();
+    expect(actions.pendingGoogleFirstName()).toBeNull();
+    expect(status()).toBe('guest');
+  });
+
+  it('going back after finishing changes nothing', async () => {
+    const { actions, status } = await waitingForDetails();
+    await actions.finishGoogleSignUp(DETAILS);
+    actions.abandonGoogleSignUp();
+    expect(status()).toBe('customer');
+  });
+});
+
+describe('reporting a failed step', () => {
+  it('logs which step failed and its error code, without the email, password or name', async () => {
+    const { actions, log } = await setup({
+      linkEmailPassword: async () => {
+        throw firebaseError('auth/operation-not-allowed');
+      },
+    });
+    await actions.startEmailSignUp(EMAIL);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith('Sign-up step failed', {
+      step: 'link_email',
+      code: 'auth/operation-not-allowed',
+      message: 'auth/operation-not-allowed',
+    });
+    expect(JSON.stringify(log.warn.mock.calls)).not.toMatch(/riya|shazlo-demo-1/i);
+  });
+
+  it('logs a refusal that has no error, with the session state, so no failure is silent', async () => {
+    const { actions, lifecycle, log } = await setup();
+    lifecycle.startUpgrade();
+    lifecycle.finishUpgrade(); // now a customer: there is nobody to sign up
+    await actions.continueWithGoogle();
+    expect(log.warn).toHaveBeenCalledWith('Sign-up step failed', {
+      step: 'continue_with_google',
+      code: 'wrong_state',
+      message: 'session is customer, pending sign-up: no',
+    });
+  });
+
+  it('names the Core step when completing is refused', async () => {
+    const { actions, log } = await setup({
+      completeSignUp: async () => {
+        throw coreError('sign_in_stale');
+      },
+    });
+    await actions.continueWithGoogle();
+    await actions.finishGoogleSignUp(DETAILS);
+    expect(log.warn).toHaveBeenCalledWith(
+      'Sign-up step failed',
+      expect.objectContaining({ step: 'complete_sign_up', code: 'sign_in_stale' }),
+    );
   });
 });
 

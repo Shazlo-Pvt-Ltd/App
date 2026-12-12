@@ -1,5 +1,6 @@
 /** Public API of the account feature. Other layers import only from here. */
 export { DeleteAccountScreen } from './screens/DeleteAccountScreen';
+export { FinishSignUpScreen } from './screens/FinishSignUpScreen';
 export { ProfileScreen } from './screens/ProfileScreen';
 export { SignInScreen } from './screens/SignInScreen';
 export { SignUpScreen } from './screens/SignUpScreen';

@@ -26,7 +26,7 @@ import {
   signOutOfFirebase,
   unlinkPasswordProvider,
 } from '../infrastructure/firebase/firebase';
-import { configureGoogleSignIn, getGoogleIdToken, signOutOfGoogle } from '../infrastructure/firebase/google';
+import { configureGoogleSignIn, getGoogleAccount, signOutOfGoogle } from '../infrastructure/firebase/google';
 import { createApolloClient } from '../infrastructure/graphql/client';
 import type { SessionCallbacks } from '../infrastructure/graphql/links';
 import { logger } from '../infrastructure/monitoring/logger';
@@ -95,13 +95,9 @@ export function createAppServices(): AppServices {
     classifyFailure: classifyBootFailure,
     log: logger,
   });
-  const actions = createAccountActions(lifecycle, {
-    getGoogleIdToken,
-    signInWithGoogleIdToken,
-    signInWithEmail,
-  });
+  const actions = createAccountActions(lifecycle, { signInWithEmail });
   const signUp = createSignUpActions(lifecycle, {
-    getGoogleIdToken,
+    getGoogleAccount,
     signInWithGoogleIdToken,
     linkEmailPassword,
     linkGoogle: linkGoogleIdToken,
@@ -113,6 +109,7 @@ export function createAppServices(): AppServices {
     refreshIdToken: refreshFirebaseIdToken,
     // The same client the person is using: the uid does not change when a guest signs up.
     completeSignUp: (input) => runCompleteSignUp(lifecycle.getSnapshot().client, input),
+    log: logger,
   });
   return { lifecycle, actions, signUp, prefs: openPrefs(), monitoringOn };
 }

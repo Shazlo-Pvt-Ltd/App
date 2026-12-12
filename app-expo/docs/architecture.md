@@ -370,7 +370,7 @@ Unsent swipes are not flushed: Core deletes the account's data anyway.
 
 Flows:
 - **Email sign-up:** link the credential → verification email → `reload()` + `getIdToken(true)` → re-authenticate → `completeSignUp`.
-- **Google:** collect consent and first name, then link. `credential-already-in-use` means the returning-user path.
+- **Google** (amended 2026-12-11, after device testing): one "Continue with Google" on both Sign in and sign-up. Pick the account, then link it to the guest (same uid, so the guest's swipes carry over). If that Google account already has its own Firebase user (`credential-already-in-use`, `email-already-in-use`, or "already linked"), take the returning-user path: sign in to it. A Core customer is then signed in; otherwise the person gives a first name and accepts the terms, then re-authenticate → `completeSignUp`. Firebase cannot sign in "only if the account exists", so consent and first name are asked after linking, not before.
 - **Deletion:** the account deletion sequence above.
 
 Tokens:
@@ -713,6 +713,7 @@ Post-MVP phases, in priority order: P6 push, closets and invites, deep links, fi
 | B22 | Rate limits: `feed` per IP; B21 operations per uid | abuse control on new and anonymous paths | partial | P5 |
 | B9 | Guest deletion with an old `auth_time` (only if P1 confirms the problem) | Play requires working account deletion | `require_recent_sign_in` applies to everyone | P1 |
 | B17 | Legacy user and data import (only if U12 says real users must keep data) | account continuity | no | before cutover |
+| (number to assign; proposed 2026-12-12) | Keep Core in step when a Firebase user is deleted outside Core (Firebase console, Admin SDK, or Firebase's own clean-up of old anonymous users). Options to choose from: a Firebase Auth delete trigger (Cloud Function) that calls Core; a scheduled sweep that checks Core's `external_auth_id` values against Firebase and anonymises the rows whose user is gone; and, at minimum, in `completeSignUp`, when the email is held by a row whose Firebase user no longer exists, anonymise that row and continue. Until then, delete accounts only through Core (`accountDelete`), never in the Firebase console | Core finds users only by Firebase uid, so the old row keeps the email: the person can never sign up again with it (`email_taken`, seen in P1 device testing on 2026-12-10). Personal data also stays in Core after the identity is gone | no | before closed testing |
 
 **Post-MVP:**
 - B4 variant availability.
@@ -750,6 +751,7 @@ B18 is part of B21; B15 is closed.
 | One host for two backends | Medium | High | U13 before staging | staging rehearsal | infra |
 | Low-end device memory and jank | Medium | Medium | 3 mounted cards; sized images; benchmarked prefetch | P2 profiler | frontend |
 | Guests cannot delete their account | Medium | Medium | P1 test; B9 | P1 device | backend |
+| A Firebase user deleted outside Core leaves its Core row: the email is blocked for any new sign-up, and personal data outlives the identity | Medium (support or testers deleting in the console; Firebase cleaning up old anonymous users) | High | delete only through `accountDelete`; the proposed sync item in section 18 | reproduce: delete in the Firebase console, sign up again with the same email | backend |
 | OTA update reaches an incompatible binary | Low | High | fingerprint `runtimeVersion`; OTA for JavaScript only | EAS checks | infra |
 
 ---

@@ -2,16 +2,19 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useTranslation } from '../../../lib/i18n';
-import { useAccountActions, useSessionState } from '../../../session/SessionProvider';
+import { useAccountActions, useSessionState, useSignUpActions } from '../../../session/SessionProvider';
 import type { SignInOutcome } from '../../../session/accountActions';
 import type { SignInFailure } from '../../../session/signInFailure';
 import { Button, MIN_TOUCH_TARGET_DP, Screen, spacing, Text, TextField } from '../../../ui';
+import { SIGN_UP_FAILURE_KEYS } from '../signUpMessages';
 
 export interface SignInScreenProps {
   /** Signed in as a customer: close the sign-in. */
   onDone: () => void;
   /** Go to the join (sign-up) screen. */
   onCreateAccount: () => void;
+  /** Signed in with a Google account that has no Shazlo account yet: ask for its details. */
+  onFinishSignUp: () => void;
 }
 
 const FAILURE_KEYS: Record<SignInFailure, string> = {
@@ -40,9 +43,10 @@ function messageFor(outcome: SignInOutcome): Message | null {
   }
 }
 
-export function SignInScreen({ onDone, onCreateAccount }: SignInScreenProps) {
+export function SignInScreen({ onDone, onCreateAccount, onFinishSignUp }: SignInScreenProps) {
   const { t } = useTranslation();
   const actions = useAccountActions();
+  const signUp = useSignUpActions();
   const session = useSessionState();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,6 +63,17 @@ export function SignInScreen({ onDone, onCreateAccount }: SignInScreenProps) {
     setBusy(false);
     if (outcome.outcome === 'signed_in') onDone();
     else setMessage(messageFor(outcome));
+  }
+
+  /** The same "Continue with Google" as on sign-up: signs in, or asks for the details of a new account. */
+  async function continueWithGoogle() {
+    setBusy(true);
+    setMessage(null);
+    const outcome = await signUp.continueWithGoogle();
+    setBusy(false);
+    if (outcome.outcome === 'signed_in') onDone();
+    else if (outcome.outcome === 'needs_details') onFinishSignUp();
+    else if (outcome.outcome === 'failed') setMessage({ field: 'form', key: SIGN_UP_FAILURE_KEYS[outcome.failure] });
   }
 
   const text = (field: Message['field']) => (message?.field === field ? t(message.key) : undefined);
@@ -79,7 +94,7 @@ export function SignInScreen({ onDone, onCreateAccount }: SignInScreenProps) {
           label={t('signIn.google')}
           variant="secondary"
           disabled={unavailable}
-          onPress={() => void run(() => actions.signInWithGoogle())}
+          onPress={() => void continueWithGoogle()}
         />
 
         <Text variant="caption" color="textSecondary" style={styles.divider}>
