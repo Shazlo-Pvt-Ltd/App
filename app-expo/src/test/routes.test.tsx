@@ -35,6 +35,7 @@ describe('route tree', () => {
   it.each([
     ['/stores', 'Stores'],
     ['/liked', 'Liked Stuff'],
+    ['/liked/9a1b2c3d', 'Liked Stuff'],
     // The test app is never a customer, so routes that need an account show the join gate; the
     // screens behind it are covered for a customer in application/__tests__/RequireAccount.test.tsx.
     ['/cart', 'Your bag lives in your account'],

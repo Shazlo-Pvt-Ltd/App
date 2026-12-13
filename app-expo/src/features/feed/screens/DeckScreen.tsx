@@ -8,7 +8,7 @@ import type { AppError } from '../../../infrastructure/graphql/errors';
 import { logger } from '../../../infrastructure/monitoring/logger';
 import { useTranslation } from '../../../lib/i18n';
 import { useSessionState } from '../../../session/SessionProvider';
-import { colors, Gradient, photoUrls, Text, type CardProduct } from '../../../ui';
+import { bagActionFor, colors, Gradient, photoUrls, Text, type CardProduct } from '../../../ui';
 import { restartFeed } from '../api/feedRestart';
 import type { FeedGender } from '../api/feed';
 import { DeckMessage } from '../components/DeckMessage';
@@ -17,7 +17,6 @@ import { DiscoverHeader, type Collection } from '../components/DiscoverHeader';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { SeenAll } from '../components/SeenAll';
 import { SwipeDeck } from '../components/SwipeDeck';
-import { upSwipeFor } from '../domain/cardDetails';
 import { MOUNTED_CARDS } from '../domain/deck';
 import type { SwipeOutcome } from '../deck/deckController';
 import { useDeck } from '../hooks/useDeck';
@@ -27,32 +26,14 @@ export interface DeckScreenProps {
   onJoin: () => void;
   /** The sections on the back of a flipped card (the products feature's, given by the route). */
   renderDetails: (productId: string) => ReactNode;
-  /** Adds one of a size to the bag; rejects with an AppError. */
-  onAddToBag: (variantId: string) => Promise<void>;
+  /** Adds one of a size to the bag; never rejects, and says what to tell the person. */
+  onAddToBag: (variantId: string) => Promise<{ ok: boolean; message: string }>;
 }
 
 /** The screen's height in the design, to place its background stops (0, 110, 240, 360 and 480 px). */
 const DESIGN_HEIGHT = 844;
 const NOTICE_MS = 3_000;
 const GENDER_OF: Record<Collection, FeedGender> = { woman: 'WOMEN', man: 'MEN' };
-
-/** The notice key for a failed add to bag, by Core's code. */
-function addFailureKey(error: unknown): string {
-  const failure = error as Partial<AppError> | null;
-  if (failure?.kind === 'network') return 'deck.addOffline';
-  switch (failure?.code) {
-    case 'stock_unavailable':
-      return 'deck.addSoldOut';
-    case 'cart_full':
-    case 'quantity_limit':
-      return 'deck.addBagFull';
-    case 'not_buyable':
-    case 'cannot_add_to_cart':
-      return 'deck.addNotBuyable';
-    default:
-      return 'deck.addFailed';
-  }
-}
 
 /**
  * Discover (design screens Discover, DiscoverMen, GuestDiscover, DiscoverOffline,
@@ -83,7 +64,11 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
   useEffect(() => () => clearTimeout(noticeTimer.current ?? undefined), []);
 
   function show(key: string): void {
-    setNotice(t(key));
+    notify(t(key));
+  }
+
+  function notify(message: string): void {
+    setNotice(message);
     clearTimeout(noticeTimer.current ?? undefined);
     noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
   }
@@ -99,7 +84,7 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
       onJoin();
       return false;
     }
-    const up = upSwipeFor(product, pickedVariantId);
+    const up = bagActionFor(product, pickedVariantId);
     if (up.kind === 'sold_out') show('deck.soldOut');
     if (up.kind === 'pick_size') show('deck.pickSize');
     return up.kind === 'add' || up.kind === 'external';
@@ -107,7 +92,7 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
 
   function onSwipe(action: Parameters<typeof deck.swipe>[0]): boolean {
     const top = deck.cards[0];
-    const up = action === 'CART' && top ? upSwipeFor(top.product, pickedSizes[top.product.id] ?? null) : null;
+    const up = action === 'CART' && top ? bagActionFor(top.product, pickedSizes[top.product.id] ?? null) : null;
     if (up?.kind === 'external') {
       // Sold on the label's own site: the swipe counts once its page is opened (section 12).
       void Linking.openURL(up.url).catch(() => undefined);
@@ -128,16 +113,11 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
       refused(held);
       return false;
     }
-    onAddToBag(variantId).then(
-      () => {
-        held.commit();
-        show('deck.added');
-      },
-      (error: unknown) => {
-        held.restore();
-        show(addFailureKey(error));
-      },
-    );
+    void onAddToBag(variantId).then((result) => {
+      if (result.ok) held.commit();
+      else held.restore();
+      notify(result.message);
+    });
     return true;
   }
 

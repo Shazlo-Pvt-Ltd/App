@@ -59,7 +59,7 @@ const handlers = {
   onProfile: jest.fn(),
   onJoin: jest.fn(),
   renderDetails: jest.fn((id: string) => <Text>Sections of {id}</Text>),
-  onAddToBag: jest.fn(() => Promise.resolve()),
+  onAddToBag: jest.fn(() => Promise.resolve({ ok: true, message: 'Added to your bag' })),
 };
 
 // As in the app's root layout: gestures need this view above them.
@@ -150,8 +150,8 @@ describe('Discover deck', () => {
   });
 
   it('lets the card leave before the bag answers, and records CART only once it is in the bag', async () => {
-    let answer: () => void = () => undefined;
-    handlers.onAddToBag.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+    let answer: (result: { ok: boolean; message: string }) => void = () => undefined;
+    handlers.onAddToBag.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     mockDeck.cards = [cardOf(product('a'))];
     mockDeck.status = 'ready';
     await open();
@@ -161,7 +161,7 @@ describe('Discover deck', () => {
     expect(mockDeck.hold).toHaveBeenCalledWith('CART');
     expect(handlers.onAddToBag).toHaveBeenCalledWith('a-s');
     expect(mockHeld.commit).not.toHaveBeenCalled();
-    await act(async () => answer());
+    await act(async () => answer({ ok: true, message: 'Added to your bag' }));
     expect(mockHeld.commit).toHaveBeenCalled();
     expect(mockHeld.restore).not.toHaveBeenCalled();
     expect(mockDeck.swipe).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe('Discover deck', () => {
   });
 
   it('brings the card back and says why when the bag refuses', async () => {
-    handlers.onAddToBag.mockRejectedValueOnce(new AppError({ kind: 'core', code: 'stock_unavailable', message: 'x' }));
+    handlers.onAddToBag.mockResolvedValueOnce({ ok: false, message: 'That size just sold out.' });
     mockDeck.cards = [cardOf(product('a'))];
     mockDeck.status = 'ready';
     await open();

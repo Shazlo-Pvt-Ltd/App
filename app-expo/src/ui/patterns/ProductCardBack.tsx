@@ -2,25 +2,26 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
 
-import { useTranslation } from '../../../lib/i18n';
-import { formatPaise } from '../../../lib/money';
-import { brandLine, colors, fontFamily, priceLine, type CardProduct } from '../../../ui';
+import { useTranslation } from '../../lib/i18n';
+import { formatPaise } from '../../lib/money';
+import { colors, fontFamily } from '../tokens';
+import { brandLine, priceLine, type CardProduct } from './productDisplay';
 
-export interface CardBackProps {
+export interface ProductCardBackProps {
   product: CardProduct;
   pickedVariantId: string | null;
   onFlipBack: () => void;
-  /** The sections below the header, from the products feature. */
+  /** The sections below the header (the products feature's, passed in by a route). */
   children: ReactNode;
 }
 
 const CLOSE_ICON_DP = 24;
 
 /**
- * The back of the swipe card (design screen "Product"): brand, title and the same price as the
+ * The back of a product card (design screen "Product"): brand, title and the same price as the
  * front, the button that turns it back, and the product's sections below.
  */
-export function CardBack({ product, pickedVariantId, onFlipBack, children }: CardBackProps) {
+export function ProductCardBack({ product, pickedVariantId, onFlipBack, children }: ProductCardBackProps) {
   const { t } = useTranslation();
   const price = priceLine(product, pickedVariantId);
   return (

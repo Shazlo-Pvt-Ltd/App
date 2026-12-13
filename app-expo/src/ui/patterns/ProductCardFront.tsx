@@ -3,20 +3,13 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
 
-import { useTranslation } from '../../../lib/i18n';
-import { formatPaise } from '../../../lib/money';
-import {
-  brandLine,
-  colors,
-  fontFamily,
-  Gradient,
-  photoUrls,
-  priceLine,
-  sizeOptions,
-  type CardProduct,
-} from '../../../ui';
+import { useTranslation } from '../../lib/i18n';
+import { formatPaise } from '../../lib/money';
+import { Gradient } from '../primitives/Gradient';
+import { colors, fontFamily } from '../tokens';
+import { brandLine, photoUrls, priceLine, sizeOptions, type CardProduct } from './productDisplay';
 
-export interface SwipeCardProps {
+export interface ProductCardFrontProps {
   product: CardProduct;
   /** The size picked on this card, so an up-swipe knows what to add. */
   pickedVariantId: string | null;
@@ -30,13 +23,20 @@ const INFO_ICON_DP = 28;
 const HINT_ICON_DP = 14;
 
 /**
- * The swipe card of the design screen "Discover": the photo with its progress segments and tap
- * zones, the details button, and over a dark fade the size chips, brand, title and price.
+ * The front of a product card (design screens "Discover", "LikedCard" and "CardView"): the photo
+ * with its progress segments and tap zones, the details button, and over a dark fade the size
+ * chips, brand, title and price.
  *
  * Left out on purpose: the design's Share button and Size guide link (their screens come later),
  * and its rating line (Core has no ratings).
  */
-export function SwipeCard({ product, pickedVariantId, onPickSize, onDetails, interactive }: SwipeCardProps) {
+export function ProductCardFront({
+  product,
+  pickedVariantId,
+  onPickSize,
+  onDetails,
+  interactive,
+}: ProductCardFrontProps) {
   const { t } = useTranslation();
   const photos = photoUrls(product);
   const [photo, setPhoto] = useState(0);

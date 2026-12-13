@@ -13,6 +13,7 @@ export interface LikedScreenProps {
   /** Raised by the route each time the tab comes into view; the list is asked for again. */
   visit: number;
   onStartSwiping: () => void;
+  onOpen: (productId: string) => void;
 }
 
 const EMPTY_ICON_DP = 38;
@@ -22,7 +23,7 @@ const NOTICE_MS = 3_000;
  * Liked Stuff (design screens "Liked" and "LikedEmpty"). Only Core's `likedProducts` counts as
  * liked (architecture section 8); the cross takes a piece off the list with `likeRemove`.
  */
-export function LikedScreen({ visit, onStartSwiping }: LikedScreenProps) {
+export function LikedScreen({ visit, onStartSwiping, onOpen }: LikedScreenProps) {
   const { t } = useTranslation();
   const { state, refresh } = useLikedProducts();
   const remove = useLikeRemove();
@@ -107,7 +108,12 @@ export function LikedScreen({ visit, onStartSwiping }: LikedScreenProps) {
           onEndReachedThreshold={0.5}
           renderItem={({ item }) =>
             item ? (
-              <LikedItem product={item} onRemove={() => onRemove(item.id)} removing={removing.has(item.id)} />
+              <LikedItem
+                product={item}
+                onOpen={() => onOpen(item.id)}
+                onRemove={() => onRemove(item.id)}
+                removing={removing.has(item.id)}
+              />
             ) : (
               <View style={styles.filler} />
             )

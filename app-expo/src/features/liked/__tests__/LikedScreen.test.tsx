@@ -53,10 +53,11 @@ const removal = (id: string, ok = true): MockedResponse => ({
 });
 
 const onStartSwiping = jest.fn();
+const onOpen = jest.fn();
 const open = (mocks: MockedResponse[], visit = 1) =>
   render(
     <MockedProvider mocks={mocks} cache={createCache()}>
-      <LikedScreen visit={visit} onStartSwiping={onStartSwiping} />
+      <LikedScreen visit={visit} onStartSwiping={onStartSwiping} onOpen={onOpen} />
     </MockedProvider>,
   );
 
@@ -72,6 +73,13 @@ describe('Liked Stuff', () => {
     expect(screen.getAllByLabelText('S, sold out')).toHaveLength(3);
     expect(screen.getAllByText('₹999')).toHaveLength(3);
     expect(screen.getAllByText('33% off')).toHaveLength(3);
+  });
+
+  it("opens a piece's card from its photo, and from its bag button to pick a size there", async () => {
+    await open([page(['a'])]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Open Kurta a card' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add Kurta a to bag' }));
+    expect(onOpen.mock.calls).toEqual([['a'], ['a']]);
   });
 
   it('says "1 item" for one', async () => {
@@ -122,7 +130,7 @@ describe('Liked Stuff', () => {
     // Each provider has its own mock link, so each mount is given its own answer.
     const screenWith = (mocks: MockedResponse[]) => (
       <MockedProvider mocks={mocks} cache={cache}>
-        <LikedScreen visit={1} onStartSwiping={onStartSwiping} />
+        <LikedScreen visit={1} onStartSwiping={onStartSwiping} onOpen={onOpen} />
       </MockedProvider>
     );
     const first = await render(screenWith([page(['a'])]));
@@ -139,7 +147,7 @@ describe('Liked Stuff', () => {
     expect(await screen.findByText('1 item')).toBeTruthy();
     await view.rerender(
       <MockedProvider mocks={mocks} cache={createCache()}>
-        <LikedScreen visit={2} onStartSwiping={onStartSwiping} />
+        <LikedScreen visit={2} onStartSwiping={onStartSwiping} onOpen={onOpen} />
       </MockedProvider>,
     );
     expect(await screen.findByText('Kurta b')).toBeTruthy();

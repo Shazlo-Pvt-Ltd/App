@@ -3,7 +3,7 @@ import type { ApolloClient } from '@apollo/client';
 import { toAppError } from '../../../infrastructure/graphql/apolloErrors';
 import { graphql } from '../../../infrastructure/graphql/gql';
 
-const CART_ADD = graphql(`
+export const CART_ADD = graphql(`
   mutation CartAdd($variantId: UUID!, $quantity: Int!) {
     cartAdd(variantId: $variantId, quantity: $quantity) {
       subtotalPaise

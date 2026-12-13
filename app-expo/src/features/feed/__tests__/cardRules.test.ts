@@ -1,6 +1,5 @@
 import { classifySwipe, FLICK_VELOCITY_DP_S } from '../domain/classifySwipe';
-import { brandLine, photoUrls, priceLine, sizeOptions, type CardProduct } from '../../../ui';
-import { upSwipeFor } from '../domain/cardDetails';
+import { bagActionFor, brandLine, photoUrls, priceLine, sizeOptions, type CardProduct } from '../../../ui';
 
 const CARD = { width: 360, height: 600 };
 const release = (dx: number, dy: number, vx = 0, vy = 0) => ({
@@ -97,31 +96,31 @@ describe('card details', () => {
   });
 });
 
-describe('upSwipeFor', () => {
+describe('bagActionFor', () => {
   it('adds the picked size', () => {
-    expect(upSwipeFor(product(), 's')).toEqual({ kind: 'add', variantId: 's' });
+    expect(bagActionFor(product(), 's')).toEqual({ kind: 'add', variantId: 's' });
   });
 
   it('asks for a size when there are several and none is picked', () => {
-    expect(upSwipeFor(product(), null)).toEqual({ kind: 'pick_size' });
+    expect(bagActionFor(product(), null)).toEqual({ kind: 'pick_size' });
   });
 
   it('never adds a sold-out size, even if picked', () => {
-    expect(upSwipeFor(product(), 'xs')).toEqual({ kind: 'pick_size' });
+    expect(bagActionFor(product(), 'xs')).toEqual({ kind: 'pick_size' });
   });
 
   it('adds the only variant without asking', () => {
     const single = product({ variants: [variant('one', 'Free', 99_900, 99_900, true)] });
-    expect(upSwipeFor(single, null)).toEqual({ kind: 'add', variantId: 'one' });
+    expect(bagActionFor(single, null)).toEqual({ kind: 'add', variantId: 'one' });
   });
 
   it('says sold out when no variant is in stock', () => {
     const gone = product({ variants: [variant('one', 'S', 99_900, 99_900, false)] });
-    expect(upSwipeFor(gone, null)).toEqual({ kind: 'sold_out' });
+    expect(bagActionFor(gone, null)).toEqual({ kind: 'sold_out' });
   });
 
   it("opens the label's own page for a product sold elsewhere", () => {
     const elsewhere = product({ buyable: false, externalUrl: 'https://label.example/p1' });
-    expect(upSwipeFor(elsewhere, 's')).toEqual({ kind: 'external', url: 'https://label.example/p1' });
+    expect(bagActionFor(elsewhere, 's')).toEqual({ kind: 'external', url: 'https://label.example/p1' });
   });
 });

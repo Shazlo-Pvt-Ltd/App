@@ -40,6 +40,7 @@ export default function RootLayout() {
               <Stack.Screen name="(onboarding)" />
               <Stack.Screen name="(auth)" options={{ presentation: 'modal' }} />
               <Stack.Screen name="product/[id]" />
+              <Stack.Screen name="liked/[id]" />
               <Stack.Screen name="checkout" />
               <Stack.Screen name="orders/index" />
               <Stack.Screen name="orders/[id]" />

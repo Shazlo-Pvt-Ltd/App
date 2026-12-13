@@ -1,22 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View, type AccessibilityActionEvent, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, {
-  FlipInEasyY,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { useTranslation } from '../../../lib/i18n';
-import type { CardProduct } from '../../../ui';
+import { FlippableProductCard, ProductCardFront, type CardProduct } from '../../../ui';
 import type { DeckCard } from '../domain/deck';
 import { classifySwipe } from '../domain/classifySwipe';
 import type { SwipeAction } from '../swipe-events/domain/queue';
-import { CardBack } from './CardBack';
-import { SwipeCard } from './SwipeCard';
 
 export interface SwipeDeckProps {
   cards: readonly DeckCard<CardProduct>[];
@@ -35,7 +27,6 @@ const FLY_OFF_MS = 220;
 const ROTATE_DEG_PER_DP = 1 / 20;
 /** The card under the top one, drawn slightly smaller so the deck reads as a stack. */
 const NEXT_CARD_SCALE = 0.96;
-const FLIP_MS = 250;
 
 /**
  * The swipe deck (architecture section 12). The top card follows the finger on the UI thread;
@@ -49,7 +40,7 @@ export function SwipeDeck({ cards, pickedSizes, onPickSize, onSwipe, canUpSwipe,
     <View style={styles.deck}>
       {next ? (
         <View style={[StyleSheet.absoluteFill, styles.next]} pointerEvents="none">
-          <SwipeCard
+          <ProductCardFront
             product={next.product}
             pickedVariantId={pickedSizes[next.product.id] ?? null}
             onPickSize={() => undefined}
@@ -89,13 +80,6 @@ function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, de
   const width = useSharedValue(1);
   const height = useSharedValue(1);
   const [flipped, setFlipped] = useState(false);
-  /** Each face turns in once the card has been flipped; a new top card just appears. */
-  const [turned, setTurned] = useState(false);
-
-  function flip(toBack: boolean): void {
-    setTurned(true);
-    setFlipped(toBack);
-  }
 
   function springBack(): void {
     x.value = withSpring(0);
@@ -201,25 +185,14 @@ function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, de
         onAccessibilityAction={onAccessibilityAction}
         testID="deck-top-card"
       >
-        <Animated.View
-          key={flipped ? 'back' : 'front'}
-          entering={turned ? FlipInEasyY.duration(FLIP_MS) : undefined}
-          style={styles.face}
-        >
-          {flipped ? (
-            <CardBack product={product} pickedVariantId={pickedVariantId} onFlipBack={() => flip(false)}>
-              {details(product.id)}
-            </CardBack>
-          ) : (
-            <SwipeCard
-              product={product}
-              pickedVariantId={pickedVariantId}
-              onPickSize={onPickSize}
-              onDetails={() => flip(true)}
-              interactive
-            />
-          )}
-        </Animated.View>
+        <FlippableProductCard
+          product={product}
+          pickedVariantId={pickedVariantId}
+          onPickSize={onPickSize}
+          flipped={flipped}
+          onFlip={setFlipped}
+          details={details(product.id)}
+        />
       </Animated.View>
     </GestureDetector>
   );
@@ -228,5 +201,4 @@ function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, de
 const styles = StyleSheet.create({
   deck: { flex: 1 },
   next: { transform: [{ scale: NEXT_CARD_SCALE }] },
-  face: { flex: 1 },
 });

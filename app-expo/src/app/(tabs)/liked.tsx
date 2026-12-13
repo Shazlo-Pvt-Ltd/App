@@ -12,5 +12,11 @@ export default function LikedRoute() {
       setVisit((count) => count + 1);
     }, []),
   );
-  return <LikedScreen visit={visit} onStartSwiping={() => router.navigate('/')} />;
+  return (
+    <LikedScreen
+      visit={visit}
+      onStartSwiping={() => router.navigate('/')}
+      onOpen={(id) => router.push({ pathname: '/liked/[id]', params: { id } })}
+    />
+  );
 }

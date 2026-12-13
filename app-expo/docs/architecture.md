@@ -196,7 +196,7 @@ app-expo/
    ├─ app/                       routes only
    │  ├─ _layout.tsx  +native-intent.tsx (reserved for post-MVP links)
    │  ├─ (onboarding)/  (auth)/  (tabs)/{index (deck), liked, cart, profile}
-   │  ├─ product/[id].tsx  checkout/{address,review,result}.tsx  orders/{index,[id]}.tsx  addresses/  settings/
+   │  ├─ product/[id].tsx  liked/[id].tsx  checkout/{address,review,result}.tsx  orders/{index,[id]}.tsx  addresses/  settings/
    ├─ application/               bootstrap.ts lifecycle.ts legacyCleanup.ts use-cases/{recordSwipe,completeCheckout,upgradeGuestAccount}.ts
    ├─ session/                   domain/session.ts (pure state machine) SessionProvider.tsx useSession.ts
    ├─ features/                  each: index.ts, screens/, components/, hooks/, api/ (documents), domain/ (pure), __tests__/
@@ -208,7 +208,7 @@ app-expo/
    │  ├─ firebase/               app.ts auth.ts appCheck.ts google.ts
    │  ├─ storage/                userDb.ts (expo-sqlite per identity, migrations, key, canary) prefs.ts (MMKV)
    │  └─ monitoring/             sentry.ts logger.ts
-   ├─ ui/                        tokens/ primitives/ patterns/
+   ├─ ui/                        tokens/ primitives/ patterns/ (incl. the product card front, back and display rules, shared by Discover, Liked and the bag; amended 2026-12-14)
    ├─ lib/                       env money uuid time backoff i18n/
    └─ test/                      msw handlers (incl. B3 and B21 simulators), factories, renderWithProviders
 ```

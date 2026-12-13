@@ -1,6 +1,7 @@
 /**
  * What a product card shows, from Core's product alone: photos, brand line, size chips and the
- * price line. Shared by every screen that shows a product (Discover, Liked, the bag). Pure.
+ * price line, and what adding it to the bag means. Shared by every screen that shows a product
+ * (Discover, Liked, the bag). Pure.
  * Prices stay whole paise from Core; the only arithmetic is the discount percentage shown.
  */
 
@@ -67,4 +68,25 @@ export function priceLine(product: CardProduct, pickedVariantId: string | null):
   const mrpPaise = shown && shown.mrpPaise > pricePaise ? shown.mrpPaise : null;
   const discountPercent = mrpPaise ? Math.round(((mrpPaise - pricePaise) / mrpPaise) * 100) : null;
   return { pricePaise, mrpPaise, discountPercent: discountPercent || null };
+}
+
+export type BagAction =
+  /** Sold elsewhere: open the label's own page. */
+  | { kind: 'external'; url: string }
+  | { kind: 'add'; variantId: string }
+  /** Several sizes and none picked yet. */
+  | { kind: 'pick_size' }
+  | { kind: 'sold_out' };
+
+/** What adding this product to the bag does, given the size picked on its card (if any). */
+export function bagActionFor(product: CardProduct, pickedVariantId: string | null): BagAction {
+  if (!product.buyable) {
+    return product.externalUrl ? { kind: 'external', url: product.externalUrl } : { kind: 'sold_out' };
+  }
+  const available = product.variants.filter((variant) => variant.inStock !== false);
+  if (available.length === 0) return { kind: 'sold_out' };
+  const picked = available.find((variant) => variant.id === pickedVariantId);
+  if (picked) return { kind: 'add', variantId: picked.id };
+  if (product.variants.length === 1 && available[0]) return { kind: 'add', variantId: available[0].id };
+  return { kind: 'pick_size' };
 }

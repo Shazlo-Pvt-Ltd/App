@@ -261,6 +261,14 @@
     "addToBag": "Add to bag",
     "flipBack": "Flip back to photo"
   },
+  "cart": {
+    "added": "Added to your bag",
+    "addSoldOut": "That size just sold out.",
+    "addBagFull": "Your bag is full.",
+    "addNotBuyable": "This piece cannot be added to the bag.",
+    "addOffline": "You are offline. Try again when you are back online.",
+    "addFailed": "Could not add to bag. Try again."
+  },
   "liked": {
     "title": "Liked Stuff",
     "count_one": "{{count}} item",
@@ -275,7 +283,15 @@
     "tryAgain": "Try again",
     "emptyTitle": "Nothing liked yet!",
     "emptyBody": "Swipe right on anything you love and it will wait for you here.",
-    "startSwiping": "Start swiping"
+    "startSwiping": "Start swiping",
+    "open": "Open {{title}} card",
+    "openToBuy": "Add {{title}} to bag",
+    "backTo": "Back to Liked Stuff",
+    "buyOnSite": "Buy on the label's site",
+    "pickSize": "Pick a size first.",
+    "soldOut": "This piece is sold out.",
+    "gone": "This piece is no longer available.",
+    "cardFailed": "Could not load this piece."
   },
   "products": {
     "loading": "Loading the details",
@@ -304,12 +320,6 @@
     "queueFull": "Your swipes are still being saved. Try again in a moment.",
     "notReady": "Just a moment, getting things ready.",
     "pickSize": "Pick a size first, then swipe up.",
-    "soldOut": "This piece is sold out.",
-    "added": "Added to your bag",
-    "addSoldOut": "That size just sold out.",
-    "addBagFull": "Your bag is full.",
-    "addNotBuyable": "This piece cannot be added to the bag.",
-    "addOffline": "You are offline. Try again when you are back online.",
-    "addFailed": "Could not add to bag. Try again."
+    "soldOut": "This piece is sold out."
   }
 }
