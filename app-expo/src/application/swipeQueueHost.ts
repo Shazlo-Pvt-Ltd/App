@@ -1,0 +1,135 @@
+/**
+ * Keeps the swipe queue of the identity signed in now open, and only that one (architecture
+ * sections 7, 9 and 12): one database at a time, its flusher sending with that identity's client.
+ *
+ * - An identity is "on" while it is a guest, upgrading, a customer or leaving. Signing up keeps
+ *   the uid, so the queue stays open through it.
+ * - When the uid changes or goes, the flusher stops and the database closes. Swipes still unsent
+ *   stay in that database and go out the next time that identity opens it, never as anyone else.
+ * - If the identity changes while its database is still opening, the late database is closed.
+ */
+import type { ApolloClient } from '@apollo/client';
+
+import { capacityFor, type Capacity, type SwipeFlusher, type SwipeQueue, type SwipeRepository } from '../features/feed';
+import type { Database } from '../infrastructure/storage/userDb';
+import type { SessionSnapshot } from '../session/sessionLifecycle';
+import type { SessionState } from '../session/domain/session';
+
+export interface SwipeQueueHostDeps {
+  lifecycle: {
+    getSnapshot(): SessionSnapshot<ApolloClient>;
+    subscribe(listener: () => void): () => void;
+  };
+  openDatabase(uid: string): Promise<Database>;
+  createRepository(db: Database): SwipeRepository;
+  /** `onDrained` must be called after each sending round, so capacity is checked again. */
+  createFlusher(repository: SwipeRepository, client: ApolloClient, onDrained: () => void): SwipeFlusher;
+  log: { error(message: string, data?: Record<string, unknown>): void };
+}
+
+export interface SwipeQueueHost extends SwipeQueue {
+  /** Sends what is due now (app to background, before leaving). Resolves at once with no queue. */
+  flush(): Promise<void>;
+}
+
+interface Open {
+  uid: string;
+  db: Database;
+  repository: SwipeRepository;
+  flusher: SwipeFlusher;
+}
+
+function activeUid(state: SessionState): string | null {
+  switch (state.status) {
+    case 'guest':
+    case 'upgrading':
+    case 'customer':
+    case 'leaving':
+      return state.uid;
+    default:
+      return null;
+  }
+}
+
+export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
+  const listeners = new Set<() => void>();
+  let open: Open | null = null;
+  /** The uid being opened or open; a database that finishes opening for another uid is closed. */
+  let wanted: string | null = null;
+  let capacity: Capacity = 'ok';
+
+  function notify(): void {
+    listeners.forEach((listener) => listener());
+  }
+
+  function recheckCapacity(): void {
+    if (!open) return;
+    const next = capacityFor(open.repository.openCount(), capacity);
+    if (next === capacity) return;
+    capacity = next;
+    notify();
+  }
+
+  function close(): void {
+    if (!open) return;
+    open.flusher.stop();
+    open.db.closeSync();
+    open = null;
+    capacity = 'ok';
+    notify();
+  }
+
+  async function openFor(uid: string, client: ApolloClient): Promise<void> {
+    let db: Database;
+    try {
+      db = await deps.openDatabase(uid);
+    } catch (error) {
+      deps.log.error('Swipe queue could not open', { message: error instanceof Error ? error.message : 'unknown' });
+      return;
+    }
+    if (wanted !== uid) {
+      db.closeSync();
+      return;
+    }
+    const repository = deps.createRepository(db);
+    open = { uid, db, repository, flusher: deps.createFlusher(repository, client, recheckCapacity) };
+    capacity = capacityFor(repository.openCount(), 'ok');
+    notify();
+    void open.flusher.start();
+  }
+
+  function sync(): void {
+    const { state, client } = deps.lifecycle.getSnapshot();
+    const uid = activeUid(state);
+    if (uid === wanted) return;
+    wanted = uid;
+    close();
+    if (uid !== null) void openFor(uid, client);
+  }
+
+  deps.lifecycle.subscribe(sync);
+  sync();
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    isReady: () => open !== null,
+
+    record(event) {
+      if (!open) return 'unavailable';
+      const result = open.repository.insert(event);
+      if (result === 'queued') open.flusher.swiped();
+      recheckCapacity();
+      return result;
+    },
+
+    swipedProductIds: () => (open ? open.repository.swipedProductIds() : new Set<string>()),
+
+    capacity: () => capacity,
+
+    flush: () => (open ? open.flusher.flush() : Promise.resolve()),
+  };
+}

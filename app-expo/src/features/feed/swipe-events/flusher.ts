@@ -27,6 +27,8 @@ export interface FlusherDeps {
   random?: () => number;
   setTimer(run: () => void, delayMs: number): TimerHandle;
   clearTimer(handle: TimerHandle): void;
+  /** After each round, so the deck can see the queue has shrunk (capacity). */
+  onDrained?: () => void;
   log: {
     info(message: string, data?: Record<string, unknown>): void;
     warn(message: string, data?: Record<string, unknown>): void;
@@ -142,6 +144,7 @@ export function createSwipeFlusher(deps: FlusherDeps): SwipeFlusher {
   async function drain(): Promise<void> {
     while (!stopped && (await sendOneBatch()));
     scheduleRetry();
+    if (!stopped) deps.onDrained?.();
   }
 
   function flush(): Promise<void> {

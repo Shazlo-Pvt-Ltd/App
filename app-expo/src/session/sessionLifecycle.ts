@@ -6,9 +6,9 @@
  * identity), so a person's data in memory is dropped as soon as they leave. Firebase, Core and the
  * client are injected, which keeps this testable and keeps React and the SDKs out of it.
  *
- * Not here yet, because the pieces they need do not exist yet: flushing the swipe queue, closing
- * and deleting the per-user database (the account switch leaves a place for both), and the
- * account deletion sequence (it needs the re-authenticate step of the delete-account work).
+ * Before an identity is left, `beforeLeave` gets up to BEFORE_LEAVE_TIMEOUT_MS to send what it
+ * still holds (the swipe queue) with that identity's client. Not here yet: deleting the per-user
+ * database, and the account deletion sequence (it needs the delete-account work's re-auth step).
  */
 import {
   INITIAL_STATE,
@@ -23,6 +23,9 @@ import {
 
 /** The leaves that need nothing from the person: sign-out, and Core refusing the identity. */
 export type ImmediateLeaveReason = Extract<LeaveReason, 'sign_out' | 'revoked' | 'account_deleted'>;
+
+/** How long sign-out and an account switch wait for queued swipes to be sent (section 12). */
+export const BEFORE_LEAVE_TIMEOUT_MS = 3_000;
 
 export interface ApiClient {
   stop(): void;
@@ -39,6 +42,8 @@ export interface LifecycleDeps<C extends ApiClient> {
   /** Core's `startSession` through this client; answers the role Core holds. */
   startSession(client: C): Promise<Role>;
   classifyFailure(error: unknown): BootFailure;
+  /** Best effort, with the leaving identity's client still in place. Never blocks the leave for long. */
+  beforeLeave?(): Promise<void>;
   log: {
     warn(message: string, data?: Record<string, unknown>): void;
     error(message: string, data?: Record<string, unknown>): void;
@@ -92,6 +97,23 @@ export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<
     }
     if (result.outcome === 'moved') publish({ ...snapshot, state: result.state });
     return result.outcome;
+  }
+
+  /** Gives `beforeLeave` its bounded chance; a failure or a timeout is logged, never thrown. */
+  async function sendBeforeLeaving(): Promise<void> {
+    if (!deps.beforeLeave) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), BEFORE_LEAVE_TIMEOUT_MS);
+    });
+    try {
+      const result = await Promise.race([deps.beforeLeave().then(() => 'sent' as const), timeout]);
+      if (result === 'timeout') deps.log.warn('Leaving before queued work was sent');
+    } catch (error) {
+      deps.log.warn('Sending before leaving failed', { message: error instanceof Error ? error.message : 'unknown' });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Stops the client in use and builds the next one, so no data crosses between identities. */
@@ -152,6 +174,8 @@ export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<
     async leave(reason) {
       // Several requests can be refused together; only the first one starts the sequence.
       if (dispatch({ type: 'leave_requested', reason }) !== 'moved') return;
+      // Revoked or deleted identities cannot send anything any more; sign-out still can.
+      if (reason === 'sign_out') await sendBeforeLeaving();
       // Drop the person's data from memory before anything else (section 9, sign-out step 4).
       replaceClient(null);
       try {
@@ -168,6 +192,7 @@ export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<
       if (dispatch({ type: 'leave_requested', reason: 'account_switch' }) !== 'moved') {
         throw new Error('Cannot switch account in the current state');
       }
+      await sendBeforeLeaving();
       replaceClient(null);
       let failure: { error: unknown } | null = null;
       try {
