@@ -50,6 +50,7 @@ describe('SignUpScreen', () => {
   const onDone = jest.fn();
   const onSignIn = jest.fn();
   const onFinishSignUp = jest.fn();
+  const onBack = jest.fn();
   const open = () =>
     render(
       <SignUpScreen
@@ -57,6 +58,7 @@ describe('SignUpScreen', () => {
         onDone={onDone}
         onSignIn={onSignIn}
         onFinishSignUp={onFinishSignUp}
+        onBack={onBack}
       />,
     );
 
@@ -162,6 +164,21 @@ describe('SignUpScreen', () => {
     expect(screen.getByLabelText('Email').props.editable).toBe(true);
   });
 
+  it('the eye shows and hides the password', async () => {
+    await open();
+    expect(screen.getByLabelText('Password').props.secureTextEntry).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Show password' }));
+    expect(screen.getByLabelText('Password').props.secureTextEntry).toBe(false);
+    await fireEvent.press(screen.getByRole('button', { name: 'Show password' }));
+    expect(screen.getByLabelText('Password').props.secureTextEntry).toBe(true);
+  });
+
+  it('the back arrow goes back', async () => {
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the Terms and the Privacy Policy, and goes to sign-in', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     await open();
@@ -170,7 +187,7 @@ describe('SignUpScreen', () => {
     expect(openURL).toHaveBeenNthCalledWith(1, 'https://shazlo.store/terms');
     expect(openURL).toHaveBeenNthCalledWith(2, 'https://shazlo.store/privacy');
 
-    await fireEvent.press(screen.getByRole('link', { name: 'Sign in' }));
+    await fireEvent.press(screen.getByText('Sign in'));
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
 });
@@ -235,7 +252,8 @@ describe('VerifyEmailScreen', () => {
 describe('FinishSignUpScreen', () => {
   const onDone = jest.fn();
   const onStartAgain = jest.fn();
-  const open = () => render(<FinishSignUpScreen onDone={onDone} onStartAgain={onStartAgain} />);
+  const onLeave = jest.fn();
+  const open = () => render(<FinishSignUpScreen onDone={onDone} onStartAgain={onStartAgain} onBack={onLeave} />);
   const createButton = () => screen.getByRole('button', { name: 'Create account' });
 
   it('suggests the first name from Google and needs the terms before creating the account', async () => {
@@ -267,6 +285,13 @@ describe('FinishSignUpScreen', () => {
     await fireEvent.press(createButton());
     expect(await screen.findByText('An account with these details already exists. Sign in instead.')).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('the back arrow leaves the step', async () => {
+    mockSignUp = signUpReturning({ outcome: 'completed' });
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(onLeave).toHaveBeenCalledTimes(1);
   });
 
   it('offers to start again when nothing is waiting', async () => {

@@ -12,6 +12,7 @@ export default function SignUpRoute() {
       onDone={close}
       onSignIn={() => router.replace('/sign-in')}
       onFinishSignUp={() => router.push('/finish-sign-up')}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/sign-in'))}
     />
   );
 }

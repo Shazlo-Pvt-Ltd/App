@@ -17,6 +17,12 @@ jest.mock('../../../session/SessionProvider', () => ({
   useSignUpActions: () => mockSignUp,
 }));
 
+let mockSummary: { firstName: string; email: string | null; addressCount: number } | null = null;
+
+jest.mock('../api/profile', () => ({
+  useProfileSummary: (isCustomer: boolean) => (isCustomer ? mockSummary : null),
+}));
+
 beforeAll(() => {
   initI18n();
 });
@@ -63,8 +69,16 @@ describe('SignInScreen', () => {
   const onDone = jest.fn();
   const onCreateAccount = jest.fn();
   const onFinishSignUp = jest.fn();
+  const onBack = jest.fn();
   const open = () =>
-    render(<SignInScreen onDone={onDone} onCreateAccount={onCreateAccount} onFinishSignUp={onFinishSignUp} />);
+    render(
+      <SignInScreen
+        onDone={onDone}
+        onCreateAccount={onCreateAccount}
+        onFinishSignUp={onFinishSignUp}
+        onBack={onBack}
+      />,
+    );
 
   it('keeps Sign in disabled until the email and password are filled', async () => {
     await open();
@@ -138,34 +152,99 @@ describe('SignInScreen', () => {
     expect(screen.getByLabelText('Email').props.editable).toBe(false);
   });
 
+  it('the back arrow closes Sign in', async () => {
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the Shazlo logo, as in the design', async () => {
+    await open();
+    expect(screen.getByLabelText('Shazlo')).toBeTruthy();
+  });
+
   it('goes to the join screen', async () => {
     await open();
-    await fireEvent.press(screen.getByRole('link', { name: 'Create an account' }));
+    // A link inside the sentence "New to Shazlo? Create an account", as in the design.
+    await fireEvent.press(screen.getByText('Create an account'));
     expect(onCreateAccount).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('ProfileScreen', () => {
-  const onSignIn = jest.fn();
+  const handlers = {
+    onSignIn: jest.fn(),
+    onJoin: jest.fn(),
+    onOrders: jest.fn(),
+    onAddresses: jest.fn(),
+    onAbout: jest.fn(),
+    onHelp: jest.fn(),
+    onDeleteAccount: jest.fn(),
+  };
+  const open = () => render(<ProfileScreen {...handlers} />);
 
-  it('offers a guest sign-in, not sign-out', async () => {
-    await render(<ProfileScreen onSignIn={onSignIn} />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-    expect(onSignIn).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  beforeEach(() => {
+    mockSummary = { firstName: 'Riya Shah', email: 'riya.shah@example.com', addressCount: 2 };
   });
 
-  it('offers a customer sign-out, which runs the sign-out sequence', async () => {
+  it("shows a customer's initials, name and email, as in the design", async () => {
     mockState = { status: 'customer', uid: 'u1' };
-    await render(<ProfileScreen onSignIn={onSignIn} />);
-    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+    await open();
+    expect(screen.getByText('RI')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Riya Shah' })).toBeTruthy();
+    expect(screen.getByText('riya.shah@example.com')).toBeTruthy();
+  });
+
+  it('shows how many addresses are saved', async () => {
+    mockState = { status: 'customer', uid: 'u1' };
+    await open();
+    expect(screen.getByRole('button', { name: 'Addresses, 2 saved' })).toBeTruthy();
+  });
+
+  it('opens each row', async () => {
+    mockState = { status: 'customer', uid: 'u1' };
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Your orders' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Addresses, 2 saved' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'About us' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Help and support' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete my account' }));
+    expect(handlers.onOrders).toHaveBeenCalledTimes(1);
+    expect(handlers.onAddresses).toHaveBeenCalledTimes(1);
+    expect(handlers.onAbout).toHaveBeenCalledTimes(1);
+    expect(handlers.onHelp).toHaveBeenCalledTimes(1);
+    expect(handlers.onDeleteAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('a customer signs out with the sign-out sequence', async () => {
+    mockState = { status: 'customer', uid: 'u1' };
+    await open();
+    expect(screen.queryByRole('button', { name: 'JOIN NOW' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(mockActions.signOut).toHaveBeenCalledTimes(1));
   });
 
   it('cannot start a second sign-out while leaving', async () => {
     mockState = { status: 'leaving', uid: 'u1', reason: 'sign_out' };
-    await render(<ProfileScreen onSignIn={onSignIn} />);
+    await open();
     expect(screen.getByRole('button', { name: 'Sign out' }).props.accessibilityState.disabled).toBe(true);
+  });
+
+  it('a guest gets JOIN NOW and "I have an account", not Sign out or Delete', async () => {
+    mockState = { status: 'guest', uid: 'g1' };
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'JOIN NOW' }));
+    await fireEvent.press(screen.getByRole('link', { name: 'I have an account' }));
+    expect(handlers.onJoin).toHaveBeenCalledTimes(1);
+    expect(handlers.onSignIn).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete my account' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Your orders' })).toBeTruthy();
+  });
+
+  it('shows the app version at the bottom', async () => {
+    mockState = { status: 'guest', uid: 'g1' };
+    await open();
+    expect(screen.getByText(/^Shazlo \d/)).toBeTruthy();
   });
 });

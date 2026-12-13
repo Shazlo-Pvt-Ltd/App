@@ -1,5 +1,6 @@
 /** First launch through the real Expo Router tree. Kept outside src/app, where every file is a route. */
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 
 import { openPrefs, PREF_KEYS } from '../infrastructure/storage/prefs';
@@ -7,8 +8,21 @@ import { openPrefs, PREF_KEYS } from '../infrastructure/storage/prefs';
 const APP_DIR = join(__dirname, '..', 'app');
 const prefs = openPrefs();
 
+function routeFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? routeFiles(path) : /\.tsx$/.test(name) ? [path] : [];
+  });
+}
+
 // Each case mounts the whole app, as in routes.test.tsx.
 jest.setTimeout(60_000);
+
+// As in routes.test.tsx: compiling the app's modules on a cold cache takes far longer than a render,
+// so it is done here, outside the first test's time limit.
+beforeAll(() => {
+  for (const file of routeFiles(APP_DIR)) jest.requireActual(file);
+}, 300_000);
 
 beforeEach(() => {
   prefs.remove(PREF_KEYS.onboardingDone);

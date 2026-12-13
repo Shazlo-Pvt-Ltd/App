@@ -77,7 +77,7 @@ export function DiagnosticsScreen() {
         </>
       )}
 
-      <Text variant="heading" accessibilityRole="header" style={styles.section}>
+      <Text variant="strong" accessibilityRole="header" style={styles.section}>
         {t('diagnostics.spikes')}
       </Text>
       <SpikeRow label={t('diagnostics.spikeGuest')} run={() => guestSessionSpike(client)} />

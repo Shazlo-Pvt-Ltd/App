@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { useTranslation } from '../../../lib/i18n';
 import { useSessionState, useSignUpActions } from '../../../session/SessionProvider';
 import type { SignUpOutcome } from '../../../session/signUpActions';
-import { Button, Checkbox, MIN_TOUCH_TARGET_DP, Screen, spacing, Text, TextField } from '../../../ui';
+import { Button, Checkbox, Screen, Text, TextField } from '../../../ui';
+import { Divider, InlineLink, TitleHeader } from '../components/AuthParts';
 import { PRIVACY_URL, SIGN_UP_FAILURE_KEYS, TERMS_URL } from '../signUpMessages';
 
 export interface SignUpScreenProps {
@@ -15,6 +16,8 @@ export interface SignUpScreenProps {
   /** Signed in with a Google account that has no Shazlo account yet: ask for its details. */
   onFinishSignUp: () => void;
   onSignIn: () => void;
+  /** The back arrow (to Sign in, as in the design). */
+  onBack: () => void;
 }
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -40,7 +43,11 @@ function openLink(url: string) {
   void Linking.openURL(url).catch(() => undefined);
 }
 
-export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp }: SignUpScreenProps) {
+/**
+ * The design screen "Create account" (SignUp in the canvas). Its gender and age fields are left out:
+ * Core's completeSignUp does not take them.
+ */
+export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp, onBack }: SignUpScreenProps) {
   const { t } = useTranslation();
   const signUp = useSignUpActions();
   const session = useSessionState();
@@ -86,11 +93,8 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp }
 
   return (
     <Screen scroll>
+      <TitleHeader title={t('signUp.title')} backLabel={t('common.back')} onBack={onBack} />
       <View style={styles.form}>
-        <Text variant="title" accessibilityRole="header">
-          {t('signUp.title')}
-        </Text>
-
         <TextField
           label={t('signUp.firstName')}
           value={firstName}
@@ -110,21 +114,18 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp }
           editable={!unavailable}
           error={text('email')}
         />
-        <View style={styles.passwordBlock}>
-          <TextField
-            label={t('signUp.password')}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoComplete="new-password"
-            textContentType="newPassword"
-            editable={!unavailable}
-            error={text('password')}
-          />
-          <Text variant="caption" color="textSecondary">
-            {t('signUp.passwordHint')}
-          </Text>
-        </View>
+        <TextField
+          label={t('signUp.password')}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          revealLabel={t('signUp.showPassword')}
+          autoComplete="new-password"
+          textContentType="newPassword"
+          editable={!unavailable}
+          error={text('password')}
+          hint={t('signUp.passwordHint')}
+        />
 
         <View style={styles.consent}>
           <Checkbox
@@ -135,14 +136,9 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp }
           />
           <Text variant="body" color="textSecondary" style={styles.consentText}>
             {t('signUp.agreePrefix')}
-            <Text variant="body" color="brand" accessibilityRole="link" onPress={() => openLink(TERMS_URL)}>
-              {t('signUp.terms')}
-            </Text>
+            <InlineLink label={t('signUp.terms')} onPress={() => openLink(TERMS_URL)} />
             {t('signUp.and')}
-            <Text variant="body" color="brand" accessibilityRole="link" onPress={() => openLink(PRIVACY_URL)}>
-              {t('signUp.privacy')}
-            </Text>
-            .
+            <InlineLink label={t('signUp.privacy')} onPress={() => openLink(PRIVACY_URL)} />.
           </Text>
         </View>
 
@@ -152,46 +148,34 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp }
           </Text>
         ) : null}
 
+        <View style={styles.grow} />
+
         <Button
           label={t('signUp.submit')}
           busy={busy}
           disabled={unavailable || !complete}
           onPress={() => void run(() => signUp.startEmailSignUp({ firstName, email, password, acceptedTerms }))}
         />
-
-        <Text variant="caption" color="textSecondary" style={styles.centered}>
-          {t('signUp.or')}
-        </Text>
-
+        <Divider label={t('signUp.or')} variant="caption" />
         <Button
           label={t('signUp.google')}
           variant="secondary"
-          // The first name and the terms are asked for after the account is chosen, only if it is new.
           disabled={unavailable}
           onPress={() => void continueWithGoogle()}
         />
-
-        <View style={styles.footer}>
-          <Text variant="body" color="textSecondary">
-            {t('signUp.haveAccount')}
-          </Text>
-          <Pressable accessibilityRole="link" onPress={onSignIn} style={styles.link}>
-            <Text variant="label" color="brand">
-              {t('signUp.signIn')}
-            </Text>
-          </Pressable>
-        </View>
+        <Text variant="body" color="textSecondary" style={styles.centered}>
+          {t('signUp.haveAccount')} <InlineLink label={t('signUp.signIn')} onPress={onSignIn} />
+        </Text>
       </View>
     </Screen>
   );
 }
 
+// Spacing as in the screen: 8 between every item, 12 between the box and its sentence.
 const styles = StyleSheet.create({
-  form: { gap: spacing.lg },
-  passwordBlock: { gap: spacing.xs },
-  consent: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  consentText: { flex: 1 },
+  form: { flexGrow: 1, gap: 8, paddingBottom: 12 },
+  consent: { flexDirection: 'row', alignItems: 'flex-start', gap: 0, marginLeft: -13 },
+  consentText: { flex: 1, lineHeight: 20, paddingTop: 13 },
+  grow: { flexGrow: 1 },
   centered: { textAlign: 'center' },
-  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.xs },
-  link: { minHeight: MIN_TOUCH_TARGET_DP, justifyContent: 'center' },
 });

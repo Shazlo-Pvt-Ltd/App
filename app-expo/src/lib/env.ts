@@ -21,14 +21,34 @@ export interface Env {
 }
 
 const VARIANTS: readonly Variant[] = ['development', 'preview', 'production'];
+const MAX_PORT = 65535;
 
-export function parseEnv(extra: unknown, appVersion: string | undefined): Env {
+/**
+ * A development build with no Core address set uses the laptop's address as the phone reaches it:
+ * the host it loaded its code from (Metro, `hostUri`), with Core's port. So switching Wi-Fi
+ * networks needs no setting. Preview and production builds never guess.
+ */
+function devApiUrl(hostUri: string | undefined, devCorePort: unknown): string {
+  const port = Number(devCorePort);
+  if (!Number.isInteger(port) || port < 1 || port > MAX_PORT) {
+    throw new Error(`Invalid Core port in app config: ${String(devCorePort)}`);
+  }
+  const host = hostUri?.split(':')[0];
+  if (!host) {
+    throw new Error('No Core address: set SHAZLO_API_URL, or open the app from Metro so it can use the laptop address');
+  }
+  return `http://${host}:${port}`;
+}
+
+/** `hostUri` is Metro's address as the phone reached it, present in development builds only. */
+export function parseEnv(extra: unknown, appVersion: string | undefined, hostUri?: string): Env {
   const values = (extra ?? {}) as Record<string, unknown>;
   const variant = values.variant;
-  const apiUrl = values.apiUrl;
   if (typeof variant !== 'string' || !VARIANTS.includes(variant as Variant)) {
     throw new Error(`Invalid build variant: ${String(variant)}`);
   }
+  const apiUrl =
+    values.apiUrl === undefined && variant === 'development' ? devApiUrl(hostUri, values.devCorePort) : values.apiUrl;
   if (typeof apiUrl !== 'string' || !/^https?:\/\/[^/]+/.test(apiUrl)) {
     throw new Error('Missing or invalid apiUrl in app config');
   }
@@ -65,6 +85,6 @@ export function parseEnv(extra: unknown, appVersion: string | undefined): Env {
 let cached: Env | undefined;
 
 export function env(): Env {
-  cached ??= parseEnv(Constants.expoConfig?.extra, Constants.expoConfig?.version);
+  cached ??= parseEnv(Constants.expoConfig?.extra, Constants.expoConfig?.version, Constants.expoConfig?.hostUri);
   return cached;
 }

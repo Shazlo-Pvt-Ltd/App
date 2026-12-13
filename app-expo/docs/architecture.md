@@ -760,7 +760,7 @@ B18 is part of B21; B15 is closed.
 
 | Variant | Package | Firebase | Core | Notes |
 | --- | --- | --- | --- | --- |
-| development | `com.shazlo.mobile.dev` | dev project | local, over `adb reverse` | cleartext allowed here only |
+| development | `com.shazlo.mobile.dev` | dev project | local, the laptop address the app loaded from (Metro's) on Core's port (amended 2026-12-13; was `adb reverse`) | cleartext allowed here only |
 | preview | `com.shazlo.mobile.preview` | dev project | **staging** | Maestro and QA |
 | production | `com.shazlo.mobile` | `shazlo-c3712` | `api.shazlo.store` (or the U13 host) | upload key imported into EAS |
 

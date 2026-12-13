@@ -1,22 +1,42 @@
 /**
- * Semantic colour tokens. Values come from the live app's palette (navy #323278, gold #C6A664);
- * components use the semantic names, never raw hex, so a later refresh (decision U9) or a dark
- * theme changes only this file.
+ * Semantic colour tokens, taken from the design screens ("Shazlo App Screens" canvas). Components
+ * use these names, never raw hex, so the look changes only here.
  */
 export const colors = {
-  brand: '#323278',
-  accent: '#C6A664',
-  accentSoft: '#F5E3B3',
+  /** Navy: primary buttons, the selected tab, avatars. */
+  brand: '#143A5E',
+  /** The deeper navy of the profile avatar. */
+  brandDeep: '#103C64',
+  /** Amber: active underlines, ratings, the bag badge. */
+  accent: '#FAB62A',
+  /** The two ends of the gold call-to-action gradient (JOIN NOW). */
+  goldStart: '#EFAE34',
+  goldEnd: '#FAD27A',
+  /** The solid gold of the welcome screen's Start swiping. */
+  goldSolid: '#F6C752',
   background: '#FFFFFF',
+  /** Icon circles and soft fills. */
+  surface: '#F2F2F4',
+  /** Dividers and card borders. */
+  border: '#ECECEF',
+  /** The swipe card's grey before its photo loads. */
+  cardPlaceholder: '#EDEDF0',
+  /** The tab bar's top border. */
+  tabBorder: '#EFEFF2',
+  /** Borders of inputs. */
+  borderControl: '#AEAEB2',
+  /** Borders of outlined (secondary) buttons. */
+  borderButton: '#C7C7CC',
+  textPrimary: '#111111',
+  textSecondary: '#4A4A50',
+  textTertiary: '#6B6B72',
+  placeholder: '#8A8A90',
+  textOnBrand: '#FFFFFF',
+  /** Field errors and destructive links. */
+  danger: '#A33A06',
+  success: '#2E7D32',
   /** The dark welcome screen. */
   backgroundInverse: '#000000',
-  surface: '#F7F5F0',
-  border: '#E0E0E0',
-  textPrimary: '#1E1E2E',
-  textSecondary: '#5C5C70',
-  textOnBrand: '#FFFFFF',
-  danger: '#C62828',
-  success: '#2E7D32',
 } as const;
 
 export type ColorToken = keyof typeof colors;

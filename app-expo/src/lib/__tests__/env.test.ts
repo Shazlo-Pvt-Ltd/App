@@ -41,3 +41,32 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ variant: 'production' }, '1')).toThrow('Missing or invalid apiUrl');
   });
 });
+
+describe("Core's address in a development build", () => {
+  const dev = { variant: 'development', devCorePort: 8010 };
+
+  it("uses the laptop address the app loaded its code from, with Core's port, when none is set", () => {
+    // So a new Wi-Fi network needs no setting: Metro's address is the laptop's address on it.
+    const result = parseEnv(dev, '1', '10.249.85.144:8081');
+    expect(result.apiUrl).toBe('http://10.249.85.144:8010');
+    expect(result.graphqlUrl).toBe('http://10.249.85.144:8010/graphql');
+  });
+
+  it('lets an address that is set win', () => {
+    expect(parseEnv({ ...dev, apiUrl: 'http://192.168.1.5:9000' }, '1', '10.249.85.144:8081').apiUrl).toBe(
+      'http://192.168.1.5:9000',
+    );
+  });
+
+  it('says what to do when there is neither an address nor a Metro address', () => {
+    expect(() => parseEnv(dev, '1', undefined)).toThrow('SHAZLO_API_URL');
+  });
+
+  it.each([0, 70000, 'abc', undefined])('refuses Core port %p', (devCorePort) => {
+    expect(() => parseEnv({ variant: 'development', devCorePort }, '1', '10.0.0.2:8081')).toThrow('Core port');
+  });
+
+  it.each(['preview', 'production'])('never guesses an address for a %s build', (variant) => {
+    expect(() => parseEnv({ variant, devCorePort: 8010 }, '1', '10.249.85.144:8081')).toThrow('apiUrl');
+  });
+});

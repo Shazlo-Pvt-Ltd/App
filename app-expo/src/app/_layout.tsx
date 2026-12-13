@@ -44,6 +44,8 @@ export default function RootLayout() {
             <Stack.Screen name="addresses/index" />
             <Stack.Screen name="addresses/edit" />
             <Stack.Screen name="settings/delete-account" />
+            <Stack.Screen name="about" />
+            <Stack.Screen name="help" />
             <Stack.Screen name="diagnostics" />
           </Stack>
         </SafeAreaProvider>

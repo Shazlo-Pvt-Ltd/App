@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTranslation } from '../../../lib/i18n';
-import { Button, colors, MIN_TOUCH_TARGET_DP, radii, Screen, spacing, Text } from '../../../ui';
+import { Button, colors, fontFamily, radii, Text } from '../../../ui';
 
 export interface HowItWorksScreenProps {
   /** Skip and Start swiping both end onboarding. */
@@ -26,17 +27,20 @@ const TIPS: readonly { key: string; icon: IconName }[] = [
 const TIP_ICON_DP = 22;
 const TIP_BADGE_DP = 46;
 
+/** The design screen "How Shazlo works" (Onboarding in the canvas). */
 export function HowItWorksScreen({ onDone }: HowItWorksScreenProps) {
   const { t } = useTranslation();
   return (
-    <Screen scroll>
+    <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
       <View style={styles.top}>
         <Pressable accessibilityRole="button" onPress={onDone} style={styles.skip}>
-          <Text variant="label">{t('howItWorks.skip')}</Text>
+          <Text variant="bodyLarge" style={styles.skipLabel}>
+            {t('howItWorks.skip')}
+          </Text>
         </Pressable>
       </View>
-      <View style={styles.body}>
-        <Text variant="title" accessibilityRole="header">
+      <ScrollView contentContainerStyle={styles.body}>
+        <Text variant="display" accessibilityRole="header" style={styles.title}>
           {t('howItWorks.title')}
         </Text>
         {TIPS.map(({ key, icon }) => (
@@ -45,24 +49,29 @@ export function HowItWorksScreen({ onDone }: HowItWorksScreenProps) {
               <Ionicons name={icon} size={TIP_ICON_DP} color={colors.textPrimary} accessibilityElementsHidden />
             </View>
             <View style={styles.tipText}>
-              <Text variant="label">{t(`howItWorks.tips.${key}.title`)}</Text>
-              <Text variant="caption" color="textSecondary">
+              <Text variant="strong">{t(`howItWorks.tips.${key}.title`)}</Text>
+              <Text variant="caption" color="textTertiary">
                 {t(`howItWorks.tips.${key}.body`)}
               </Text>
             </View>
           </View>
         ))}
-        <Button label={t('howItWorks.start')} onPress={onDone} />
-      </View>
-    </Screen>
+        <View style={styles.grow} />
+        <Button label={t('howItWorks.start')} size="large" onPress={onDone} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
+// Spacing as in the screen: Skip padded 10 12 0, the body 4 24 32 with 16 between rows.
 const styles = StyleSheet.create({
-  top: { alignItems: 'flex-end' },
-  skip: { minHeight: MIN_TOUCH_TARGET_DP, justifyContent: 'center', paddingHorizontal: spacing.sm },
-  body: { gap: spacing.lg },
-  tip: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  root: { flex: 1, backgroundColor: colors.background },
+  top: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 10, paddingHorizontal: 12 },
+  skip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
+  skipLabel: { fontFamily: fontFamily.medium },
+  body: { flexGrow: 1, gap: 16, paddingTop: 4, paddingHorizontal: 24, paddingBottom: 32 },
+  title: { marginBottom: 6 },
+  tip: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   badge: {
     width: TIP_BADGE_DP,
     height: TIP_BADGE_DP,
@@ -71,5 +80,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tipText: { flex: 1, gap: spacing.xs },
+  tipText: { flex: 1, gap: 2 },
+  grow: { flexGrow: 1 },
 });

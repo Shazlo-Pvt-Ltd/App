@@ -16,5 +16,5 @@ export default function DiscoverRoute() {
       if (!isOnboardingDone()) router.replace('/welcome');
     }, [router]),
   );
-  return done ? <DeckScreen /> : null;
+  return done ? <DeckScreen onProfile={() => router.push('/profile')} onJoin={() => router.push('/sign-up')} /> : null;
 }

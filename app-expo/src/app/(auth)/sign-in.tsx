@@ -11,6 +11,7 @@ export default function SignInRoute() {
       onDone={close}
       onCreateAccount={() => router.push('/sign-up')}
       onFinishSignUp={() => router.push('/finish-sign-up')}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
     />
   );
 }

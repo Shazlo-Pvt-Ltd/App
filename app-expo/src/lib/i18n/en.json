@@ -1,10 +1,13 @@
 {
   "common": {
     "builtIn": "This screen is built in {{phase}}.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "back": "Back"
   },
   "tabs": {
     "discover": "Discover",
+    "closets": "Closets",
+    "stores": "Stores",
     "liked": "Liked",
     "bag": "Bag",
     "profile": "Profile"
@@ -16,6 +19,10 @@
     "verifyEmail": "Check your email",
     "profile": "Profile",
     "deleteAccount": "Delete account",
+    "about": "About us",
+    "help": "Help and support",
+    "closets": "Closets",
+    "stores": "Stores",
     "deck": "Discover",
     "product": "Product",
     "liked": "Liked",
@@ -54,6 +61,7 @@
     "email": "Email",
     "password": "Password",
     "passwordHint": "At least 8 characters.",
+    "showPassword": "Show password",
     "agreePrefix": "I agree to the ",
     "terms": "Terms",
     "and": " and ",
@@ -84,7 +92,8 @@
   },
   "verifyEmail": {
     "title": "Check your inbox!",
-    "body": "We sent a link to {{email}}. Open it on this phone, then come back here.",
+    "bodyBefore": "We sent a link to ",
+    "bodyAfter": ". Open it on this phone, then come back here.",
     "spam": "Not there? Check spam or promotions.",
     "verified": "I have verified my email",
     "resend": "Send the email again",
@@ -117,6 +126,13 @@
       }
     }
   },
+  "discover": {
+    "collection": "Collection",
+    "woman": "WOMAN",
+    "man": "MAN",
+    "profile": "Profile",
+    "deckComing": "The swipe deck is built in P2 (swipe engine and feed)."
+  },
   "joinGate": {
     "join": "JOIN NOW",
     "haveAccount": "I have an account",
@@ -133,6 +149,10 @@
       "title": "Addresses live in your account",
       "body": "Create an account to save where your orders go."
     },
+    "closets": {
+      "title": "Closets live in your account",
+      "body": "Create an account to create, share, and collaborate on closets."
+    },
     "checkout": {
       "title": "Checking out needs an account",
       "body": "Create an account to place your order."
@@ -140,7 +160,18 @@
   },
   "profile": {
     "signIn": "Sign in",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "accountMenu": "Account",
+    "orders": "Your orders",
+    "addresses": "Addresses",
+    "addressesSaved_one": "{{count}} saved",
+    "addressesSaved_other": "{{count}} saved",
+    "about": "About us",
+    "help": "Help and support",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "deleteAccount": "Delete my account",
+    "version": "Shazlo {{version}}"
   },
   "notFound": {
     "title": "Page not found",

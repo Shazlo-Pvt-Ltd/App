@@ -3,7 +3,8 @@ import { Linking, StyleSheet, View } from 'react-native';
 
 import { useTranslation } from '../../../lib/i18n';
 import { useSignUpActions } from '../../../session/SessionProvider';
-import { Button, Checkbox, Screen, spacing, Text, TextField } from '../../../ui';
+import { Button, Checkbox, Screen, Text, TextField } from '../../../ui';
+import { InlineLink, TitleHeader } from '../components/AuthParts';
 import { PRIVACY_URL, SIGN_UP_FAILURE_KEYS, TERMS_URL } from '../signUpMessages';
 
 export interface FinishSignUpScreenProps {
@@ -11,6 +12,8 @@ export interface FinishSignUpScreenProps {
   onDone: () => void;
   /** Nothing is waiting (the app restarted, or a link opened this screen): back to Sign in. */
   onStartAgain: () => void;
+  /** The back arrow: leave without creating the account. */
+  onBack: () => void;
 }
 
 function openLink(url: string) {
@@ -19,10 +22,10 @@ function openLink(url: string) {
 
 /**
  * The last step of "Continue with Google" for an account that is new to Shazlo: the person is signed
- * in with Google already, and adds the first name and accepts the terms. Not in the designs; it
- * follows the sign-up screen's look.
+ * in with Google already, and adds the first name and accepts the terms. There is no design screen
+ * for it; it is made of the "Create account" screen's parts, so it looks the same.
  */
-export function FinishSignUpScreen({ onDone, onStartAgain }: FinishSignUpScreenProps) {
+export function FinishSignUpScreen({ onDone, onStartAgain, onBack }: FinishSignUpScreenProps) {
   const { t } = useTranslation();
   const signUp = useSignUpActions();
   const suggested = signUp.pendingGoogleFirstName();
@@ -46,13 +49,12 @@ export function FinishSignUpScreen({ onDone, onStartAgain }: FinishSignUpScreenP
   if (suggested === null) {
     return (
       <Screen>
+        <TitleHeader title={t('finishSignUp.title')} backLabel={t('common.back')} onBack={onBack} />
         <View style={styles.form}>
-          <Text variant="title" accessibilityRole="header">
-            {t('finishSignUp.title')}
-          </Text>
           <Text variant="body" color="textSecondary">
             {t('finishSignUp.interrupted')}
           </Text>
+          <View style={styles.grow} />
           <Button label={t('finishSignUp.startAgain')} onPress={onStartAgain} />
         </View>
       </Screen>
@@ -61,16 +63,11 @@ export function FinishSignUpScreen({ onDone, onStartAgain }: FinishSignUpScreenP
 
   return (
     <Screen scroll>
+      <TitleHeader title={t('finishSignUp.title')} backLabel={t('common.back')} onBack={onBack} />
       <View style={styles.form}>
-        <View style={styles.heading}>
-          <Text variant="title" accessibilityRole="header">
-            {t('finishSignUp.title')}
-          </Text>
-          <Text variant="body" color="textSecondary">
-            {t('finishSignUp.body')}
-          </Text>
-        </View>
-
+        <Text variant="body" color="textSecondary">
+          {t('finishSignUp.body')}
+        </Text>
         <TextField
           label={t('signUp.firstName')}
           value={firstName}
@@ -80,7 +77,6 @@ export function FinishSignUpScreen({ onDone, onStartAgain }: FinishSignUpScreenP
           textContentType="givenName"
           editable={!busy}
         />
-
         <View style={styles.consent}>
           <Checkbox
             checked={acceptedTerms}
@@ -90,23 +86,17 @@ export function FinishSignUpScreen({ onDone, onStartAgain }: FinishSignUpScreenP
           />
           <Text variant="body" color="textSecondary" style={styles.consentText}>
             {t('signUp.agreePrefix')}
-            <Text variant="body" color="brand" accessibilityRole="link" onPress={() => openLink(TERMS_URL)}>
-              {t('signUp.terms')}
-            </Text>
+            <InlineLink label={t('signUp.terms')} onPress={() => openLink(TERMS_URL)} />
             {t('signUp.and')}
-            <Text variant="body" color="brand" accessibilityRole="link" onPress={() => openLink(PRIVACY_URL)}>
-              {t('signUp.privacy')}
-            </Text>
-            .
+            <InlineLink label={t('signUp.privacy')} onPress={() => openLink(PRIVACY_URL)} />.
           </Text>
         </View>
-
         {error ? (
           <Text variant="caption" color="danger" accessibilityRole="alert">
             {t(error)}
           </Text>
         ) : null}
-
+        <View style={styles.grow} />
         <Button
           label={t('finishSignUp.submit')}
           busy={busy}
@@ -118,9 +108,10 @@ export function FinishSignUpScreen({ onDone, onStartAgain }: FinishSignUpScreenP
   );
 }
 
+// The "Create account" screen's spacing.
 const styles = StyleSheet.create({
-  form: { gap: spacing.lg },
-  heading: { gap: spacing.xs },
-  consent: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  consentText: { flex: 1 },
+  form: { flexGrow: 1, gap: 8, paddingTop: 8, paddingBottom: 12 },
+  consent: { flexDirection: 'row', alignItems: 'flex-start', marginLeft: -13 },
+  consentText: { flex: 1, lineHeight: 20, paddingTop: 13 },
+  grow: { flexGrow: 1 },
 });

@@ -1,7 +1,7 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { colors, MIN_TOUCH_TARGET_DP, radii, spacing } from '../tokens';
-import { Text } from './Text';
+import { colors, MIN_TOUCH_TARGET_DP, radii } from '../tokens';
 
 export interface CheckboxProps {
   checked: boolean;
@@ -11,7 +11,13 @@ export interface CheckboxProps {
   disabled?: boolean;
 }
 
-/** Just the box. The text beside it stays separate, so it can hold links of its own. */
+const BOX_DP = 22;
+const TICK_DP = 16;
+
+/**
+ * The design screens' checkbox: a 22dp square with 4dp corners, navy with a white tick when checked.
+ * Just the box: the text beside it stays separate, so it can hold links of its own.
+ */
 export function Checkbox({ checked, onChange, accessibilityLabel, disabled = false }: CheckboxProps) {
   return (
     <Pressable
@@ -20,15 +26,11 @@ export function Checkbox({ checked, onChange, accessibilityLabel, disabled = fal
       accessibilityState={{ checked, disabled }}
       disabled={disabled}
       onPress={() => onChange(!checked)}
-      // The visible box is 24dp; the touch target is the full minimum size.
+      // The visible box is 22dp; the touch target is the full minimum size.
       style={styles.target}
     >
       <View style={[styles.box, checked && styles.boxChecked]}>
-        {checked ? (
-          <Text variant="label" color="textOnBrand">
-            ✓
-          </Text>
-        ) : null}
+        {checked ? <Ionicons name="checkmark" size={TICK_DP} color={colors.textOnBrand} /> : null}
       </View>
     </Pressable>
   );
@@ -37,11 +39,11 @@ export function Checkbox({ checked, onChange, accessibilityLabel, disabled = fal
 const styles = StyleSheet.create({
   target: { width: MIN_TOUCH_TARGET_DP, height: MIN_TOUCH_TARGET_DP, alignItems: 'center', justifyContent: 'center' },
   box: {
-    width: spacing.xl,
-    height: spacing.xl,
+    width: BOX_DP,
+    height: BOX_DP,
     borderRadius: radii.sm,
     borderWidth: 1,
-    borderColor: colors.textSecondary,
+    borderColor: colors.borderControl,
     alignItems: 'center',
     justifyContent: 'center',
   },

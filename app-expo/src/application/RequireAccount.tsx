@@ -9,13 +9,14 @@ import { useSessionState } from '../session/SessionProvider';
 import { colors, JoinGate, Screen } from '../ui';
 
 /** The parts of the app that need an account. Each has its own line on the join gate. */
-export type AccountArea = 'bag' | 'orders' | 'addresses' | 'checkout';
+export type AccountArea = 'bag' | 'orders' | 'addresses' | 'checkout' | 'closets';
 
 const ICONS: Record<AccountArea, ComponentProps<typeof Ionicons>['name']> = {
   bag: 'bag-outline',
   orders: 'receipt-outline',
   addresses: 'location-outline',
   checkout: 'card-outline',
+  closets: 'bookmark-outline',
 };
 
 /**

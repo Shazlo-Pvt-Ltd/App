@@ -10,12 +10,16 @@ type Variant = 'development' | 'preview' | 'production';
 /** The EAS project @shazlo/shazlo; builds, credentials and updates belong to it. */
 const EAS_PROJECT_ID = '45067ffc-144f-4f34-968e-9a710ee0a617';
 
+/** Core's port on the laptop for development builds; 8010 because another local service holds 8000. */
+const DEFAULT_DEV_CORE_PORT = 8010;
+
 const VARIANTS: Record<Variant, { name: string; androidPackage: string; apiUrl: string | undefined }> = {
   development: {
     name: 'Shazlo (dev)',
     androidPackage: 'com.shazlo.mobile.dev',
-    // Core on the laptop, reached over `adb reverse tcp:8000 tcp:8000`.
-    apiUrl: process.env.SHAZLO_API_URL ?? 'http://localhost:8000',
+    // Unset: the app uses the laptop address it loaded its code from (Metro's) with Core's port, so
+    // a change of Wi-Fi network needs no setting (lib/env). Set it to use another Core.
+    apiUrl: process.env.SHAZLO_API_URL,
   },
   preview: {
     name: 'Shazlo (preview)',
@@ -50,7 +54,7 @@ function variantFromEnv(): Variant {
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = variantFromEnv();
   const settings = VARIANTS[variant];
-  if (!settings.apiUrl) {
+  if (!settings.apiUrl && variant !== 'development') {
     throw new Error(`SHAZLO_API_URL is required for the ${variant} variant`);
   }
 
@@ -106,17 +110,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       'expo-image',
-      // The brand serif from the live app, embedded at build time (no runtime loading flash).
+      // Inter, the typeface of the design screens, embedded at build time (no runtime loading flash).
+      // Only the weights the screens use.
       [
         'expo-font',
         {
           fonts: [
-            './assets/fonts/STIXTwoTextRegular.ttf',
-            './assets/fonts/STIXTwoText-Medium.ttf',
-            './assets/fonts/STIXTwoTextBold.ttf',
-            './assets/fonts/STIXTwoTextItalic.ttf',
-            './assets/fonts/STIXTwoText-MediumItalic.ttf',
-            './assets/fonts/STIXTwoText-BoldItalic.ttf',
+            './node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf',
+            './node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf',
+            './node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf',
+            './node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf',
+            './node_modules/@expo-google-fonts/inter/800ExtraBold/Inter_800ExtraBold.ttf',
           ],
         },
       ],
@@ -138,6 +142,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     extra: {
       variant,
       apiUrl: settings.apiUrl,
+      devCorePort:
+        variant === 'development' ? Number(process.env.SHAZLO_CORE_PORT ?? DEFAULT_DEV_CORE_PORT) : undefined,
       // Unset values stay undefined, never null: Expo copies a null in the config as {}, which
       // lib/env rejects at startup.
       // Public by design (it only lets a client send events); absent means reporting is off.

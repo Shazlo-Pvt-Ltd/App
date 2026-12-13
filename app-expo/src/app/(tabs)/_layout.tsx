@@ -1,35 +1,77 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
+import { Image, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTranslation } from '../../lib/i18n';
-import { colors, fontFamily } from '../../ui';
+import { colors } from '../../ui';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-function tabIcon(name: IconName) {
-  // Colour comes from tokens via `focused`, the same pair the labels use.
-  return function TabIcon({ focused, size }: { focused: boolean; size: number }) {
-    return <Ionicons name={name} color={focused ? colors.brand : colors.textSecondary} size={size} />;
+/** The design's Discover tab is the Shazlo "S" tile: navy when selected, black otherwise. */
+const DISCOVER_ACTIVE = require('../../../assets/design/tab-discover-active.png') as number;
+const DISCOVER = require('../../../assets/design/tab-discover.png') as number;
+
+// The tab bar as in the design screens: 74 high, padded 0 10 14, white, a 1dp top border, icons only.
+const TAB_BAR_HEIGHT = 74;
+const TAB_BAR_BOTTOM_PADDING = 14;
+const ICON_DP = 26;
+const DISCOVER_TILE_DP = 30;
+
+function tabIcon(outline: IconName, filled: IconName) {
+  return function TabIcon({ focused }: { focused: boolean }) {
+    return <Ionicons name={focused ? filled : outline} color={colors.textPrimary} size={ICON_DP} />;
   };
 }
 
-/** The four MVP tabs (architecture section 2). */
+function DiscoverIcon({ focused }: { focused: boolean }) {
+  return <Image source={focused ? DISCOVER_ACTIVE : DISCOVER} style={styles.discoverTile} />;
+}
+
+/**
+ * The five tabs of the design screens: Discover, Closets, Stores, Liked, Bag. Profile is not a tab:
+ * it opens from the Discover header, with the tab bar still under it, as in the Profile screen.
+ */
 export default function TabsLayout() {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.brand,
-        tabBarInactiveTintColor: colors.textSecondary,
-        tabBarLabelStyle: { fontFamily: fontFamily.medium },
+        tabBarShowLabel: false,
+        tabBarStyle: {
+          height: TAB_BAR_HEIGHT + insets.bottom,
+          paddingBottom: TAB_BAR_BOTTOM_PADDING + insets.bottom,
+          paddingHorizontal: 10,
+          backgroundColor: colors.background,
+          borderTopWidth: 1,
+          borderTopColor: colors.tabBorder,
+        },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t('tabs.discover'), tabBarIcon: tabIcon('albums-outline') }} />
-      <Tabs.Screen name="liked" options={{ title: t('tabs.liked'), tabBarIcon: tabIcon('heart-outline') }} />
-      <Tabs.Screen name="cart" options={{ title: t('tabs.bag'), tabBarIcon: tabIcon('bag-outline') }} />
-      <Tabs.Screen name="profile" options={{ title: t('tabs.profile'), tabBarIcon: tabIcon('person-outline') }} />
+      <Tabs.Screen name="index" options={{ title: t('tabs.discover'), tabBarIcon: DiscoverIcon }} />
+      <Tabs.Screen
+        name="closets"
+        options={{ title: t('tabs.closets'), tabBarIcon: tabIcon('bookmark-outline', 'bookmark') }}
+      />
+      <Tabs.Screen
+        name="stores"
+        options={{ title: t('tabs.stores'), tabBarIcon: tabIcon('search-outline', 'search') }}
+      />
+      <Tabs.Screen name="liked" options={{ title: t('tabs.liked'), tabBarIcon: tabIcon('heart-outline', 'heart') }} />
+      <Tabs.Screen name="cart" options={{ title: t('tabs.bag'), tabBarIcon: tabIcon('bag-outline', 'bag') }} />
+      {/* Not a tab: reached from the Discover header. Only its button is hidden: `href: null` would
+          also stop /profile from opening. */}
+      <Tabs.Screen
+        name="profile"
+        options={{ title: t('tabs.profile'), tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }}
+      />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  discoverTile: { width: DISCOVER_TILE_DP, height: DISCOVER_TILE_DP, borderRadius: 5 },
+});
