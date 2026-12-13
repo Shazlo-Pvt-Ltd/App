@@ -3,3 +3,4 @@ from .base import *
 DEBUG = True
 ALLOWED_HOSTS = ["*"]
 GRAPHQL_INTROSPECTION = True
+GRAPHQL_PERSISTED_QUERIES_ONLY = False

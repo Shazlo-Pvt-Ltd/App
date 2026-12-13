@@ -12,11 +12,10 @@ from django.db import transaction
 
 from shazlo.catalog.graphql import Variant, variants_of
 from shazlo.catalog.models import CatalogItem
-from shazlo.catalog.selectors import vendor_ids_blocked
+from shazlo.catalog.selectors import is_buyable, vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.errors import vendor_not_approved
 from shazlo.orders.models import MAX_QUANTITY, Cart, CartItem
-from shazlo.orders.selectors import is_buyable
 from shazlo.users.models import User
 
 MAX_LINES = 50

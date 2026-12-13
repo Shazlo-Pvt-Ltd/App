@@ -12,7 +12,7 @@ from django.core.cache import cache
 
 from shazlo.integrations.fcm import FcmUnavailable
 from shazlo.integrations.razorpay import RazorpayUnavailable
-from shazlo.orders import notifications, online, timers
+from shazlo.orders import attempts, notifications, online, timers
 from shazlo.orders.notifications import Kind
 
 logger = logging.getLogger(__name__)
@@ -66,6 +66,20 @@ def resend_pending_online_refunds() -> None:
 def report_unreconciled_payments() -> None:
     """Log an error for payment webhooks that need a person to look at them."""
     online.report_unreconciled_payments()
+
+
+@shared_task(time_limit=60)
+def expire_checkout_attempts() -> None:
+    # Expiring first lets a deleted account's open attempt be deleted in the same run.
+    expired = attempts.checkout_attempts_expire()
+    if expired:
+        logger.info("expired %d checkout attempts", expired)
+    deleted = attempts.checkout_attempts_purge()
+    if deleted:
+        logger.info("deleted %d ended checkout attempts", deleted)
+    blanked = attempts.checkout_attempts_anonymise()
+    if blanked:
+        logger.info("blanked the address and note in %d checkout attempts", blanked)
 
 
 @shared_task(

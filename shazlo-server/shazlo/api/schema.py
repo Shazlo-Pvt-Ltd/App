@@ -6,9 +6,9 @@ from strawberry.extensions import DisableIntrospection, MaxAliasesLimiter, Query
 from strawberry.extensions.base_extension import SchemaExtension
 from strawberry.tools import merge_types
 
-from shazlo.api.checkout_graphql import CheckoutMutation
+from shazlo.api.checkout_graphql import CheckoutMutation, CheckoutQuery
 from shazlo.api.closet_cart_graphql import ClosetCartMutation
-from shazlo.api.extensions import OperationSpanName, mask_unexpected_errors
+from shazlo.api.extensions import AppCheckMonitor, OperationSpanName, mask_unexpected_errors
 from shazlo.auth.account_graphql import AccountMutation, AccountQuery
 from shazlo.auth.graphql import AuthMutation, AuthQuery
 from shazlo.catalog.graphql import CatalogQuery
@@ -16,6 +16,9 @@ from shazlo.closets.graphql import ClosetMutation, ClosetQuery
 from shazlo.feed.graphql import FeedMutation, FeedQuery
 from shazlo.orders.graphql import CartMutation, CartQuery
 from shazlo.orders.order_graphql import OrderMutation, OrderQuery
+
+MAX_QUERY_DEPTH = 10
+MAX_ALIASES = 15
 
 
 @strawberry.type
@@ -37,6 +40,7 @@ Query = merge_types(
         ClosetQuery,
         CartQuery,
         OrderQuery,
+        CheckoutQuery,
     ),
 )
 Mutation = merge_types(
@@ -57,8 +61,9 @@ Mutation = merge_types(
 def build_schema(*, introspection: bool, mask_errors: bool = True) -> strawberry.Schema:
     extensions: list[type[SchemaExtension] | Callable[[], SchemaExtension]] = [
         OperationSpanName,
-        lambda: QueryDepthLimiter(max_depth=10),
-        lambda: MaxAliasesLimiter(max_alias_count=15),
+        AppCheckMonitor,
+        lambda: QueryDepthLimiter(max_depth=MAX_QUERY_DEPTH),
+        lambda: MaxAliasesLimiter(max_alias_count=MAX_ALIASES),
     ]
     if not introspection:
         extensions.append(lambda: DisableIntrospection())

@@ -27,8 +27,8 @@ from shazlo.auth.rate_limits import (
     enforce_per_uid,
 )
 from shazlo.auth.services import complete_sign_up, delete_account, start_session
-from shazlo.users.graphql import Me
-from shazlo.users.models import User
+from shazlo.users.graphql import Me, UserGender
+from shazlo.users.models import Gender, User
 from shazlo.users.selectors import user_get_active
 
 
@@ -37,6 +37,15 @@ class CompleteSignUpInput:
     terms_version: str
     privacy_version: str
     first_name: str = ""
+    # Year only, for the minimum-age rule (users/age.py). Optional in the schema so the change
+    # stays backward compatible (schema_compat); the service refuses sign-up without it.
+    birth_year: int | None = None
+    gender: UserGender = UserGender.UNSPECIFIED
+
+
+async def me_of(user: User) -> Me:
+    """`Me` reads the profile, so it is built in a worker thread like any other query."""
+    return await sync_to_async(Me.from_user)(user)
 
 
 async def current_user(info: Info, *, strict: bool = False) -> User:
@@ -60,6 +69,14 @@ class SignInMethod(enum.Enum):
 @strawberry.type
 class PublicConfig:
     sign_in_methods: list[SignInMethod]
+    # The versions completeSignUp accepts; the app shows these texts and sends them back.
+    terms_version: str
+    privacy_version: str
+    # Older apps must update before continuing.
+    min_app_version: str
+    # The website share links open. Products come with their own `shareUrl`; a closet invite
+    # link is this followed by /c/ and the token closetInvite returns.
+    web_base_url: str
 
 
 @strawberry.type
@@ -70,11 +87,17 @@ class AuthQuery:
         same setting the token check uses, so a method the app offers is one Core accepts and
         phone stays hidden until FIREBASE_ALLOWED_PROVIDERS includes it."""
         allowed = set(settings.FIREBASE_ALLOWED_PROVIDERS)
-        return PublicConfig(sign_in_methods=[m for m in SignInMethod if m.value in allowed])
+        return PublicConfig(
+            sign_in_methods=[m for m in SignInMethod if m.value in allowed],
+            terms_version=settings.LEGAL_TERMS_VERSION,
+            privacy_version=settings.LEGAL_PRIVACY_VERSION,
+            min_app_version=settings.MIN_APP_VERSION,
+            web_base_url=settings.PUBLIC_WEB_BASE_URL,
+        )
 
     @strawberry.field(permission_classes=[IsAuthenticated])
     async def me(self, info: Info) -> Me:
-        return Me.from_user(await current_user(info))
+        return await me_of(await current_user(info))
 
 
 @strawberry.type
@@ -87,7 +110,7 @@ class AuthMutation:
         identity = await context_of(info).auth.identity()
         await enforce_per_uid(START_SESSION_PER_UID, identity.uid)
         user = await sync_to_async(start_session)(identity)
-        return Me.from_user(user)
+        return await me_of(user)
 
     @strawberry.mutation
     async def complete_sign_up(self, info: Info, input: CompleteSignUpInput) -> Me:  # noqa: A002
@@ -100,9 +123,11 @@ class AuthMutation:
             principal.user_id,
             terms_version=input.terms_version,
             privacy_version=input.privacy_version,
+            birth_year=input.birth_year,
+            gender=Gender(input.gender.value),
             first_name=input.first_name,
         )
-        return Me.from_user(user)
+        return await me_of(user)
 
     @strawberry.mutation
     async def account_delete(self, info: Info) -> bool:

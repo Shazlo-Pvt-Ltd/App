@@ -165,22 +165,11 @@ def test_cancelling_always_works_for_a_blocked_vendor() -> None:
 
 def test_a_commission_change_reaches_new_orders_and_leaves_old_ones_alone() -> None:
     from shazlo.catalog.events import event_receive
+    from shazlo.catalog.tests.test_events import commission_changed
 
     old_order, variant_id = place_order(commission_bps=1500)
     vendor_id = old_order.vendor_id
-    event_receive(
-        {
-            "event_id": str(uuid.uuid4()),
-            "type": "vendor.commission_changed",
-            "producer": "vendor",
-            "payload": {
-                "vendor_id": str(vendor_id),
-                "commission_bps": 1000,
-                "effective_from": "2026-11-12T09:30:00+05:30",
-                "version": 1,
-            },
-        }
-    )
+    assert event_receive(commission_changed(1000, version=1, vendor_id=vendor_id)) == "accepted"
     new_order, _ = place_order(variant_id=variant_id)
     old_order.refresh_from_db()
     assert old_order.commission_bps == 1500

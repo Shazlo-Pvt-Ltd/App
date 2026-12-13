@@ -20,11 +20,20 @@ from django.db import connection, transaction
 from shazlo.catalog import events
 from shazlo.catalog.events import event_receive
 from shazlo.catalog.models import CatalogItem, VendorState
-from shazlo.catalog.tests.test_events import PRODUCT_ID, VENDOR_ID, envelope, published
+from shazlo.catalog.tests.test_events import (
+    PRODUCT_ID,
+    VENDOR_ID,
+    commission_changed,
+    envelope,
+    known_vendor,  # noqa: F401 - a fixture, used by pytestmark
+    published,
+    unpublished,
+)
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.tests.parallel import in_parallel
 
-pytestmark = pytest.mark.django_db(transaction=True)
+# The test vendor is live (brand profile and rate), so a product that wins a race is on sale.
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("known_vendor")]
 
 OTHER_PRODUCT = uuid.UUID("44444444-4444-4444-4444-444444444444")
 
@@ -36,6 +45,7 @@ def on_sale() -> bool:
 def one_variant(variant_id: uuid.UUID | None = None) -> dict[str, Any]:
     return {
         "variant_id": str(variant_id or uuid.uuid4()),
+        "sku": "KUR-001",
         "size": "M",
         "color": "Red",
         "price_paise": 100,
@@ -74,7 +84,7 @@ def test_events_about_one_product_wait_for_each_other_but_other_products_do_not(
     thread.start()
     assert holding.wait(timeout=20)
     same = threading.Thread(target=deliver, args=("same", envelope(published(version=1))))
-    other_published = published(version=1, product_id=str(uuid.uuid4()), variants=[])
+    other_published = published(version=1, product_id=str(uuid.uuid4()), variants=[one_variant()])
     other = threading.Thread(target=deliver, args=("other", envelope(other_published)))
     same.start()
     other.start()
@@ -95,9 +105,7 @@ def test_an_unpublish_racing_an_older_publish_for_a_new_product_never_leaves_it_
     round_number: int,
 ) -> None:
     product = uuid.uuid4()
-    gone = envelope(
-        {"product_id": str(product), "reason": "archived", "version": 4}, "product.unpublished"
-    )
+    gone = unpublished(version=4, product_id=product)
     came = envelope(published(product_id=str(product), version=3))
 
     results = in_parallel([lambda: event_receive(came), lambda: event_receive(gone)])
@@ -182,39 +190,28 @@ def test_two_products_claiming_the_same_new_variant_at_once_cannot_both_get_it(
 
 # --- a commission change and a publish --------------------------------------------------------
 #
-# A product carries a copy of its vendor's commission rate. A publish used to read the rate
-# without a lock: a vendor.commission_changed that committed between that read and the INSERT of
-# a NEW product could not see the uncommitted product when it updated "all the vendor's
-# products", so the product kept the old rate for ever (checkout then refuses a vendor whose lines
-# carry different rates). A publish now takes the vendor's row lock first, so the two queue.
-
-
-def commission_event(bps: int, version: int) -> dict[str, Any]:
-    return envelope(
-        {
-            "vendor_id": str(VENDOR_ID),
-            "commission_bps": bps,
-            "effective_from": "2026-11-12T09:30:00+00:00",
-            "version": version,
-        },
-        "vendor.commission_changed",
-    )
+# A product carries a copy of its vendor's commission rate, read from the vendor's row. A
+# vendor.commission_changed that committed between that read and the INSERT of a NEW product could
+# not see the uncommitted product when it updated "all the vendor's products", so the product
+# would keep the old rate for ever (checkout then refuses a vendor whose lines carry different
+# rates). A publish reads the rate from the vendor's row while holding its lock, so the two queue.
 
 
 def test_a_commission_change_racing_a_first_publish_cannot_leave_the_old_rate_on_the_product(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    real = events._commission_for
+    real = events._locked_vendor_state
     read, go = threading.Event(), threading.Event()
 
-    def slow(vendor_id: uuid.UUID, rate: int) -> int:
-        """Read the rate, then stop: the window in which the change used to slip through."""
-        found = real(vendor_id, rate)
+    def slow(vendor_id: uuid.UUID) -> VendorState:
+        """Read the vendor's row (and its rate), then stop: the window in which a change that did
+        not queue behind the publish would slip through."""
+        found = real(vendor_id)
         read.set()
         go.wait(20)
         return found
 
-    monkeypatch.setattr(events, "_commission_for", slow)
+    monkeypatch.setattr(events, "_locked_vendor_state", slow)
     problems: list[BaseException] = []
 
     def deliver(event: dict[str, Any]) -> None:
@@ -225,12 +222,10 @@ def test_a_commission_change_racing_a_first_publish_cannot_leave_the_old_rate_on
         finally:
             connection.close()
 
-    publisher = threading.Thread(
-        target=deliver, args=(envelope(published(version=1, commission_bps=1500)),)
-    )
+    publisher = threading.Thread(target=deliver, args=(envelope(published(version=1)),))
     publisher.start()
     assert read.wait(15)
-    changer = threading.Thread(target=deliver, args=(commission_event(2000, 1),))
+    changer = threading.Thread(target=deliver, args=(commission_changed(2000, version=1),))
     changer.start()
     changer.join(timeout=2)
     queued_behind_the_publish = changer.is_alive()
@@ -273,14 +268,13 @@ def test_a_publish_waits_for_a_commission_change_that_holds_the_vendor_and_reads
     thread = threading.Thread(target=holder)
     thread.start()
     assert holding.wait(timeout=20)
-    same = envelope(published(version=1, commission_bps=1500))
+    same = envelope(published(version=1))
     other_vendor = envelope(
         published(
             version=1,
             product_id=str(uuid.uuid4()),
             vendor_id=str(uuid.uuid4()),
-            variants=[],
-            commission_bps=1500,
+            variants=[one_variant()],
         )
     )
     waiting = threading.Thread(target=deliver, args=("same vendor", same))

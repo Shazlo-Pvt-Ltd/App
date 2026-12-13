@@ -9,6 +9,7 @@ type Address {
   state: String!
   pincode: String!
   isDefault: Boolean!
+  label: AddressLabel!
 }
 
 input AddressInput {
@@ -22,6 +23,13 @@ input AddressInput {
   line2: String = null
   landmark: String = null
   isDefault: Boolean = null
+  label: AddressLabel = null
+}
+
+enum AddressLabel {
+  HOME
+  WORK
+  OTHER
 }
 
 type Cart {
@@ -36,12 +44,115 @@ type CartLine {
   quantity: Int!
 }
 
+type CategoryOption {
+  slug: String!
+  name: String!
+  count: Int!
+}
+
+type CheckoutAddress {
+  recipientName: String!
+  phone: String!
+  line1: String!
+  line2: String!
+  landmark: String!
+  city: String!
+  state: String!
+  pincode: String!
+}
+
+type CheckoutAttempt {
+  id: UUID!
+  status: CheckoutAttemptStatus!
+  reason: CheckoutAttemptReason
+  reasonExtra: JSON
+  expiresAt: DateTime!
+  paymentMethod: PaymentMethod!
+  lines: [CheckoutLine!]!
+  groups: [CheckoutGroup!]!
+  totalPaise: Int!
+  deliveryAddress: CheckoutAddress!
+  note: String
+  orders: [Order!]!
+}
+
+enum CheckoutAttemptReason {
+  SUPERSEDED
+  CANCELLED_BY_CUSTOMER
+  EXPIRED
+  CART_CHANGED
+  PRICE_CHANGED
+  STOCK_UNAVAILABLE
+  NOT_SERVICEABLE
+  VENDOR_NOT_APPROVED
+  PAYMENT_UNAVAILABLE
+}
+
+enum CheckoutAttemptStatus {
+  OPEN
+  COMMITTED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+type CheckoutConfirmPayload {
+  attempt: CheckoutAttempt!
+  payment: PaymentIntent
+}
+
+type CheckoutGroup {
+  vendor: Vendor!
+  subtotalPaise: Int!
+  deliveryFeePaise: Int!
+  totalPaise: Int!
+}
+
+type CheckoutLine {
+  productId: UUID!
+  variantId: UUID!
+  title: String!
+  size: String
+  color: String
+  imageUrl: String
+  quantity: Int!
+  unitPricePaise: Int!
+  lineTotalPaise: Int!
+}
+
+input CheckoutStartInput {
+  addressId: UUID!
+  paymentMethod: PaymentMethod!
+  note: String = null
+}
+
 type Closet {
   id: UUID!
   name: String!
   members: [ClosetMember!]!
   items: [Product!]!
+  entries: [ClosetEntry!]!
   itemCount: Int!
+}
+
+type ClosetEntry {
+  product: Product!
+  addedBy: ClosetPerson
+  addedAt: DateTime!
+}
+
+type ClosetInvitePreview {
+  closetName: String!
+  itemCount: Int!
+  previews: [String!]!
+  inviterFirstName: String
+  memberCount: Int!
+  role: ClosetInviteRole!
+}
+
+enum ClosetInviteRole {
+  EDITOR
+  VIEWER
 }
 
 type ClosetMember {
@@ -50,15 +161,34 @@ type ClosetMember {
   role: ClosetRole!
 }
 
+type ClosetPerson {
+  id: UUID!
+  firstName: String!
+}
+
 enum ClosetRole {
   OWNER
   EDITOR
+  VIEWER
+}
+
+enum ColorFamily {
+  BLACK
+  WHITE
+  BLUE
+  BEIGE
+  GREY
+  GREEN
+  PINK
+  MULTICOLOUR
 }
 
 input CompleteSignUpInput {
   termsVersion: String!
   privacyVersion: String!
   firstName: String! = ""
+  birthYear: Int = null
+  gender: UserGender! = UNSPECIFIED
 }
 
 """Date with time (isoformat)"""
@@ -85,6 +215,35 @@ input FeedInput {
   categories: [String!] = null
   vendorIds: [UUID!] = null
   source: String = null
+  minDiscountPercent: Int = null
+  colors: [ColorFamily!] = null
+  cities: [String!] = null
+  brands: [String!] = null
+}
+
+type FilterOptions {
+  priceRange: PriceRange
+  categories: [CategoryOption!]!
+  colors: [ColorFamily!]!
+  materials: [MaterialOption!]!
+  stores: [StoreOption!]!
+  cities: [String!]!
+}
+
+"""
+The `JSON` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf).
+"""
+scalar JSON @specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")
+
+type LikedProduct {
+  product: Product!
+  likedAt: DateTime!
+  cursor: String!
+}
+
+type MaterialOption {
+  name: String!
+  count: Int!
 }
 
 type Me {
@@ -93,6 +252,7 @@ type Me {
   email: String
   phone: String
   firstName: String!
+  gender: UserGender!
 }
 
 type Mutation {
@@ -105,10 +265,13 @@ type Mutation {
   deviceUnregister(pushToken: String!): Boolean!
   swipeRecord(input: SwipeInput!): Boolean!
   swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!
+  feedRestart: Boolean!
+  likeRemove(productId: UUID!): Boolean!
+  swipeEventsRecord(inputs: [SwipeInput!]!): SwipeBatchResult!
   closetCreate(name: String!): Closet!
   closetAddItem(closetIds: [UUID!]!, productId: UUID!): [Closet!]!
   closetRemoveItem(closetId: UUID!, productId: UUID!): Closet!
-  closetInvite(closetId: UUID!): String!
+  closetInvite(closetId: UUID!, role: ClosetInviteRole! = EDITOR): String!
   closetInviteRevoke(closetId: UUID!): Boolean!
   closetJoin(token: String!): Closet!
   closetLeave(closetId: UUID!): Boolean!
@@ -117,6 +280,9 @@ type Mutation {
   cartRemove(lineId: UUID!): Cart!
   closetAddToCart(closetId: UUID!, productIds: [UUID!]!): Cart!
   orderPlace(input: OrderPlaceInput!, idempotencyKey: String!): OrderPlacePayload!
+  checkoutStart(input: CheckoutStartInput!, idempotencyKey: String!): CheckoutAttempt!
+  checkoutConfirm(attemptId: UUID!): CheckoutConfirmPayload!
+  checkoutCancel(attemptId: UUID!): CheckoutAttempt!
   orderCancel(id: UUID!, reason: String = null): Order!
   returnRequest(orderId: UUID!, itemIds: [UUID!]!, reason: String!): Order!
 }
@@ -191,6 +357,11 @@ enum PaymentStatus {
   REFUNDED
 }
 
+type PriceRange {
+  minPaise: Int!
+  maxPaise: Int!
+}
+
 type Product {
   id: UUID!
   title: String!
@@ -206,6 +377,8 @@ type Product {
   returnWindowDays: Int!
   buyable: Boolean!
   externalUrl: String
+  shareUrl: String!
+  sizeChart: SizeChart
 }
 
 enum ProductGender {
@@ -222,6 +395,10 @@ type ProductImage {
 
 type PublicConfig {
   signInMethods: [SignInMethod!]!
+  termsVersion: String!
+  privacyVersion: String!
+  minAppVersion: String!
+  webBaseUrl: String!
 }
 
 type Query {
@@ -232,11 +409,17 @@ type Query {
   addresses: [Address!]!
   product(id: UUID!): Product
   feed(input: FeedInput!): FeedBatch!
+  feedFilterOptions(gender: ProductGender = null): FilterOptions!
+  stores(gender: ProductGender = null, search: String! = ""): [StoreCard!]!
+  likedProducts(cursor: String = null, limit: Int = null): [LikedProduct!]!
   closets: [Closet!]!
   closet(id: UUID!): Closet
+  closetInvitePreview(token: String!): ClosetInvitePreview
   cart: Cart!
   orders(cursor: String = null, limit: Int = null): [Order!]!
   order(id: UUID!): Order
+  checkoutAttempt(id: UUID!): CheckoutAttempt
+  checkoutAttemptByKey(idempotencyKey: String!): CheckoutAttempt
 }
 
 enum Role {
@@ -251,9 +434,44 @@ enum SignInMethod {
   PHONE
 }
 
+type SizeChart {
+  sizeGroup: String!
+  unit: String!
+  columns: [String!]!
+  rows: [SizeChartRow!]!
+  photoUrl: String
+}
+
+type SizeChartRow {
+  size: String!
+  values: [Float]!
+}
+
 type StatusStep {
   status: OrderStatus!
   at: DateTime!
+}
+
+type StoreCard {
+  kind: StoreKind!
+  vendorId: UUID
+  brand: String
+  name: String!
+  city: String
+  logoUrl: String
+  genders: [ProductGender!]!
+  previewImages: [String!]!
+}
+
+enum StoreKind {
+  LOCAL
+  LABEL
+}
+
+type StoreOption {
+  vendorId: UUID!
+  name: String!
+  city: String
 }
 
 enum SwipeAction {
@@ -262,6 +480,24 @@ enum SwipeAction {
   SAVE
   CART
   ORDER
+}
+
+type SwipeBatchResult {
+  results: [SwipeEventResult!]!
+}
+
+type SwipeEventResult {
+  clientEventId: UUID!
+  status: SwipeEventStatus!
+  code: String
+  field: String
+}
+
+enum SwipeEventStatus {
+  RECORDED
+  DUPLICATE
+  SKIPPED
+  INVALID
 }
 
 input SwipeInput {
@@ -275,12 +511,20 @@ input SwipeInput {
 
 scalar UUID
 
+enum UserGender {
+  WOMEN
+  MEN
+  OTHER
+  UNSPECIFIED
+}
+
 type Variant {
   id: UUID!
   size: String
   color: String
   pricePaise: Int!
   mrpPaise: Int!
+  inStock: Boolean
 }
 
 type Vendor {

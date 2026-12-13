@@ -6,11 +6,15 @@ only. An item reaches the feed only once it has an embedding (`feed_eligible`).
 See docs/04-database-design.md tables 8 and 9 and docs/04b-database-notes.md section 3.
 """
 
+from typing import Any
+
+from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 from django.db.models import F, Q
 from pgvector.django import HnswIndex, VectorField
 
+from shazlo.catalog.derive import color_families, max_discount_bps
 from shazlo.core.models import BaseModel
 
 EMBEDDING_DIMENSIONS = 512  # CLIP image embeddings
@@ -28,15 +32,19 @@ class CatalogItem(BaseModel):
 
     class Status(models.TextChoices):
         APPROVED = "approved"
-        HIDDEN = "hidden"
+        HIDDEN = "hidden"  # unpublished by the vendor portal
+        # Published, but its brand's profile (the name on the card and on orders) has not
+        # arrived, or was unpublished. Never shown; the profile's arrival makes it approved.
+        AWAITING_PROFILE = "awaiting_profile"
 
     source = models.CharField(max_length=10, choices=Source)
     # The vendor-admin service's id for the vendor. Plain id, not a foreign key: it is a
     # different database. Empty for scraped items.
     vendor_id = models.UUIDField(null=True, blank=True)
-    vendor_name = models.CharField(max_length=120, blank=True)
-    # Commission in basis points (100 = 1%), copied from the vendor's current rate.
-    commission_bps = models.PositiveSmallIntegerField(default=0)
+    vendor_name = models.CharField(max_length=120, blank=True)  # from the brand profile
+    # Commission in basis points (100 = 1%), copied from the vendor's current rate. Null until the
+    # vendor's rate is known: such an item can be seen but not bought (no rate is ever made up).
+    commission_bps = models.PositiveSmallIntegerField(null=True, blank=True)
     brand_name = models.CharField(max_length=120, blank=True)
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
@@ -56,7 +64,7 @@ class CatalogItem(BaseModel):
     returnable = models.BooleanField(default=False)
     return_window_days = models.PositiveSmallIntegerField(default=0)
     external_url = models.URLField(max_length=500, blank=True)  # where scraped items link out
-    status = models.CharField(max_length=10, choices=Status, default=Status.APPROVED)
+    status = models.CharField(max_length=16, choices=Status, default=Status.APPROVED)
     # True only for an approved item that has an embedding. Set by the embedding job.
     feed_eligible = models.BooleanField(default=False)
     # When the embedding job last gave up on this item (a photo that is not an image, or a
@@ -70,6 +78,10 @@ class CatalogItem(BaseModel):
     # The vendor-admin version that produced this copy; older publishes are ignored.
     version = models.PositiveIntegerField(default=1)
     source_updated_at = models.DateTimeField(null=True, blank=True)
+    # Worked out from `variants` on every save (catalog/derive.py), so the feed's filters read a
+    # column and an index instead of every product's JSON. Never set them by hand.
+    max_discount_bps = models.PositiveSmallIntegerField(default=0)  # biggest saving, of the MRP
+    color_families = ArrayField(models.CharField(max_length=12), default=list, blank=True)
 
     class Meta:
         constraints = [
@@ -78,7 +90,7 @@ class CatalogItem(BaseModel):
                 name="catalog_item_min_price_not_above_max",
             ),
             models.CheckConstraint(
-                condition=Q(commission_bps__lte=10000),
+                condition=Q(commission_bps__isnull=True) | Q(commission_bps__lte=10000),
                 name="catalog_item_commission_at_most_100_percent",
             ),
             models.CheckConstraint(
@@ -118,10 +130,21 @@ class CatalogItem(BaseModel):
             GinIndex(
                 fields=["variants"], opclasses=["jsonb_path_ops"], name="catalog_item_variants_gin"
             ),
+            # The colour filter: "any of these families" is an array overlap.
+            GinIndex(fields=["color_families"], name="catalog_item_colors_gin"),
         ]
 
     def __str__(self) -> str:
         return self.title
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        variants = [v for v in self.variants if isinstance(v, dict)] if self.variants else []
+        self.max_discount_bps = max_discount_bps(variants)
+        self.color_families = color_families(str(v["color"]) for v in variants if v.get("color"))
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "variants" in update_fields:
+            kwargs["update_fields"] = {*update_fields, "max_discount_bps", "color_families"}
+        super().save(*args, **kwargs)
 
 
 class ProductEmbedding(models.Model):
@@ -173,6 +196,9 @@ class InboxEvent(models.Model):
     event_id = models.UUIDField(primary_key=True)
     type = models.CharField(max_length=60)
     producer = models.CharField(max_length=40, blank=True)
+    # The aggregate's version the event carried. With type and payload it tells a true repeat
+    # (a duplicate) from a different event reusing the id (refused, 409).
+    version = models.PositiveIntegerField(null=True, blank=True)
     payload = models.JSONField()
     outcome = models.CharField(max_length=10, choices=Outcome)
     received_at = models.DateTimeField(auto_now_add=True, db_index=True)
@@ -250,3 +276,89 @@ class VendorState(models.Model):
 
     def __str__(self) -> str:
         return f"vendor {self.vendor_id}: {self.status}"
+
+
+class BrandProfile(models.Model):
+    """A vendor's brand page, from the vendor portal's `brand_profile.*` events.
+
+    One row per vendor (the vendor id is the aggregate id). Its products are shown only while it is
+    published: the brand name on every card and order comes from here. An unpublish that arrives
+    before any publish still makes a row (unpublished, at that version), so an older publish
+    arriving later is recognised as stale.
+    """
+
+    vendor_id = models.UUIDField(primary_key=True)
+    published = models.BooleanField(default=False)
+    slug = models.CharField(max_length=80, blank=True)
+    brand_name = models.CharField(max_length=120, blank=True)
+    tagline = models.CharField(max_length=160, blank=True)
+    about = models.TextField(blank=True)
+    logo_url = models.URLField(max_length=500, blank=True)
+    banner_url = models.URLField(max_length=500, blank=True)
+    website_url = models.URLField(max_length=500, blank=True)
+    instagram_handle = models.CharField(max_length=60, blank=True)
+    categories = models.JSONField(default=list, blank=True)
+    price_min_paise = models.PositiveIntegerField(null=True, blank=True)
+    price_max_paise = models.PositiveIntegerField(null=True, blank=True)
+    # Proposed by Core as additions to the contract (contracts/README.md): optional until the
+    # vendor portal sends them.
+    city = models.CharField(max_length=80, blank=True)
+    sells = models.CharField(max_length=5, blank=True)  # "women", "men" or "both"
+    # Proposed too: the brand's size charts, {size_group: {"measurements": {size: {name: cm}},
+    # "photo_url": ...}}, from the portal's `size_charts` (one per vendor and size group).
+    size_charts = models.JSONField(default=dict, blank=True)
+    version = models.PositiveIntegerField(default=0)
+    published_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(published=False) | (~Q(brand_name="") & ~Q(slug="")),
+                name="brand_profile_published_has_a_name_and_slug",
+            ),
+            models.CheckConstraint(
+                condition=Q(price_min_paise__isnull=True)
+                | Q(price_max_paise__isnull=True)
+                | Q(price_min_paise__lte=F("price_max_paise")),
+                name="brand_profile_price_range_in_order",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        shown = "published" if self.published else "not shown"
+        return f"{self.brand_name or self.vendor_id} ({shown})"
+
+
+class VariantStock(models.Model):
+    """Whether a vendor variant can be bought now: the catalog's read-only copy of stock.
+
+    Stock itself lives in `orders.Inventory`, which the catalog may not import (orders sits above
+    it). The stock writes in `orders/inventory.py` keep this row in step, in the same transaction,
+    whenever a variant's available count crosses zero. Rows are written one variant at a time in
+    the same ascending order the stock rows are locked in, so this copy adds no new lock order.
+
+    `listed` is the catalog's own half: whether the product still offers the variant. A product
+    republished without a variant keeps its stock (the stock row stays), so the feed asks for a
+    variant that is both in stock and listed. A variant with no row has never been counted, which
+    counts as out of stock, the same as `orders.inventory.stock_lock` treats it.
+    """
+
+    variant_id = models.UUIDField(primary_key=True)
+    product = models.ForeignKey(CatalogItem, on_delete=models.CASCADE, related_name="variant_stock")
+    in_stock = models.BooleanField()
+    listed = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            # The feed's question, "does this product have anything to sell": only rows that do.
+            models.Index(
+                fields=["product"],
+                condition=Q(in_stock=True, listed=True),
+                name="variant_stock_sellable_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"variant {self.variant_id}: {'in stock' if self.in_stock else 'sold out'}"

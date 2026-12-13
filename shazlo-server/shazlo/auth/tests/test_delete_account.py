@@ -33,6 +33,7 @@ def rich_user(uid: str, **fields: Any) -> User:
         user=user,
         gender=Gender.WOMEN,
         date_of_birth=date(2000, 1, 1),
+        birth_year=2000,
         marketing_opt_in=True,
     )
     AddressFactory.create(user=user)
@@ -71,11 +72,12 @@ def test_the_profile_is_cleared_but_the_row_and_the_consent_records_stay() -> No
     user = rich_user(uid)
     delete_account(identity(uid=uid), user.id)
     profile = UserProfile.objects.get(user=user)
-    assert (profile.date_of_birth, profile.gender, profile.marketing_opt_in) == (
-        None,
-        Gender.UNSPECIFIED,
-        False,
-    )
+    assert (
+        profile.date_of_birth,
+        profile.birth_year,
+        profile.gender,
+        profile.marketing_opt_in,
+    ) == (None, None, Gender.UNSPECIFIED, False)
     assert User.objects.filter(pk=user.pk).exists()
     assert Consent.objects.filter(user=user).count() == 1
 

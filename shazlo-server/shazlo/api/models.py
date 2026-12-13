@@ -1,4 +1,4 @@
-"""PersistedQuery(hash, body, first_app_version), and IdempotencyKey."""
+"""IdempotencyKey. Persisted queries are committed files, not rows (shazlo/api/persisted.py)."""
 
 from django.db import models
 

@@ -20,6 +20,7 @@ from django.test import Client
 from django.test.client import FakePayload
 from jsonschema import Draft202012Validator
 
+from shazlo.core.publishing_signature import publishing_signature
 from shazlo.core.signing import SignedRequest, sign
 
 SECRET = "inbound-secret-0123456789-0123456789"
@@ -135,6 +136,43 @@ def post_signed(client: Client, path: str, payload: Any) -> Any:
     body = json.dumps(payload).encode()
     headers = signed_headers(body, method="POST", path=path)
     return client.post(path, data=body, content_type="application/json", **headers)
+
+
+PUBLISHING_KEY_ID = "k1"
+PUBLISHING_SECRET = "publishing-secret-0123456789-0123456789"
+
+
+def published_headers(
+    body: bytes,
+    *,
+    event_id: str | None = None,
+    key_id: str = PUBLISHING_KEY_ID,
+    secret: str = PUBLISHING_SECRET,
+    timestamp: int | None = None,
+    signature: str | None = None,
+) -> dict[str, Any]:
+    """The headers of a published event, signed the vendor portal's way (contracts/README.md):
+    `v1=` HMAC-SHA256 of `"{timestamp}.{body}"`, and `Idempotency-Key` equal to the event id."""
+    stamp = int(time.time()) if timestamp is None else timestamp
+    headers: dict[str, Any] = {
+        "HTTP_X_SHAZLO_KEY_ID": key_id,
+        "HTTP_X_SHAZLO_TIMESTAMP": str(stamp),
+        "HTTP_X_SHAZLO_SIGNATURE": signature or publishing_signature(secret, stamp, body),
+    }
+    if event_id is not None:
+        headers["HTTP_IDEMPOTENCY_KEY"] = event_id
+    return headers
+
+
+def post_published(client: Client, event: Any, **header_changes: Any) -> Any:
+    """POST one event to /internal/v1/events as the vendor portal does: signed over the exact
+    bytes sent, with the event id as the Idempotency-Key. `header_changes` go to
+    `published_headers` (for example another key or timestamp)."""
+    body = json.dumps(event).encode()
+    event_id = event.get("event_id") if isinstance(event, dict) else None
+    header_changes.setdefault("event_id", str(event_id) if event_id is not None else None)
+    headers = published_headers(body, **header_changes)
+    return client.post("/internal/v1/events", data=body, content_type="application/json", **headers)
 
 
 def command(

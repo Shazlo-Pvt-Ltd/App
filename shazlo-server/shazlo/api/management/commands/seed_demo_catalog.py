@@ -21,6 +21,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 
 from shazlo.catalog.models import EMBEDDING_DIMENSIONS, CatalogItem, ProductEmbedding
+from shazlo.catalog.services import variant_stock_record
 from shazlo.orders.models import Inventory
 
 NAMESPACE = uuid.UUID("6f3b2a10-5e7d-4c1a-9b8e-2d4f6a8c0e11")
@@ -197,7 +198,11 @@ class Command(BaseCommand):
                 for size in spec.sizes:
                     on_hand = FIXED_STOCK.get((spec.key, size), stock_rng.randrange(5, 31))
                     # Only a first run sets the count: a repeat must not undo live orders.
-                    Inventory.objects.get_or_create(
+                    _, counted = Inventory.objects.get_or_create(
                         variant_id=variant_id(spec.key, size),
                         defaults={"product": item, "vendor_id": item.vendor_id, "on_hand": on_hand},
                     )
+                    if counted:
+                        variant_stock_record(
+                            item.pk, variant_id(spec.key, size), in_stock=on_hand > 0
+                        )

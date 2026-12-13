@@ -449,13 +449,13 @@ Both services and Postgres share one VM at launch: one failure takes everything 
 | Event backlog | Order status late in portal | Late vendor view | Alert on backlog; resync |
 
 ### 9.4 Monitoring and alerts
-Metrics, logs and traces share `request_id` across both services. Alerts: `readyz` failing, error rate, checkout failures, event outbox backlog or failed events, orders unconfirmed too long, unpaid online orders, embedding backlog, disk over 80%, backup not completed, certificate expiry. `/readyz` does not fail just because the other service is down.
+Metrics, logs and traces share `request_id` across both services. Alerts: `readyz` failing, error rate, checkout failures, GraphQL refusals with `persisted_query_not_found` (the metric `graphql.refused`) rising after an app release, event outbox backlog or failed events, orders unconfirmed too long, unpaid online orders, embedding backlog, disk over 80%, backup not completed, certificate expiry. `/readyz` does not fail just because the other service is down.
 
 ### 9.5 Runbooks (to be written before launch)
 Deploy and rollback per service; restore both databases; rebuild the VM; rotate a leaked secret or the internal HMAC secret; replay or resync events; fix a payment or order mismatch; handle a vendor dispute; turn the payments switch on or off.
 
 ### 9.6 Deploy and rollback
-Each repo's pipeline builds an image tagged with the commit, pushes it to the registry, then over SSH runs `docker compose pull <service>` and `up -d <service>` and then that service's migrations (Django `migrate`, Alembic `upgrade`). Migrations are additive first (expand, then contract in a later release). Rollback is the previous tag; destructive migrations are never in the same release as the code that depends on them. Contract changes ship receiver first.
+Each repo's pipeline builds an image tagged with the commit, pushes it to the registry, then over SSH runs `docker compose pull <service>` and `up -d <service>` and then that service's migrations (Django `migrate`, Alembic `upgrade`). Migrations are additive first (expand, then contract in a later release). Rollback is the previous tag; destructive migrations are never in the same release as the code that depends on them. Contract changes ship receiver first. The app's persisted queries are such a contract (ADR 0011): a Core deploy carrying a release's documents is live and healthy before that app build is submitted or that update published, and Core is never rolled back past a document release a live app depends on (revert forward instead).
 
 ## 10. Deployment architecture
 

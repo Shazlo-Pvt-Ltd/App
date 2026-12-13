@@ -1,6 +1,6 @@
-"""What Core knows about a vendor: its status and its commission rate, from the vendor-admin
-service's events. A vendor that is not approved disappears from the shop; the rate follows the
-vendor, not each product."""
+"""What Core knows about a vendor: its status and its commission rate, from the vendor portal's
+events. A vendor that is not approved disappears from the shop; the rate follows the vendor, not
+each product."""
 
 import uuid
 from typing import Any
@@ -10,50 +10,47 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from shazlo.catalog.events import event_receive
-from shazlo.catalog.models import CatalogItem, InboxEvent, VendorState
+from shazlo.catalog.models import BrandProfile, CatalogItem, InboxEvent, VendorState
 from shazlo.catalog.selectors import (
     ProductFilters,
+    is_buyable,
     product_get,
     product_list,
     vendor_ids_blocked,
 )
 from shazlo.catalog.tests.factories import CatalogItemFactory, VendorCatalogItemFactory, variant
+from shazlo.catalog.tests.test_events import (
+    BRAND,
+    OTHER_VENDOR,
+    VENDOR_ID,
+    WHEN,
+    a_variant,
+    brand_published,
+    brand_unpublished,
+    commission_changed,
+    envelope,
+    unpublished,
+)
+from shazlo.catalog.tests.test_events import published as product_payload
 from shazlo.core.exceptions import ApplicationError
 
 pytestmark = pytest.mark.django_db
 
-VENDOR = uuid.UUID("22222222-2222-2222-2222-222222222222")
-OTHER_VENDOR = uuid.UUID("33333333-3333-3333-3333-333333333333")
-EFFECTIVE = "2026-11-12T09:30:00+05:30"
+VENDOR = VENDOR_ID
 
 
-def send(event_type: str, payload: dict[str, Any], event_id: uuid.UUID | None = None) -> str:
-    return event_receive(
-        {
-            "event_id": str(event_id or uuid.uuid4()),
-            "type": event_type,
-            "producer": "vendor",
-            "payload": payload,
-        }
-    )
+def status_payload(status: str, vendor: uuid.UUID = VENDOR) -> dict[str, Any]:
+    return {"vendor_id": str(vendor), "status": status, "changed_at": WHEN}
 
 
 def status_event(status: str, version: int, vendor: uuid.UUID = VENDOR) -> str:
-    return send(
-        "vendor.status_changed", {"vendor_id": str(vendor), "status": status, "version": version}
+    return event_receive(
+        envelope(status_payload(status, vendor), "vendor.status_changed", version=version)
     )
 
 
 def commission_event(bps: int, version: int, vendor: uuid.UUID = VENDOR) -> str:
-    return send(
-        "vendor.commission_changed",
-        {
-            "vendor_id": str(vendor),
-            "commission_bps": bps,
-            "effective_from": EFFECTIVE,
-            "version": version,
-        },
-    )
+    return event_receive(commission_changed(bps, version=version, vendor_id=vendor))
 
 
 def in_shop(vendor: uuid.UUID | None, **fields: Any) -> CatalogItem:
@@ -61,33 +58,23 @@ def in_shop(vendor: uuid.UUID | None, **fields: Any) -> CatalogItem:
     if vendor is None:
         return CatalogItemFactory.create(feed_eligible=True, variants=[variant()], **fields)
     return VendorCatalogItemFactory.create(
-        vendor_id=vendor, feed_eligible=True, variants=[variant()], **fields
+        vendor_id=vendor, feed_eligible=True, variants=[variant()], in_stock=True, **fields
     )
 
 
-def published(vendor: uuid.UUID, product: uuid.UUID, commission_bps: int, version: int) -> str:
-    return send(
-        "product.published",
-        {
-            "product_id": str(product),
-            "vendor_id": str(vendor),
-            "vendor_name": "Asha Textiles",
-            "commission_bps": commission_bps,
-            "title": "Kurta",
-            "category_slug": "kurtas",
-            "category_name": "Kurtas",
-            "gender": "women",
-            "min_price_paise": 79900,
-            "max_price_paise": 79900,
-            "variants": [
-                {
-                    "variant_id": str(uuid.uuid4()),
-                    "price_paise": 79900,
-                    "mrp_paise": 79900,
-                }
-            ],
-            "version": version,
-        },
+def published(vendor: uuid.UUID, product: uuid.UUID, version: int) -> str:
+    payload = product_payload(
+        product_id=str(product),
+        vendor_id=str(vendor),
+        variants=[a_variant(1, variant_id=str(uuid.uuid4()))],
+    )
+    return event_receive(envelope(payload, version=version))
+
+
+def brand_page(vendor: uuid.UUID = VENDOR) -> None:
+    """A published brand profile, written directly so that no event touches the vendor's row."""
+    BrandProfile.objects.create(
+        vendor_id=vendor, published=True, slug="asha-textiles", brand_name=BRAND, categories=["K"]
     )
 
 
@@ -98,7 +85,7 @@ def test_a_vendor_nobody_has_said_anything_about_is_approved() -> None:
     assert vendor_ids_blocked({VENDOR}) == set()
 
 
-@pytest.mark.parametrize("status", ["applied", "under_review", "rejected", "suspended"])
+@pytest.mark.parametrize("status", ["rejected", "suspended"])
 def test_a_vendor_that_is_not_approved_is_blocked(status: str) -> None:
     assert status_event(status, 1) == "accepted"
     assert vendor_ids_blocked({VENDOR, OTHER_VENDOR}) == {VENDOR}
@@ -124,25 +111,33 @@ def test_an_older_status_event_changes_nothing() -> None:
 
 def test_the_same_event_twice_is_recognised_as_a_duplicate() -> None:
     event_id = uuid.uuid4()
-    payload = {"vendor_id": str(VENDOR), "status": "suspended", "version": 1}
-    assert send("vendor.status_changed", payload, event_id) == "accepted"
-    assert send("vendor.status_changed", payload, event_id) == "duplicate"
+    event = envelope(status_payload("suspended"), "vendor.status_changed", event_id=event_id)
+    assert event_receive(event) == "accepted"
+    assert event_receive(event) == "duplicate"
     assert InboxEvent.objects.filter(pk=event_id).count() == 1
 
 
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {"vendor_id": str(VENDOR), "status": "banished", "version": 1},
-        {"vendor_id": str(VENDOR), "version": 1},
-        {"status": "suspended", "version": 1},
-        {"vendor_id": "not-a-uuid", "status": "suspended", "version": 1},
-        {"vendor_id": str(VENDOR), "status": "suspended", "version": 0},
-    ],
-)
-def test_a_bad_status_event_is_refused_and_stores_nothing(payload: dict[str, Any]) -> None:
+def _bad_status_events() -> dict[str, dict[str, Any]]:
+    good = status_payload("suspended")
+    without_status = {k: v for k, v in good.items() if k != "status"}
+    without_vendor = {k: v for k, v in good.items() if k != "vendor_id"}
+    without_time = {k: v for k, v in good.items() if k != "changed_at"}
+    kind = "vendor.status_changed"
+    return {
+        "an unknown status": envelope(good | {"status": "banished"}, kind),
+        "a status that is no longer sent": envelope(good | {"status": "under_review"}, kind),
+        "no status": envelope(without_status, kind),
+        "no vendor": envelope(without_vendor, kind),
+        "a vendor id that is not a uuid": envelope(good | {"vendor_id": "not-a-uuid"}, kind),
+        "no time of the change": envelope(without_time, kind),
+        "version 0": envelope(good, kind, version=0),
+    }
+
+
+@pytest.mark.parametrize("event", _bad_status_events().values(), ids=_bad_status_events().keys())
+def test_a_bad_status_event_is_refused_and_stores_nothing(event: dict[str, Any]) -> None:
     with pytest.raises(ApplicationError) as error:
-        send("vendor.status_changed", payload)
+        event_receive(event)
     assert error.value.extra["code"] == "invalid_event"
     assert VendorState.objects.count() == 0
     assert InboxEvent.objects.count() == 0
@@ -217,20 +212,23 @@ def test_a_commission_outside_zero_to_one_hundred_percent_is_refused(bps: int) -
     assert VendorState.objects.count() == 0
 
 
-def test_a_product_published_later_takes_the_vendors_rate_not_its_own_copy() -> None:
-    """The product event carries a copy of the rate made when it was written. If it arrives after
-    a newer commission change it must not undo it, or one vendor's items would carry two rates
-    and checkout would refuse them."""
+def test_a_product_published_after_a_commission_change_takes_the_vendors_rate() -> None:
+    """The product event carries no rate: the vendor's rate, from vendor.commission_changed, is
+    the only one, so one vendor's items can never carry two rates."""
     commission_event(1200, 1)
     product = uuid.uuid4()
-    assert published(VENDOR, product, commission_bps=1500, version=1) == "accepted"
+    assert published(VENDOR, product, version=1) == "accepted"
     assert CatalogItem.objects.get(pk=product).commission_bps == 1200
 
 
-def test_a_product_published_for_a_vendor_with_no_rate_on_file_keeps_its_own() -> None:
+def test_a_product_published_for_a_vendor_with_no_rate_on_file_has_none_and_cannot_be_bought() -> (
+    None
+):
     product = uuid.uuid4()
-    published(VENDOR, product, commission_bps=1500, version=1)
-    assert CatalogItem.objects.get(pk=product).commission_bps == 1500
+    published(VENDOR, product, version=1)
+    stored = CatalogItem.objects.get(pk=product)
+    assert stored.commission_bps is None
+    assert is_buyable(stored) is False
 
 
 # --- the vendor's row is locked by a publish --------------------------------------------------
@@ -239,18 +237,19 @@ def test_a_product_published_for_a_vendor_with_no_rate_on_file_keeps_its_own() -
 def test_publishing_for_a_vendor_creates_a_default_row_that_changes_nothing() -> None:
     """A publish locks the vendor's row, creating it first if there is none. A default row
     (approved, no rate, both versions 0) means exactly what no row means: `_blocked_vendors` only
-    looks for statuses other than approved (and the partial index on it only holds those),
-    `_commission_for` falls back to the event's rate while the row has none, and the first status
-    or commission event of any version is newer than version 0."""
+    looks for statuses other than approved (and the partial index on it only holds those), no
+    rate means the product waits for one, and the first status or commission event of any
+    version is newer than version 0."""
+    brand_page()
     product = uuid.uuid4()
-    assert published(VENDOR, product, commission_bps=1500, version=1) == "accepted"
+    assert published(VENDOR, product, version=1) == "accepted"
 
     state = VendorState.objects.get(pk=VENDOR)
     assert (state.status, state.status_version) == ("approved", 0)
     assert (state.commission_bps, state.commission_version) == (None, 0)
     assert vendor_ids_blocked({VENDOR}) == set()
     assert product_get(product) is not None
-    assert CatalogItem.objects.get(pk=product).commission_bps == 1500  # its own copy, as before
+    assert CatalogItem.objects.get(pk=product).commission_bps is None
     assert status_event("suspended", 1) == "accepted"  # versions still start at 1
     assert commission_event(1200, 1) == "accepted"
     assert CatalogItem.objects.get(pk=product).commission_bps == 1200
@@ -258,9 +257,9 @@ def test_publishing_for_a_vendor_creates_a_default_row_that_changes_nothing() ->
 
 def test_a_publish_that_is_refused_leaves_no_vendor_row_behind() -> None:
     mine = uuid.uuid4()
-    published(VENDOR, mine, commission_bps=1500, version=1)
+    published(VENDOR, mine, version=1)
     with pytest.raises(ApplicationError):  # another vendor's product: refused whole
-        published(OTHER_VENDOR, mine, commission_bps=1500, version=2)
+        published(OTHER_VENDOR, mine, version=2)
     assert not VendorState.objects.filter(pk=OTHER_VENDOR).exists()
 
 
@@ -272,13 +271,15 @@ def locked_in_order(sql: list[str]) -> list[str]:
             found.append("product")
         elif 'FROM "catalog_vendorstate"' in statement and "FOR UPDATE" in statement:
             found.append("vendor")
+        elif 'FROM "catalog_brandprofile"' in statement and "FOR UPDATE" in statement:
+            found.append("profile")
         elif 'FROM "catalog_catalogitem"' in statement and "FOR UPDATE" in statement:
             found.append("item")
         elif (
             statement.startswith('UPDATE "catalog_catalogitem"')
             and '"vendor_id" =' in (statement.split(" WHERE ")[-1])
         ):
-            found.append("items updated")  # the commission change's UPDATE ... WHERE vendor_id
+            found.append("items updated")  # an UPDATE of all the vendor's products
     return [lock for i, lock in enumerate(found) if lock not in found[:i]]
 
 
@@ -289,25 +290,32 @@ def run(call: Any) -> list[str]:
 
 
 def test_every_handler_takes_the_locks_in_one_order() -> None:
-    """The order is: the product (advisory lock), then the vendor's row, then the product's row.
-    A publish needs all three; the commission change takes the vendor's row first and then
-    updates the vendor's products, so a publish must not take a product row before the vendor
-    row (it would wait for the change while the change waits for it). Unpublish never takes the
-    vendor's row, and the status event takes nothing else, so neither can close a cycle."""
+    """The order is: the product (advisory lock), then the vendor's row, then the brand profile's
+    row, then the product rows. A publish takes the product, the vendor and the product's row; a
+    commission change or a brand profile event takes the vendor's row first and then updates the
+    vendor's products, so a publish must not take a product row before the vendor row (it would
+    wait for the change while the change waits for it). Unpublish never takes the vendor's row,
+    and the status event takes nothing else, so neither can close a cycle."""
     product = uuid.uuid4()
-    published(VENDOR, product, commission_bps=1500, version=1)  # so the rows below exist
+    published(VENDOR, product, version=1)  # so the rows below exist
 
-    assert run(lambda: published(VENDOR, product, commission_bps=1500, version=2)) == [
-        "product",
-        "vendor",
-        "item",
-    ]
-    assert run(lambda: published(VENDOR, uuid.uuid4(), commission_bps=1500, version=1)) == [
+    assert run(lambda: published(VENDOR, product, version=2)) == ["product", "vendor", "item"]
+    assert run(lambda: published(VENDOR, uuid.uuid4(), version=1)) == [
         "product",
         "vendor",
         "item",
     ]
     assert run(lambda: commission_event(1200, 1)) == ["vendor", "items updated"]
     assert run(lambda: status_event("suspended", 1)) == ["vendor"]
-    unpublish = {"product_id": str(product), "reason": "archived", "version": 3}
-    assert run(lambda: send("product.unpublished", unpublish)) == ["product", "item"]
+    assert run(lambda: event_receive(brand_published(version=1))) == [
+        "vendor",
+        "profile",
+        "items updated",
+    ]
+    assert run(lambda: event_receive(brand_unpublished(version=2))) == [
+        "vendor",
+        "profile",
+        "items updated",
+    ]
+    unpublish = unpublished(version=3, product_id=product)
+    assert run(lambda: event_receive(unpublish)) == ["product", "item"]
