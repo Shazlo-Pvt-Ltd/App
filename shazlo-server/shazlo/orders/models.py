@@ -385,17 +385,28 @@ class StockReservation(models.Model):
 
 class OutboxEvent(models.Model):
     """A fact to tell the vendor-admin service, written in the same transaction as the change it
-    describes, so a change and its announcement exist together or not at all. The publisher that
-    sends them arrives in Phase 6; until then they simply accumulate."""
+    describes, so a change and its announcement exist together or not at all.
+    shazlo/orders/publisher.py sends them, in version order for each order."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     type = models.CharField(max_length=60)
-    aggregate_id = models.UUIDField()  # the order the event is about
+    aggregate_id = (
+        models.UUIDField()
+    )  # the order the event is about (customer.deleted: the customer)
     version = models.PositiveIntegerField()  # the order's version when it happened
     payload = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
     published_at = models.DateTimeField(null=True, blank=True)
     attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(null=True, blank=True)  # empty: send as soon as due
+    # A publisher's claim on the row while it sends, so no other publisher sends it at the same
+    # time. A claim, not a lock: no lock is held across the network call.
+    claimed_until = models.DateTimeField(null=True, blank=True)
+    # Every try failed, or the receiver refused it. It is kept, and holds back its order's later
+    # events, until an admin sends it again (the "retry" action in the Django admin).
+    failed_at = models.DateTimeField(null=True, blank=True)
+    # A database default too, so code from before this column (during a deploy) can still insert.
+    last_error = models.CharField(max_length=300, blank=True, default="", db_default="")
 
     class Meta:
         indexes = [

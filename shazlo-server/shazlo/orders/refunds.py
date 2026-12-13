@@ -107,7 +107,12 @@ def refund_process(
         outbox_add(
             order,
             "payment.refunded",
-            extra={"refund_id": str(refund.pk), "amount_paise": refund.amount_paise},
+            when=when,
+            extra={
+                "order_ids": [str(order.pk)],
+                "refund_id": str(refund.pk),
+                "amount_paise": refund.amount_paise,
+            },
         )
 
         if OrderStatus(order.status) is OrderStatus.RETURNED and _returned_goods_paid_back(order):

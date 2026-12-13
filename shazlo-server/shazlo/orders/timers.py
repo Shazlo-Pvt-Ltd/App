@@ -67,7 +67,9 @@ def _remind_one(order_id: uuid.UUID, now: datetime) -> bool:
         order.reminder_sent_at = now
         order.version += 1  # events must carry a higher version than the last one
         order.save(update_fields=["reminder_sent_at", "version", "updated_at"])
-        outbox_add(order, "order.confirmation_overdue")
+        # due_at: when the order is cancelled if the vendor still has not confirmed it.
+        due = order.placed_at + timedelta(hours=settings.ORDER_AUTO_CANCEL_HOURS)
+        outbox_add(order, "order.confirmation_overdue", when=now, extra={"due_at": due.isoformat()})
         return True
 
 

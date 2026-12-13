@@ -206,7 +206,12 @@ def payment_captured(
             outbox_add(
                 order,
                 "payment.captured",
-                extra={"payment_id": str(locked.pk), "amount_paise": locked.amount_paise},
+                when=when,
+                extra={
+                    "order_ids": [str(order.pk)],
+                    "payment_id": str(locked.pk),
+                    "amount_paise": locked.amount_paise,
+                },
             )
             if order.status != OrderStatus.CANCELLED.value:
                 notify_after_commit(order, Kind.PAYMENT_RECEIVED)
