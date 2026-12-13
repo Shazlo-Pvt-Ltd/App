@@ -1,12 +1,17 @@
 """Writing OutboxEvent rows: the facts the vendor-admin service will be told.
 
 Always call these inside the transaction that changes the order, so the change and the fact
-about it are saved together or not at all. Nothing sends them yet (phase 6).
+about it are saved together or not at all. shazlo/orders/publisher.py sends them. Each payload
+must match its schema in contracts/events/ (test_outbox_events.py checks every one Core writes).
 """
 
+import uuid
+from datetime import datetime
 from typing import Any
 
 from shazlo.orders.models import Order, OutboxEvent
+
+CUSTOMER_DELETED_VERSION = 1  # a customer has no version; the event is the same every time
 
 
 def order_snapshot(order: Order, *, full: bool = False) -> dict[str, Any]:
@@ -54,12 +59,31 @@ def order_snapshot(order: Order, *, full: bool = False) -> dict[str, Any]:
 
 
 def outbox_add(
-    order: Order, event_type: str, *, full: bool = False, extra: dict[str, Any] | None = None
+    order: Order,
+    event_type: str,
+    *,
+    when: datetime,
+    full: bool = False,
+    extra: dict[str, Any] | None = None,
 ) -> OutboxEvent:
-    """`extra` adds fields that belong to this event only (a payment's amount, a refund's id)."""
+    """`when` is when the change happened (the envelope's and the payload's `occurred_at`).
+    `extra` adds fields that belong to this event only (a payment's amount, a refund's id)."""
     return OutboxEvent.objects.create(
         type=event_type,
         aggregate_id=order.pk,
         version=order.version,
-        payload={**order_snapshot(order, full=full), **(extra or {})},
+        payload={
+            **order_snapshot(order, full=full),
+            "occurred_at": when.isoformat(),
+            **(extra or {}),
+        },
+    )
+
+
+def customer_deleted_add(customer_id: uuid.UUID, *, when: datetime) -> OutboxEvent:
+    return OutboxEvent.objects.create(
+        type="customer.deleted",
+        aggregate_id=customer_id,
+        version=CUSTOMER_DELETED_VERSION,
+        payload={"customer_id": str(customer_id), "occurred_at": when.isoformat()},
     )

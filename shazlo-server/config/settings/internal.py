@@ -23,4 +23,8 @@ VENDOR_PUBLISHING_KEYS: dict[str, str] = env.dict("VENDOR_PUBLISHING_KEYS", defa
 VENDOR_PUBLISHING_MAX_SKEW_SECONDS = 60
 VENDOR_PUBLISHING_MAX_BODY_BYTES = 256 * 1024
 VENDOR_ADMIN_BASE_URL = env("VENDOR_ADMIN_BASE_URL", default="http://vendor:8001")
+# Send Core's events (the outbox) to the vendor-admin service. Off until that service receives
+# them: while off, events wait in the outbox and nothing is lost; switched on, the backlog goes out
+# in order. docs/05-api-design.md 8.3.
+OUTBOX_PUBLISHING_ENABLED = env.bool("OUTBOX_PUBLISHING_ENABLED", default=False)
 INTERNAL_CALL_TIMEOUT_SECONDS = env.float("INTERNAL_CALL_TIMEOUT_SECONDS", default=3.0)

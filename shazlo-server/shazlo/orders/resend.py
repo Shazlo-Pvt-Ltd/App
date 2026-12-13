@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Iterable
 
 from django.db import transaction
+from django.utils import timezone
 
 from shazlo.orders.models import Order
 from shazlo.orders.outbox import outbox_add
@@ -25,6 +26,7 @@ def orders_resend(order_ids: Iterable[uuid.UUID]) -> int:
     ids = sorted(set(order_ids))
     if not ids:
         return 0
+    now = timezone.now()
     with transaction.atomic():
         orders = (
             Order.objects.select_for_update()
@@ -36,6 +38,6 @@ def orders_resend(order_ids: Iterable[uuid.UUID]) -> int:
         for order in orders:
             order.version += 1
             order.save(update_fields=["version", "updated_at"])
-            outbox_add(order, "order.placed", full=True)
+            outbox_add(order, "order.placed", when=now, full=True)
             count += 1
         return count

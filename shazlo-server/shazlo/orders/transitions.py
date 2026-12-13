@@ -145,7 +145,12 @@ def order_move(
             actor_id=actor_id,
             reason=reason,
         )
-        outbox_add(order, "order.status_changed")
+        outbox_add(
+            order,
+            "order.status_changed",
+            when=when,
+            extra={"from_status": current.value, "to_status": to.value, "reason": reason},
+        )
         kind = _NOTIFY.get((current, to))
         if kind is not None:
             notify_after_commit(order, kind)

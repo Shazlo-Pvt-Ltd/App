@@ -100,4 +100,18 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 300.0,
         "options": {"expires": 300.0},
     },
+    # Sends Core's events to the vendor-admin service (does nothing while
+    # OUTBOX_PUBLISHING_ENABLED is off). shazlo/orders/publisher.py.
+    "publish-outbox": {
+        "task": "shazlo.orders.tasks.publish_outbox",
+        "schedule": 60.0,
+        "options": {"expires": 60.0},
+    },
+    # Blanks a deleted account's orders and writes customer.deleted: account deletion relies on it
+    # for that, since users cannot reach orders. shazlo/orders/erasure.py.
+    "erase-deleted-customers": {
+        "task": "shazlo.orders.tasks.erase_deleted_customers",
+        "schedule": 300.0,
+        "options": {"expires": 300.0},
+    },
 }

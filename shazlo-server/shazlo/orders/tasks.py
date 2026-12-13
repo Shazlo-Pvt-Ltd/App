@@ -12,7 +12,7 @@ from django.core.cache import cache
 
 from shazlo.integrations.fcm import FcmUnavailable
 from shazlo.integrations.razorpay import RazorpayUnavailable
-from shazlo.orders import attempts, notifications, online, timers
+from shazlo.orders import attempts, erasure, notifications, online, publisher, timers
 from shazlo.orders.notifications import Kind
 
 logger = logging.getLogger(__name__)
@@ -80,6 +80,23 @@ def expire_checkout_attempts() -> None:
     blanked = attempts.checkout_attempts_anonymise()
     if blanked:
         logger.info("blanked the address and note in %d checkout attempts", blanked)
+
+
+# A round claims for 45 seconds and then finishes the batch it holds (at most 20 calls at the
+# internal call timeout), well inside the limit. Runs that overlap are harmless: each event is
+# claimed by one of them.
+@shared_task(time_limit=180)
+def publish_outbox() -> None:
+    delivered = publisher.publish_due()
+    if delivered:
+        logger.info("sent %d outbox events to the vendor-admin service", delivered)
+
+
+@shared_task(time_limit=120)
+def erase_deleted_customers() -> None:
+    erased = erasure.deleted_customers_erase()
+    if erased:
+        logger.info("erased the orders of %d deleted customers", erased)
 
 
 @shared_task(

@@ -412,6 +412,6 @@ def _create_order(
         locks,
         expires_at=_reservation_expiry(request.method, placed_at),
     )
-    outbox_add(order, "order.placed", full=True)
+    outbox_add(order, "order.placed", when=placed_at, full=True)
     notify_after_commit(order, Kind.PLACED)
     return order

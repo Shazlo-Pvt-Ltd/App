@@ -196,3 +196,19 @@ def test_production_refuses_to_start_accepting_query_text(
 
 def test_development_and_tests_accept_query_text() -> None:
     assert settings.GRAPHQL_PERSISTED_QUERIES_ONLY is False
+
+
+def test_events_are_not_sent_to_vendor_admin_unless_switched_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Until a receiver exists, sending would only fail every event after 15 hours of retries."""
+    monkeypatch.delenv("OUTBOX_PUBLISHING_ENABLED", raising=False)
+    assert import_production(monkeypatch).OUTBOX_PUBLISHING_ENABLED is False  # type: ignore[attr-defined]
+    assert (
+        import_production(monkeypatch, OUTBOX_PUBLISHING_ENABLED="true").OUTBOX_PUBLISHING_ENABLED
+        is True
+    )  # type: ignore[attr-defined]
+
+
+def test_tests_do_not_send_events_unless_a_test_switches_it_on() -> None:
+    assert settings.OUTBOX_PUBLISHING_ENABLED is False
