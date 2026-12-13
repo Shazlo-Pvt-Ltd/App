@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { isOnboardingDone } from '../../application/onboarding';
 import { useAddToBag } from '../../features/cart';
 import { DeckScreen } from '../../features/feed';
+import { ProductDetailsBody } from '../../features/products';
 
 /**
  * Discover. On a device that has not seen onboarding yet, it opens Welcome instead. Only when
@@ -22,7 +23,7 @@ export default function DiscoverRoute() {
     <DeckScreen
       onProfile={() => router.push('/profile')}
       onJoin={() => router.push('/sign-up')}
-      onDetails={(id) => router.push({ pathname: '/product/[id]', params: { id } })}
+      renderDetails={(id) => <ProductDetailsBody productId={id} />}
       onAddToBag={addToBag}
     />
   ) : null;

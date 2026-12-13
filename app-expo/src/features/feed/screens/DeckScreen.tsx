@@ -1,6 +1,6 @@
 import { useApolloClient } from '@apollo/client/react';
 import { Image } from 'expo-image';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -25,7 +25,8 @@ import { useDeck } from '../hooks/useDeck';
 export interface DeckScreenProps {
   onProfile: () => void;
   onJoin: () => void;
-  onDetails: (productId: string) => void;
+  /** The sections on the back of a flipped card (the products feature's, given by the route). */
+  renderDetails: (productId: string) => ReactNode;
   /** Adds one of a size to the bag; rejects with an AppError. */
   onAddToBag: (variantId: string) => Promise<void>;
 }
@@ -58,7 +59,7 @@ function addFailureKey(error: unknown): string {
  * DiscoverOfflineEmpty and SeenAll). Right likes, left passes, up adds the size picked on the card
  * to the bag. A guest's up-swipe opens the join screen and the card stays.
  */
-export function DeckScreen({ onProfile, onJoin, onDetails, onAddToBag }: DeckScreenProps) {
+export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: DeckScreenProps) {
   const { t } = useTranslation();
   const session = useSessionState();
   const client = useApolloClient();
@@ -169,7 +170,7 @@ export function DeckScreen({ onProfile, onJoin, onDetails, onAddToBag }: DeckScr
           }
           onSwipe={onSwipe}
           canUpSwipe={canUpSwipe}
-          onDetails={onDetails}
+          renderDetails={renderDetails}
         />
       );
     }

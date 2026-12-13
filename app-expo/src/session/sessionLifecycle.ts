@@ -212,4 +212,3 @@ export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<
     abandonUpgrade: () => void dispatch({ type: 'upgrade_abandoned' }),
   };
 }
-      

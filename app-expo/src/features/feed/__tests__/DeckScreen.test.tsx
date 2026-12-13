@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { Linking, Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { createGestureController } from 'react-native-gesture-handler/jest-utils';
 
 import { AppError } from '../../../infrastructure/graphql/errors';
 import { initI18n } from '../../../lib/i18n';
@@ -57,7 +58,7 @@ const cardOf = (p: CardProduct, position = 0): DeckCard<CardProduct> => ({ produ
 const handlers = {
   onProfile: jest.fn(),
   onJoin: jest.fn(),
-  onDetails: jest.fn(),
+  renderDetails: jest.fn((id: string) => <Text>Sections of {id}</Text>),
   onAddToBag: jest.fn(() => Promise.resolve()),
 };
 
@@ -72,6 +73,18 @@ const topCard = () => screen.getByTestId('deck-top-card');
 const act$ = (name: string) =>
   act(async () => {
     fireEvent(topCard(), 'accessibilityAction', { nativeEvent: { actionName: name } });
+    await Promise.resolve();
+  });
+
+/** A finger dragging the top card sideways and letting go. */
+const drag = (translationX: number) =>
+  act(async () => {
+    const pan = createGestureController('deck-pan');
+    const at = { translationX, translationY: 0, velocityX: 0, velocityY: 0 };
+    pan.begin();
+    pan.activate();
+    pan.update(at);
+    pan.end(at);
     await Promise.resolve();
   });
 
@@ -106,6 +119,14 @@ describe('Discover deck', () => {
     await act$('like');
     await act$('pass');
     expect(mockDeck.swipe.mock.calls).toEqual([['LIKE'], ['DISLIKE']]);
+  });
+
+  it('likes when a finger drags the card far enough right', async () => {
+    mockDeck.cards = [cardOf(product('a'))];
+    mockDeck.status = 'ready';
+    await open();
+    await drag(600);
+    expect(mockDeck.swipe).toHaveBeenCalledWith('LIKE');
   });
 
   it('says why when the queue refuses a swipe', async () => {
@@ -192,12 +213,37 @@ describe('Discover deck', () => {
     expect(mockDeck.swipe).toHaveBeenCalledWith('CART');
   });
 
-  it('opens the details of the top card', async () => {
-    mockDeck.cards = [cardOf(product('a'))];
+  it('turns the top card over to its details, pauses swiping, and turns it back', async () => {
+    mockDeck.cards = [cardOf(product('a')), cardOf(product('b'), 1)];
     mockDeck.status = 'ready';
     await open();
     await fireEvent.press(screen.getAllByLabelText('Flip card for details').at(-1)!);
-    expect(handlers.onDetails).toHaveBeenCalledWith('a');
+    expect(screen.getByText('Sections of a')).toBeTruthy();
+    expect(handlers.renderDetails).toHaveBeenCalledWith('a');
+    expect(screen.getByRole('header', { name: 'Kurta a' })).toBeTruthy();
+    await act$('like');
+    await drag(600);
+    expect(mockDeck.swipe).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Flip back to photo' }));
+    expect(screen.queryByText('Sections of a')).toBeNull();
+    await act$('like');
+    expect(mockDeck.swipe).toHaveBeenCalledWith('LIKE');
+  });
+
+  it('shows the price of the size picked on the back as on the front', async () => {
+    const sized = product('a', {
+      variants: [
+        { id: 'a-s', size: 'S', pricePaise: 149_900, mrpPaise: 199_900, inStock: true },
+        { id: 'a-m', size: 'M', pricePaise: 179_900, mrpPaise: 199_900, inStock: true },
+      ],
+    });
+    mockDeck.cards = [cardOf(sized)];
+    mockDeck.status = 'ready';
+    await open();
+    await fireEvent.press(screen.getAllByLabelText('Select M')[0]!);
+    await fireEvent.press(screen.getAllByLabelText('Flip card for details').at(-1)!);
+    expect(screen.getByText('₹1,799')).toBeTruthy();
+    expect(screen.getByText('10% off')).toBeTruthy();
   });
 
   it('shows the offline notice while cards remain', async () => {

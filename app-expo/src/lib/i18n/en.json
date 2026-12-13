@@ -258,7 +258,20 @@
     "swipeHint": "Swipe right to like, left to pass, up to add to bag",
     "like": "Like",
     "pass": "Pass",
-    "addToBag": "Add to bag"
+    "addToBag": "Add to bag",
+    "flipBack": "Flip back to photo"
+  },
+  "products": {
+    "loading": "Loading the details",
+    "loadFailed": "Could not load the details.",
+    "tryAgain": "Try again",
+    "gone": "This piece is no longer available.",
+    "description": "Description",
+    "material": "Material",
+    "returns": "Return and delivery",
+    "returnWindow_one": "Easy {{count}}-day return policy.",
+    "returnWindow_other": "Easy {{count}}-day return policy.",
+    "notReturnable": "This piece cannot be returned."
   },
   "deck": {
     "waiting": "Waiting for new pieces",

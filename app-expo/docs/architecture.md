@@ -42,7 +42,7 @@ Principles:
 | Product feed | Swipe deck on `feed`; no filters in the MVP |
 | Swipe actions | Right = LIKE, left = DISLIKE, up = add to cart (customers; guests see the join sheet). **Down (SAVE) is disabled in the MVP** because closets are deferred |
 | Liked products | Liked tab (needs B2) |
-| Product details | Images, variants (size), price, returnable flag, add to cart, link-out for non-buyable items |
+| Product details | Images, variants (size), price, returnable flag, add to cart, link-out for non-buyable items. (Amended 2026-12-13: on Discover the details are the back of the card, turned over in place as in the design screen "Product": description, material, returns. The design's Reviews wait for Core to have reviews) |
 | Cart | View, change quantity, remove |
 | Addresses | Add, edit, delete, default, pincode serviceability (needed for checkout) |
 | Checkout | COD and UPI on delivery, through B21's two-step attempt |
