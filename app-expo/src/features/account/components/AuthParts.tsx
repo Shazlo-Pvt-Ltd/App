@@ -45,6 +45,20 @@ export function TitleHeader({ title, backLabel, onBack }: { title: string; backL
   );
 }
 
+/** Pages opened from Profile (About us, Help and support): a 44dp back arrow and a 22/700 title. */
+export function PageHeader({ title, backLabel, onBack }: { title: string; backLabel: string; onBack: () => void }) {
+  return (
+    <View style={styles.pageRow}>
+      <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={styles.pageBack}>
+        <Ionicons name="chevron-back" size={BACK_ICON_DP} color={colors.textPrimary} />
+      </Pressable>
+      <Text variant="pageTitle" accessibilityRole="header" numberOfLines={1} style={styles.title}>
+        {title}
+      </Text>
+    </View>
+  );
+}
+
 /** A centred label between two hairlines: "or with email", "or". */
 export function Divider({ label, variant = 'fine' }: { label: string; variant?: TypographyVariant }) {
   return (
@@ -79,6 +93,16 @@ const styles = StyleSheet.create({
   logoSpacer: { width: 36 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 12 },
   title: { flex: 1 },
+  pageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 60,
+    paddingTop: 8,
+    paddingRight: 12,
+    paddingLeft: 4,
+  },
+  pageBack: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   line: { flex: 1, height: 1, backgroundColor: colors.border },
   inlineLink: { textDecorationLine: 'underline' },

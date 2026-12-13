@@ -97,7 +97,8 @@ outside input:
 - the Play signing check (needs the upload keystore imported into EAS and the live versionCode).
 
 Running the device spikes, once a development build is on the phone and it can reach a Core
-started with `FIREBASE_PROJECT_ID=shazlo-dev` (over `adb reverse tcp:8000 tcp:8000`): open
+started with `FIREBASE_PROJECT_ID=shazlo-dev` and listening on all networks (`--host 0.0.0.0 --port 8010`;
+the development build finds it at the laptop address it loaded its code from, see `SHAZLO_API_URL`): open
 `shazlo://diagnostics`, press **Run** on each row and note the result.
 
 - Run spike 4 first: it decides storage Tier A or B (architecture section 7). Its snapshot check
@@ -117,7 +118,8 @@ started with `FIREBASE_PROJECT_ID=shazlo-dev` (over `adb reverse tcp:8000 tcp:80
 | Variable                                            | Used for                                                                                                                                |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_VARIANT`                                       | `development`, `preview` or `production` (set by each `eas.json` profile)                                                               |
-| `SHAZLO_API_URL`                                    | Core's origin; required for `preview`, defaults otherwise                                                                               |
+| `SHAZLO_API_URL`                                    | Core's origin; required for `preview`. Unset in `development`: Metro's laptop address with `SHAZLO_CORE_PORT` (default 8010)            |
+| `SHAZLO_CORE_PORT`                                  | Core's port on the laptop for `development` when `SHAZLO_API_URL` is unset (default 8010)                                               |
 | `SENTRY_DSN`                                        | turns crash reporting on                                                                                                                |
 | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | source-map upload; without the token, uploads are skipped                                                                               |
 | `GOOGLE_SERVICES_JSON`                              | path to the Firebase config (an EAS file variable); locally it defaults to `firebase/google-services.<variant>.json`, which git ignores |

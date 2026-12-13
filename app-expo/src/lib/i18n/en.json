@@ -133,6 +133,27 @@
     "profile": "Profile",
     "deckComing": "The swipe deck is built in P2 (swipe engine and feed)."
   },
+  "about": {
+    "title": "About us",
+    "lead": "Finding clothes you love shouldn't mean scrolling through endless lists. So we made shopping feel like discovering. Swipe, and Shazlo learns your style.",
+    "body": "Shop pieces from new labels and local stores, save them in closets, share them with friends, and buy it all from one bag. We help small brands get seen by the people who'll love them.",
+    "madeInTitle": "Made in Ahmedabad",
+    "madeInBody": "Started in 2025 by Pranav, Nabyendu and Darsh. Incubated at Ahmedabad University Venture Studio.",
+    "instagram": "Instagram",
+    "website": "Website",
+    "contact": "Contact us",
+    "company": "Shazlo Private Limited"
+  },
+  "help": {
+    "title": "Help and support",
+    "commonQuestions": "COMMON QUESTIONS",
+    "whereIsMyOrder": "Where is my order?",
+    "howToReturn": "How do I return something?",
+    "howClosetsWork": "How do closets work?",
+    "stillNeedHelp": "Still need help?",
+    "replyWithinADay": "Write to us and we will reply within a day.",
+    "emailUs": "Email us"
+  },
   "joinGate": {
     "join": "JOIN NOW",
     "haveAccount": "I have an account",

@@ -20,6 +20,18 @@ export const typography = {
   headline: { fontFamily: fontFamily.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
   /** Header titles and the profile name: "Create your account". */
   title: { fontFamily: fontFamily.semibold, fontSize: 24, lineHeight: 29, letterSpacing: -0.3 },
+  /** Titles of pages opened from Profile: "About us", "Help and support". */
+  pageTitle: { fontFamily: fontFamily.bold, fontSize: 22, lineHeight: 27, letterSpacing: -0.4 },
+  /** Card titles: "Still need help?". */
+  cardTitle: { fontFamily: fontFamily.bold, fontSize: 18, lineHeight: 22 },
+  /** Section headings inside a page: "Made in Ahmedabad". */
+  subheading: { fontFamily: fontFamily.semibold, fontSize: 16, lineHeight: 20 },
+  /** The opening paragraph of About us. */
+  lead: { fontFamily: fontFamily.regular, fontSize: 16, lineHeight: 24.8 },
+  /** Longer paragraphs. */
+  paragraph: { fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 23.25 },
+  /** Small capitalised section labels: "COMMON QUESTIONS". */
+  sectionLabel: { fontFamily: fontFamily.semibold, fontSize: 13, lineHeight: 16, letterSpacing: 0.3 },
   /** Gate titles: "Closets live in your account". */
   gateTitle: { fontFamily: fontFamily.extrabold, fontSize: 26, lineHeight: 31, letterSpacing: -0.5 },
   /** Row labels and larger body text. */

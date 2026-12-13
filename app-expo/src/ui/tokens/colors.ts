@@ -15,6 +15,8 @@ export const colors = {
   /** The solid gold of the welcome screen's Start swiping. */
   goldSolid: '#F6C752',
   background: '#FFFFFF',
+  /** The Still need help? card. */
+  surfaceSoft: '#F5F5F7',
   /** Icon circles and soft fills. */
   surface: '#F2F2F4',
   /** Dividers and card borders. */
