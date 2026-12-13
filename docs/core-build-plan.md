@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft v1.0, approved plan |
-| Date | 2026-10-20, authentication sections updated 2026-10-25 for Firebase (ADR 0009) |
+| Date | 2026-10-20, authentication sections updated 2026-10-25 for Firebase (ADR 0009), progress and "Still to build" updated 2026-12-10 |
 | Window | About one month: Oct 21 to Nov 20, then app migration and cutover |
 | Companion documents | `architecture.md`, `04-database-design.md`, `04b-database-notes.md`, `05-api-design.md` |
 
@@ -39,13 +39,41 @@ The architecture is settled (`docs/architecture.md`): **Core (Django, `shazlo-se
 | Phase | Status | Notes |
 | --- | --- | --- |
 | 0. Foundation | **Done locally, 2026-10-22** | 0.1 pgvector compose (by hand), 0.2 vendors and Pinecone removed, 0.3 CI workflow (runs on GitHub once pushed), 0.4 import-linter plus mypy in pre-commit, 0.5 test foundation, 0.6 settings hardening. 10 tests, ruff, mypy, import-linter and the schema-drift check all green locally. Remaining gate: CI green on a pull request after the first push |
-| 1. Identity and auth | **Built locally, 2026-10-25 (on Firebase, ADR 0009)** | Firebase ID token verifier with a cached key set, Redis revocation marker and identity cache, `startSession`, `completeSignUp`, `accountDelete`, devices, addresses, rate limits. About 400 tests, ruff, mypy, import-linter and the schema-drift check green. Open: Firebase console setup, Android end-to-end test with a test phone number, Identity Platform before launch |
+| 1. Identity and auth | **Done, on main (#63), 2026-10-28 (on Firebase, ADR 0009)** | Firebase ID token verifier with a cached key set, Redis revocation marker and identity cache, `startSession`, `completeSignUp`, `accountDelete`, devices, addresses, rate limits. About 400 tests, ruff, mypy, import-linter and the schema-drift check green. Open: Firebase console setup, Android end-to-end test with a test phone number, Identity Platform before launch |
 | 2. Catalog and embeddings | **Done, on main (#64)** (2.2 skipped) | 2.1, 2.3, 2.4 done: models, filtered selectors, `product` query, public preview, inbox events, embedding job. 2.2 (legacy item import) skipped for now |
 | 3. Feed | **Done, on main (#64)** | 3.1 to 3.4 done: pure taste and mix, swipe events and clusters, feed query on pgvector, benchmark with a recorded baseline (`docs/feed-baseline.md`) |
 | 4. Closets, cart | **Done, on main (#66)** | Closets, invites, public preview, cart under a row lock, `closetAddToCart`, a demo seed command and Postman requests |
-| 5. Commerce | **Built, in review (draft PR #67)** | Stock and reservations, `orderPlace` in one transaction with idempotency, cancel, returns, timers, cash and UPI payments, refunds, Razorpay behind a switch (not run against a real account), push notifications (not run against a real Firebase project). See `docs/phase-5-report.md` for the numbers, the assumptions and what is unverified |
+| 5. Commerce | **Done, on main (#67), 2026-11-11** | Stock and reservations, `orderPlace` in one transaction with idempotency, cancel, returns, timers, cash and UPI payments, refunds, Razorpay behind a switch (not run against a real account), push notifications (not run against a real Firebase project). See `docs/phase-5-report.md` for the numbers, the assumptions and what is unverified. Real embeddings followed in #68 and #78 (2026-11-12): the client matches the live CLIP service, with a sweep and a start-up guard |
+| 6. Service contract | **Checkpoints 0 to 3 on main (#76), 2026-11-19; 4 and 5 open** | Signed internal API, inbound events, commands, idempotency keys, and the Caddy rule that answers 404 for `/internal/*`. The inbound publishing contract was later replaced by the vendor portal's (ADR 0010, #104). Open: checkpoint 4 (outbox publisher, vendor-admin client, `customer.deleted`) and 5 (stub end-to-end test, report); see `docs/phase-6-plan.md` |
+| App MVP items (B-codes) | **Done, on main, 2026-12-10** | The items the app's final designs need (codes from the app's backend dependency register, section 18 of `app-expo/docs/architecture.md` on the `app/architecture-freeze` branch, not yet on `main`): B26 and part of B1 (#102); B4, B3, B2, B28 (#103); the portal's publishing contract (#104); B25, B11, B24 (#105); B27 (#106); B29, B30 (#107); B21 (#108); B7a, B22 and an admin login limit (#109); checkout attempts' data retention (#112); B8 persisted queries (#116, ADR 0011). Each PR description lists its checks, deliberate breaks and deploy notes |
 
-Deviations from the plan: MinIO was dropped from the local compose (its community image is no longer published); `.pre-commit-config.yaml` moved to the monorepo root with hooks scoped to `shazlo-server/`; the `/internal/*` Caddy rule moves to Phase 6 with the internal API.
+Deviations from the plan: MinIO was dropped from the local compose (its community image is no longer published); `.pre-commit-config.yaml` moved to the monorepo root with hooks scoped to `shazlo-server/`; the `/internal/*` Caddy rule moved to Phase 6 with the internal API.
+
+## Still to build (as of 2026-12-10)
+
+**Blocks the app**
+- **M0, finish Phase 6:** the outbox publisher (orders already write `OutboxEvent` rows, but nothing sends them), a vendor-admin client, sending `customer.deleted` (its schema is in `contracts/events/`), blanking the orders' copy of the address when an account is deleted, the stub end-to-end test and the phase report.
+- **B23, ratings and reviews:** a new `reviews` app, admin moderation, the `ProductRating` read model, and review photos uploaded to R2. The designs have no screen for writing a review yet.
+- **R2 client:** `shazlo/integrations/r2.py` is a stub. B23's photo uploads need it first, then the nightly database backups (open question Q36). The bucket and its keys are created by the project owner in Cloudflare.
+- **The rest of B1:** `publicConfig.paymentMethods` and `onlinePaymentsEnabled`. #102 said they would come with B21; they did not.
+
+**Later or conditional**
+- **B7b, enforce App Check:** only once the monitor (`app_check.requests`) shows at least 99% valid tokens over 7 days. Needs task 1.7's App Check setup and the app sending the header first.
+- **B9:** let a guest with an old sign-in delete their account, only if the app's sign-in phase shows it is needed.
+- **Feed:** embed a real catalog end to end against the live CLIP service; tune the action weights and learning rate on recorded swipes; cache the catalog's average embedding (each swipe scans the catalog today, `docs/feed-baseline.md`); the Redis feed queues and trending in `feed/store.py` and `feed/tasks.py` (stubs) when the catalog grows.
+- **Legacy data:** task 2.2 (legacy item import) and the read-only discovery report (see "Data migration plan").
+- **Phase 7:** load test (`loadtest/auth_load.py` sends query text, which production now refuses), staging deploy, backup and restore rehearsal, runbooks, and one agreed deploy order (`docs/architecture.md` says `up -d` then `migrate`; `shazlo-server/README.md` says `migrate` then `up -d`).
+
+**Smaller follow-ups found in review**
+- `FeedInput`'s `fabric`, `categories` and `vendorIds` lists have no size cap.
+- A `/graphql` body that is a JSON scalar or deeply nested gives a 500 instead of a clean refusal.
+- `feedFilterOptions` is not cached.
+- `checkoutAttempt` and `checkoutAttemptByKey` have no rate limit.
+- A `checkoutConfirm` already running when the account is deleted can still place orders.
+- The address label (B27) is not copied into orders; product decision pending.
+- `PUBLIC_WEB_BASE_URL` is missing from `.env.example`.
+
+**Outside Core:** the app side of B8 (sending operation ids, copying each release's manifest into Core before publishing). The Expo app on `main` (#117) still sends query text, so staging and production refuse it with `persisted_query_required` until this is done; local development accepts text. Also the website's `/p/` and `/c/` pages and `assetlinks.json` (B30), the vendor portal sending `vendor.commission_changed`, brand profiles and size charts (until then no vendor product can be bought), and task 1.7 (Firebase console).
 
 ## Task plan (Core, in order)
 
