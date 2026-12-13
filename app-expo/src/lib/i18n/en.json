@@ -94,6 +94,29 @@
     "interrupted": "Your sign-up was interrupted. Start again to get a new email.",
     "startAgain": "Start again"
   },
+  "welcome": {
+    "logo": "Shazlo",
+    "tagline": "Swipe to style",
+    "start": "Start swiping",
+    "haveAccount": "I have an account"
+  },
+  "howItWorks": {
+    "title": "How it works",
+    "skip": "Skip",
+    "start": "Start swiping",
+    "tips": {
+      "like": { "title": "Swipe right to like", "body": "We learn your taste from every swipe." },
+      "pass": { "title": "Swipe left to pass", "body": "You will see fewer pieces like it." },
+      "bag": { "title": "Swipe up to add to bag", "body": "It goes straight to My Bag. Pick the size there." },
+      "save": { "title": "Swipe down to save", "body": "Keep it in a closet to decide later." },
+      "tap": { "title": "Tap left or right", "body": "See the previous or next photo." },
+      "pinch": { "title": "Pinch with two fingers", "body": "Zoom in on the fabric and details." },
+      "info": {
+        "title": "Tap the i",
+        "body": "Flip the card for description, material, returns and delivery, and reviews."
+      }
+    }
+  },
   "joinGate": {
     "join": "JOIN NOW",
     "haveAccount": "I have an account",

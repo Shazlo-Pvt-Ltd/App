@@ -8,6 +8,8 @@ export const colors = {
   accent: '#C6A664',
   accentSoft: '#F5E3B3',
   background: '#FFFFFF',
+  /** The dark welcome screen. */
+  backgroundInverse: '#000000',
   surface: '#F7F5F0',
   border: '#E0E0E0',
   textPrimary: '#1E1E2E',

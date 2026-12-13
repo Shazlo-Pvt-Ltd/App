@@ -3,6 +3,8 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 
+import { openPrefs, PREF_KEYS } from '../infrastructure/storage/prefs';
+
 const APP_DIR = join(__dirname, '..', 'app');
 
 function routeFiles(dir: string): string[] {
@@ -20,6 +22,8 @@ describe('route tree', () => {
   // Loading them here keeps that cost out of the per-test limit, which then measures rendering.
   beforeAll(() => {
     for (const file of routeFiles(APP_DIR)) jest.requireActual(file);
+    // A device that has seen onboarding, so `/` is Discover (first launch: onboarding.test.tsx).
+    openPrefs().setBoolean(PREF_KEYS.onboardingDone, true);
   }, 300_000);
 
   it.each([
@@ -29,7 +33,8 @@ describe('route tree', () => {
     // screens behind it are covered for a customer in application/__tests__/RequireAccount.test.tsx.
     ['/cart', 'Your bag lives in your account'],
     ['/profile', 'Profile'],
-    ['/welcome', 'Welcome to Shazlo'],
+    ['/welcome', 'Shazlo'],
+    ['/how-it-works', 'How it works'],
     ['/sign-in', 'Sign in to Shazlo'],
     ['/sign-up', 'Create your account'],
     ['/verify-email', 'Check your inbox!'],
