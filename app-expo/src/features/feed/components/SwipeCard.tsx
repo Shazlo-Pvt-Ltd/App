@@ -5,8 +5,16 @@ import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
 
 import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
-import { colors, fontFamily, Gradient } from '../../../ui';
-import { brandLine, photoUrls, priceLine, sizeOptions, type CardProduct } from '../domain/cardDetails';
+import {
+  brandLine,
+  colors,
+  fontFamily,
+  Gradient,
+  photoUrls,
+  priceLine,
+  sizeOptions,
+  type CardProduct,
+} from '../../../ui';
 
 export interface SwipeCardProps {
   product: CardProduct;

@@ -6,7 +6,7 @@ import { createGestureController } from 'react-native-gesture-handler/jest-utils
 import { AppError } from '../../../infrastructure/graphql/errors';
 import { initI18n } from '../../../lib/i18n';
 import type { DeckCard, DeckStatus } from '../domain/deck';
-import type { CardProduct } from '../domain/cardDetails';
+import type { CardProduct } from '../../../ui';
 import { DeckScreen } from '../screens/DeckScreen';
 
 const mockDeck = {

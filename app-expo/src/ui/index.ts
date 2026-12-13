@@ -7,4 +7,14 @@ export { TextField, type TextFieldProps } from './primitives/TextField';
 export { JoinGate, type JoinGateProps } from './patterns/JoinGate';
 export { PendingScreen, type PendingScreenProps } from './patterns/PendingScreen';
 export { Price, type PriceProps } from './patterns/Price';
+export {
+  brandLine,
+  photoUrls,
+  priceLine,
+  sizeOptions,
+  type CardProduct,
+  type CardVariant,
+  type PriceLine,
+  type SizeOption,
+} from './patterns/productDisplay';
 export * from './tokens';

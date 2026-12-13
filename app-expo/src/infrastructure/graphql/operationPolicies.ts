@@ -49,6 +49,9 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   // feedRestart moves the restart point to the latest swipe (shazlo/feed/services.py); a repeat
   // with no swipe in between changes nothing.
   FeedRestart: SAFE_MUTATION,
+  // likeRemove records an unlike only when the latest action is a like (shazlo/feed/services.py),
+  // so a repeat changes nothing.
+  LikeRemove: SAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */

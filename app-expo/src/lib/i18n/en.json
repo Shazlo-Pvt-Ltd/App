@@ -261,6 +261,22 @@
     "addToBag": "Add to bag",
     "flipBack": "Flip back to photo"
   },
+  "liked": {
+    "title": "Liked Stuff",
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} items",
+    "countMore_one": "{{count}}+ items",
+    "countMore_other": "{{count}}+ items",
+    "remove": "Remove {{title}} from liked",
+    "removeFailed": "Could not remove it. Try again.",
+    "sizes": "Sizes",
+    "loadFailed": "Could not load your liked pieces.",
+    "offline": "You are offline. Your liked pieces show when you are back online.",
+    "tryAgain": "Try again",
+    "emptyTitle": "Nothing liked yet!",
+    "emptyBody": "Swipe right on anything you love and it will wait for you here.",
+    "startSwiping": "Start swiping"
+  },
   "products": {
     "loading": "Loading the details",
     "loadFailed": "Could not load the details.",

@@ -271,7 +271,7 @@ Clean-code rules:
 **Type policies**
 - `Cart: { keyFields: [] }`: one cart per user (OneToOne), and the cache is cleared on identity change.
 - `orders`: `keyArgs: false`, merge appends by `cursor` and de-duplicates by reference; a refresh replaces page 1.
-- `likedProducts` (B2): the same cursor merge.
+- `likedProducts` (B2): the same cursor merge, de-duplicated by each like's `cursor`, because a `LikedProduct` has no id. (Amended 2026-12-13.) A refetch overwrites the list (Apollo's `refetchWritePolicy`), so a like removed elsewhere leaves it.
 - The feed is not cached as a list. The feed engine owns the deck and de-duplicates by product id.
 
 **One Apollo client per identity.**

@@ -4,8 +4,7 @@ import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
 
 import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
-import { colors, fontFamily } from '../../../ui';
-import { brandLine, priceLine, type CardProduct } from '../domain/cardDetails';
+import { brandLine, colors, fontFamily, priceLine, type CardProduct } from '../../../ui';
 
 export interface CardBackProps {
   product: CardProduct;

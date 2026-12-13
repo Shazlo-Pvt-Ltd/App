@@ -11,9 +11,9 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { useTranslation } from '../../../lib/i18n';
+import type { CardProduct } from '../../../ui';
 import type { DeckCard } from '../domain/deck';
 import { classifySwipe } from '../domain/classifySwipe';
-import type { CardProduct } from '../domain/cardDetails';
 import type { SwipeAction } from '../swipe-events/domain/queue';
 import { CardBack } from './CardBack';
 import { SwipeCard } from './SwipeCard';

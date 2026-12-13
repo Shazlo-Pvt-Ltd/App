@@ -37,6 +37,9 @@ export const colors = {
   textSecondary: '#4A4A50',
   textTertiary: '#6B6B72',
   placeholder: '#8A8A90',
+  /** A sold-out size in a list: its text and its chip's border. */
+  textDisabled: '#AEAEB2',
+  sizeSoldOutBorder: '#E5E5EA',
   /** "% off" on a light background (the flipped card). */
   discountText: '#B7791F',
   textOnBrand: '#FFFFFF',

@@ -1,5 +1,6 @@
 import { classifySwipe, FLICK_VELOCITY_DP_S } from '../domain/classifySwipe';
-import { brandLine, photoUrls, priceLine, sizeOptions, upSwipeFor, type CardProduct } from '../domain/cardDetails';
+import { brandLine, photoUrls, priceLine, sizeOptions, type CardProduct } from '../../../ui';
+import { upSwipeFor } from '../domain/cardDetails';
 
 const CARD = { width: 360, height: 600 };
 const release = (dx: number, dy: number, vx = 0, vy = 0) => ({
