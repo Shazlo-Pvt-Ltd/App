@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 
 /**
  * The gradient module is native: a development build made before it was added does not have it.
@@ -18,15 +18,28 @@ export interface GradientProps {
   start?: { x: number; y: number };
   end?: { x: number; y: number };
   style?: StyleProp<ViewStyle>;
+  /** `box-none` lets touches through to what is under the gradient, but not past its children. */
+  pointerEvents?: ViewProps['pointerEvents'];
   children?: ReactNode;
 }
 
-export function Gradient({ colors, locations, start, end, style, children }: GradientProps) {
+export function Gradient({ colors, locations, start, end, style, pointerEvents, children }: GradientProps) {
   if (!NATIVE_GRADIENT_AVAILABLE) {
-    return <View style={[{ backgroundColor: colors[0] }, style]}>{children}</View>;
+    return (
+      <View style={[{ backgroundColor: colors[0] }, style]} pointerEvents={pointerEvents}>
+        {children}
+      </View>
+    );
   }
   return (
-    <LinearGradient colors={colors} locations={locations} start={start} end={end} style={style}>
+    <LinearGradient
+      colors={colors}
+      locations={locations}
+      start={start}
+      end={end}
+      style={style}
+      pointerEvents={pointerEvents}
+    >
       {children}
     </LinearGradient>
   );

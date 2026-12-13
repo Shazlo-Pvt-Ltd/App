@@ -13,7 +13,7 @@ export interface SwipeQueue {
   isReady(): boolean;
   /** `unavailable`: there is no open queue, so the swipe cannot be kept. */
   record(event: SwipeEvent): 'queued' | 'full' | 'unavailable';
-  /** Products this identity has swiped, sent or not (the slate filter). */
+  /** Products with a swipe Core has not answered yet (the slate filter). */
   swipedProductIds(): ReadonlySet<string>;
   capacity(): Capacity;
 }

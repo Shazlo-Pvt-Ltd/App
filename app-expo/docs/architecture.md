@@ -529,6 +529,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 2. On fly-off, `scheduleOnRN(commit)` makes one React update.
 3. The event is created: `clientEventId` (UUID, created once), product, action, `slateId`, position and dwell, each clamped to Core's bounds.
 4. It is inserted into `swipe_events` in one synchronous SQLite transaction before the next card becomes active.
+5. An up-swipe that adds to the bag is held: the card leaves at once and `cartAdd` runs behind it. Its event is created with the position and dwell from when the card left, and inserted only once `cartAdd` succeeds. A refused add puts the card back on top with the reason; a dropped deck or another identity discards it. (Amended 2026-12-13: the card used to wait in place for Core's answer, a visible pause on every add.)
 
 **Event states** (column `state`, indexed). Every state is a row in `swipe_events`, so outcomes stay distinguishable:
 
@@ -604,7 +605,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 
 **Feed independence**
 - The feed fetch never waits for the flush, but a flush is triggered (not awaited) before each fetch.
-- `slateFilter` removes products with an open or final row in `swipe_events`, products already in the deck, and products seen this session.
+- `slateFilter` removes products with an open row in `swipe_events`, products already in the deck, and products seen this session. (Amended 2026-12-13: final rows are no longer filtered. Core already leaves out every swipe it has recorded, and after `feedRestart` it shows them again on purpose, which a 24-hour local filter would undo.)
 - If fewer than 4 cards remain, fetch again, at most 2 extra calls.
 - An empty slate shows the "seen everything" state.
 

@@ -1,29 +1,196 @@
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useApolloClient } from '@apollo/client/react';
+import { Image } from 'expo-image';
+import { useEffect, useRef, useState } from 'react';
+import { Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import type { AppError } from '../../../infrastructure/graphql/errors';
+import { logger } from '../../../infrastructure/monitoring/logger';
 import { useTranslation } from '../../../lib/i18n';
 import { useSessionState } from '../../../session/SessionProvider';
 import { colors, Gradient, Text } from '../../../ui';
+import { restartFeed } from '../api/feedRestart';
+import type { FeedGender } from '../api/feed';
+import { DeckMessage } from '../components/DeckMessage';
+import { DeckSkeleton } from '../components/DeckSkeleton';
 import { DiscoverHeader, type Collection } from '../components/DiscoverHeader';
+import { OfflineBanner } from '../components/OfflineBanner';
+import { SeenAll } from '../components/SeenAll';
+import { SwipeDeck } from '../components/SwipeDeck';
+import { photoUrls, upSwipeFor, type CardProduct } from '../domain/cardDetails';
+import { MOUNTED_CARDS } from '../domain/deck';
+import type { SwipeOutcome } from '../deck/deckController';
+import { useDeck } from '../hooks/useDeck';
 
 export interface DeckScreenProps {
   onProfile: () => void;
   onJoin: () => void;
+  onDetails: (productId: string) => void;
+  /** Adds one of a size to the bag; rejects with an AppError. */
+  onAddToBag: (variantId: string) => Promise<void>;
 }
 
 /** The screen's height in the design, to place its background stops (0, 110, 240, 360 and 480 px). */
 const DESIGN_HEIGHT = 844;
+const NOTICE_MS = 3_000;
+const GENDER_OF: Record<Collection, FeedGender> = { woman: 'WOMEN', man: 'MEN' };
+
+/** The notice key for a failed add to bag, by Core's code. */
+function addFailureKey(error: unknown): string {
+  const failure = error as Partial<AppError> | null;
+  if (failure?.kind === 'network') return 'deck.addOffline';
+  switch (failure?.code) {
+    case 'stock_unavailable':
+      return 'deck.addSoldOut';
+    case 'cart_full':
+    case 'quantity_limit':
+      return 'deck.addBagFull';
+    case 'not_buyable':
+    case 'cannot_add_to_cart':
+      return 'deck.addNotBuyable';
+    default:
+      return 'deck.addFailed';
+  }
+}
 
 /**
- * Discover. The header and background follow the design screens (Discover, GuestDiscover); the swipe
- * deck under them is built in P2, so a plain card holds its place.
+ * Discover (design screens Discover, DiscoverMen, GuestDiscover, DiscoverOffline,
+ * DiscoverOfflineEmpty and SeenAll). Right likes, left passes, up adds the size picked on the card
+ * to the bag. A guest's up-swipe opens the join screen and the card stays.
  */
-export function DeckScreen({ onProfile, onJoin }: DeckScreenProps) {
+export function DeckScreen({ onProfile, onJoin, onDetails, onAddToBag }: DeckScreenProps) {
   const { t } = useTranslation();
   const session = useSessionState();
-  // Chosen here until the deck exists; P2 makes it choose the feed.
+  const client = useApolloClient();
+  const isCustomer = session.status === 'customer';
   const [collection, setCollection] = useState<Collection>('woman');
+  const deck = useDeck(GENDER_OF[collection]);
+  const [pickedSizes, setPickedSizes] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [restarting, setRestarting] = useState(false);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // The next cards' photos load before they are needed (section 15).
+  useEffect(() => {
+    const upcoming = deck.cards.slice(0, MOUNTED_CARDS).flatMap((card, index) => {
+      const urls = photoUrls(card.product);
+      return index === 0 ? urls : urls.slice(0, 1);
+    });
+    if (upcoming.length > 0) void Image.prefetch(upcoming).catch(() => false);
+  }, [deck.cards]);
+
+  useEffect(() => () => clearTimeout(noticeTimer.current ?? undefined), []);
+
+  function show(key: string): void {
+    setNotice(t(key));
+    clearTimeout(noticeTimer.current ?? undefined);
+    noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
+  }
+
+  function refused(outcome: SwipeOutcome): void {
+    if (outcome === 'full') show('deck.queueFull');
+    if (outcome === 'unavailable') show('deck.notReady');
+  }
+
+  /** Before an up-swipe flies: everything here is known on the phone, so the card never waits. */
+  function canUpSwipe(product: CardProduct, pickedVariantId: string | null): boolean {
+    if (!isCustomer) {
+      onJoin();
+      return false;
+    }
+    const up = upSwipeFor(product, pickedVariantId);
+    if (up.kind === 'sold_out') show('deck.soldOut');
+    if (up.kind === 'pick_size') show('deck.pickSize');
+    return up.kind === 'add' || up.kind === 'external';
+  }
+
+  function onSwipe(action: Parameters<typeof deck.swipe>[0]): boolean {
+    const top = deck.cards[0];
+    const up = action === 'CART' && top ? upSwipeFor(top.product, pickedSizes[top.product.id] ?? null) : null;
+    if (up?.kind === 'external') {
+      // Sold on the label's own site: the swipe counts once its page is opened (section 12).
+      void Linking.openURL(up.url).catch(() => undefined);
+    }
+    if (up?.kind === 'add') return addHeld(up.variantId);
+    const outcome = deck.swipe(action);
+    refused(outcome);
+    return outcome === 'swiped';
+  }
+
+  /**
+   * The card has left; Core is asked in the background. The CART swipe is queued only once the
+   * size is in the bag (section 12); a refused add brings the card back on top with the reason.
+   */
+  function addHeld(variantId: string): boolean {
+    const held = deck.hold('CART');
+    if (typeof held === 'string') {
+      refused(held);
+      return false;
+    }
+    onAddToBag(variantId).then(
+      () => {
+        held.commit();
+        show('deck.added');
+      },
+      (error: unknown) => {
+        held.restore();
+        show(addFailureKey(error));
+      },
+    );
+    return true;
+  }
+
+  async function onStartAgain(): Promise<void> {
+    setRestarting(true);
+    try {
+      await restartFeed(client);
+      deck.reload();
+    } catch (error) {
+      logger.warn('Feed restart failed', { code: (error as Partial<AppError>).code ?? 'unknown' });
+      show('deck.restartFailed');
+    } finally {
+      setRestarting(false);
+    }
+  }
+
+  function body() {
+    if (deck.cards.length > 0) {
+      return (
+        <SwipeDeck
+          cards={deck.cards}
+          pickedSizes={pickedSizes}
+          onPickSize={(productId, variantId) =>
+            setPickedSizes((current) => {
+              const next = { ...current };
+              if (variantId) next[productId] = variantId;
+              else delete next[productId];
+              return next;
+            })
+          }
+          onSwipe={onSwipe}
+          canUpSwipe={canUpSwipe}
+          onDetails={onDetails}
+        />
+      );
+    }
+    switch (deck.status) {
+      case 'seen_all':
+        return <SeenAll onStartAgain={() => void onStartAgain()} busy={restarting} />;
+      case 'saving':
+        return <DeckMessage title={t('deck.savingTitle')} body={t('deck.savingBody')} />;
+      case 'error':
+        return (
+          <DeckMessage
+            title={t('deck.errorTitle')}
+            body={t('deck.errorBody')}
+            action={{ label: t('deck.tryAgain'), onPress: deck.retry }}
+          />
+        );
+      default:
+        return <DeckSkeleton />;
+    }
+  }
+
   return (
     <Gradient
       colors={['#5F5770', '#9C94AC', '#D8D3E0', '#F4F2F7', colors.background]}
@@ -32,39 +199,40 @@ export function DeckScreen({ onProfile, onJoin }: DeckScreenProps) {
     >
       <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
         <DiscoverHeader
-          isCustomer={session.status === 'customer'}
+          isCustomer={isCustomer}
           collection={collection}
           onCollection={setCollection}
           onProfile={onProfile}
           onJoin={onJoin}
         />
-        <View style={styles.deckArea}>
-          <View style={styles.card}>
-            <Text variant="title" accessibilityRole="header">
-              {t('screens.deck')}
-            </Text>
-            <Text variant="body" color="textSecondary" style={styles.centered}>
-              {t('discover.deckComing')}
+        {deck.offline ? <OfflineBanner /> : null}
+        <View style={styles.deckArea}>{body()}</View>
+        {notice ? (
+          <View style={styles.notice} pointerEvents="none" accessibilityLiveRegion="polite">
+            <Text variant="caption" color="textOnBrand" style={styles.noticeText}>
+              {notice}
             </Text>
           </View>
-        </View>
+        ) : null}
       </SafeAreaView>
     </Gradient>
   );
 }
 
-// The deck area as in the screen: padded 0 16 under the header, the card with 22 corners.
+// The deck area as in the screen: padded 0 16 under the header. The design's filter row (44dp) is
+// left out until the filters are built, so the space it took stays above the card.
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  deckArea: { flex: 1, paddingHorizontal: 16, paddingTop: 52, paddingBottom: 16 },
-  card: {
-    flex: 1,
-    borderRadius: 22,
-    backgroundColor: colors.cardPlaceholder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    padding: 24,
+  deckArea: { flex: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 },
+  notice: {
+    position: 'absolute',
+    left: 32,
+    right: 32,
+    bottom: 32,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: 'rgba(17, 17, 17, 0.86)',
   },
-  centered: { textAlign: 'center' },
+  noticeText: { textAlign: 'center' },
 });

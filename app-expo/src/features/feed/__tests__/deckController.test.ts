@@ -142,6 +142,80 @@ describe('deck controller', () => {
     expect(ids()[0]).toBe('a');
   });
 
+  describe('a held swipe (add to bag)', () => {
+    function heldOf(result: ReturnType<DeckController<Product, Gender>['hold']>) {
+      if (typeof result === 'string') throw new Error(`not held: ${result}`);
+      return result;
+    }
+
+    it('takes the card off at once and queues nothing until it is committed', async () => {
+      answers.push(async () => slate('s1', 'a', 'b', 'c', 'd', 'e'));
+      build();
+      await flush();
+      now += 1_800;
+      const held = heldOf(deck.hold('CART'));
+      expect(ids()[0]).toBe('b');
+      expect(q.state.recorded).toEqual([]);
+      now += 4_000; // Core answers later; the dwell stays what it was when the card left
+      expect(held.commit()).toBe('swiped');
+      expect(q.state.recorded).toEqual([
+        expect.objectContaining({ productId: 'a', action: 'CART', slateId: 's1', position: 0, dwellMs: 1_800 }),
+      ]);
+      expect(held.commit()).toBe('unavailable');
+      expect(q.state.recorded).toHaveLength(1);
+    });
+
+    it('puts the card back on top when restored, and queues nothing', async () => {
+      answers.push(async () => slate('s1', 'a', 'b', 'c', 'd', 'e'));
+      build();
+      await flush();
+      const held = heldOf(deck.hold('CART'));
+      deck.swipe('DISLIKE');
+      held.restore();
+      expect(ids()).toEqual(['a', 'c', 'd', 'e']);
+      expect(q.state.recorded.map((event) => event.productId)).toEqual(['b']);
+      held.restore();
+      expect(ids()).toEqual(['a', 'c', 'd', 'e']);
+    });
+
+    it('does not load the held card again from a refill while the bag is asked', async () => {
+      answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
+      answers.push(async () => slate('s2', 'a', 'e', 'f', 'g'));
+      build();
+      await flush();
+      deck.hold('CART');
+      await flush();
+      expect(ids()).toEqual(['b', 'c', 'd', 'e', 'f', 'g']);
+    });
+
+    it('refuses before the card leaves when the queue is full or closed', async () => {
+      answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
+      build();
+      await flush();
+      q.state.capacity = 'full';
+      expect(deck.hold('CART')).toBe('full');
+      q.state.capacity = 'ok';
+      q.state.ready = false;
+      expect(deck.hold('CART')).toBe('unavailable');
+    });
+
+    it('neither restores nor queues after the deck was dropped or stopped', async () => {
+      answers.push(async () => slate('s1', 'a', 'b', 'c', 'd', 'e'));
+      answers.push(async () => slate('s2', 'm1', 'm2', 'm3', 'm4', 'm5'));
+      build();
+      await flush();
+      const restored = heldOf(deck.hold('CART'));
+      deck.setGender('MEN');
+      await flush();
+      restored.restore();
+      expect(ids()).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
+      const committed = heldOf(deck.hold('CART'));
+      stop();
+      expect(committed.commit()).toBe('unavailable');
+      expect(q.state.recorded).toEqual([]);
+    });
+  });
+
   it('refills when fewer than four cards are left', async () => {
     answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
     answers.push(async () => slate('s2', 'e', 'f', 'g', 'h'));
@@ -225,6 +299,35 @@ describe('deck controller', () => {
     q.notify();
     await flush();
     expect(ids()).toEqual(['z1', 'z2', 'z3', 'z4']);
+  });
+
+  it('keeps the cards it has when a refill finds no network, and says it is offline until one loads', async () => {
+    answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
+    answers.push(() => Promise.reject(new AppError({ kind: 'network', code: 'network', message: 'offline' })));
+    answers.push(async () => slate('s2', 'e', 'f', 'g', 'h'));
+    build();
+    await flush();
+    deck.swipe('LIKE');
+    await flush();
+    expect(ids()).toEqual(['b', 'c', 'd']);
+    expect(deck.getSnapshot()).toMatchObject({ status: 'ready', offline: true });
+    deck.swipe('LIKE');
+    await flush();
+    expect(deck.getSnapshot().offline).toBe(false);
+  });
+
+  it('starts over after a feed restart: drops the deck and may show seen products again', async () => {
+    answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
+    answers.push(async () => slate('s2'));
+    answers.push(async () => slate('s3', 'a', 'b', 'c', 'd'));
+    build();
+    await flush();
+    deck.swipe('LIKE');
+    q.state.swiped.clear(); // Core has answered for it, so it is no longer waiting on the phone
+    await flush();
+    deck.reload();
+    await flush();
+    expect(ids()).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('ignores a slate that arrives after the deck stopped', async () => {

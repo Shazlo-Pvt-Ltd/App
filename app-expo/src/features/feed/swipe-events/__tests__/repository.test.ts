@@ -131,13 +131,13 @@ describe('swipe repository', () => {
     expect(small.insert(swipe())).toBe('queued');
   });
 
-  it('lists every product swiped, open or decided, for the slate filter', () => {
+  it('lists the products whose swipes Core has not answered yet, for the slate filter', () => {
     repo.insert(swipe('p-open'));
     const decided = swipe('p-decided');
     repo.insert(decided);
     repo.takeBatch('b1', 5000);
     repo.settle('b1', [{ clientEventId: decided.clientEventId, state: 'skipped' }], 6000, 6000);
-    expect(repo.swipedProductIds()).toEqual(new Set(['p-open', 'p-decided']));
+    expect(repo.swipedProductIds()).toEqual(new Set(['p-open']));
   });
 
   it('purges decided swipes after 24 hours but never an open one', () => {

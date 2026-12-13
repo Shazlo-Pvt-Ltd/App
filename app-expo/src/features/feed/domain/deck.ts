@@ -35,9 +35,9 @@ export const EXTRA_FEED_CALLS_MAX = 2;
 export const MOUNTED_CARDS = 3;
 
 /**
- * The products of a slate worth showing: not swiped by this person (sent or not), not already in
- * the deck, not seen this session, and each once. Core already excludes swiped products, but not
- * the ones still waiting in this phone's queue.
+ * The products of a slate worth showing: no unsent swipe on this phone, not already in the deck,
+ * not seen this session, and each once. Core already leaves out the swipes it has; only this
+ * phone knows the ones still waiting to be sent.
  */
 export function slateFilter<P extends { id: string }>(
   slate: Slate<P>,

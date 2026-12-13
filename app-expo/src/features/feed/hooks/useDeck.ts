@@ -28,5 +28,5 @@ export function useDeck(gender: FeedGender) {
   useEffect(() => deck.start(), [deck]);
   useEffect(() => deck.setGender(gender), [deck, gender]);
   const snapshot = useSyncExternalStore(deck.subscribe, deck.getSnapshot);
-  return { ...snapshot, swipe: deck.swipe, retry: deck.retry };
+  return { ...snapshot, swipe: deck.swipe, hold: deck.hold, retry: deck.retry, reload: deck.reload };
 }

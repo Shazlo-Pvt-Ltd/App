@@ -62,7 +62,10 @@ export interface SwipeRepository {
   pendingCount(): number;
   /** When the next swipe waiting for a retry is due, or null if none waits. */
   nextRetryAt(): number | null;
-  /** Products this person has swiped, open or decided, for the slate filter. */
+  /**
+   * Products with a swipe Core has not answered yet, for the slate filter. Core already leaves out
+   * what it has, and after feedRestart it shows those again on purpose.
+   */
   swipedProductIds(): Set<string>;
   purge(now: number): PurgeResult;
 }
@@ -150,7 +153,9 @@ export function createSwipeRepository(db: Database): SwipeRepository {
     },
 
     swipedProductIds() {
-      const rows = db.getAllSync<{ product_id: string }>('SELECT DISTINCT product_id FROM swipe_events;');
+      const rows = db.getAllSync<{ product_id: string }>(
+        `SELECT DISTINCT product_id FROM swipe_events WHERE state IN ${OPEN_STATES};`,
+      );
       return new Set(rows.map((row) => row.product_id));
     },
 

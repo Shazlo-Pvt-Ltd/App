@@ -114,12 +114,30 @@
     "skip": "Skip",
     "start": "Start swiping",
     "tips": {
-      "like": { "title": "Swipe right to like", "body": "We learn your taste from every swipe." },
-      "pass": { "title": "Swipe left to pass", "body": "You will see fewer pieces like it." },
-      "bag": { "title": "Swipe up to add to bag", "body": "It goes straight to My Bag. Pick the size there." },
-      "save": { "title": "Swipe down to save", "body": "Keep it in a closet to decide later." },
-      "tap": { "title": "Tap left or right", "body": "See the previous or next photo." },
-      "pinch": { "title": "Pinch with two fingers", "body": "Zoom in on the fabric and details." },
+      "like": {
+        "title": "Swipe right to like",
+        "body": "We learn your taste from every swipe."
+      },
+      "pass": {
+        "title": "Swipe left to pass",
+        "body": "You will see fewer pieces like it."
+      },
+      "bag": {
+        "title": "Swipe up to add to bag",
+        "body": "It goes straight to My Bag. Pick the size there."
+      },
+      "save": {
+        "title": "Swipe down to save",
+        "body": "Keep it in a closet to decide later."
+      },
+      "tap": {
+        "title": "Tap left or right",
+        "body": "See the previous or next photo."
+      },
+      "pinch": {
+        "title": "Pinch with two fingers",
+        "body": "Zoom in on the fabric and details."
+      },
       "info": {
         "title": "Tap the i",
         "body": "Flip the card for description, material, returns and delivery, and reviews."
@@ -130,8 +148,7 @@
     "collection": "Collection",
     "woman": "WOMAN",
     "man": "MAN",
-    "profile": "Profile",
-    "deckComing": "The swipe deck is built in P2 (swipe engine and feed)."
+    "profile": "Profile"
   },
   "about": {
     "title": "About us",
@@ -227,5 +244,43 @@
     "spikeErrorStatus": "7. Core error HTTP statuses",
     "spikeTokenRefresh": "8. Forced token refresh, accepted by Core",
     "swipeCard": "Drag or fling me · {{count}} flings"
+  },
+  "card": {
+    "previousPhoto": "Previous photo",
+    "nextPhoto": "Next photo",
+    "details": "Flip card for details",
+    "sizePicked": "Size {{size}} picked · swipe up to add to bag",
+    "sizeSoldOut": "{{size}}, sold out",
+    "sizeSelected": "{{size}}, selected",
+    "selectSize": "Select {{size}}",
+    "mrp": "MRP {{price}}",
+    "percentOff": "{{percent}}% off",
+    "swipeHint": "Swipe right to like, left to pass, up to add to bag",
+    "like": "Like",
+    "pass": "Pass",
+    "addToBag": "Add to bag"
+  },
+  "deck": {
+    "waiting": "Waiting for new pieces",
+    "offline": "You are offline. You are swiping pieces already saved on your phone.",
+    "seenAllTitle": "You have seen it all",
+    "seenAllBody": "New pieces come in every day. Go through everything again, or change your filters.",
+    "startAgain": "Start swiping again",
+    "restartFailed": "Could not start again. Try once more.",
+    "savingTitle": "Saving your swipes…",
+    "savingBody": "New pieces load as soon as your swipes are sent.",
+    "errorTitle": "Could not load new pieces",
+    "errorBody": "Something went wrong on our side. Try again in a moment.",
+    "tryAgain": "Try again",
+    "queueFull": "Your swipes are still being saved. Try again in a moment.",
+    "notReady": "Just a moment, getting things ready.",
+    "pickSize": "Pick a size first, then swipe up.",
+    "soldOut": "This piece is sold out.",
+    "added": "Added to your bag",
+    "addSoldOut": "That size just sold out.",
+    "addBagFull": "Your bag is full.",
+    "addNotBuyable": "This piece cannot be added to the bag.",
+    "addOffline": "You are offline. Try again when you are back online.",
+    "addFailed": "Could not add to bag. Try again."
   }
 }

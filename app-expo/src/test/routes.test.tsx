@@ -4,6 +4,7 @@ import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 
 import { openPrefs, PREF_KEYS } from '../infrastructure/storage/prefs';
+import { findDiscover } from './discover';
 
 const APP_DIR = join(__dirname, '..', 'app');
 
@@ -26,8 +27,12 @@ describe('route tree', () => {
     openPrefs().setBoolean(PREF_KEYS.onboardingDone, true);
   }, 300_000);
 
+  it('/ shows Discover', async () => {
+    await renderRouter(APP_DIR, { initialUrl: '/' });
+    expect(await findDiscover()).toBeTruthy();
+  });
+
   it.each([
-    ['/', 'Discover'],
     ['/stores', 'Stores'],
     ['/liked', 'Liked'],
     // The test app is never a customer, so routes that need an account show the join gate; the

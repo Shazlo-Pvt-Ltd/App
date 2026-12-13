@@ -46,6 +46,9 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   // cartAdd adds to the quantity (shazlo/orders/services.py), so a resend after an unknown
   // outcome could add twice; a rate-limit refusal ran nothing and may be resent.
   CartAdd: REFUSAL_RETRY_ONLY,
+  // feedRestart moves the restart point to the latest swipe (shazlo/feed/services.py); a repeat
+  // with no swipe in between changes nothing.
+  FeedRestart: SAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */
