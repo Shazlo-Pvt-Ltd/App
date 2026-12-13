@@ -5,7 +5,9 @@ type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-node/core';
 export type CompleteSignUpInput = {
+  birthYear?: number | null | undefined;
   firstName?: string;
+  gender?: UserGender;
   privacyVersion: string;
   termsVersion: string;
 };
@@ -19,6 +21,12 @@ export type SignInMethod =
   | 'GOOGLE'
   | 'GUEST'
   | 'PHONE';
+
+export type UserGender =
+  | 'MEN'
+  | 'OTHER'
+  | 'UNSPECIFIED'
+  | 'WOMEN';
 
 export type ProfileSummaryQueryVariables = Exact<{ [key: string]: never; }>;
 
