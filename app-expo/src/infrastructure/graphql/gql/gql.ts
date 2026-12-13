@@ -17,6 +17,7 @@ type Documents = {
     "\n  query ProfileSummary {\n    me {\n      id\n      firstName\n      email\n    }\n    addresses {\n      id\n    }\n  }\n": typeof types.ProfileSummaryDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": typeof types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.DiagnosticsStartSessionDocument,
+    "\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n": typeof types.SwipeEventsRecordDocument,
     "\n  mutation CompleteSignUp($input: CompleteSignUpInput!) {\n    completeSignUp(input: $input) {\n      id\n      role\n    }\n  }\n": typeof types.CompleteSignUpDocument,
     "\n  mutation StartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.StartSessionDocument,
 };
@@ -24,6 +25,7 @@ const documents: Documents = {
     "\n  query ProfileSummary {\n    me {\n      id\n      firstName\n      email\n    }\n    addresses {\n      id\n    }\n  }\n": types.ProfileSummaryDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.DiagnosticsStartSessionDocument,
+    "\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n": types.SwipeEventsRecordDocument,
     "\n  mutation CompleteSignUp($input: CompleteSignUpInput!) {\n    completeSignUp(input: $input) {\n      id\n      role\n    }\n  }\n": types.CompleteSignUpDocument,
     "\n  mutation StartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.StartSessionDocument,
 };
@@ -54,6 +56,10 @@ export function graphql(source: "\n  query Diagnostics {\n    serverVersion\n   
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n"): (typeof documents)["\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

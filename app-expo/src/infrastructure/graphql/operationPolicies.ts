@@ -49,7 +49,11 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */
-export const OUTBOX_MUTATIONS: Readonly<Record<string, OperationPolicy>> = {};
+export const OUTBOX_MUTATIONS: Readonly<Record<string, OperationPolicy>> = {
+  // swipeEventsRecord: a resend is safe (DUPLICATE per clientEventId), but the queue resends
+  // from its database with backoff, so Apollo must not also retry.
+  SwipeEventsRecord: DURABLE_OUTBOX,
+};
 
 export function policyFor(operationName: string, operationType: OperationType): OperationPolicy {
   if (operationType === 'query') return QUERY_DEFAULT;
