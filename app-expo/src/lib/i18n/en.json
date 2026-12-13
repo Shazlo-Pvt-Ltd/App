@@ -1,0 +1,231 @@
+{
+  "common": {
+    "builtIn": "This screen is built in {{phase}}.",
+    "retry": "Try again",
+    "back": "Back"
+  },
+  "tabs": {
+    "discover": "Discover",
+    "closets": "Closets",
+    "stores": "Stores",
+    "liked": "Liked",
+    "bag": "Bag",
+    "profile": "Profile"
+  },
+  "screens": {
+    "welcome": "Welcome to Shazlo",
+    "signIn": "Sign in",
+    "signUp": "Join Shazlo",
+    "verifyEmail": "Check your email",
+    "profile": "Profile",
+    "deleteAccount": "Delete account",
+    "about": "About us",
+    "help": "Help and support",
+    "closets": "Closets",
+    "stores": "Stores",
+    "deck": "Discover",
+    "product": "Product",
+    "liked": "Liked",
+    "cart": "Your bag",
+    "addresses": "Addresses",
+    "addressEdit": "Address",
+    "checkoutAddress": "Delivery address",
+    "checkoutReview": "Review your order",
+    "checkoutResult": "Order placed",
+    "orders": "Your orders",
+    "orderDetail": "Order"
+  },
+  "signIn": {
+    "title": "Sign in to Shazlo",
+    "subtitle": "Keep your likes, bag and orders on every phone.",
+    "google": "Continue with Google",
+    "orWithEmail": "or with email",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "newHere": "New to Shazlo?",
+    "createAccount": "Create an account",
+    "errors": {
+      "wrongCredentials": "That email and password don't match.",
+      "invalidEmail": "Enter a valid email address.",
+      "accountDisabled": "This account has been disabled. Contact support.",
+      "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
+      "offline": "No internet connection. Check it and try again.",
+      "unknown": "Sign-in did not work. Try again.",
+      "noAccount": "There is no Shazlo account for this sign-in yet. Create an account to continue."
+    }
+  },
+  "signUp": {
+    "title": "Create your account",
+    "firstName": "First name",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least 8 characters.",
+    "showPassword": "Show password",
+    "agreePrefix": "I agree to the ",
+    "terms": "Terms",
+    "and": " and ",
+    "privacy": "Privacy Policy",
+    "agreeLabel": "I agree to the Terms and Privacy Policy",
+    "submit": "Create account",
+    "or": "or",
+    "google": "Continue with Google",
+    "haveAccount": "Already have an account?",
+    "signIn": "Sign in",
+    "errors": {
+      "emailInUse": "An account with this email already exists. Sign in instead.",
+      "weakPassword": "Use at least 8 characters.",
+      "invalidEmail": "Enter a valid email address.",
+      "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
+      "offline": "No internet connection. Check it and try again.",
+      "accountExists": "An account with these details already exists. Sign in instead.",
+      "consentRequired": "Accept the Terms and Privacy Policy to continue.",
+      "unknown": "Sign-up did not work. Try again."
+    }
+  },
+  "finishSignUp": {
+    "title": "Finish creating your account",
+    "body": "You're signed in with Google. Add your first name and accept the terms to create your Shazlo account.",
+    "submit": "Create account",
+    "interrupted": "This sign-up was interrupted. Start again with Continue with Google.",
+    "startAgain": "Start again"
+  },
+  "verifyEmail": {
+    "title": "Check your inbox!",
+    "bodyBefore": "We sent a link to ",
+    "bodyAfter": ". Open it on this phone, then come back here.",
+    "spam": "Not there? Check spam or promotions.",
+    "verified": "I have verified my email",
+    "resend": "Send the email again",
+    "change": "Use a different email",
+    "sentAgain": "We sent the email again.",
+    "notVerified": "We can't see your email as verified yet. Open the link in the email, then try again.",
+    "interrupted": "Your sign-up was interrupted. Start again to get a new email.",
+    "startAgain": "Start again"
+  },
+  "welcome": {
+    "logo": "Shazlo",
+    "tagline": "Swipe to style",
+    "start": "Start swiping",
+    "haveAccount": "I have an account"
+  },
+  "howItWorks": {
+    "title": "How it works",
+    "skip": "Skip",
+    "start": "Start swiping",
+    "tips": {
+      "like": { "title": "Swipe right to like", "body": "We learn your taste from every swipe." },
+      "pass": { "title": "Swipe left to pass", "body": "You will see fewer pieces like it." },
+      "bag": { "title": "Swipe up to add to bag", "body": "It goes straight to My Bag. Pick the size there." },
+      "save": { "title": "Swipe down to save", "body": "Keep it in a closet to decide later." },
+      "tap": { "title": "Tap left or right", "body": "See the previous or next photo." },
+      "pinch": { "title": "Pinch with two fingers", "body": "Zoom in on the fabric and details." },
+      "info": {
+        "title": "Tap the i",
+        "body": "Flip the card for description, material, returns and delivery, and reviews."
+      }
+    }
+  },
+  "discover": {
+    "collection": "Collection",
+    "woman": "WOMAN",
+    "man": "MAN",
+    "profile": "Profile",
+    "deckComing": "The swipe deck is built in P2 (swipe engine and feed)."
+  },
+  "about": {
+    "title": "About us",
+    "lead": "Finding clothes you love shouldn't mean scrolling through endless lists. So we made shopping feel like discovering. Swipe, and Shazlo learns your style.",
+    "body": "Shop pieces from new labels and local stores, save them in closets, share them with friends, and buy it all from one bag. We help small brands get seen by the people who'll love them.",
+    "madeInTitle": "Made in Ahmedabad",
+    "madeInBody": "Started in 2025 by Pranav, Nabyendu and Darsh. Incubated at Ahmedabad University Venture Studio.",
+    "instagram": "Instagram",
+    "website": "Website",
+    "contact": "Contact us",
+    "company": "Shazlo Private Limited"
+  },
+  "help": {
+    "title": "Help and support",
+    "commonQuestions": "COMMON QUESTIONS",
+    "whereIsMyOrder": "Where is my order?",
+    "howToReturn": "How do I return something?",
+    "howClosetsWork": "How do closets work?",
+    "stillNeedHelp": "Still need help?",
+    "replyWithinADay": "Write to us and we will reply within a day.",
+    "emailUs": "Email us"
+  },
+  "joinGate": {
+    "join": "JOIN NOW",
+    "haveAccount": "I have an account",
+    "loading": "Loading",
+    "bag": {
+      "title": "Your bag lives in your account",
+      "body": "Create an account to add pieces to your bag and check out."
+    },
+    "orders": {
+      "title": "Your orders live in your account",
+      "body": "Create an account to place orders and track them."
+    },
+    "addresses": {
+      "title": "Addresses live in your account",
+      "body": "Create an account to save where your orders go."
+    },
+    "closets": {
+      "title": "Closets live in your account",
+      "body": "Create an account to create, share, and collaborate on closets."
+    },
+    "checkout": {
+      "title": "Checking out needs an account",
+      "body": "Create an account to place your order."
+    }
+  },
+  "profile": {
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "accountMenu": "Account",
+    "orders": "Your orders",
+    "addresses": "Addresses",
+    "addressesSaved_one": "{{count}} saved",
+    "addressesSaved_other": "{{count}} saved",
+    "about": "About us",
+    "help": "Help and support",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "deleteAccount": "Delete my account",
+    "version": "Shazlo {{version}}"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This link does not lead anywhere in Shazlo."
+  },
+  "diagnostics": {
+    "title": "Diagnostics",
+    "variant": "Build",
+    "core": "Core address",
+    "appVersion": "App version",
+    "status": "Core",
+    "checking": "Checking…",
+    "reachable": "Reachable",
+    "unreachable": "Not reachable",
+    "serverVersion": "Core version",
+    "signInMethods": "Sign-in methods",
+    "error": "Error",
+    "spikes": "Device spikes (P0)",
+    "run": "Run",
+    "passed": "Passed: {{detail}}",
+    "failed": "Failed: {{detail}}",
+    "spikeGuest": "2. Guest sign-in and Core session",
+    "spikeGoogle": "2. Google sign-in and Core session",
+    "testEmail": "Test account email",
+    "testPassword": "Test account password",
+    "spikeEmail": "2. Email sign-in and Core session",
+    "spikeAppCheck": "3. App Check token",
+    "spikeSqlcipher": "4. Encrypted database (decides Tier A or B)",
+    "spikeSnapshotSave": "4. Snapshot, step 1: save it, then force-stop the app",
+    "spikeSnapshotRestore": "4. Snapshot, step 2: restore it after reopening the app",
+    "spikeSwipe": "5. Swipe card (trace frame times with Perfetto)",
+    "spikeErrorStatus": "7. Core error HTTP statuses",
+    "spikeTokenRefresh": "8. Forced token refresh, accepted by Core",
+    "swipeCard": "Drag or fling me · {{count}} flings"
+  }
+}
