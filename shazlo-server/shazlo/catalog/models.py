@@ -362,3 +362,32 @@ class VariantStock(models.Model):
 
     def __str__(self) -> str:
         return f"variant {self.variant_id}: {'in stock' if self.in_stock else 'sold out'}"
+
+
+class ProductRating(models.Model):
+    """The sum and count of a product's approved reviews: the catalog's read-only copy (B23).
+
+    Reviews live in `shazlo.reviews`, which the catalog may not import. The reviews app keeps this
+    row in step, in the same transaction, whenever a review enters or leaves `approved`, so a
+    product read takes its rating from one row (catalog/ratings.py decides what is shown).
+    """
+
+    product = models.OneToOneField(
+        CatalogItem, primary_key=True, on_delete=models.CASCADE, related_name="rating"
+    )
+    rating_sum = models.PositiveIntegerField(default=0)
+    rating_count = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            # Every rating is 1 to 5 stars, so the sum lies between count and five times count.
+            models.CheckConstraint(
+                condition=Q(rating_sum__gte=F("rating_count"))
+                & Q(rating_sum__lte=F("rating_count") * 5),
+                name="product_rating_sum_fits_its_count",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product_id}: {self.rating_sum} over {self.rating_count}"

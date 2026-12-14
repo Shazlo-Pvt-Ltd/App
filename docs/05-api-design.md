@@ -100,6 +100,7 @@
 | `rate_limited` | 429 | both | Too many requests |
 | `idempotency_conflict` | 409 | both | Same key used with a different request body (internal API: also from another actor). `checkoutStart`: the key already made an attempt for another address, method or note; `extra.attemptId` names it |
 | `attempt_closed` | 409 | core | `checkoutConfirm` on an attempt that has ended; `extra.attemptId`, `extra.status`, `extra.reason` and `extra.reasonExtra` are the stored values and are the same every time |
+| `review_not_allowed` | 409 | core | `reviewSubmit` for an item whose order has not been delivered. An item returned or refunded after delivery can be reviewed. A missing order item and someone else's both answer `not_found` |
 | `persisted_query_required` | 200 (GraphQL error) | core | `/graphql` in production: the request sent query text, or neither text nor an id. In any mode: query text sent together with an id. Send only the id of a document built into the app (section 3) |
 | `persisted_query_not_found` | 200 (GraphQL error) | core | `/graphql`: the id is not on Core's allow-list, or `extensions.persistedQuery` is malformed. The app was released before its documents reached Core: a Core deploy fixes it, retrying does not |
 | `payload_too_large` | 413 | core | Internal API: a body over 2,621,440 bytes. `/graphql`: a body over 65,536 bytes (`GRAPHQL_MAX_BODY_BYTES`), answered with a GraphQL error body |
@@ -159,7 +160,12 @@ type SizeChart { sizeGroup: String!  unit: String!  columns: [String!]!  rows: [
 type Product { id: UUID!  title: String!  description: String  vendor: Vendor  fabric: String
                gender: String!  images: [ProductImage!]!  variants: [Variant!]!
                minPricePaise: Int!  brandName: String  returnable: Boolean!  returnWindowDays: Int
-               buyable: Boolean!  externalUrl: String  shareUrl: String! }
+               buyable: Boolean!  externalUrl: String  shareUrl: String!
+               rating: Rating }   # rating: null until 3 approved reviews (B23, catalog/ratings.py); one query per response
+type Rating { average: Float!  count: Int! }   # the average of the approved reviews, one decimal rounded half up
+enum ReviewStatus { PENDING APPROVED REJECTED }
+type Review { id: UUID!  orderItemId: UUID!  productId: UUID!  rating: Int!  body: String!  status: ReviewStatus!  createdAt: DateTime!  updatedAt: DateTime! }   # the author's own view, any status
+type PublishedReview { id: UUID!  rating: Int!  body: String!  authorFirstName: String  approvedAt: DateTime!  cursor: String! }   # an approved review as anyone sees it; authorFirstName is null once the author deleted their account
 # shareUrl (B30): {webBaseUrl}/p/{slug}--{id}. The slug is the title in plain ASCII (accents dropped, other scripts
 # give "product"); it never contains "--", so the website takes the id from after the last "--" and calls the
 # product preview below. A closet invite link is {webBaseUrl}/c/{token}, built by the app from closetInvite's token.
@@ -236,6 +242,8 @@ stores(gender: ProductGender, search: String = ""): [StoreCard!]!   # the Stores
 likedProducts(cursor: String, limit: Int): [LikedProduct!]!   # the Liked tab; 20 a page, 50 at most
 # type LikedProduct { product: Product!  likedAt: DateTime!  cursor: String! }
   product(id: UUID!): Product
+  productReviews(productId: UUID!, cursor: String, limit: Int): [PublishedReview!]!   # approved only, most recently approved first; 20 a page, 50 at most; guests may read
+  myReview(orderItemId: UUID!): Review   # customers: your review of that item in any status, or null
   vendors(cursor: String, limit: Int): [Vendor!]!
   closets: [Closet!]!
   closet(id: UUID!): Closet
@@ -260,6 +268,7 @@ type Mutation {
 swipeEventsRecord(inputs: [SwipeInput!]!): SwipeBatchResult!   # up to 50; one result per input, in order
 likeRemove(productId: UUID!): Boolean!   # the cross on a liked item; safe to repeat
 feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then call feed again
+  reviewSubmit(orderItemId: UUID!, rating: Int!, body: String! = ""): Review!   # customers: 1 to 5 stars and up to 1,000 characters (optional) for an item they received; sending it again edits it (an edit waits for approval again; the same rating and text change nothing); shown and counted once an admin approves it in the Django admin. docs/b23-reviews-plan.md
 # type SwipeBatchResult { results: [SwipeEventResult!]! }
 # type SwipeEventResult { clientEventId: UUID!  status: SwipeEventStatus!  code: String  field: String }
 # enum SwipeEventStatus { RECORDED DUPLICATE SKIPPED INVALID }
@@ -302,7 +311,8 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
 | Feed | `feed`, `swipeEventsRecord` (the app's swipe queue); `swipeRecord` and `swipeRecordBatch` remain for older clients |
 | Liked tab | `likedProducts`, `likeRemove` |
 | You have seen it all | `feedRestart`, then `feed` |
-| Product details and share | `product` |
+| Product details and share | `product` (with `rating`), `productReviews` |
+| Rate an item you received | `myReview`, `reviewSubmit` |
 | Filters and brand explore | `feed` with `FeedInput`, `vendors` |
 | Closets tab and closet page | `closets`, `closet`, `closetCreate`, `closetAddItem`, `closetRemoveItem`, `closetInvite`, `closetInvitePreview`, `closetJoin`, `closetLeave`, `closetAddToCart` |
 | Cart | `cart`, `cartAdd`, `cartSetQuantity`, `cartRemove` |
@@ -710,13 +720,15 @@ Rules: events are add-only (adding a field is allowed; removing one needs a new 
 | `addressSave`, `addressDelete` | core | 30 per minute per user, together | n/a |
 | `deviceRegister`, `deviceUnregister` | core | 30 per minute per user, together | The push token: registering it again moves it, not duplicates it |
 | `serviceability` (public) | core | 300 per minute per IP | n/a |
+| `reviewSubmit` | core | 10 per hour per user | The order item: one review each, a repeat edits it |
+| `productReviews` | core | 120 per minute per IP | n/a |
 | `closetInvitePreview` (public), `GET /api/v1/public/products/{id}` | core | 60 per minute per IP each | n/a |
 | Razorpay webhook | core | Provider IPs only plus signature | Event id |
 | Image presign | vendor-admin | 60 per hour per vendor | n/a |
 | Stock set | vendor-admin | 120 per minute per vendor | `expected_version` |
 | Internal API | both | 600 per minute per direction | Command key, `event_id` |
 | Other core writes | core | per user: cart 120 per minute, closets 60 (joins 10), order changes 30, swipes 300 | n/a: GraphQL reads no `Idempotency-Key` header |
-| Core reads by the signed-in owner (`me`, `cart`, `addresses` (at most 10), `orders` and `likedProducts` (both paged), `order`, `closet`, `checkoutAttempt`, `checkoutAttemptByKey`) | core | not limited: each is an indexed query filtered by the owner | n/a |
+| Core reads by the signed-in owner (`me`, `cart`, `addresses` (at most 10), `orders` and `likedProducts` (both paged), `order`, `closet`, `checkoutAttempt`, `checkoutAttemptByKey`, `myReview`) | core | not limited: each is an indexed query filtered by the owner | n/a |
 | `closets` | core | not limited. Not paged: every closet the person is in (at most 50, each up to 500 items) comes in one answer | n/a |
 | `product` | core | not limited: one product by its id, open to guests (catalog data, not the person's own) | n/a |
 

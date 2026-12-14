@@ -53,7 +53,7 @@ Deviations from the plan: MinIO was dropped from the local compose (its communit
 
 **Blocks the app**
 - **M0, finish Phase 6:** the outbox publisher (orders already write `OutboxEvent` rows, but nothing sends them), a vendor-admin client, sending `customer.deleted` (its schema is in `contracts/events/`), blanking the orders' copy of the address when an account is deleted, the stub end-to-end test and the phase report.
-- **B23, ratings and reviews:** a new `reviews` app, admin moderation, the `ProductRating` read model, and review photos uploaded to R2. The designs have no screen for writing a review yet.
+- **B23, ratings and reviews** (`docs/b23-reviews-plan.md`): checkpoint 1, reviews without photos (the `reviews` app, moderation in the Django admin, `Product.rating`, `productReviews`, `myReview`, `reviewSubmit`), built 2026-12-14. Checkpoint 2, review photos on R2, is still to build. The designs have no screen for writing a review yet.
 - **R2 client:** `shazlo/integrations/r2.py` is a stub. B23's photo uploads need it first, then the nightly database backups (open question Q36). The bucket and its keys are created by the project owner in Cloudflare.
 
 **Later or conditional**

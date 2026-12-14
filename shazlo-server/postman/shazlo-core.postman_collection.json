@@ -5746,6 +5746,172 @@
               ]
             }
           ]
+        },
+        {
+          "name": "9z. Reviews (B23): rate an item you received; shown once an admin approves it",
+          "item": [
+            {
+              "name": "a. reviewSubmit on the cancelled order's item (refused: review_not_allowed, it was never delivered)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation ($item: UUID!) { reviewSubmit(orderItemId: $item, rating: 5, body: \"Lovely\") { id status } }",
+                    "variables": "{\n  \"item\": \"{{order_item_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('refused: never delivered', () => pm.expect(pm.response.json().errors[0].extensions.code).to.eql('review_not_allowed'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "b. myReview of that item (null: nothing was written)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ($item: UUID!) { myReview(orderItemId: $item) { id status } }",
+                    "variables": "{\n  \"item\": \"{{order_item_id}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('no review', () => pm.expect(pm.response.json().data.myReview).to.eql(null));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "c. productReviews: the approved reviews of a product, newest first",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ($product: UUID!) { productReviews(productId: $product) { rating body authorFirstName approvedAt cursor } }",
+                    "variables": "{\n  \"product\": \"{{demo_single}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('a list', () => pm.expect(pm.response.json().data.productReviews).to.be.an('array'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "d. product rating (null until 3 reviews are approved)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query ($product: UUID!) { product(id: $product) { id rating { average count } } }",
+                    "variables": "{\n  \"product\": \"{{demo_single}}\"\n}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const rating = pm.response.json().data.product.rating;",
+                      "pm.test('null, or an average with at least 3 reviews', () => { if (rating !== null) { pm.expect(rating.count).to.be.at.least(3); } });"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         }
       ]
     },

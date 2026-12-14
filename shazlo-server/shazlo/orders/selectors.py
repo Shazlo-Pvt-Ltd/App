@@ -17,7 +17,7 @@ from django.db import models
 from shazlo.catalog.graphql import Variant, variants_of
 from shazlo.catalog.models import CatalogItem
 from shazlo.core.exceptions import ApplicationError
-from shazlo.orders.models import CartItem, CheckoutAttempt, Inventory, Order
+from shazlo.orders.models import CartItem, CheckoutAttempt, Inventory, Order, OrderItem
 from shazlo.users.models import User
 
 
@@ -78,6 +78,24 @@ def order_list_by_group(user: User, checkout_group_id: uuid.UUID) -> list[Order]
     return list(
         _orders().filter(customer=user, checkout_group_id=checkout_group_id).order_by("number")
     )
+
+
+def reviewable_product(user: User, order_item_id: uuid.UUID) -> uuid.UUID:
+    """The product of one of the person's order items, if they may review it: its order has been
+    delivered, even if it was returned or refunded afterwards (docs/b23-reviews-plan.md).
+    Someone else's item looks exactly like a missing one."""
+    item = (
+        OrderItem.objects.filter(pk=order_item_id, order__customer=user)
+        .select_related("order")
+        .first()
+    )
+    if item is None:
+        raise ApplicationError("Not found", {"code": "not_found"})
+    if item.order.delivered_at is None:
+        raise ApplicationError(
+            "You can review an item once it has been delivered", {"code": "review_not_allowed"}
+        )
+    return item.product_id
 
 
 def order_cursor(order: Order) -> str:

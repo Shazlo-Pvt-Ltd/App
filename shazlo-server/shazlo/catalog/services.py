@@ -9,7 +9,7 @@ from datetime import datetime
 from django.db import transaction
 from django.utils import timezone
 
-from shazlo.catalog.models import CatalogItem, ProductEmbedding, VariantStock
+from shazlo.catalog.models import CatalogItem, ProductEmbedding, ProductRating, VariantStock
 from shazlo.catalog.selectors import embedding_candidates, no_job_running
 from shazlo.integrations.modal import current_model_version, embed_image
 
@@ -172,3 +172,22 @@ def _first_image_url(item: CatalogItem | None) -> str:
         if first is None or position < first[0]:
             first = (position, image["url"])
     return first[1] if first else ""
+
+
+def product_rating_change(
+    product_id: uuid.UUID, *, added: int | None = None, removed: int | None = None
+) -> None:
+    """A review has entered (`added`, its stars) or left (`removed`) the approved ones.
+
+    Called by shazlo.reviews inside the transaction that changes the review, while it holds the
+    review's row, so this copy commits or rolls back with it. The product's row here is locked
+    after the review's: the one order every review change takes.
+    """
+    row, _ = ProductRating.objects.select_for_update().get_or_create(product_id=product_id)
+    if added is not None:
+        row.rating_sum += added
+        row.rating_count += 1
+    if removed is not None:
+        row.rating_sum -= removed
+        row.rating_count -= 1
+    row.save(update_fields=["rating_sum", "rating_count", "updated_at"])
