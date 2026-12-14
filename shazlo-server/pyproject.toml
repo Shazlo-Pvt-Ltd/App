@@ -84,7 +84,7 @@ name = "Domain layers only depend downward"
 type = "layers"
 layers = [
     "shazlo.api",
-    "shazlo.orders | shazlo.feed | shazlo.closets",
+    "shazlo.orders | shazlo.feed | shazlo.closets | shazlo.reviews",
     "shazlo.catalog",
     "shazlo.auth",
     "shazlo.users",
@@ -107,6 +107,7 @@ source_modules = [
     "shazlo.core.signing",
     "shazlo.core.publishing_signature",
     "shazlo.catalog.derive",
+    "shazlo.catalog.ratings",
     "shazlo.users.age",
 ]
 forbidden_modules = ["django", "strawberry", "strawberry_django", "redis", "celery", "ninja"]

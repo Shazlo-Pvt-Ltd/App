@@ -37,6 +37,7 @@ from shazlo.catalog.derive import COLOR_FAMILIES
 from shazlo.catalog.models import (
     BrandProfile,
     CatalogItem,
+    ProductRating,
     ProductTombstone,
     VariantStock,
     VendorState,
@@ -123,6 +124,18 @@ def product_get(product_id: uuid.UUID) -> CatalogItem | None:
     """One approved item of an approved vendor, or None. A hidden item, or one whose vendor is
     blocked, looks exactly like one that does not exist."""
     return _sellable().filter(pk=product_id).first()
+
+
+def product_ratings(product_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, tuple[int, int]]:
+    """The (sum, count) of each product's approved reviews; a product with none is left out.
+    One query on the primary key."""
+    wanted = list(product_ids)
+    if not wanted:
+        return {}
+    rows = ProductRating.objects.filter(pk__in=wanted).values_list(
+        "pk", "rating_sum", "rating_count"
+    )
+    return {product_id: (total, count) for product_id, total, count in rows}
 
 
 def variants_in_stock(variant_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:

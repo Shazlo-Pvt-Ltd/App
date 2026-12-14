@@ -285,6 +285,7 @@ type Mutation {
   checkoutCancel(attemptId: UUID!): CheckoutAttempt!
   orderCancel(id: UUID!, reason: String = null): Order!
   returnRequest(orderId: UUID!, itemIds: [UUID!]!, reason: String!): Order!
+  reviewSubmit(orderItemId: UUID!, rating: Int!, body: String! = ""): Review!
 }
 
 type Order {
@@ -379,6 +380,7 @@ type Product {
   externalUrl: String
   shareUrl: String!
   sizeChart: SizeChart
+  rating: Rating
 }
 
 enum ProductGender {
@@ -403,6 +405,15 @@ type PublicConfig {
   onlinePaymentsEnabled: Boolean!
 }
 
+type PublishedReview {
+  id: UUID!
+  rating: Int!
+  body: String!
+  authorFirstName: String
+  approvedAt: DateTime!
+  cursor: String!
+}
+
 type Query {
   serverVersion: String!
   publicConfig: PublicConfig!
@@ -422,6 +433,30 @@ type Query {
   order(id: UUID!): Order
   checkoutAttempt(id: UUID!): CheckoutAttempt
   checkoutAttemptByKey(idempotencyKey: String!): CheckoutAttempt
+  productReviews(productId: UUID!, cursor: String = null, limit: Int = null): [PublishedReview!]!
+  myReview(orderItemId: UUID!): Review
+}
+
+type Rating {
+  average: Float!
+  count: Int!
+}
+
+type Review {
+  id: UUID!
+  orderItemId: UUID!
+  productId: UUID!
+  rating: Int!
+  body: String!
+  status: ReviewStatus!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum Role {

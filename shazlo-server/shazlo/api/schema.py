@@ -10,6 +10,7 @@ from shazlo.api.checkout_graphql import CheckoutMutation, CheckoutQuery
 from shazlo.api.closet_cart_graphql import ClosetCartMutation
 from shazlo.api.extensions import AppCheckMonitor, OperationSpanName, mask_unexpected_errors
 from shazlo.api.public_config_graphql import PublicConfigQuery
+from shazlo.api.review_graphql import ReviewMutation
 from shazlo.auth.account_graphql import AccountMutation, AccountQuery
 from shazlo.auth.graphql import AuthMutation, AuthQuery
 from shazlo.catalog.graphql import CatalogQuery
@@ -17,6 +18,7 @@ from shazlo.closets.graphql import ClosetMutation, ClosetQuery
 from shazlo.feed.graphql import FeedMutation, FeedQuery
 from shazlo.orders.graphql import CartMutation, CartQuery
 from shazlo.orders.order_graphql import OrderMutation, OrderQuery
+from shazlo.reviews.graphql import ReviewQuery
 
 MAX_QUERY_DEPTH = 10
 MAX_ALIASES = 15
@@ -43,6 +45,7 @@ Query = merge_types(
         CartQuery,
         OrderQuery,
         CheckoutQuery,
+        ReviewQuery,
     ),
 )
 Mutation = merge_types(
@@ -56,6 +59,7 @@ Mutation = merge_types(
         ClosetCartMutation,
         CheckoutMutation,
         OrderMutation,
+        ReviewMutation,
     ),
 )
 

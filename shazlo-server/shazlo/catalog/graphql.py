@@ -19,7 +19,14 @@ from shazlo.auth.permissions import IsAuthenticated
 from shazlo.catalog.derive import product_share_path
 from shazlo.catalog.events import SIZE_GROUP_MEASUREMENTS, sizes_for
 from shazlo.catalog.models import CatalogItem
-from shazlo.catalog.selectors import is_buyable, product_get, size_charts_of, variants_in_stock
+from shazlo.catalog.ratings import shown_rating
+from shazlo.catalog.selectors import (
+    is_buyable,
+    product_get,
+    product_ratings,
+    size_charts_of,
+    variants_in_stock,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +166,23 @@ def _chart(group: str, stored: dict[str, Any]) -> SizeChart:
 
 
 @strawberry.type
+class Rating:
+    """The average of a product's approved reviews (1.0 to 5.0, one decimal) and how many."""
+
+    average: float
+    count: int
+
+
+async def _load_ratings(product_ids: list[uuid.UUID]) -> list[tuple[int, int] | None]:
+    found = await sync_to_async(product_ratings)(product_ids)
+    return [found.get(product_id) for product_id in product_ids]
+
+
+def _rating_loader(info: Info) -> DataLoader[uuid.UUID, tuple[int, int] | None]:
+    return request_loader(info, "catalog.ratings", lambda: DataLoader(load_fn=_load_ratings))
+
+
+@strawberry.type
 class Product:
     id: uuid.UUID
     title: str
@@ -191,6 +215,14 @@ class Product:
         charts = await _size_chart_loader(info).load(self.chart_vendor_id)
         stored = charts.get(self.chart_group)
         return _chart(self.chart_group, stored) if stored else None
+
+    @strawberry.field
+    async def rating(self, info: Info) -> Rating | None:
+        """The rating from approved reviews, or null until there are enough of them
+        (catalog/ratings.py). Every product in one response is looked up in a single query."""
+        found = await _rating_loader(info).load(self.id)
+        shown = shown_rating(*found) if found is not None else None
+        return Rating(average=shown.average, count=shown.count) if shown is not None else None
 
     @staticmethod
     def from_item(item: CatalogItem) -> "Product":

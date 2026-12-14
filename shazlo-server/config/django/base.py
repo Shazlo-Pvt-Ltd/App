@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     "shazlo.feed",
     "shazlo.closets",
     "shazlo.orders",
+    "shazlo.reviews",
 ]
 
 MIDDLEWARE = [
