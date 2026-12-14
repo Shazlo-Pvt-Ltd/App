@@ -66,35 +66,15 @@ class SignInMethod(enum.Enum):
     PHONE = "phone"
 
 
-@strawberry.type
-class PublicConfig:
-    sign_in_methods: list[SignInMethod]
-    # The versions completeSignUp accepts; the app shows these texts and sends them back.
-    terms_version: str
-    privacy_version: str
-    # Older apps must update before continuing.
-    min_app_version: str
-    # The website share links open. Products come with their own `shareUrl`; a closet invite
-    # link is this followed by /c/ and the token closetInvite returns.
-    web_base_url: str
+def sign_in_methods_accepted() -> list[SignInMethod]:
+    """The sign-in methods the token check accepts (FIREBASE_ALLOWED_PROVIDERS), so a method the
+    app offers is one Core accepts, and phone stays hidden until the setting includes it."""
+    allowed = set(settings.FIREBASE_ALLOWED_PROVIDERS)
+    return [method for method in SignInMethod if method.value in allowed]
 
 
 @strawberry.type
 class AuthQuery:
-    @strawberry.field
-    def public_config(self) -> PublicConfig:
-        """What the app may show before anyone is signed in. The sign-in methods come from the
-        same setting the token check uses, so a method the app offers is one Core accepts and
-        phone stays hidden until FIREBASE_ALLOWED_PROVIDERS includes it."""
-        allowed = set(settings.FIREBASE_ALLOWED_PROVIDERS)
-        return PublicConfig(
-            sign_in_methods=[m for m in SignInMethod if m.value in allowed],
-            terms_version=settings.LEGAL_TERMS_VERSION,
-            privacy_version=settings.LEGAL_PRIVACY_VERSION,
-            min_app_version=settings.MIN_APP_VERSION,
-            web_base_url=settings.PUBLIC_WEB_BASE_URL,
-        )
-
     @strawberry.field(permission_classes=[IsAuthenticated])
     async def me(self, info: Info) -> Me:
         return await me_of(await current_user(info))

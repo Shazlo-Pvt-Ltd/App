@@ -399,6 +399,8 @@ type PublicConfig {
   privacyVersion: String!
   minAppVersion: String!
   webBaseUrl: String!
+  paymentMethods: [PaymentMethod!]!
+  onlinePaymentsEnabled: Boolean!
 }
 
 type Query {

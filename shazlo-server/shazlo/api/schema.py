@@ -9,6 +9,7 @@ from strawberry.tools import merge_types
 from shazlo.api.checkout_graphql import CheckoutMutation, CheckoutQuery
 from shazlo.api.closet_cart_graphql import ClosetCartMutation
 from shazlo.api.extensions import AppCheckMonitor, OperationSpanName, mask_unexpected_errors
+from shazlo.api.public_config_graphql import PublicConfigQuery
 from shazlo.auth.account_graphql import AccountMutation, AccountQuery
 from shazlo.auth.graphql import AuthMutation, AuthQuery
 from shazlo.catalog.graphql import CatalogQuery
@@ -33,6 +34,7 @@ Query = merge_types(
     "Query",
     (
         ServerQuery,
+        PublicConfigQuery,
         AuthQuery,
         AccountQuery,
         CatalogQuery,

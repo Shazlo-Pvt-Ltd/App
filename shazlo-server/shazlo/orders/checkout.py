@@ -128,6 +128,16 @@ def payment_method_check(method: PaymentMethod) -> None:
             )
 
 
+def payment_methods_accepted() -> list[PaymentMethod]:
+    """The methods payment_method_check lets through now, so the app offers no other
+    (publicConfig.paymentMethods)."""
+    return [
+        method
+        for method in PaymentMethod
+        if method is not PaymentMethod.ONLINE or online_payments_ready()
+    ]
+
+
 def serviceable_check(pincode: str) -> None:
     if not pincode_is_serviceable(pincode):
         raise ApplicationError("We do not deliver to this pincode yet", {"code": "not_serviceable"})

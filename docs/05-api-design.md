@@ -147,8 +147,9 @@ enum UserGender { WOMEN MEN OTHER UNSPECIFIED }   # the app shows OTHER as "Non-
 type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: String!  gender: UserGender! }   # gender picks the collection shown first; rewards arrive with their phase
 
 type PublicConfig { signInMethods: [SignInMethod!]!  termsVersion: String!  privacyVersion: String!
-                    minAppVersion: String!  webBaseUrl: String! }   # the versions completeSignUp accepts (settings LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION, MIN_APP_VERSION); webBaseUrl is PUBLIC_WEB_BASE_URL, the website share links open
-# [Target] paymentMethods and onlinePaymentsEnabled come with checkout attempts (B21), from the api layer, since publicConfig's auth layer cannot read the orders settings
+                    minAppVersion: String!  webBaseUrl: String!
+                    paymentMethods: [PaymentMethod!]!  onlinePaymentsEnabled: Boolean! }   # the versions completeSignUp accepts (settings LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION, MIN_APP_VERSION); webBaseUrl is PUBLIC_WEB_BASE_URL, the website share links open
+# paymentMethods: the methods checkout accepts right now, so the review screen offers no other: COD and UPI_ON_DELIVERY always, ONLINE only when ONLINE_PAYMENTS_ENABLED is on and Razorpay is configured (the same rule checkout applies; a test keeps the two equal). onlinePaymentsEnabled is true exactly when ONLINE is listed: switched on with a key missing, it is false, since checkout then refuses online payment (payment_unavailable). No sign-in needed. Built in the api layer (shazlo/api/public_config_graphql.py), which can read both auth and orders
 
 type Vendor { id: UUID!  name: String! }  # slug and logoUrl come when the catalog copy stores them
 type ProductImage { url: String!  angle: String!  position: Int! }

@@ -352,7 +352,7 @@
             "body": {
               "mode": "graphql",
               "graphql": {
-                "query": "{ publicConfig { signInMethods termsVersion privacyVersion minAppVersion webBaseUrl } }",
+                "query": "{ publicConfig { signInMethods termsVersion privacyVersion minAppVersion webBaseUrl paymentMethods onlinePaymentsEnabled } }",
                 "variables": "{}"
               }
             },
@@ -369,7 +369,8 @@
                 "exec": [
                   "pm.test('phone is hidden by default', () => pm.expect(pm.response.json().data.publicConfig.signInMethods).to.eql(['GUEST','GOOGLE','EMAIL_PASSWORD']));",
                   "const config = pm.response.json().data.publicConfig; pm.collectionVariables.set('terms_version', config.termsVersion); pm.collectionVariables.set('privacy_version', config.privacyVersion);",
-                  "pm.test('names the website share links open', () => pm.expect(pm.response.json().data.publicConfig.webBaseUrl).to.match(/^https?:\\/\\//));"
+                  "pm.test('names the website share links open', () => pm.expect(pm.response.json().data.publicConfig.webBaseUrl).to.match(/^https?:\\/\\//));",
+                  "pm.test('offers cash and UPI on delivery, and online only when it works', () => { const config = pm.response.json().data.publicConfig; pm.expect(config.paymentMethods).to.include.members(['COD','UPI_ON_DELIVERY']); pm.expect(config.onlinePaymentsEnabled).to.eql(config.paymentMethods.includes('ONLINE')); });"
                 ]
               }
             }
