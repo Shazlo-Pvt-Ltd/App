@@ -193,6 +193,30 @@ describe('swipe queue host', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("tells round listeners after each sending round, without redrawing the deck, and counts this identity's likes", async () => {
+    const host = build();
+    expect(host.likeProgress(0)).toEqual({ saving: 0, notKept: 0 });
+    setState({ status: 'guest', uid: 'A' }, fakeClient('A'));
+    await settle();
+    host.record(swipe('p1'));
+    host.record(swipe('p2'));
+    expect(host.likeProgress(0)).toEqual({ saving: 2, notKept: 0 });
+
+    const deck = jest.fn();
+    const liked = jest.fn();
+    host.subscribe(deck);
+    const stop = host.subscribeRounds(liked);
+    opened[0]?.db.runSync("UPDATE swipe_events SET state = 'skipped', decided_at = 5 WHERE product_id = 'p1';");
+    flushers[0]?.onDrained();
+    expect(liked).toHaveBeenCalledTimes(1);
+    expect(deck).not.toHaveBeenCalled();
+    expect(host.likeProgress(5)).toEqual({ saving: 1, notKept: 1 });
+
+    stop();
+    flushers[0]?.onDrained();
+    expect(liked).toHaveBeenCalledTimes(1);
+  });
+
   it('tells listeners when the queue opens and closes', async () => {
     const host = build();
     const listener = jest.fn();

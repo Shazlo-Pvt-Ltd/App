@@ -34,6 +34,8 @@ function fakeQueue() {
     },
     swipedProductIds: () => state.swiped,
     capacity: () => state.capacity,
+    likeProgress: () => ({ saving: 0, notKept: 0 }),
+    subscribeRounds: () => () => undefined,
   };
   const notify = () => listeners.forEach((listener) => listener());
   return { queue, state, notify };

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { logger } from '../../../infrastructure/monitoring/logger';
@@ -12,6 +12,10 @@ import { LikedItem } from '../components/LikedItem';
 export interface LikedScreenProps {
   /** Raised by the route each time the tab comes into view; the list is asked for again. */
   visit: number;
+  /** Likes still on their way to Core (the swipe queue's open likes). */
+  saving: number;
+  /** Likes Core did not keep (skipped or refused) since the tab came into view. */
+  notKept: number;
   onStartSwiping: () => void;
   onOpen: (productId: string) => void;
 }
@@ -23,7 +27,7 @@ const NOTICE_MS = 3_000;
  * Liked Stuff (design screens "Liked" and "LikedEmpty"). Only Core's `likedProducts` counts as
  * liked (architecture section 8); the cross takes a piece off the list with `likeRemove`.
  */
-export function LikedScreen({ visit, onStartSwiping, onOpen }: LikedScreenProps) {
+export function LikedScreen({ visit, saving, notKept, onStartSwiping, onOpen }: LikedScreenProps) {
   const { t } = useTranslation();
   const { state, refresh } = useLikedProducts();
   const remove = useLikeRemove();
@@ -34,6 +38,20 @@ export function LikedScreen({ visit, onStartSwiping, onOpen }: LikedScreenProps)
   useEffect(() => {
     if (visit > 1) refresh();
   }, [visit, refresh]);
+
+  // Fewer likes saving means Core has answered some: ask for the list again to show them.
+  const lastSaving = useRef(saving);
+  useEffect(() => {
+    if (saving < lastSaving.current) refresh();
+    lastSaving.current = saving;
+  }, [saving, refresh]);
+
+  // A like Core did not keep is never shown as liked; say so once, quietly (section 12).
+  const lastNotKept = useRef(notKept);
+  useEffect(() => {
+    if (notKept > lastNotKept.current) setNotice(t('liked.notKept', { count: notKept - lastNotKept.current }));
+    lastNotKept.current = notKept;
+  }, [notKept, t]);
 
   useEffect(() => {
     if (!notice) return;
@@ -57,7 +75,7 @@ export function LikedScreen({ visit, onStartSwiping, onOpen }: LikedScreenProps)
       );
   }
 
-  if (state.kind === 'ready' && state.products.length === 0) {
+  if (state.kind === 'ready' && state.products.length === 0 && saving === 0) {
     return (
       <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
         <View style={styles.emptyHeader}>
@@ -89,12 +107,20 @@ export function LikedScreen({ visit, onStartSwiping, onOpen }: LikedScreenProps)
         <Text variant="display" accessibilityRole="header">
           {t('liked.title')}
         </Text>
-        {state.kind === 'ready' ? (
+        {state.kind === 'ready' && state.products.length > 0 ? (
           <Text variant="body" color="textTertiary">
             {t(state.complete ? 'liked.count' : 'liked.countMore', { count: state.products.length })}
           </Text>
         ) : null}
       </View>
+      {saving > 0 ? (
+        <View style={styles.saving} accessibilityLiveRegion="polite">
+          <ActivityIndicator size="small" color={colors.textTertiary} />
+          <Text variant="caption" color="textTertiary">
+            {t('liked.saving', { count: saving })}
+          </Text>
+        </View>
+      ) : null}
       {state.kind === 'ready' ? (
         <FlatList
           // An odd last piece keeps its column's width: an empty cell fills the row.
@@ -156,6 +182,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 8,
   },
+  saving: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingBottom: 6 },
   grid: { paddingTop: 6, paddingHorizontal: 16, paddingBottom: 12, gap: 18 },
   row: { gap: 12 },
   filler: { flex: 1 },

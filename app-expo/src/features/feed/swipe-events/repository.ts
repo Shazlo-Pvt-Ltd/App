@@ -11,6 +11,7 @@ import {
   DEAD_LETTER_MAX,
   FINAL_RETENTION_MS,
   HARD_LIMIT_OPEN,
+  type LikeProgress,
   type Outcome,
   type SwipeAction,
   type SwipeEvent,
@@ -67,6 +68,8 @@ export interface SwipeRepository {
    * what it has, and after feedRestart it shows those again on purpose.
    */
   swipedProductIds(): Set<string>;
+  /** Likes still on their way to Core, and likes it answered without keeping since `since`. */
+  likeProgress(since: number): LikeProgress;
   purge(now: number): PurgeResult;
 }
 
@@ -157,6 +160,16 @@ export function createSwipeRepository(db: Database): SwipeRepository {
         `SELECT DISTINCT product_id FROM swipe_events WHERE state IN ${OPEN_STATES};`,
       );
       return new Set(rows.map((row) => row.product_id));
+    },
+
+    likeProgress(since) {
+      const row = db.getFirstSync<{ saving: number | null; notKept: number | null }>(
+        `SELECT sum(state IN ${OPEN_STATES}) AS saving,
+                sum(state IN ('skipped', 'rejected') AND decided_at >= ?) AS notKept
+           FROM swipe_events WHERE action = 'LIKE';`,
+        since,
+      );
+      return { saving: row?.saving ?? 0, notKept: row?.notKept ?? 0 };
     },
 
     purge(now) {

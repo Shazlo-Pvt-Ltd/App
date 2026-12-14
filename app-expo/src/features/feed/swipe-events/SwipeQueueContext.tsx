@@ -1,6 +1,6 @@
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
-import type { Capacity, SwipeEvent } from './domain/queue';
+import type { Capacity, LikeProgress, SwipeEvent } from './domain/queue';
 
 /**
  * What the deck needs from the swipe queue of the identity signed in now. The application layer
@@ -16,6 +16,13 @@ export interface SwipeQueue {
   /** Products with a swipe Core has not answered yet (the slate filter). */
   swipedProductIds(): ReadonlySet<string>;
   capacity(): Capacity;
+  /** Likes on their way to Core, and likes it answered without keeping since `since`. */
+  likeProgress(since: number): LikeProgress;
+  /**
+   * Told after each sending round. Apart from `subscribe` so the deck is not redrawn after every
+   * round; the Liked tab reads `likeProgress` again.
+   */
+  subscribeRounds(listener: () => void): () => void;
 }
 
 const SwipeQueueContext = createContext<SwipeQueue | null>(null);
@@ -34,4 +41,29 @@ export function useSwipeQueue(): SwipeQueue {
 export function useSwipeQueueReady(): boolean {
   const queue = useSwipeQueue();
   return useSyncExternalStore(queue.subscribe, queue.isReady);
+}
+
+const NO_PROGRESS: LikeProgress = { saving: 0, notKept: 0 };
+
+/**
+ * The likes of this identity still being saved, and those Core did not keep since `since`; read
+ * again after each sending round and when the identity's queue opens or closes.
+ */
+export function useLikeProgress(since: number): LikeProgress {
+  const queue = useSwipeQueue();
+  const [progress, setProgress] = useState<LikeProgress>(NO_PROGRESS);
+  useEffect(() => {
+    const read = () => {
+      const next = queue.isReady() ? queue.likeProgress(since) : NO_PROGRESS;
+      setProgress((current) => (current.saving === next.saving && current.notKept === next.notKept ? current : next));
+    };
+    read();
+    const stopRounds = queue.subscribeRounds(read);
+    const stopQueue = queue.subscribe(read);
+    return () => {
+      stopRounds();
+      stopQueue();
+    };
+  }, [queue, since]);
+  return progress;
 }

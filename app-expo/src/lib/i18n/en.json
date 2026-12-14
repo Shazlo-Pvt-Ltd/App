@@ -291,7 +291,11 @@
     "pickSize": "Pick a size first.",
     "soldOut": "This piece is sold out.",
     "gone": "This piece is no longer available.",
-    "cardFailed": "Could not load this piece."
+    "cardFailed": "Could not load this piece.",
+    "saving_one": "Saving 1 like… It shows here once it is sent.",
+    "saving_other": "Saving {{count}} likes… They show here once they are sent.",
+    "notKept_one": "One item is no longer available.",
+    "notKept_other": "{{count}} items are no longer available."
   },
   "products": {
     "loading": "Loading the details",

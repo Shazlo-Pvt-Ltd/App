@@ -140,6 +140,35 @@ describe('swipe repository', () => {
     expect(repo.swipedProductIds()).toEqual(new Set(['p-open']));
   });
 
+  it('counts likes still saving, and likes Core did not keep since a given time, for the Liked tab', () => {
+    const [recorded, skipped, refused, retrying, pass] = [
+      swipe('p1'),
+      swipe('p2'),
+      swipe('p3'),
+      swipe('p4'),
+      swipe('p5', 'DISLIKE'),
+    ];
+    const waiting = swipe('p6');
+    [recorded, skipped, refused, retrying, pass, waiting].forEach((event) => repo.insert(event));
+    expect(repo.likeProgress(0)).toEqual({ saving: 5, notKept: 0 });
+    repo.takeBatch('b1', 5000);
+    repo.settle(
+      'b1',
+      [
+        { clientEventId: recorded.clientEventId, state: 'recorded', duplicate: false },
+        { clientEventId: skipped.clientEventId, state: 'skipped' },
+        { clientEventId: refused.clientEventId, state: 'rejected', code: 'validation_error', field: 'position' },
+        { clientEventId: retrying.clientEventId, state: 'retryable' },
+        { clientEventId: pass.clientEventId, state: 'skipped' },
+      ],
+      6000,
+      9000,
+    );
+    // The waiting like and the retrying one are still saving; the pass is not a like.
+    expect(repo.likeProgress(6000)).toEqual({ saving: 2, notKept: 2 });
+    expect(repo.likeProgress(6001)).toEqual({ saving: 2, notKept: 0 });
+  });
+
   it('purges decided swipes after 24 hours but never an open one', () => {
     const [kept, old] = [swipe(), swipe()];
     repo.insert(kept);

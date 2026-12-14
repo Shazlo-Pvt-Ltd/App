@@ -53,6 +53,7 @@ function activeUid(state: SessionState): string | null {
 
 export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
   const listeners = new Set<() => void>();
+  const roundListeners = new Set<() => void>();
   let open: Open | null = null;
   /** The uid being opened or open; a database that finishes opening for another uid is closed. */
   let wanted: string | null = null;
@@ -68,6 +69,12 @@ export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
     if (next === capacity) return;
     capacity = next;
     notify();
+  }
+
+  /** After each sending round: capacity may have changed, and the Liked tab re-reads its counts. */
+  function afterRound(): void {
+    recheckCapacity();
+    roundListeners.forEach((listener) => listener());
   }
 
   function close(): void {
@@ -92,7 +99,7 @@ export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
       return;
     }
     const repository = deps.createRepository(db);
-    open = { uid, db, repository, flusher: deps.createFlusher(repository, client, recheckCapacity) };
+    open = { uid, db, repository, flusher: deps.createFlusher(repository, client, afterRound) };
     capacity = capacityFor(repository.openCount(), 'ok');
     notify();
     void open.flusher.start();
@@ -129,6 +136,13 @@ export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
     swipedProductIds: () => (open ? open.repository.swipedProductIds() : new Set<string>()),
 
     capacity: () => capacity,
+
+    likeProgress: (since) => (open ? open.repository.likeProgress(since) : { saving: 0, notKept: 0 }),
+
+    subscribeRounds(listener) {
+      roundListeners.add(listener);
+      return () => roundListeners.delete(listener);
+    },
 
     flush: () => (open ? open.flusher.flush() : Promise.resolve()),
   };

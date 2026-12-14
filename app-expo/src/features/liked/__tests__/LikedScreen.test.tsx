@@ -54,12 +54,22 @@ const removal = (id: string, ok = true): MockedResponse => ({
 
 const onStartSwiping = jest.fn();
 const onOpen = jest.fn();
-const open = (mocks: MockedResponse[], visit = 1) =>
-  render(
-    <MockedProvider mocks={mocks} cache={createCache()}>
-      <LikedScreen visit={visit} onStartSwiping={onStartSwiping} onOpen={onOpen} />
-    </MockedProvider>,
-  );
+interface Shown {
+  visit?: number;
+  saving?: number;
+  notKept?: number;
+}
+const cache = { current: createCache() };
+beforeEach(() => {
+  cache.current = createCache();
+});
+/** The screen inside one provider; render it again with other numbers to update it in place. */
+const screenWith = (mocks: MockedResponse[], { visit = 1, saving = 0, notKept = 0 }: Shown = {}) => (
+  <MockedProvider mocks={mocks} cache={cache.current}>
+    <LikedScreen visit={visit} saving={saving} notKept={notKept} onStartSwiping={onStartSwiping} onOpen={onOpen} />
+  </MockedProvider>
+);
+const open = (mocks: MockedResponse[], shown?: Shown) => render(screenWith(mocks, shown));
 
 const many = (from: number, count: number) => Array.from({ length: count }, (_, i) => `p${from + i}`);
 
@@ -126,13 +136,7 @@ describe('Liked Stuff', () => {
   });
 
   it("shows only Core's newest answer when the screen opens again over a cached list", async () => {
-    const cache = createCache();
     // Each provider has its own mock link, so each mount is given its own answer.
-    const screenWith = (mocks: MockedResponse[]) => (
-      <MockedProvider mocks={mocks} cache={cache}>
-        <LikedScreen visit={1} onStartSwiping={onStartSwiping} onOpen={onOpen} />
-      </MockedProvider>
-    );
     const first = await render(screenWith([page(['a'])]));
     expect(await screen.findByText('Kurta a')).toBeTruthy();
     await first.unmount();
@@ -143,14 +147,39 @@ describe('Liked Stuff', () => {
 
   it('asks Core again when the tab comes back into view, and shows its answer alone', async () => {
     const mocks = [page(['a']), page(['b'])];
-    const view = await open(mocks, 1);
+    const view = await open(mocks);
     expect(await screen.findByText('1 item')).toBeTruthy();
-    await view.rerender(
-      <MockedProvider mocks={mocks} cache={createCache()}>
-        <LikedScreen visit={2} onStartSwiping={onStartSwiping} onOpen={onOpen} />
-      </MockedProvider>,
-    );
+    await view.rerender(screenWith(mocks, { visit: 2 }));
     expect(await screen.findByText('Kurta b')).toBeTruthy();
     expect(screen.queryByText('Kurta a')).toBeNull();
+  });
+
+  it('shows likes still on their way as "Saving…", not as "Nothing liked yet!"', async () => {
+    await open([page([])], { saving: 2 });
+    await waitFor(() => expect(screen.queryByTestId('liked-loading')).toBeNull());
+    expect(screen.getByText('Saving 2 likes… They show here once they are sent.')).toBeTruthy();
+    expect(screen.queryByText('Nothing liked yet!')).toBeNull();
+  });
+
+  it('asks Core again once likes have been sent, and shows them', async () => {
+    const mocks = [page([]), page(['a'])];
+    const view = await open(mocks, { saving: 1 });
+    expect(await screen.findByText('Saving 1 like… It shows here once it is sent.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('liked-loading')).toBeNull());
+    expect(screen.queryByText(/items?$/)).toBeNull();
+    await view.rerender(screenWith(mocks, { saving: 0 }));
+    expect(await screen.findByText('Kurta a')).toBeTruthy();
+    expect(screen.queryByText(/Saving/)).toBeNull();
+  });
+
+  it('says once, quietly, when Core did not keep a like', async () => {
+    const mocks = [page(['a'])];
+    const view = await open(mocks, { saving: 2 });
+    await screen.findByText('Kurta a');
+    expect(screen.queryByText(/no longer available/)).toBeNull();
+    await view.rerender(screenWith(mocks, { saving: 2, notKept: 1 }));
+    expect(screen.getByText('One item is no longer available.')).toBeTruthy();
+    await view.rerender(screenWith(mocks, { saving: 2, notKept: 3 }));
+    expect(screen.getByText('2 items are no longer available.')).toBeTruthy();
   });
 });

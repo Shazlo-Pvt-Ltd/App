@@ -291,7 +291,7 @@ Clean-code rules:
 | --- | --- | --- |
 | `me` | `cache-first` after `startSession` | every launch (`startSession`); after `completeSignUp` |
 | `cart` | `cache-and-network` on focus | after each cart mutation (the result replaces it); after checkout commit (set empty); on foreground if older than 60 s |
-| Liked list | `cache-and-network` on focus | refetched after any batch containing a LIKE with status `RECORDED` or `DUPLICATE`. **Only `likedProducts` from Core counts as "liked".** LIKEs still unacknowledged appear in a separate "Saving…" row, marked as not yet saved. A LIKE that ends `SKIPPED` or `rejected` is removed from that row and never shown as liked (section 12) |
+| Liked list | `cache-and-network` on focus | refetched after any batch containing a LIKE with status `RECORDED` or `DUPLICATE`. **Only `likedProducts` from Core counts as "liked".** LIKEs still unacknowledged appear in a separate "Saving…" row, marked as not yet saved. A LIKE that ends `SKIPPED` or `rejected` is removed from that row and never shown as liked (section 12). (Amended 2026-12-14: the row is a count, "Saving 2 likes…", because queue rows hold ids only, no product details; the list is refetched whenever that count drops, after a sending round.) |
 | `product(id)` | `cache-and-network` | price and variants are always re-checked on the network for the detail screen |
 | Orders list | `cache-and-network` | after a checkout commit (evict page 1, then refetch); after `orderCancel` (the result updates the entity); on pull-to-refresh |
 | Order detail | `network-only` | every open: status and payment are authoritative |

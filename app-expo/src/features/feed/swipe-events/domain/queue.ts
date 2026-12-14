@@ -112,6 +112,14 @@ export function outcomesFor(sentIds: readonly string[], results: readonly SwipeE
 
 export type Capacity = 'ok' | 'paused' | 'full';
 
+/** The Liked tab's view of likes in the queue (architecture section 8). */
+export interface LikeProgress {
+  /** Likes Core has not answered yet: the "Saving…" row. */
+  saving: number;
+  /** Likes Core answered without keeping (skipped or refused) since a given time. */
+  notKept: number;
+}
+
 /**
  * Whether the deck may load more cards and take more swipes. Between the two soft thresholds the
  * answer depends on where it was, so refills do not flap on and off around one number.
