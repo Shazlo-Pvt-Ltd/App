@@ -600,7 +600,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 - Backoff starts at 1 s with full jitter and is capped at 5 min.
 
 **Up-swipe (CART)**
-- **Customer:** single variant → `cartAdd`; several variants → the card snaps back and a size sheet opens. The CART event is queued only after `cartAdd` succeeds, so the cart line, not the swipe event, is what the person sees. A `SKIPPED` CART event does not touch the cart. For a non-buyable item, the event is queued after the brand link is opened.
+- **Customer:** the size picked on the card → `cartAdd`; no size picked → the card snaps back with "Pick a size first". A size shown as a chip must be picked even when it is the only one, so unpicking it means no size; only a product with no size at all (one variant without a size) is added unasked. (Amended 2026-12-14: was "single variant → `cartAdd`; several → a size sheet", which let an unpicked only size be added.) The CART event is queued only after `cartAdd` succeeds, so the cart line, not the swipe event, is what the person sees. A `SKIPPED` CART event does not touch the cart. For a non-buyable item, the event is queued after the brand link is opened.
 - **Guest:** the card snaps back, no event is recorded, and the join sheet opens. The intent is kept in memory and resumed by `upgradeGuestAccount`; it is lost if the app is killed.
 
 **Feed independence**

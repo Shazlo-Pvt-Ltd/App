@@ -109,9 +109,16 @@ describe('bagActionFor', () => {
     expect(bagActionFor(product(), 'xs')).toEqual({ kind: 'pick_size' });
   });
 
-  it('adds the only variant without asking', () => {
-    const single = product({ variants: [variant('one', 'Free', 99_900, 99_900, true)] });
-    expect(bagActionFor(single, null)).toEqual({ kind: 'add', variantId: 'one' });
+  it('asks for the only size too while its chip is not picked, so unpicking it means no size', () => {
+    const single = product({ variants: [variant('one', 'XL', 99_900, 99_900, true)] });
+    expect(bagActionFor(single, null)).toEqual({ kind: 'pick_size' });
+    expect(bagActionFor(single, 'one')).toEqual({ kind: 'add', variantId: 'one' });
+  });
+
+  it('adds a product with no sizes to pick (no chip shown) without asking', () => {
+    const unsized = product({ variants: [variant('one', null, 99_900, 99_900, true)] });
+    expect(sizeOptions(unsized)).toEqual([]);
+    expect(bagActionFor(unsized, null)).toEqual({ kind: 'add', variantId: 'one' });
   });
 
   it('says sold out when no variant is in stock', () => {

@@ -87,6 +87,9 @@ export function bagActionFor(product: CardProduct, pickedVariantId: string | nul
   if (available.length === 0) return { kind: 'sold_out' };
   const picked = available.find((variant) => variant.id === pickedVariantId);
   if (picked) return { kind: 'add', variantId: picked.id };
-  if (product.variants.length === 1 && available[0]) return { kind: 'add', variantId: available[0].id };
+  // Only a product with no size chip to pick (one variant without a size) is added unasked. A size
+  // shown as a chip, even the only one, must be picked: unpicking it means no size.
+  const only = product.variants.length === 1 ? available[0] : undefined;
+  if (only && !only.size) return { kind: 'add', variantId: only.id };
   return { kind: 'pick_size' };
 }

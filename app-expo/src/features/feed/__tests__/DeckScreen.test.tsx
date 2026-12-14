@@ -149,6 +149,21 @@ describe('Discover deck', () => {
     expect(screen.getByText('Pick a size first, then swipe up.')).toBeTruthy();
   });
 
+  it('does not add a size that was picked and then unpicked, even when it is the only size', async () => {
+    const onlyXl = product('a', {
+      variants: [{ id: 'a-xl', size: 'XL', pricePaise: 149_900, mrpPaise: 199_900, inStock: true }],
+    });
+    mockDeck.cards = [cardOf(onlyXl)];
+    mockDeck.status = 'ready';
+    await open();
+    await fireEvent.press(screen.getAllByLabelText('Select XL')[0]!);
+    await fireEvent.press(screen.getAllByLabelText('XL, selected')[0]!);
+    await act$('addToBag');
+    expect(handlers.onAddToBag).not.toHaveBeenCalled();
+    expect(mockDeck.hold).not.toHaveBeenCalled();
+    expect(screen.getByText('Pick a size first, then swipe up.')).toBeTruthy();
+  });
+
   it('lets the card leave before the bag answers, and records CART only once it is in the bag', async () => {
     let answer: (result: { ok: boolean; message: string }) => void = () => undefined;
     handlers.onAddToBag.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
@@ -261,6 +276,85 @@ describe('Discover deck', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Start swiping again' }));
     expect(mockRestart).toHaveBeenCalled();
     expect(mockDeck.reload).toHaveBeenCalled();
+  });
+
+  it('forgets the sizes picked before "Start swiping again", so a piece that comes back needs a fresh pick', async () => {
+    mockDeck.cards = [cardOf(product('a'))];
+    mockDeck.status = 'ready';
+    const view = await open();
+    await fireEvent.press(screen.getAllByLabelText('Select S')[0]!);
+
+    Object.assign(mockDeck, { cards: [], status: 'seen_all' });
+    await view.rerender(
+      <GestureHandlerRootView>
+        <DeckScreen {...handlers} />
+      </GestureHandlerRootView>,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Start swiping again' }));
+    expect(mockDeck.reload).toHaveBeenCalled();
+
+    Object.assign(mockDeck, { cards: [cardOf(product('a'))], status: 'ready' });
+    await view.rerender(
+      <GestureHandlerRootView>
+        <DeckScreen {...handlers} />
+      </GestureHandlerRootView>,
+    );
+    expect(screen.queryByText('Size S picked · swipe up to add to bag')).toBeNull();
+    await act$('addToBag');
+    expect(mockDeck.hold).not.toHaveBeenCalled();
+    expect(screen.getByText('Pick a size first, then swipe up.')).toBeTruthy();
+  });
+
+  it("never shows one person's size picks to the next person signed in on the phone", async () => {
+    mockDeck.cards = [cardOf(product('a'))];
+    mockDeck.status = 'ready';
+    const view = await open();
+    await fireEvent.press(screen.getAllByLabelText('Select S')[0]!);
+    expect(screen.getAllByText('Size S picked · swipe up to add to bag').length).toBeGreaterThan(0);
+
+    mockSession = { status: 'customer', uid: 'u2' };
+    await view.rerender(
+      <GestureHandlerRootView>
+        <DeckScreen {...handlers} />
+      </GestureHandlerRootView>,
+    );
+    expect(screen.queryByText('Size S picked · swipe up to add to bag')).toBeNull();
+    await act$('addToBag');
+    expect(mockDeck.hold).not.toHaveBeenCalled();
+    expect(screen.getByText('Pick a size first, then swipe up.')).toBeTruthy();
+
+    // The next person's own pick on another piece does not bring the first person's back.
+    mockDeck.cards = [cardOf(product('b'))];
+    await view.rerender(
+      <GestureHandlerRootView>
+        <DeckScreen {...handlers} />
+      </GestureHandlerRootView>,
+    );
+    await fireEvent.press(screen.getAllByLabelText('Select S')[0]!);
+    mockDeck.cards = [cardOf(product('a'))];
+    await view.rerender(
+      <GestureHandlerRootView>
+        <DeckScreen {...handlers} />
+      </GestureHandlerRootView>,
+    );
+    expect(screen.queryByText('Size S picked · swipe up to add to bag')).toBeNull();
+  });
+
+  it("keeps a guest's size pick through signing up, because the account stays the same", async () => {
+    mockSession = { status: 'guest', uid: 'g1' };
+    mockDeck.cards = [cardOf(product('a'))];
+    mockDeck.status = 'ready';
+    const view = await open();
+    await fireEvent.press(screen.getAllByLabelText('Select S')[0]!);
+
+    mockSession = { status: 'customer', uid: 'g1' };
+    await view.rerender(
+      <GestureHandlerRootView>
+        <DeckScreen {...handlers} />
+      </GestureHandlerRootView>,
+    );
+    await act$('addToBag');
+    expect(handlers.onAddToBag).toHaveBeenCalledWith('a-s');
   });
 
   it('does not reload when the restart fails, and says so', async () => {

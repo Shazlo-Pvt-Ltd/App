@@ -34,6 +34,7 @@ export interface DeckScreenProps {
 const DESIGN_HEIGHT = 844;
 const NOTICE_MS = 3_000;
 const GENDER_OF: Record<Collection, FeedGender> = { woman: 'WOMEN', man: 'MEN' };
+const NO_PICKS: Readonly<Record<string, string>> = {};
 
 /**
  * Discover (design screens Discover, DiscoverMen, GuestDiscover, DiscoverOffline,
@@ -47,7 +48,14 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
   const isCustomer = session.status === 'customer';
   const [collection, setCollection] = useState<Collection>('woman');
   const deck = useDeck(GENDER_OF[collection]);
-  const [pickedSizes, setPickedSizes] = useState<Record<string, string>>({});
+  // Size picks belong to the account they were made in: another person signed in on this phone
+  // starts with none, and a guest who signs up (same uid) keeps theirs.
+  const uid = 'uid' in session ? session.uid : null;
+  const [picks, setPicks] = useState<{ uid: string | null; sizes: Readonly<Record<string, string>> }>({
+    uid,
+    sizes: {},
+  });
+  const pickedSizes = picks.uid === uid ? picks.sizes : NO_PICKS;
   const [notice, setNotice] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -126,6 +134,8 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
     try {
       await restartFeed(client);
       deck.reload();
+      // Pieces seen before come back; a size picked on one then is not a pick for this round.
+      setPicks({ uid, sizes: {} });
     } catch (error) {
       logger.warn('Feed restart failed', { code: (error as Partial<AppError>).code ?? 'unknown' });
       show('deck.restartFailed');
@@ -141,11 +151,11 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
           cards={deck.cards}
           pickedSizes={pickedSizes}
           onPickSize={(productId, variantId) =>
-            setPickedSizes((current) => {
-              const next = { ...current };
+            setPicks((current) => {
+              const next = { ...(current.uid === uid ? current.sizes : NO_PICKS) };
               if (variantId) next[productId] = variantId;
               else delete next[productId];
-              return next;
+              return { uid, sizes: next };
             })
           }
           onSwipe={onSwipe}

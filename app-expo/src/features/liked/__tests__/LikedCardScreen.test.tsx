@@ -81,11 +81,22 @@ describe('a liked piece on its card', () => {
     expect(await screen.findByText('Added to your bag')).toBeTruthy();
   });
 
+  it('does not add a size that was picked and then unpicked, even when it is the only size', async () => {
+    await open([answer(product({ variants: [product().variants[0]] }))]);
+    await screen.findByText('Denim Shorts');
+    await fireEvent.press(screen.getByRole('button', { name: 'Select S' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'S, selected' }));
+    await fireEvent.press(addToBag());
+    expect(handlers.onAddToBag).not.toHaveBeenCalled();
+    expect(screen.getByText('Pick a size first.')).toBeTruthy();
+  });
+
   it('cannot add twice while the bag is still answering', async () => {
     let finish: (result: { ok: boolean; message: string }) => void = () => undefined;
     handlers.onAddToBag.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     await open([answer(product({ variants: [product().variants[0]] }))]);
     await screen.findByText('Denim Shorts');
+    await fireEvent.press(screen.getByRole('button', { name: 'Select S' }));
     await fireEvent.press(addToBag());
     await fireEvent.press(screen.getByRole('button', { busy: true }));
     expect(handlers.onAddToBag).toHaveBeenCalledTimes(1);
