@@ -18,7 +18,7 @@ from shazlo.closets.graphql import ClosetMutation, ClosetQuery
 from shazlo.feed.graphql import FeedMutation, FeedQuery
 from shazlo.orders.graphql import CartMutation, CartQuery
 from shazlo.orders.order_graphql import OrderMutation, OrderQuery
-from shazlo.reviews.graphql import ReviewQuery
+from shazlo.reviews.graphql import ReviewPhotoMutation, ReviewQuery
 
 MAX_QUERY_DEPTH = 10
 MAX_ALIASES = 15
@@ -60,6 +60,7 @@ Mutation = merge_types(
         CheckoutMutation,
         OrderMutation,
         ReviewMutation,
+        ReviewPhotoMutation,
     ),
 )
 

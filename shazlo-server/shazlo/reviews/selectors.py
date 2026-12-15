@@ -5,14 +5,16 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 
 from shazlo.core.exceptions import ApplicationError
-from shazlo.reviews.models import Review
+from shazlo.reviews.models import Review, ReviewPhoto
 from shazlo.users.models import User
 
 DEFAULT_PAGE = 20
 MAX_PAGE = 50
+# A review's photos in order, read for a whole page in one query.
+PHOTOS_IN_ORDER = ReviewPhoto.objects.order_by("position")
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,7 @@ class Shown:
     author_first_name: str | None
     approved_at: datetime
     cursor: str
+    photo_keys: list[str]  # in order; signed into view links by the GraphQL layer
 
 
 def _cursor(review: Review) -> str:
@@ -66,7 +69,11 @@ def product_reviews(
     reviews = Review.objects.filter(product_id=product_id, status=Review.Status.APPROVED)
     if cursor:
         reviews = reviews.filter(_after(cursor))
-    page = reviews.select_related("author").order_by("-approved_at", "-pk")[:size]
+    page = (
+        reviews.select_related("author")
+        .prefetch_related(Prefetch("photos", queryset=PHOTOS_IN_ORDER))
+        .order_by("-approved_at", "-pk")[:size]
+    )
     return [
         Shown(
             id=review.pk,
@@ -76,11 +83,21 @@ def product_reviews(
             author_first_name=review.author.first_name or None,
             approved_at=review.approved_at,  # type: ignore[arg-type]  # set while approved
             cursor=_cursor(review),
+            photo_keys=photo_keys(review),
         )
         for review in page
     ]
 
 
+def photo_keys(review: Review) -> list[str]:
+    """The keys of a review fetched with its photos (PHOTOS_IN_ORDER), in order."""
+    return [photo.key for photo in review.photos.all()]
+
+
 def my_review(author: User, order_item_id: uuid.UUID) -> Review | None:
-    """The author's own review of this order item, in any status."""
-    return Review.objects.filter(author=author, order_item_id=order_item_id).first()
+    """The author's own review of this order item, in any status, with its photos."""
+    return (
+        Review.objects.filter(author=author, order_item_id=order_item_id)
+        .prefetch_related(Prefetch("photos", queryset=PHOTOS_IN_ORDER))
+        .first()
+    )

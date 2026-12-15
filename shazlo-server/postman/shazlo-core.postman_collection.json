@@ -5910,6 +5910,47 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "e. reviewPhotoUploadUrl: a link to upload one photo (photo_upload_unavailable while R2 is switched off)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/graphql",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "graphql"
+                  ]
+                },
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation { reviewPhotoUploadUrl(contentType: \"image/jpeg\", sizeBytes: 250000) { objectKey uploadUrl headers { name value } expiresAt } }",
+                    "variables": "{}"
+                  }
+                },
+                "description": ""
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "pm.test('a link, or R2 is switched off', () => { if (body.errors) { pm.expect(body.errors[0].extensions.code).to.eql('photo_upload_unavailable'); } else { pm.expect(body.data.reviewPhotoUploadUrl.objectKey).to.match(/^reviews\\//); } });"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         }

@@ -13,6 +13,7 @@ from shazlo.orders.models import Order, OrderItem
 from shazlo.orders.tests.parallel import in_parallel
 from shazlo.orders.tests.support import delivered_order, make_serviceable, place_order
 from shazlo.reviews.models import Review
+from shazlo.reviews.photos import photo_upload_start
 from shazlo.reviews.services import review_decide, review_submit
 from shazlo.users.models import User
 from shazlo.users.tests.factories import UserFactory
@@ -295,3 +296,118 @@ def test_two_admins_approving_at_once_count_the_review_once() -> None:
     in_parallel([approve_as(admin) for admin in admins])
     rating = ProductRating.objects.get(product_id=item.product_id)
     assert (rating.rating_sum, rating.rating_count) == (4, 1)
+
+
+# --- photos (checkpoint 2) -----------------------------------------------------------------------
+
+UPLOAD = (
+    "mutation ($type: String!, $size: Int!) { reviewPhotoUploadUrl(contentType: $type, "
+    "sizeBytes: $size) { objectKey uploadUrl headers { name value } expiresAt } }"
+)
+SUBMIT_PHOTOS = (
+    "mutation ($item: UUID!, $keys: [String!]) "
+    '{ reviewSubmit(orderItemId: $item, rating: 5, body: "", photoKeys: $keys) '
+    "{ status photoUrls } }"
+)
+
+
+def upload(graphql: GraphQL, token: str, store: Any, size: int = 900) -> str:
+    link = graphql(UPLOAD, {"type": "image/jpeg", "size": size}, token=token)
+    key = str(link["data"]["reviewPhotoUploadUrl"]["objectKey"])
+    store.put(key, size, "image/jpeg")
+    return key
+
+
+@pytest.mark.django_db
+def test_a_customer_gets_an_upload_link_and_its_headers(
+    graphql: GraphQL, asha: tuple[User, str], photo_store: Any
+) -> None:
+    link = graphql(UPLOAD, {"type": "image/png", "size": 2048}, token=asha[1])
+    upload_link = link["data"]["reviewPhotoUploadUrl"]
+    assert upload_link["objectKey"].endswith(".png")
+    assert upload_link["uploadUrl"].startswith("https://")
+    assert {h["name"]: h["value"] for h in upload_link["headers"]} == {
+        "Content-Type": "image/png",
+        "Content-Length": "2048",
+    }
+
+
+@pytest.mark.django_db
+def test_photos_are_sent_with_the_review_and_shown_once_it_is_approved(
+    graphql: GraphQL, asha: tuple[User, str], photo_store: Any
+) -> None:
+    order, _ = delivered_order(asha[0])
+    item = item_of(order)
+    key = upload(graphql, asha[1], photo_store)
+    review = graphql(SUBMIT_PHOTOS, {"item": str(item.pk), "keys": [key]}, token=asha[1])
+    assert review["data"]["reviewSubmit"]["photoUrls"] == [
+        f"https://r2.example.test/view/{key}?expires=3600"
+    ]
+    query = "query ($p: UUID!) { productReviews(productId: $p) { photoUrls } }"
+    assert (
+        graphql(query, {"p": str(item.product_id)}, token=asha[1])["data"]["productReviews"] == []
+    )
+    review_decide(Review.objects.get().pk, approve=True, by=UserFactory.create(is_staff=True))
+    (shown,) = graphql(query, {"p": str(item.product_id)}, token=asha[1])["data"]["productReviews"]
+    assert len(shown["photoUrls"]) == 1
+
+
+@pytest.mark.django_db
+def test_photos_need_r2_switched_on(graphql: GraphQL, asha: tuple[User, str]) -> None:
+    order, _ = delivered_order(asha[0])
+    assert code_of(graphql(UPLOAD, {"type": "image/jpeg", "size": 900}, token=asha[1])) == (
+        "photo_upload_unavailable"
+    )
+    body = graphql(
+        SUBMIT_PHOTOS, {"item": str(item_of(order).pk), "keys": ["reviews/x.jpg"]}, token=asha[1]
+    )
+    assert code_of(body) == "photo_upload_unavailable"
+
+
+@pytest.mark.django_db
+def test_a_guest_cannot_upload_photos(
+    graphql: GraphQL, firebase: FirebaseKit, photo_store: Any
+) -> None:
+    _, token = make_guest(firebase)
+    assert code_of(graphql(UPLOAD, {"type": "image/jpeg", "size": 900}, token=token)) == (
+        "signup_required"
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("rate_limits")
+def test_upload_links_are_limited_per_person(
+    graphql: GraphQL, asha: tuple[User, str], photo_store: Any
+) -> None:
+    for _ in range(20):
+        assert code_of(graphql(UPLOAD, {"type": "image/jpeg", "size": 900}, token=asha[1])) is None
+    assert code_of(graphql(UPLOAD, {"type": "image/jpeg", "size": 900}, token=asha[1])) == (
+        "rate_limited"
+    )
+
+
+@pytest.mark.django_db
+def test_a_moderator_sees_the_photos_in_the_admin(
+    admin_client: Any, plain_static_files: None, photo_store: Any
+) -> None:
+    order, _ = delivered_order()
+    item = item_of(order)
+    key, _ = photo_upload_start(order.customer, content_type="image/jpeg", size_bytes=900)
+    photo_store.put(key, 900, "image/jpeg")
+    review = review_submit(
+        order.customer,
+        order_item_id=item.pk,
+        product_id=item.product_id,
+        rating=4,
+        body="",
+        photo_keys=[key],
+    )
+    page = admin_client.get(f"/admin/reviews/review/{review.pk}/change/").content.decode()
+    assert f"https://r2.example.test/view/{key}?expires=3600" in page
+
+
+def test_the_photo_sweep_is_on_the_hourly_schedule() -> None:
+    from config.celery import app
+
+    schedule = {entry["task"]: entry for entry in app.conf["CELERY_BEAT_SCHEDULE"].values()}
+    assert schedule["shazlo.reviews.tasks.sweep_review_photos"]["schedule"] == 3600.0

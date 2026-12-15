@@ -12,6 +12,7 @@ from django.db.models import Q
 from shazlo.core.models import BaseModel
 
 MAX_BODY_LENGTH = 1000
+MAX_PHOTOS = 5  # per review
 
 
 class Review(BaseModel):
@@ -67,3 +68,56 @@ class Review(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.rating} stars for {self.product_id} ({self.status})"
+
+
+class ReviewPhoto(BaseModel):
+    """A photo a customer uploaded to R2 for a review (B23 checkpoint 2).
+
+    A row is made when Core hands out the upload link, before the file exists, so the key is
+    known to be this person's. It belongs to no review until a reviewSubmit attaches it. Only the
+    key is stored here; the file is in the private bucket (shazlo/integrations/r2.py). The sweep
+    in shazlo/reviews/photos.py deletes the files no review needs any more.
+    """
+
+    key = models.CharField(max_length=100, unique=True)  # reviews/<random>.<ext>, no personal data
+    uploader = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="review_photos"
+    )
+    content_type = models.CharField(max_length=20)  # what the upload link was signed for
+    size_bytes = models.PositiveIntegerField()
+    review = models.ForeignKey(
+        Review, null=True, blank=True, on_delete=models.CASCADE, related_name="photos"
+    )
+    position = models.PositiveSmallIntegerField(null=True, blank=True)  # 0 to 4, while attached
+    # Marked for deletion by the sweep, under a lock, before its file is deleted (a call to R2 that
+    # no lock is held across). A discarded photo can never be attached again.
+    discarded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            # A photo is in a review at one place, or in none.
+            models.CheckConstraint(
+                condition=Q(review__isnull=True, position__isnull=True)
+                # position__isnull too: in SQL NULL < 5 is unknown, which a CHECK lets through.
+                | Q(review__isnull=False, position__isnull=False, position__lt=MAX_PHOTOS),
+                name="review_photo_placed_only_while_attached",
+            ),
+            models.UniqueConstraint(
+                fields=["review", "position"], name="review_photo_one_per_place"
+            ),
+            models.CheckConstraint(
+                condition=Q(discarded_at__isnull=True) | Q(review__isnull=True),
+                name="review_photo_discarded_only_when_detached",
+            ),
+        ]
+        indexes = [
+            # The sweep's question: uploads no review holds, oldest first.
+            models.Index(
+                fields=["created_at"],
+                condition=Q(review__isnull=True),
+                name="review_photo_unattached_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.key

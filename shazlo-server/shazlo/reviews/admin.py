@@ -3,8 +3,12 @@
 from django.contrib import admin, messages
 from django.db.models import QuerySet
 from django.http import HttpRequest
+from django.utils.html import format_html, format_html_join
+from django.utils.safestring import SafeString
 
 from shazlo.reviews.models import Review
+from shazlo.reviews.photos import photo_links
+from shazlo.reviews.selectors import PHOTOS_IN_ORDER
 from shazlo.reviews.services import review_decide
 
 
@@ -15,7 +19,22 @@ class ReviewAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     search_fields = ("=product_id", "=order_item_id", "=id")
     ordering = ("created_at",)  # the oldest waiting review first
     actions = ("approve", "reject")
-    readonly_fields = [field.name for field in Review._meta.fields]
+    readonly_fields = [*(field.name for field in Review._meta.fields), "photos"]
+
+    @admin.display(description="photos")
+    def photos(self, review: Review) -> SafeString:
+        """The photos, so a moderator sees them before approving (signed links, an hour)."""
+        keys = list(PHOTOS_IN_ORDER.filter(review=review).values_list("key", flat=True))
+        if not keys:
+            return format_html("{}", "none")
+        links = photo_links(keys)
+        if not links:
+            return format_html("{} photos; R2 is switched off, so they cannot be shown", len(keys))
+        return format_html_join(
+            " ",
+            '<a href="{0}"><img src="{0}" alt="review photo" height="120"></a>',
+            ((u,) for u in links),
+        )
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         return False  # reviews are written by the customers who received the item
