@@ -9,6 +9,7 @@ whatever runs at the same time.
 """
 
 import uuid
+from collections.abc import Sequence
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -16,6 +17,7 @@ from django.utils import timezone
 from shazlo.catalog.services import product_rating_change
 from shazlo.core.exceptions import ApplicationError
 from shazlo.reviews.models import MAX_BODY_LENGTH, Review
+from shazlo.reviews.photos import photos_attach, photos_checked
 from shazlo.users.models import User
 
 
@@ -34,29 +36,46 @@ def _validated(rating: int, body: str) -> str:
 
 
 def review_submit(
-    author: User, *, order_item_id: uuid.UUID, product_id: uuid.UUID, rating: int, body: str
+    author: User,
+    *,
+    order_item_id: uuid.UUID,
+    product_id: uuid.UUID,
+    rating: int,
+    body: str,
+    photo_keys: Sequence[str] | None = None,
 ) -> Review:
     """Create the author's review of this order item, or edit it. An edit goes back to pending
-    (and leaves the product's rating until it is approved again); sending the same rating and
-    text again changes nothing. The caller has checked the item is the author's and delivered."""
+    (and leaves the product's rating until it is approved again); sending the same rating, text
+    and photos again changes nothing. The caller has checked the item is the author's and
+    delivered.
+
+    `photo_keys`: None keeps the review's photos; a list replaces them, in that order, and an empty
+    one removes them all. They are checked against R2 before the transaction (shazlo/reviews/
+    photos.py), so no lock is held across those calls."""
     body = _validated(rating, body)
+    keys = photos_checked(author, photo_keys) if photo_keys is not None else None
     with transaction.atomic():
         review = Review.objects.select_for_update().filter(order_item_id=order_item_id).first()
         if review is None:
             try:
                 with transaction.atomic():  # a savepoint: a twin request may have just created it
-                    return Review.objects.create(
+                    review = Review.objects.create(
                         author=author,
                         order_item_id=order_item_id,
                         product_id=product_id,
                         rating=rating,
                         body=body,
                     )
+                    if keys:
+                        photos_attach(review, keys)
+                    return review
             except IntegrityError:
                 review = Review.objects.select_for_update().get(order_item_id=order_item_id)
         if review.author_id != author.pk:
             raise ApplicationError("Not found", {"code": "not_found"})
-        if (review.rating, review.body) == (rating, body):
+        text_changed = (review.rating, review.body) != (rating, body)
+        photos_changed = keys is not None and photos_attach(review, keys)
+        if not (text_changed or photos_changed):
             return review
         if review.status == Review.Status.APPROVED:
             product_rating_change(review.product_id, removed=review.rating)

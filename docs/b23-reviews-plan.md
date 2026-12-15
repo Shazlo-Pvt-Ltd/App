@@ -1,6 +1,6 @@
 # B23: ratings and reviews, plan
 
-Written 2026-12-14. Applies to `shazlo-server/`. Branch `core/b23-reviews`, from `main` after #121 (B1). Item B23 of the app's backend dependency register (`app-expo/docs/architecture.md` section 18), and of `docs/core-build-plan.md`.
+Written 2026-12-14. Applies to `shazlo-server/`. Checkpoint 1 merged in #122; checkpoint 2 built on branch `core/b23-review-photos` on 2026-12-15, with these confirmed details: photos at most 5 MB (JPEG, PNG or WebP, up to 5 a review), upload links valid 10 minutes, view links valid 1 hour, a private bucket, unused uploads deleted after a day, rejected reviews' photos 30 days after the decision, deleted accounts' photos on the next hourly sweep, `USE_R2` off by default. Branch `core/b23-reviews`, from `main` after #121 (B1). Item B23 of the app's backend dependency register (`app-expo/docs/architecture.md` section 18), and of `docs/core-build-plan.md`.
 
 ## 1. What it delivers
 

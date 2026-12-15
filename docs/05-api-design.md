@@ -101,6 +101,8 @@
 | `idempotency_conflict` | 409 | both | Same key used with a different request body (internal API: also from another actor). `checkoutStart`: the key already made an attempt for another address, method or note; `extra.attemptId` names it |
 | `attempt_closed` | 409 | core | `checkoutConfirm` on an attempt that has ended; `extra.attemptId`, `extra.status`, `extra.reason` and `extra.reasonExtra` are the stored values and are the same every time |
 | `review_not_allowed` | 409 | core | `reviewSubmit` for an item whose order has not been delivered. An item returned or refunded after delivery can be reviewed. A missing order item and someone else's both answer `not_found` |
+| `photo_not_found` | 422 | core | `reviewSubmit`: a photo key was not handed to this person by `reviewPhotoUploadUrl`, its file is not in R2 with the size and type the link was signed for, or it is in another review or marked for deletion |
+| `photo_upload_unavailable` | 503 | core | `reviewPhotoUploadUrl`, or `reviewSubmit` with photo keys, while R2 is switched off (`USE_R2`) or does not answer. A review without photos still works |
 | `persisted_query_required` | 200 (GraphQL error) | core | `/graphql` in production: the request sent query text, or neither text nor an id. In any mode: query text sent together with an id. Send only the id of a document built into the app (section 3) |
 | `persisted_query_not_found` | 200 (GraphQL error) | core | `/graphql`: the id is not on Core's allow-list, or `extensions.persistedQuery` is malformed. The app was released before its documents reached Core: a Core deploy fixes it, retrying does not |
 | `payload_too_large` | 413 | core | Internal API: a body over 2,621,440 bytes. `/graphql`: a body over 65,536 bytes (`GRAPHQL_MAX_BODY_BYTES`), answered with a GraphQL error body |
@@ -164,8 +166,10 @@ type Product { id: UUID!  title: String!  description: String  vendor: Vendor  f
                rating: Rating }   # rating: null until 3 approved reviews (B23, catalog/ratings.py); one query per response
 type Rating { average: Float!  count: Int! }   # the average of the approved reviews, one decimal rounded half up
 enum ReviewStatus { PENDING APPROVED REJECTED }
-type Review { id: UUID!  orderItemId: UUID!  productId: UUID!  rating: Int!  body: String!  status: ReviewStatus!  createdAt: DateTime!  updatedAt: DateTime! }   # the author's own view, any status
-type PublishedReview { id: UUID!  rating: Int!  body: String!  authorFirstName: String  approvedAt: DateTime!  cursor: String! }   # an approved review as anyone sees it; authorFirstName is null once the author deleted their account
+type Review { id: UUID!  orderItemId: UUID!  productId: UUID!  rating: Int!  body: String!  status: ReviewStatus!  createdAt: DateTime!  updatedAt: DateTime!  photoUrls: [String!]! }   # the author's own view, any status
+type PublishedReview { id: UUID!  rating: Int!  body: String!  authorFirstName: String  approvedAt: DateTime!  cursor: String!  photoUrls: [String!]! }   # an approved review as anyone sees it; authorFirstName is null once the author deleted their account
+type PhotoUpload { objectKey: String!  uploadUrl: String!  headers: [HttpHeader!]!  expiresAt: DateTime! }   # HttpHeader { name: String!  value: String! }
+# Review photos (B23 checkpoint 2) live in a PRIVATE R2 bucket. photoUrls are signed GET links valid for an hour (empty while R2 is switched off). The app asks reviewPhotoUploadUrl, PUTs the file to uploadUrl with exactly those headers (type and size are signed in), then sends objectKey in reviewSubmit's photoKeys. The app must re-encode each photo first, which drops its location data: Core does not open the files. An hourly sweep deletes uploads no review holds after a day, photos of rejected reviews 30 days after the decision, and every photo of an author who deleted their account. Not yet run against a real bucket
 # shareUrl (B30): {webBaseUrl}/p/{slug}--{id}. The slug is the title in plain ASCII (accents dropped, other scripts
 # give "product"); it never contains "--", so the website takes the id from after the last "--" and calls the
 # product preview below. A closet invite link is {webBaseUrl}/c/{token}, built by the app from closetInvite's token.
@@ -268,7 +272,8 @@ type Mutation {
 swipeEventsRecord(inputs: [SwipeInput!]!): SwipeBatchResult!   # up to 50; one result per input, in order
 likeRemove(productId: UUID!): Boolean!   # the cross on a liked item; safe to repeat
 feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then call feed again
-  reviewSubmit(orderItemId: UUID!, rating: Int!, body: String! = ""): Review!   # customers: 1 to 5 stars and up to 1,000 characters (optional) for an item they received; sending it again edits it (an edit waits for approval again; the same rating and text change nothing); shown and counted once an admin approves it in the Django admin. docs/b23-reviews-plan.md
+  reviewSubmit(orderItemId: UUID!, rating: Int!, body: String! = "", photoKeys: [String!] = null): Review!   # photoKeys: up to 5 from reviewPhotoUploadUrl, in order; null keeps the photos, [] removes them, a change is an edit. customers: 1 to 5 stars and up to 1,000 characters (optional) for an item they received; sending it again edits it (an edit waits for approval again; the same rating and text change nothing); shown and counted once an admin approves it in the Django admin. docs/b23-reviews-plan.md
+  reviewPhotoUploadUrl(contentType: String!, sizeBytes: Int!): PhotoUpload!   # customers: one review photo, JPEG, PNG or WebP, at most 5 MB; the link is valid 10 minutes
 # type SwipeBatchResult { results: [SwipeEventResult!]! }
 # type SwipeEventResult { clientEventId: UUID!  status: SwipeEventStatus!  code: String  field: String }
 # enum SwipeEventStatus { RECORDED DUPLICATE SKIPPED INVALID }
@@ -312,7 +317,7 @@ feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then 
 | Liked tab | `likedProducts`, `likeRemove` |
 | You have seen it all | `feedRestart`, then `feed` |
 | Product details and share | `product` (with `rating`), `productReviews` |
-| Rate an item you received | `myReview`, `reviewSubmit` |
+| Rate an item you received | `myReview`, `reviewPhotoUploadUrl` (one per photo, then the upload to R2), `reviewSubmit` |
 | Filters and brand explore | `feed` with `FeedInput`, `vendors` |
 | Closets tab and closet page | `closets`, `closet`, `closetCreate`, `closetAddItem`, `closetRemoveItem`, `closetInvite`, `closetInvitePreview`, `closetJoin`, `closetLeave`, `closetAddToCart` |
 | Cart | `cart`, `cartAdd`, `cartSetQuantity`, `cartRemove` |
@@ -722,6 +727,7 @@ Rules: events are add-only (adding a field is allowed; removing one needs a new 
 | `serviceability` (public) | core | 300 per minute per IP | n/a |
 | `reviewSubmit` | core | 10 per hour per user | The order item: one review each, a repeat edits it |
 | `productReviews` | core | 120 per minute per IP | n/a |
+| `reviewPhotoUploadUrl` | core | 20 per hour per user | n/a: each call is a new key |
 | `closetInvitePreview` (public), `GET /api/v1/public/products/{id}` | core | 60 per minute per IP each | n/a |
 | Razorpay webhook | core | Provider IPs only plus signature | Event id |
 | Image presign | vendor-admin | 60 per hour per vendor | n/a |

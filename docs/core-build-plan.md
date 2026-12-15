@@ -53,8 +53,8 @@ Deviations from the plan: MinIO was dropped from the local compose (its communit
 
 **Blocks the app**
 - **M0, finish Phase 6:** the outbox publisher (orders already write `OutboxEvent` rows, but nothing sends them), a vendor-admin client, sending `customer.deleted` (its schema is in `contracts/events/`), blanking the orders' copy of the address when an account is deleted, the stub end-to-end test and the phase report.
-- **B23, ratings and reviews** (`docs/b23-reviews-plan.md`): checkpoint 1, reviews without photos (the `reviews` app, moderation in the Django admin, `Product.rating`, `productReviews`, `myReview`, `reviewSubmit`), built 2026-12-14. Checkpoint 2, review photos on R2, is still to build. The designs have no screen for writing a review yet.
-- **R2 client:** `shazlo/integrations/r2.py` is a stub. B23's photo uploads need it first, then the nightly database backups (open question Q36). The bucket and its keys are created by the project owner in Cloudflare.
+- **B23, ratings and reviews** (`docs/b23-reviews-plan.md`): checkpoint 1, reviews without photos (the `reviews` app, moderation in the Django admin, `Product.rating`, `productReviews`, `myReview`, `reviewSubmit`), merged in #122. Checkpoint 2, review photos on a private R2 bucket, built 2026-12-15 and not yet run against a real bucket. The designs have no screen for writing a review yet.
+- **R2:** the client (`shazlo/integrations/r2.py`) is built with B23 checkpoint 2, but has not run against a real bucket. The project owner creates the private buckets (staging and production) and a token scoped to each in Cloudflare; then one real run on staging (upload, submit, approve, view, sweep). The nightly database backups (open question Q36) will need a bucket of their own.
 
 **Later or conditional**
 - **B7b, enforce App Check:** only once the monitor (`app_check.requests`) shows at least 99% valid tokens over 7 days. Needs task 1.7's App Check setup and the app sending the header first.

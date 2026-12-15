@@ -230,6 +230,11 @@ type FilterOptions {
   cities: [String!]!
 }
 
+type HttpHeader {
+  name: String!
+  value: String!
+}
+
 """
 The `JSON` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf).
 """
@@ -285,7 +290,8 @@ type Mutation {
   checkoutCancel(attemptId: UUID!): CheckoutAttempt!
   orderCancel(id: UUID!, reason: String = null): Order!
   returnRequest(orderId: UUID!, itemIds: [UUID!]!, reason: String!): Order!
-  reviewSubmit(orderItemId: UUID!, rating: Int!, body: String! = ""): Review!
+  reviewSubmit(orderItemId: UUID!, rating: Int!, body: String! = "", photoKeys: [String!] = null): Review!
+  reviewPhotoUploadUrl(contentType: String!, sizeBytes: Int!): PhotoUpload!
 }
 
 type Order {
@@ -358,6 +364,13 @@ enum PaymentStatus {
   REFUNDED
 }
 
+type PhotoUpload {
+  objectKey: String!
+  uploadUrl: String!
+  headers: [HttpHeader!]!
+  expiresAt: DateTime!
+}
+
 type PriceRange {
   minPaise: Int!
   maxPaise: Int!
@@ -412,6 +425,7 @@ type PublishedReview {
   authorFirstName: String
   approvedAt: DateTime!
   cursor: String!
+  photoUrls: [String!]!
 }
 
 type Query {
@@ -451,6 +465,7 @@ type Review {
   status: ReviewStatus!
   createdAt: DateTime!
   updatedAt: DateTime!
+  photoUrls: [String!]!
 }
 
 enum ReviewStatus {

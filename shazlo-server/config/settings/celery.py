@@ -114,4 +114,11 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 300.0,
         "options": {"expires": 300.0},
     },
+    # Deletes review photos no review needs: unused uploads after a day, rejected reviews' after
+    # 30 days, and every photo of an author who deleted their account. shazlo/reviews/photos.py.
+    "sweep-review-photos": {
+        "task": "shazlo.reviews.tasks.sweep_review_photos",
+        "schedule": 3600.0,
+        "options": {"expires": 3600.0},
+    },
 }
