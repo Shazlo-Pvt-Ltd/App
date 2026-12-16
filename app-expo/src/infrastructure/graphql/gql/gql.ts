@@ -17,6 +17,8 @@ type Documents = {
     "\n  query ProfileSummary {\n    me {\n      id\n      firstName\n      email\n    }\n    addresses {\n      id\n    }\n  }\n": typeof types.ProfileSummaryDocument,
     "\n  query Addresses {\n    addresses {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n": typeof types.AddressesDocument,
     "\n  mutation AddressUpdate($input: AddressInput!) {\n    addressSave(input: $input) {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n": typeof types.AddressUpdateDocument,
+    "\n  mutation AddressCreate($input: AddressInput!) {\n    addressSave(input: $input) {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n": typeof types.AddressCreateDocument,
+    "\n  query Serviceability($pincode: String!) {\n    serviceability(pincode: $pincode)\n  }\n": typeof types.ServiceabilityDocument,
     "\n  mutation AddressDelete($id: UUID!) {\n    addressDelete(id: $id)\n  }\n": typeof types.AddressDeleteDocument,
     "\n  mutation CartAdd($variantId: UUID!, $quantity: Int!) {\n    cartAdd(variantId: $variantId, quantity: $quantity) {\n      ...BagCart\n    }\n  }\n": typeof types.CartAddDocument,
     "\n  fragment BagCart on Cart {\n    subtotalPaise\n    lines {\n      id\n      quantity\n      variant {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      product {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": typeof types.BagCartFragmentDoc,
@@ -40,6 +42,8 @@ const documents: Documents = {
     "\n  query ProfileSummary {\n    me {\n      id\n      firstName\n      email\n    }\n    addresses {\n      id\n    }\n  }\n": types.ProfileSummaryDocument,
     "\n  query Addresses {\n    addresses {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n": types.AddressesDocument,
     "\n  mutation AddressUpdate($input: AddressInput!) {\n    addressSave(input: $input) {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n": types.AddressUpdateDocument,
+    "\n  mutation AddressCreate($input: AddressInput!) {\n    addressSave(input: $input) {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n": types.AddressCreateDocument,
+    "\n  query Serviceability($pincode: String!) {\n    serviceability(pincode: $pincode)\n  }\n": types.ServiceabilityDocument,
     "\n  mutation AddressDelete($id: UUID!) {\n    addressDelete(id: $id)\n  }\n": types.AddressDeleteDocument,
     "\n  mutation CartAdd($variantId: UUID!, $quantity: Int!) {\n    cartAdd(variantId: $variantId, quantity: $quantity) {\n      ...BagCart\n    }\n  }\n": types.CartAddDocument,
     "\n  fragment BagCart on Cart {\n    subtotalPaise\n    lines {\n      id\n      quantity\n      variant {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      product {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": types.BagCartFragmentDoc,
@@ -86,6 +90,14 @@ export function graphql(source: "\n  query Addresses {\n    addresses {\n      i
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation AddressUpdate($input: AddressInput!) {\n    addressSave(input: $input) {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n"): (typeof documents)["\n  mutation AddressUpdate($input: AddressInput!) {\n    addressSave(input: $input) {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddressCreate($input: AddressInput!) {\n    addressSave(input: $input) {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n"): (typeof documents)["\n  mutation AddressCreate($input: AddressInput!) {\n    addressSave(input: $input) {\n      id\n      recipientName\n      phone\n      line1\n      line2\n      landmark\n      city\n      state\n      pincode\n      isDefault\n      label\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Serviceability($pincode: String!) {\n    serviceability(pincode: $pincode)\n  }\n"): (typeof documents)["\n  query Serviceability($pincode: String!) {\n    serviceability(pincode: $pincode)\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

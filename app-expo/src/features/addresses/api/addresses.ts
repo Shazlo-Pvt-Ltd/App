@@ -5,6 +5,7 @@ import { toAppError } from '../../../infrastructure/graphql/apolloErrors';
 import type { AppError } from '../../../infrastructure/graphql/errors';
 import { graphql } from '../../../infrastructure/graphql/gql';
 import type { AddressesQuery } from '../../../infrastructure/graphql/gql/graphql';
+import type { AddressFields } from '../domain/addressForm';
 
 export const ADDRESSES = graphql(`
   query Addresses {
@@ -43,6 +44,35 @@ export const ADDRESS_UPDATE = graphql(`
       isDefault
       label
     }
+  }
+`);
+
+/**
+ * Saves a new address (no id). Not safe to repeat: a resend after a lost answer could save it twice,
+ * so it is never retried by the link (operationPolicies: AddressCreate).
+ */
+export const ADDRESS_CREATE = graphql(`
+  mutation AddressCreate($input: AddressInput!) {
+    addressSave(input: $input) {
+      id
+      recipientName
+      phone
+      line1
+      line2
+      landmark
+      city
+      state
+      pincode
+      isDefault
+      label
+    }
+  }
+`);
+
+/** Do we deliver to this pincode? Public in Core, and one lookup. */
+export const SERVICEABILITY = graphql(`
+  query Serviceability($pincode: String!) {
+    serviceability(pincode: $pincode)
   }
 `);
 
@@ -115,8 +145,41 @@ export function useAddressChanges(): AddressChanges {
   return { makeDefault, remove };
 }
 
+/**
+ * Saves the form: a new address when `fields.id` is null, else changes to that one. Resolves once
+ * the list is fresh again. Rejects with an AppError.
+ */
+export function useAddressSave(): (fields: AddressFields) => Promise<void> {
+  const client = useApolloClient();
+  return useCallback(
+    async (fields: AddressFields) => {
+      const { id, ...rest } = fields;
+      const sent = id
+        ? client.mutate({ mutation: ADDRESS_UPDATE, variables: { input: { id, ...rest } }, ...REFRESH })
+        : client.mutate({ mutation: ADDRESS_CREATE, variables: { input: rest }, ...REFRESH });
+      await sent.catch(rethrow);
+    },
+    [client],
+  );
+}
+
+export type Serviceability = 'unknown' | 'checking' | 'yes' | 'no';
+
+/** Whether we deliver to this pincode, asked only for a complete one (null otherwise). */
+export function useServiceability(pincode: string | null): Serviceability {
+  const { data, error } = useQuery(SERVICEABILITY, {
+    variables: { pincode: pincode ?? '' },
+    skip: pincode === null,
+  });
+  // Unanswered (offline, say) is not "no": the line is simply left out.
+  if (pincode === null || error) return 'unknown';
+  if (!data) return 'checking';
+  return data.serviceability ? 'yes' : 'no';
+}
+
 /** Either change can move the default to another address, so the list is asked for again. */
 const REFETCH_LIST = [ADDRESSES];
+const REFRESH = { refetchQueries: REFETCH_LIST, awaitRefetchQueries: true } as const;
 
 function rethrow(error: unknown): never {
   throw toAppError(error);
