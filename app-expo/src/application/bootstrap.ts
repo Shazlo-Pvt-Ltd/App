@@ -45,6 +45,7 @@ import { classifyBootFailure } from '../session/bootFailure';
 import { createSessionLifecycle, type SessionLifecycle } from '../session/sessionLifecycle';
 import { createSignUpActions, type SignUpActions } from '../session/signUpActions';
 import { runLegacyCleanup } from './legacyCleanup';
+import { flushWhenBackgrounded } from './backgroundFlush';
 import { createSwipeQueueHost, type SwipeQueueHost } from './swipeQueueHost';
 
 /**
@@ -126,10 +127,7 @@ export function createAppServices(): AppServices {
       }),
     log: logger,
   });
-  // Swipes go out before Android may stop the app in the background (section 12).
-  AppState.addEventListener('change', (next) => {
-    if (next === 'background') void swipeQueue.flush();
-  });
+  flushWhenBackgrounded(AppState, swipeQueue, logger);
   const actions = createAccountActions(lifecycle, { signInWithEmail });
   const signUp = createSignUpActions(lifecycle, {
     getGoogleAccount,
