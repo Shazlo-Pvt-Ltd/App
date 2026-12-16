@@ -55,6 +55,10 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   // cartSetQuantity sets the quantity absolutely and cartRemove is safe to repeat (section 10).
   CartSetQuantity: SAFE_MUTATION,
   CartRemove: SAFE_MUTATION,
+  // addressSave with an id edits that address and addressDelete is safe to repeat (section 10). A new
+  // address (addressSave without an id) is a separate document, AddressCreate, never auto-retried.
+  AddressUpdate: SAFE_MUTATION,
+  AddressDelete: SAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */

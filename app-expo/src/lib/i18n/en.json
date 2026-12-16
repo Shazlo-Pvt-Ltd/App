@@ -368,5 +368,35 @@
     "backToBag": "Back to bag",
     "gone": "This piece is no longer available. You can remove it from your bag.",
     "loadFailed": "Could not load this piece."
+  },
+  "addresses": {
+    "title": "Addresses",
+    "back": "Back to profile",
+    "label": {
+      "HOME": "Home",
+      "WORK": "Work",
+      "OTHER": "Other"
+    },
+    "default": "Default",
+    "edit": "Edit the address for {{name}}",
+    "deleteOne": "Delete the address for {{name}}",
+    "makeDefault": "Make default",
+    "makeDefaultFor": "Make the address for {{name}} the default",
+    "info": "We deliver across Ahmedabad. We check your pincode when you save.",
+    "add": "Add a new address",
+    "deleteTitle": "Delete this address?",
+    "deleteBody": "The address for {{name}} is removed from your account.",
+    "keep": "Keep",
+    "delete": "Delete",
+    "deleted": "Address deleted",
+    "madeDefault": "Default address changed",
+    "changeFailed": "Could not change your addresses. Try again.",
+    "changeOffline": "You are offline. Try again when you are back online.",
+    "loadFailed": "Could not load your addresses.",
+    "offline": "You are offline. Your addresses show when you are back online.",
+    "tryAgain": "Try again",
+    "emptyTitle": "No saved addresses yet",
+    "emptyBody": "Add one now and checkout is quicker.",
+    "limit": "You can save up to {{max}} addresses. Delete one to add another."
   }
 }

@@ -7,6 +7,8 @@ export const colors = {
   brand: '#143A5E',
   /** The deeper navy of the profile avatar. */
   brandDeep: '#103C64',
+  /** The pale navy of the Default pill on an address. */
+  brandSoft: '#EEF2F6',
   /** Amber: active underlines, ratings, the bag badge. */
   accent: '#FAB62A',
   /** The two ends of the gold call-to-action gradient (JOIN NOW). */
