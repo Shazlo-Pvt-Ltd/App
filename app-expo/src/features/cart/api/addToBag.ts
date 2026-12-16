@@ -6,7 +6,7 @@ import { graphql } from '../../../infrastructure/graphql/gql';
 export const CART_ADD = graphql(`
   mutation CartAdd($variantId: UUID!, $quantity: Int!) {
     cartAdd(variantId: $variantId, quantity: $quantity) {
-      subtotalPaise
+      ...BagCart
     }
   }
 `);

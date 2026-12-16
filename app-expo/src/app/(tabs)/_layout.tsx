@@ -4,8 +4,10 @@ import type { ComponentProps } from 'react';
 import { Image, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBagCount } from '../../features/cart';
 import { useTranslation } from '../../lib/i18n';
-import { colors } from '../../ui';
+import { useSessionState } from '../../session/SessionProvider';
+import { colors, fontFamily } from '../../ui';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -36,6 +38,8 @@ function DiscoverIcon({ focused }: { focused: boolean }) {
 export default function TabsLayout() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  // The bag badge: how many pieces are in the bag; a guest has no bag.
+  const bagCount = useBagCount(useSessionState().status === 'customer');
   return (
     <Tabs
       screenOptions={{
@@ -61,7 +65,16 @@ export default function TabsLayout() {
         options={{ title: t('tabs.stores'), tabBarIcon: tabIcon('search-outline', 'search') }}
       />
       <Tabs.Screen name="liked" options={{ title: t('tabs.liked'), tabBarIcon: tabIcon('heart-outline', 'heart') }} />
-      <Tabs.Screen name="cart" options={{ title: t('tabs.bag'), tabBarIcon: tabIcon('bag-outline', 'bag') }} />
+      <Tabs.Screen
+        name="cart"
+        options={{
+          title: t('tabs.bag'),
+          tabBarIcon: tabIcon('bag-outline', 'bag'),
+          tabBarBadge: bagCount ? bagCount : undefined,
+          tabBarBadgeStyle: styles.badge,
+          tabBarAccessibilityLabel: bagCount ? t('bag.tab', { count: bagCount }) : t('tabs.bag'),
+        }}
+      />
       {/* Not a tab: reached from the Discover header. Only its button is hidden: `href: null` would
           also stop /profile from opening. */}
       <Tabs.Screen
@@ -74,4 +87,18 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   discoverTile: { width: DISCOVER_TILE_DP, height: DISCOVER_TILE_DP, borderRadius: 5 },
+  // The design's badge: amber, the count in navy 10/600, 18 high, ringed in white.
+  badge: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.background,
+    backgroundColor: colors.accent,
+    color: colors.brand,
+    fontFamily: fontFamily.semibold,
+    fontSize: 10,
+    lineHeight: 15,
+  },
 });

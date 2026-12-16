@@ -43,6 +43,16 @@ export const colors = {
   /** "% off" on a light background (the flipped card). */
   discountText: '#B7791F',
   textOnBrand: '#FFFFFF',
+  /** A piece that sold out while in the bag: its ring and its SOLD OUT badge. */
+  soldOut: '#E8605A',
+  /** Text and icons of the sold-out banner and line. */
+  soldOutText: '#C2413B',
+  /** The sold-out banner's title and body. */
+  soldOutTextDeep: '#7A1F1A',
+  /** The sold-out banner and the "Not included" pill. */
+  soldOutSoft: '#FDECEB',
+  /** The checkout bar while something blocks checking out. */
+  blockedFill: '#E5E5EA',
   /** Field errors and destructive links. */
   danger: '#A33A06',
   success: '#2E7D32',

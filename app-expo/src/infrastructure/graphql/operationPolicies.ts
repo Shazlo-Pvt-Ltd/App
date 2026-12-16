@@ -52,6 +52,9 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   // likeRemove records an unlike only when the latest action is a like (shazlo/feed/services.py),
   // so a repeat changes nothing.
   LikeRemove: SAFE_MUTATION,
+  // cartSetQuantity sets the quantity absolutely and cartRemove is safe to repeat (section 10).
+  CartSetQuantity: SAFE_MUTATION,
+  CartRemove: SAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */
