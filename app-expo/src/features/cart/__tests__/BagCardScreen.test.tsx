@@ -33,6 +33,7 @@ const product = {
   minPricePaise: 179_900,
   buyable: true,
   externalUrl: null,
+  shareUrl: 'https://www.shazlo.store/p/grey-muse-casual-shirt--p1',
 };
 
 const line = { __typename: 'CartLine', id: 'l1', quantity: 2, variant: variant('m', 'M'), product };
@@ -135,6 +136,12 @@ describe("a bag piece's own card", () => {
     expect(await screen.findByText('That size just sold out.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'S, selected' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add size S' })).toBeEnabled();
+  });
+
+  it('offers Share with the link Core gave', async () => {
+    await open([bag([line]), card({})]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Share' }));
+    expect(screen.getByText('shazlo.store/p/grey-muse-casual-shirt--p1')).toBeTruthy();
   });
 
   it('turns over to its details and back', async () => {

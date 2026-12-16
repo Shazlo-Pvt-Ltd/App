@@ -49,6 +49,7 @@ function product(id: string, overrides: Partial<CardProduct> = {}): CardProduct 
     minPricePaise: 149_900,
     buyable: true,
     externalUrl: null,
+    shareUrl: `https://www.shazlo.store/p/kurta-${id}--${id}`,
     ...overrides,
   };
 }
@@ -110,6 +111,16 @@ describe('Discover deck', () => {
     expect(screen.getAllByText('₹1,499').length).toBeGreaterThan(0);
     expect(screen.getAllByText('25% off').length).toBeGreaterThan(0);
     expect(screen.getAllByLabelText('M, sold out').length).toBeGreaterThan(0);
+  });
+
+  it('offers Share on the top card only, with its own link', async () => {
+    mockDeck.cards = [cardOf(product('a')), cardOf(product('b'), 1)];
+    mockDeck.status = 'ready';
+    await open();
+    const share = screen.getAllByRole('button', { name: 'Share' });
+    expect(share).toHaveLength(1);
+    await fireEvent.press(share[0]!);
+    expect(screen.getByText('shazlo.store/p/kurta-a--a')).toBeTruthy();
   });
 
   it('likes and passes through the same path as a finger', async () => {

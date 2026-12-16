@@ -23,6 +23,8 @@ export interface CardProduct {
   minPricePaise: number;
   buyable: boolean;
   externalUrl?: string | null;
+  /** Core's web link to the product, for sharing. No Share button without one. */
+  shareUrl?: string | null;
 }
 
 export interface SizeOption {

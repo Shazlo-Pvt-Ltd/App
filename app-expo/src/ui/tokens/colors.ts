@@ -23,6 +23,8 @@ export const colors = {
   surface: '#F2F2F4',
   /** Dividers and card borders. */
   border: '#ECECEF',
+  /** The grab handle of a bottom sheet. */
+  sheetHandle: '#D1D1D6',
   /** The swipe card's grey before its photo loads. */
   cardPlaceholder: '#EDEDF0',
   /** The back of a flipped card. */

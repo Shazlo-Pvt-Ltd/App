@@ -258,7 +258,8 @@
     "like": "Like",
     "pass": "Pass",
     "addToBag": "Add to bag",
-    "flipBack": "Flip back to photo"
+    "flipBack": "Flip back to photo",
+    "share": "Share"
   },
   "cart": {
     "added": "Added to your bag",
@@ -437,5 +438,21 @@
     "gone": "This address is no longer saved.",
     "loadFailed": "Could not load the address.",
     "tryAgain": "Try again"
+  },
+  "share": {
+    "title": "Share",
+    "dialog": "Share this item",
+    "close": "Close",
+    "message": "{{title}} on Shazlo: {{url}}",
+    "whatsapp": "WhatsApp",
+    "whatsappLabel": "Share on WhatsApp",
+    "instagram": "Instagram",
+    "instagramLabel": "Share on Instagram",
+    "messages": "Messages",
+    "messagesLabel": "Share in a text message",
+    "copy": "Copy link",
+    "more": "More",
+    "moreLabel": "More ways to share",
+    "note": "Friends open it in the Shazlo app. If they don't have it yet, the link takes them to download it."
   }
 }

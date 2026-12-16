@@ -8,6 +8,7 @@ import { formatPaise } from '../../lib/money';
 import { Gradient } from '../primitives/Gradient';
 import { colors, fontFamily } from '../tokens';
 import { brandLine, photoUrls, priceLine, sizeOptions, type CardProduct } from './productDisplay';
+import { ShareSheet } from './ShareSheet';
 
 export interface ProductCardFrontProps {
   product: CardProduct;
@@ -22,15 +23,16 @@ export interface ProductCardFrontProps {
 }
 
 const INFO_ICON_DP = 28;
+const SHARE_ICON_DP = 26;
 const HINT_ICON_DP = 14;
 
 /**
  * The front of a product card (design screens "Discover", "LikedCard" and "CardView"): the photo
- * with its progress segments and tap zones, the details button, and over a dark fade the size
- * chips, brand, title and price.
+ * with its progress segments and tap zones, the Share and details buttons, and over a dark fade the
+ * size chips, brand, title and price. Share (design "ShareProduct") shows on a card that takes taps
+ * and has Core's link.
  *
- * Left out on purpose: the design's Share button and Size guide link (their screens come later),
- * and its rating line (Core has no ratings).
+ * Left out on purpose: the design's Size guide link (its screen comes later), and its rating line.
  */
 export function ProductCardFront({
   product,
@@ -46,6 +48,8 @@ export function ProductCardFront({
   const sizes = sizeOptions(product);
   const price = priceLine(product, pickedVariantId);
   const picked = sizes.find((size) => size.variantId === pickedVariantId);
+  const [sharing, setSharing] = useState(false);
+  const shareUrl = interactive ? product.shareUrl : null;
 
   return (
     <View style={styles.card} pointerEvents={interactive ? 'auto' : 'none'}>
@@ -79,6 +83,16 @@ export function ProductCardFront({
         onPress={() => setPhoto((index) => Math.min(photos.length - 1, index + 1))}
         style={[styles.zone, styles.zoneNext]}
       />
+      {shareUrl ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('card.share')}
+          onPress={() => setSharing(true)}
+          style={styles.share}
+        >
+          <Ionicons name="arrow-redo" size={SHARE_ICON_DP} color={colors.textPrimary} />
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('card.details')}
@@ -159,6 +173,15 @@ export function ProductCardFront({
           </View>
         </View>
       </Gradient>
+      {shareUrl ? (
+        <ShareSheet
+          product={product}
+          url={shareUrl}
+          pickedVariantId={pickedVariantId}
+          visible={sharing}
+          onClose={() => setSharing(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -185,6 +208,15 @@ const styles = StyleSheet.create({
   zone: { position: 'absolute', top: 70, bottom: 140 },
   zonePrevious: { left: 0, width: '40%' },
   zoneNext: { right: 0, width: '60%' },
+  share: {
+    position: 'absolute',
+    top: 20,
+    left: 10,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   info: {
     position: 'absolute',
     top: 20,

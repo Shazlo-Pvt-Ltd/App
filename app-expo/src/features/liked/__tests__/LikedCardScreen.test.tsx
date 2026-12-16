@@ -41,6 +41,7 @@ function product(overrides: Record<string, unknown> = {}) {
     minPricePaise: 99_900,
     buyable: true,
     externalUrl: null,
+    shareUrl: 'https://www.shazlo.store/p/denim-shorts--a',
     ...overrides,
   };
 }
@@ -67,6 +68,12 @@ describe('a liked piece on its card', () => {
     expect(screen.getByText('₹999')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Back to Liked Stuff' }));
     expect(handlers.onBack).toHaveBeenCalled();
+  });
+
+  it('offers Share with the link Core gave', async () => {
+    await open([answer(product())]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Share' }));
+    expect(screen.getByText('shazlo.store/p/denim-shorts--a')).toBeTruthy();
   });
 
   it('asks for a size before adding, then adds the size picked and says so', async () => {
