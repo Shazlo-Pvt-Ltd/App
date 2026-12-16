@@ -4,6 +4,7 @@ import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 
 import { openPrefs, PREF_KEYS } from '../infrastructure/storage/prefs';
+import { findDiscover } from './discover';
 
 const APP_DIR = join(__dirname, '..', 'app');
 
@@ -27,7 +28,7 @@ const TAB_NAMES = ['Discover', 'Closets', 'Stores', 'Liked', 'Bag'];
 describe('navigation', () => {
   it('has the five tabs of the design, in order, and no Profile tab', async () => {
     await renderRouter(APP_DIR, { initialUrl: '/' });
-    await screen.findByRole('header', { name: 'Discover' });
+    await findDiscover();
     const tabs = TAB_NAMES.map((name) => screen.getByLabelText(new RegExp(`^${name}`)));
     expect(tabs).toHaveLength(5);
     expect(screen.queryByLabelText(/^Profile, tab/)).toBeNull();
@@ -41,7 +42,7 @@ describe('navigation', () => {
 
   it('the Closets tab shows a guest the designed gate', async () => {
     await renderRouter(APP_DIR, { initialUrl: '/' });
-    await screen.findByRole('header', { name: 'Discover' });
+    await findDiscover();
     await fireEvent.press(screen.getByLabelText(/^Closets/));
     expect(await screen.findByRole('header', { name: 'Closets live in your account' })).toBeTruthy();
   });

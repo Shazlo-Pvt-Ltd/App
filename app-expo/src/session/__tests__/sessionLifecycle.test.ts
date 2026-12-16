@@ -378,3 +378,68 @@ describe('listeners', () => {
     expect(lifecycle.getSnapshot()).toBe(lifecycle.getSnapshot());
   });
 });
+
+describe('sending what is queued before leaving', () => {
+  it("sends at sign-out with the leaving identity's client still in place", async () => {
+    let clientAtSend: { uid: string | null; stopped: boolean } | undefined;
+    const ctx = setup({
+      beforeLeave: async () => {
+        const { uid, stopped } = ctx.lifecycle.getSnapshot().client;
+        clientAtSend = { uid, stopped };
+        ctx.calls.push('beforeLeave');
+      },
+    });
+    ctx.fake.uid = 'u1';
+    ctx.fake.role = 'CUSTOMER';
+    await ctx.lifecycle.start();
+    await ctx.lifecycle.leave('sign_out');
+    expect(clientAtSend?.uid).toBe('u1');
+    expect(clientAtSend?.stopped).toBe(false);
+    expect(ctx.calls.indexOf('beforeLeave')).toBeLessThan(ctx.calls.indexOf('signOut'));
+  });
+
+  it('sends before an account switch signs in to the other account', async () => {
+    const ctx = setup({ beforeLeave: async () => void ctx.calls.push('beforeLeave') });
+    await ctx.lifecycle.start();
+    await ctx.lifecycle.switchAccount(async () => {
+      ctx.calls.push('signIn');
+      ctx.fake.uid = 'u2';
+    });
+    expect(ctx.calls.indexOf('beforeLeave')).toBeLessThan(ctx.calls.indexOf('signIn'));
+  });
+
+  it('does not try to send for an identity Core revoked', async () => {
+    const beforeLeave = jest.fn(() => Promise.resolve());
+    const { lifecycle } = setup({ beforeLeave });
+    await lifecycle.start();
+    await lifecycle.leave('revoked');
+    expect(beforeLeave).not.toHaveBeenCalled();
+  });
+
+  it('waits at most three seconds, then leaves anyway and says so', async () => {
+    jest.useFakeTimers();
+    try {
+      const { lifecycle, deps, calls } = setup({ beforeLeave: () => new Promise<void>(() => undefined) });
+      const started = lifecycle.start();
+      await jest.advanceTimersByTimeAsync(0);
+      await started;
+      const leaving = lifecycle.leave('sign_out');
+      await jest.advanceTimersByTimeAsync(2_999);
+      expect(calls).not.toContain('signOut');
+      await jest.advanceTimersByTimeAsync(1);
+      await leaving;
+      expect(calls).toContain('signOut');
+      expect(deps.log.warn).toHaveBeenCalledWith('Leaving before queued work was sent');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('leaves even when sending fails, and says so', async () => {
+    const { lifecycle, deps, calls } = setup({ beforeLeave: () => Promise.reject(new Error('offline')) });
+    await lifecycle.start();
+    await lifecycle.leave('sign_out');
+    expect(calls).toContain('signOut');
+    expect(deps.log.warn).toHaveBeenCalledWith('Sending before leaving failed', { message: 'offline' });
+  });
+});

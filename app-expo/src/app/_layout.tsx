@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createAppServices, runStartupTasks } from '../application/bootstrap';
+import { SwipeQueueProvider } from '../features/feed';
 import { initI18n } from '../lib/i18n';
 import { SessionProvider } from '../session/SessionProvider';
 
@@ -30,26 +31,29 @@ export default function RootLayout() {
 
   return (
     <SessionProvider lifecycle={services.lifecycle} actions={services.actions} signUp={services.signUp}>
-      {/* The swipe deck's gestures (section 12) need one root view above every screen. */}
-      <GestureHandlerRootView style={styles.root}>
-        <SafeAreaProvider>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="(onboarding)" />
-            <Stack.Screen name="(auth)" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="product/[id]" />
-            <Stack.Screen name="checkout" />
-            <Stack.Screen name="orders/index" />
-            <Stack.Screen name="orders/[id]" />
-            <Stack.Screen name="addresses/index" />
-            <Stack.Screen name="addresses/edit" />
-            <Stack.Screen name="settings/delete-account" />
-            <Stack.Screen name="about" />
-            <Stack.Screen name="help" />
-            <Stack.Screen name="diagnostics" />
-          </Stack>
-        </SafeAreaProvider>
-      </GestureHandlerRootView>
+      <SwipeQueueProvider queue={services.swipeQueue}>
+        {/* The swipe deck's gestures (section 12) need one root view above every screen. */}
+        <GestureHandlerRootView style={styles.root}>
+          <SafeAreaProvider>
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="(onboarding)" />
+              <Stack.Screen name="(auth)" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="product/[id]" />
+              <Stack.Screen name="liked/[id]" />
+              <Stack.Screen name="checkout" />
+              <Stack.Screen name="orders/index" />
+              <Stack.Screen name="orders/[id]" />
+              <Stack.Screen name="addresses/index" />
+              <Stack.Screen name="addresses/edit" />
+              <Stack.Screen name="settings/delete-account" />
+              <Stack.Screen name="about" />
+              <Stack.Screen name="help" />
+              <Stack.Screen name="diagnostics" />
+            </Stack>
+          </SafeAreaProvider>
+        </GestureHandlerRootView>
+      </SwipeQueueProvider>
     </SessionProvider>
   );
 }

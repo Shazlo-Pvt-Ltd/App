@@ -23,6 +23,10 @@ export const colors = {
   border: '#ECECEF',
   /** The swipe card's grey before its photo loads. */
   cardPlaceholder: '#EDEDF0',
+  /** The back of a flipped card. */
+  cardBack: '#F4F4F6',
+  /** The line under a flipped card's header. */
+  divider: '#E6E6EA',
   /** The tab bar's top border. */
   tabBorder: '#EFEFF2',
   /** Borders of inputs. */
@@ -33,6 +37,11 @@ export const colors = {
   textSecondary: '#4A4A50',
   textTertiary: '#6B6B72',
   placeholder: '#8A8A90',
+  /** A sold-out size in a list: its text and its chip's border. */
+  textDisabled: '#AEAEB2',
+  sizeSoldOutBorder: '#E5E5EA',
+  /** "% off" on a light background (the flipped card). */
+  discountText: '#B7791F',
   textOnBrand: '#FFFFFF',
   /** Field errors and destructive links. */
   danger: '#A33A06',

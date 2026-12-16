@@ -42,7 +42,7 @@ Principles:
 | Product feed | Swipe deck on `feed`; no filters in the MVP |
 | Swipe actions | Right = LIKE, left = DISLIKE, up = add to cart (customers; guests see the join sheet). **Down (SAVE) is disabled in the MVP** because closets are deferred |
 | Liked products | Liked tab (needs B2) |
-| Product details | Images, variants (size), price, returnable flag, add to cart, link-out for non-buyable items |
+| Product details | Images, variants (size), price, returnable flag, add to cart, link-out for non-buyable items. (Amended 2026-12-13: on Discover the details are the back of the card, turned over in place as in the design screen "Product": description, material, returns. The design's Reviews wait for Core to have reviews) |
 | Cart | View, change quantity, remove |
 | Addresses | Add, edit, delete, default, pincode serviceability (needed for checkout) |
 | Checkout | COD and UPI on delivery, through B21's two-step attempt |
@@ -196,7 +196,7 @@ app-expo/
    ├─ app/                       routes only
    │  ├─ _layout.tsx  +native-intent.tsx (reserved for post-MVP links)
    │  ├─ (onboarding)/  (auth)/  (tabs)/{index (deck), liked, cart, profile}
-   │  ├─ product/[id].tsx  checkout/{address,review,result}.tsx  orders/{index,[id]}.tsx  addresses/  settings/
+   │  ├─ product/[id].tsx  liked/[id].tsx  checkout/{address,review,result}.tsx  orders/{index,[id]}.tsx  addresses/  settings/
    ├─ application/               bootstrap.ts lifecycle.ts legacyCleanup.ts use-cases/{recordSwipe,completeCheckout,upgradeGuestAccount}.ts
    ├─ session/                   domain/session.ts (pure state machine) SessionProvider.tsx useSession.ts
    ├─ features/                  each: index.ts, screens/, components/, hooks/, api/ (documents), domain/ (pure), __tests__/
@@ -208,7 +208,7 @@ app-expo/
    │  ├─ firebase/               app.ts auth.ts appCheck.ts google.ts
    │  ├─ storage/                userDb.ts (expo-sqlite per identity, migrations, key, canary) prefs.ts (MMKV)
    │  └─ monitoring/             sentry.ts logger.ts
-   ├─ ui/                        tokens/ primitives/ patterns/
+   ├─ ui/                        tokens/ primitives/ patterns/ (incl. the product card front, back and display rules, shared by Discover, Liked and the bag; amended 2026-12-14)
    ├─ lib/                       env money uuid time backoff i18n/
    └─ test/                      msw handlers (incl. B3 and B21 simulators), factories, renderWithProviders
 ```
@@ -246,7 +246,7 @@ Clean-code rules:
 | `apollo_snapshot` | `Me` (first name, email, phone), cart, liked page 1, orders page 1 | yes (profile, purchases) | convenience only: faster start, offline display |
 | `meta` | schema version, canary | no | integrity |
 
-**Encryption tiers, decided by P0 spike 4:**
+**Encryption tiers, decided by P0 spike 4:** **Decided 2026-12-15: Tier A.** Spike 4 passed on the device: SQLCipher is compiled in, the file cannot be read without its key, it reopens with the key from SecureStore, and the Apollo snapshot is read back after the app was force-stopped. Tier B and U16 are not needed.
 - **Tier A (target):** SQLCipher is available in SDK 58's `expo-sqlite`. The whole database is encrypted, and all four tables are persisted.
 - **Tier B (fallback):** SQLCipher is not available, or fails the spike.
   - `apollo_snapshot` is **disabled**: no profile, cart, liked or order cache on disk. Screens load from the network and show their loading and offline states.
@@ -271,7 +271,7 @@ Clean-code rules:
 **Type policies**
 - `Cart: { keyFields: [] }`: one cart per user (OneToOne), and the cache is cleared on identity change.
 - `orders`: `keyArgs: false`, merge appends by `cursor` and de-duplicates by reference; a refresh replaces page 1.
-- `likedProducts` (B2): the same cursor merge.
+- `likedProducts` (B2): the same cursor merge, de-duplicated by each like's `cursor`, because a `LikedProduct` has no id. (Amended 2026-12-13.) A refetch overwrites the list (Apollo's `refetchWritePolicy`), so a like removed elsewhere leaves it.
 - The feed is not cached as a list. The feed engine owns the deck and de-duplicates by product id.
 
 **One Apollo client per identity.**
@@ -291,7 +291,7 @@ Clean-code rules:
 | --- | --- | --- |
 | `me` | `cache-first` after `startSession` | every launch (`startSession`); after `completeSignUp` |
 | `cart` | `cache-and-network` on focus | after each cart mutation (the result replaces it); after checkout commit (set empty); on foreground if older than 60 s |
-| Liked list | `cache-and-network` on focus | refetched after any batch containing a LIKE with status `RECORDED` or `DUPLICATE`. **Only `likedProducts` from Core counts as "liked".** LIKEs still unacknowledged appear in a separate "Saving…" row, marked as not yet saved. A LIKE that ends `SKIPPED` or `rejected` is removed from that row and never shown as liked (section 12) |
+| Liked list | `cache-and-network` on focus | refetched after any batch containing a LIKE with status `RECORDED` or `DUPLICATE`. **Only `likedProducts` from Core counts as "liked".** LIKEs still unacknowledged appear in a separate "Saving…" row, marked as not yet saved. A LIKE that ends `SKIPPED` or `rejected` is removed from that row and never shown as liked (section 12). (Amended 2026-12-14: the row is a count, "Saving 2 likes…", because queue rows hold ids only, no product details; the list is refetched whenever that count drops, after a sending round.) |
 | `product(id)` | `cache-and-network` | price and variants are always re-checked on the network for the detail screen |
 | Orders list | `cache-and-network` | after a checkout commit (evict page 1, then refetch); after `orderCancel` (the result updates the entity); on pull-to-refresh |
 | Order detail | `network-only` | every open: status and payment are authoritative |
@@ -529,6 +529,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 2. On fly-off, `scheduleOnRN(commit)` makes one React update.
 3. The event is created: `clientEventId` (UUID, created once), product, action, `slateId`, position and dwell, each clamped to Core's bounds.
 4. It is inserted into `swipe_events` in one synchronous SQLite transaction before the next card becomes active.
+5. An up-swipe that adds to the bag is held: the card leaves at once and `cartAdd` runs behind it. Its event is created with the position and dwell from when the card left, and inserted only once `cartAdd` succeeds. A refused add puts the card back on top with the reason; a dropped deck or another identity discards it. (Amended 2026-12-13: the card used to wait in place for Core's answer, a visible pause on every add.)
 
 **Event states** (column `state`, indexed). Every state is a row in `swipe_events`, so outcomes stay distinguishable:
 
@@ -599,12 +600,12 @@ Every phase change is one SQLite transaction, committed **before** the network c
 - Backoff starts at 1 s with full jitter and is capped at 5 min.
 
 **Up-swipe (CART)**
-- **Customer:** single variant → `cartAdd`; several variants → the card snaps back and a size sheet opens. The CART event is queued only after `cartAdd` succeeds, so the cart line, not the swipe event, is what the person sees. A `SKIPPED` CART event does not touch the cart. For a non-buyable item, the event is queued after the brand link is opened.
+- **Customer:** the size picked on the card → `cartAdd`; no size picked → the card snaps back with "Pick a size first". A size shown as a chip must be picked even when it is the only one, so unpicking it means no size; only a product with no size at all (one variant without a size) is added unasked. (Amended 2026-12-14: was "single variant → `cartAdd`; several → a size sheet", which let an unpicked only size be added.) The CART event is queued only after `cartAdd` succeeds, so the cart line, not the swipe event, is what the person sees. A `SKIPPED` CART event does not touch the cart. For a non-buyable item, the event is queued after the brand link is opened.
 - **Guest:** the card snaps back, no event is recorded, and the join sheet opens. The intent is kept in memory and resumed by `upgradeGuestAccount`; it is lost if the app is killed.
 
 **Feed independence**
 - The feed fetch never waits for the flush, but a flush is triggered (not awaited) before each fetch.
-- `slateFilter` removes products with an open or final row in `swipe_events`, products already in the deck, and products seen this session.
+- `slateFilter` removes products with an open row in `swipe_events`, products already in the deck, and products seen this session. (Amended 2026-12-13: final rows are no longer filtered. Core already leaves out every swipe it has recorded, and after `feedRestart` it shows them again on purpose, which a 24-hour local filter would undo.) (Amended 2026-12-15: it also removes products whose swipe Core answered at or after the moment the slate was asked for. Core may have picked the slate before it recorded them, which a device run showed after reopening with queued swipes. Swipes answered before the request stay Core's to leave out, so feedRestart still brings them back.)
 - If fewer than 4 cards remain, fetch again, at most 2 extra calls.
 - An empty slate shows the "seen everything" state.
 
@@ -744,7 +745,7 @@ B18 is part of B21; B15 is closed.
 | Native incompatibility (RN Firebase, App Check, SQLCipher, Apollo 4 on Hermes) | Medium | High | P0 spikes before any feature work; SQLCipher fallback = no personal data on device | P0 | frontend |
 | App Check enforcement locks out real users | Medium | High | 7-day monitor; enforce at ≥ 99% valid; staged rollout | B7a metrics | backend |
 | Account data visible to, or events sent as, the next user on a shared phone | Low | High | per-uid database and key; a new Apollo client per identity; `expectedUid` check in the headers link; uid-bound flusher; snapshot deleted at sign-out | P1 isolation and sign-out Maestro flows | frontend |
-| SQLCipher unavailable in SDK 58 `expo-sqlite` | Medium | Medium | Tier B: snapshot off; minimal data under OS protection; U16 acceptance | P0 spike 4 | frontend/product |
+| SQLCipher unavailable in SDK 58 `expo-sqlite` | Medium | Medium | Tier B: snapshot off; minimal data under OS protection; U16 acceptance. **Closed 2026-12-15:** spike 4 passed on the device, Tier A | P0 spike 4 | frontend/product |
 | Person believes an item was liked when Core skipped it | Low | Low | liked = `likedProducts` only; `SKIPPED` removed from "Saving…" with a note | P2 tests | frontend/backend |
 | Legacy personal data left on devices | High today | Medium | one-time cleanup | P0 spike 9 | frontend |
 | Legacy users expect their accounts | Unknown | High | U12; truthful notice; B17 if needed | discovery report | product/backend |
@@ -912,7 +913,7 @@ Release rules:
 
 **Unresolved decisions** (none of them changes the architecture):
 - **Before P0:** U1 (live commit and versionCode), U7 (Firebase dev project), U8 (reference device), keystore access.
-- **After P0 spike 4:** U16 (accept Tier B if SQLCipher is unavailable).
+- **After P0 spike 4:** U16 (accept Tier B if SQLCipher is unavailable). Not needed: spike 4 passed on 2026-12-15, Tier A.
 - **Before release:** U11 (owners and dates for B1–B3, B7a/b, B8, B9, B21, B22), U12 (real legacy users), U13 (host routing), U14 (privacy wording), U15 (B21 TTL and the future of `orderPlace`).
 
 **Remaining risk is in execution, not design:**

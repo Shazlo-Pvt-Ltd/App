@@ -46,10 +46,20 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   // cartAdd adds to the quantity (shazlo/orders/services.py), so a resend after an unknown
   // outcome could add twice; a rate-limit refusal ran nothing and may be resent.
   CartAdd: REFUSAL_RETRY_ONLY,
+  // feedRestart moves the restart point to the latest swipe (shazlo/feed/services.py); a repeat
+  // with no swipe in between changes nothing.
+  FeedRestart: SAFE_MUTATION,
+  // likeRemove records an unlike only when the latest action is a like (shazlo/feed/services.py),
+  // so a repeat changes nothing.
+  LikeRemove: SAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */
-export const OUTBOX_MUTATIONS: Readonly<Record<string, OperationPolicy>> = {};
+export const OUTBOX_MUTATIONS: Readonly<Record<string, OperationPolicy>> = {
+  // swipeEventsRecord: a resend is safe (DUPLICATE per clientEventId), but the queue resends
+  // from its database with backoff, so Apollo must not also retry.
+  SwipeEventsRecord: DURABLE_OUTBOX,
+};
 
 export function policyFor(operationName: string, operationType: OperationType): OperationPolicy {
   if (operationType === 'query') return QUERY_DEFAULT;

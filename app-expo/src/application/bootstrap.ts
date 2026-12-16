@@ -7,6 +7,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ApolloClient } from '@apollo/client';
+import { AppState } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 
 import {
@@ -27,11 +28,14 @@ import {
   unlinkPasswordProvider,
 } from '../infrastructure/firebase/firebase';
 import { configureGoogleSignIn, getGoogleAccount, signOutOfGoogle } from '../infrastructure/firebase/google';
+import { createSwipeFlusher, createSwipeRepository, sendSwipeEvents } from '../features/feed';
 import { createApolloClient } from '../infrastructure/graphql/client';
 import type { SessionCallbacks } from '../infrastructure/graphql/links';
 import { logger } from '../infrastructure/monitoring/logger';
 import { initMonitoring } from '../infrastructure/monitoring/sentry';
 import { openPrefs, type Prefs } from '../infrastructure/storage/prefs';
+import { openUserDb } from '../infrastructure/storage/userDb';
+import { expoUserDbPlatform } from '../infrastructure/storage/userDbPlatform';
 import { env } from '../lib/env';
 import { newId } from '../lib/uuid';
 import { createAccountActions, type AccountActions } from '../session/accountActions';
@@ -41,6 +45,8 @@ import { classifyBootFailure } from '../session/bootFailure';
 import { createSessionLifecycle, type SessionLifecycle } from '../session/sessionLifecycle';
 import { createSignUpActions, type SignUpActions } from '../session/signUpActions';
 import { runLegacyCleanup } from './legacyCleanup';
+import { flushWhenBackgrounded } from './backgroundFlush';
+import { createSwipeQueueHost, type SwipeQueueHost } from './swipeQueueHost';
 
 /**
  * The live app (react-native-mmkv 2) used MMKV's default instance, whose id is `mmkv.default`.
@@ -52,6 +58,7 @@ export interface AppServices {
   lifecycle: SessionLifecycle<ApolloClient>;
   actions: AccountActions;
   signUp: SignUpActions;
+  swipeQueue: SwipeQueueHost;
   prefs: Prefs;
   monitoringOn: boolean;
 }
@@ -93,8 +100,34 @@ export function createAppServices(): AppServices {
       }),
     startSession: runStartSession,
     classifyFailure: classifyBootFailure,
+    // Assigned just below, before anyone can leave.
+    beforeLeave: () => swipeQueue.flush(),
     log: logger,
   });
+  const swipeQueue = createSwipeQueueHost({
+    lifecycle,
+    // Tier A (section 7): the build enables SQLCipher; P0 spike 4 confirms it on the device.
+    openDatabase: async (uid) =>
+      (
+        await openUserDb(expoUserDbPlatform, uid, 'sqlcipher', (reason) =>
+          logger.error('User database recreated after key loss', { reason }),
+        )
+      ).db,
+    createRepository: createSwipeRepository,
+    createFlusher: (repository, client, onDrained) =>
+      createSwipeFlusher({
+        repository,
+        onDrained,
+        send: (events) => sendSwipeEvents(client, events),
+        newBatchId: newId,
+        now: Date.now,
+        setTimer: setTimeout,
+        clearTimer: clearTimeout,
+        log: logger,
+      }),
+    log: logger,
+  });
+  flushWhenBackgrounded(AppState, swipeQueue, logger);
   const actions = createAccountActions(lifecycle, { signInWithEmail });
   const signUp = createSignUpActions(lifecycle, {
     getGoogleAccount,
@@ -111,7 +144,7 @@ export function createAppServices(): AppServices {
     completeSignUp: (input) => runCompleteSignUp(lifecycle.getSnapshot().client, input),
     log: logger,
   });
-  return { lifecycle, actions, signUp, prefs: openPrefs(), monitoringOn };
+  return { lifecycle, actions, signUp, swipeQueue, prefs: openPrefs(), monitoringOn };
 }
 
 /** Runs once per device, before any sign-in (section 13). Failures are reported, never fatal. */

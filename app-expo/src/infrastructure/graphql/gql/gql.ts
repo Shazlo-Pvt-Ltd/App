@@ -15,15 +15,31 @@ import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-
  */
 type Documents = {
     "\n  query ProfileSummary {\n    me {\n      id\n      firstName\n      email\n    }\n    addresses {\n      id\n    }\n  }\n": typeof types.ProfileSummaryDocument,
+    "\n  mutation CartAdd($variantId: UUID!, $quantity: Int!) {\n    cartAdd(variantId: $variantId, quantity: $quantity) {\n      subtotalPaise\n    }\n  }\n": typeof types.CartAddDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": typeof types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.DiagnosticsStartSessionDocument,
+    "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": typeof types.FeedDocument,
+    "\n  mutation FeedRestart {\n    feedRestart\n  }\n": typeof types.FeedRestartDocument,
+    "\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n": typeof types.SwipeEventsRecordDocument,
+    "\n  query LikedProducts($cursor: String, $limit: Int) {\n    likedProducts(cursor: $cursor, limit: $limit) {\n      cursor\n      product {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": typeof types.LikedProductsDocument,
+    "\n  mutation LikeRemove($productId: UUID!) {\n    likeRemove(productId: $productId)\n  }\n": typeof types.LikeRemoveDocument,
+    "\n  query LikedCard($id: UUID!) {\n    product(id: $id) {\n      id\n      title\n      brandName\n      vendor {\n        id\n        name\n      }\n      images {\n        url\n        position\n      }\n      variants {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      minPricePaise\n      buyable\n      externalUrl\n    }\n  }\n": typeof types.LikedCardDocument,
+    "\n  query ProductDetails($id: UUID!) {\n    product(id: $id) {\n      id\n      description\n      fabric\n      returnable\n      returnWindowDays\n    }\n  }\n": typeof types.ProductDetailsDocument,
     "\n  mutation CompleteSignUp($input: CompleteSignUpInput!) {\n    completeSignUp(input: $input) {\n      id\n      role\n    }\n  }\n": typeof types.CompleteSignUpDocument,
     "\n  mutation StartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.StartSessionDocument,
 };
 const documents: Documents = {
     "\n  query ProfileSummary {\n    me {\n      id\n      firstName\n      email\n    }\n    addresses {\n      id\n    }\n  }\n": types.ProfileSummaryDocument,
+    "\n  mutation CartAdd($variantId: UUID!, $quantity: Int!) {\n    cartAdd(variantId: $variantId, quantity: $quantity) {\n      subtotalPaise\n    }\n  }\n": types.CartAddDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.DiagnosticsStartSessionDocument,
+    "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": types.FeedDocument,
+    "\n  mutation FeedRestart {\n    feedRestart\n  }\n": types.FeedRestartDocument,
+    "\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n": types.SwipeEventsRecordDocument,
+    "\n  query LikedProducts($cursor: String, $limit: Int) {\n    likedProducts(cursor: $cursor, limit: $limit) {\n      cursor\n      product {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": types.LikedProductsDocument,
+    "\n  mutation LikeRemove($productId: UUID!) {\n    likeRemove(productId: $productId)\n  }\n": types.LikeRemoveDocument,
+    "\n  query LikedCard($id: UUID!) {\n    product(id: $id) {\n      id\n      title\n      brandName\n      vendor {\n        id\n        name\n      }\n      images {\n        url\n        position\n      }\n      variants {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      minPricePaise\n      buyable\n      externalUrl\n    }\n  }\n": types.LikedCardDocument,
+    "\n  query ProductDetails($id: UUID!) {\n    product(id: $id) {\n      id\n      description\n      fabric\n      returnable\n      returnWindowDays\n    }\n  }\n": types.ProductDetailsDocument,
     "\n  mutation CompleteSignUp($input: CompleteSignUpInput!) {\n    completeSignUp(input: $input) {\n      id\n      role\n    }\n  }\n": types.CompleteSignUpDocument,
     "\n  mutation StartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.StartSessionDocument,
 };
@@ -49,11 +65,43 @@ export function graphql(source: "\n  query ProfileSummary {\n    me {\n      id\
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "\n  mutation CartAdd($variantId: UUID!, $quantity: Int!) {\n    cartAdd(variantId: $variantId, quantity: $quantity) {\n      subtotalPaise\n    }\n  }\n"): (typeof documents)["\n  mutation CartAdd($variantId: UUID!, $quantity: Int!) {\n    cartAdd(variantId: $variantId, quantity: $quantity) {\n      subtotalPaise\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n"): (typeof documents)["\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n"): (typeof documents)["\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n"): (typeof documents)["\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation FeedRestart {\n    feedRestart\n  }\n"): (typeof documents)["\n  mutation FeedRestart {\n    feedRestart\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query LikedProducts($cursor: String, $limit: Int) {\n    likedProducts(cursor: $cursor, limit: $limit) {\n      cursor\n      product {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n"): (typeof documents)["\n  query LikedProducts($cursor: String, $limit: Int) {\n    likedProducts(cursor: $cursor, limit: $limit) {\n      cursor\n      product {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation LikeRemove($productId: UUID!) {\n    likeRemove(productId: $productId)\n  }\n"): (typeof documents)["\n  mutation LikeRemove($productId: UUID!) {\n    likeRemove(productId: $productId)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query LikedCard($id: UUID!) {\n    product(id: $id) {\n      id\n      title\n      brandName\n      vendor {\n        id\n        name\n      }\n      images {\n        url\n        position\n      }\n      variants {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      minPricePaise\n      buyable\n      externalUrl\n    }\n  }\n"): (typeof documents)["\n  query LikedCard($id: UUID!) {\n    product(id: $id) {\n      id\n      title\n      brandName\n      vendor {\n        id\n        name\n      }\n      images {\n        url\n        position\n      }\n      variants {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      minPricePaise\n      buyable\n      externalUrl\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ProductDetails($id: UUID!) {\n    product(id: $id) {\n      id\n      description\n      fabric\n      returnable\n      returnWindowDays\n    }\n  }\n"): (typeof documents)["\n  query ProductDetails($id: UUID!) {\n    product(id: $id) {\n      id\n      description\n      fabric\n      returnable\n      returnWindowDays\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

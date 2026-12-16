@@ -4,6 +4,7 @@ import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 
 import { openPrefs, PREF_KEYS } from '../infrastructure/storage/prefs';
+import { findDiscover } from './discover';
 
 const APP_DIR = join(__dirname, '..', 'app');
 const prefs = openPrefs();
@@ -42,14 +43,14 @@ describe('first launch', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Start swiping' }));
 
-    expect(await screen.findByRole('header', { name: 'Discover' })).toBeTruthy();
+    expect(await findDiscover()).toBeTruthy();
     expect(prefs.getBoolean(PREF_KEYS.onboardingDone)).toBe(true);
   });
 
   it('Skip also opens Discover and marks onboarding done', async () => {
     await renderRouter(APP_DIR, { initialUrl: '/how-it-works' });
     await fireEvent.press(await screen.findByRole('button', { name: 'Skip' }));
-    expect(await screen.findByRole('header', { name: 'Discover' })).toBeTruthy();
+    expect(await findDiscover()).toBeTruthy();
     expect(prefs.getBoolean(PREF_KEYS.onboardingDone)).toBe(true);
   });
 
@@ -63,7 +64,7 @@ describe('first launch', () => {
   it('opens Discover straight away once onboarding is done', async () => {
     prefs.setBoolean(PREF_KEYS.onboardingDone, true);
     await renderRouter(APP_DIR, { initialUrl: '/' });
-    expect(await screen.findByRole('header', { name: 'Discover' })).toBeTruthy();
+    expect(await findDiscover()).toBeTruthy();
   });
 
   it('still opens a link to another screen on a new device', async () => {

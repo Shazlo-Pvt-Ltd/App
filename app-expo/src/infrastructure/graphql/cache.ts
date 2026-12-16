@@ -3,6 +3,8 @@
  * - `Cart` has no id in Core but there is exactly one per user (OneToOne in
  *   `shazlo/orders/models.py`) and every client belongs to one user, so it is a singleton.
  * - Cursor lists merge page by page; a request without a cursor is a refresh and replaces them.
+ *   `likedProducts` items have no id of their own (a like, not an entity), so its pages are
+ *   de-duplicated by each like's cursor.
  */
 import { InMemoryCache, type FieldPolicy, type Reference } from '@apollo/client';
 
@@ -19,6 +21,19 @@ export function cursorListPolicy(): FieldPolicy<readonly Reference[]> {
   };
 }
 
+/** Appends pages of `likedProducts`, de-duplicating likes by their cursor. */
+export function likedListPolicy(): FieldPolicy<readonly object[]> {
+  return {
+    keyArgs: false,
+    merge(existing, incoming, { args, readField }) {
+      const isNextPage = typeof args?.cursor === 'string' && args.cursor !== '';
+      if (!isNextPage || !existing) return incoming;
+      const seen = new Set(existing.map((like) => readField<string>('cursor', like as Reference)));
+      return [...existing, ...incoming.filter((like) => !seen.has(readField<string>('cursor', like as Reference)))];
+    },
+  };
+}
+
 export function createCache(): InMemoryCache {
   return new InMemoryCache({
     typePolicies: {
@@ -26,6 +41,7 @@ export function createCache(): InMemoryCache {
       Query: {
         fields: {
           orders: cursorListPolicy(),
+          likedProducts: likedListPolicy(),
         },
       },
     },

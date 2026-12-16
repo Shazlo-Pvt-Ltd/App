@@ -2,7 +2,9 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 
 import { isOnboardingDone } from '../../application/onboarding';
+import { useAddToBag } from '../../features/cart';
 import { DeckScreen } from '../../features/feed';
+import { ProductDetailsBody } from '../../features/products';
 
 /**
  * Discover. On a device that has not seen onboarding yet, it opens Welcome instead. Only when
@@ -10,11 +12,19 @@ import { DeckScreen } from '../../features/feed';
  */
 export default function DiscoverRoute() {
   const router = useRouter();
+  const addToBag = useAddToBag();
   const done = isOnboardingDone();
   useFocusEffect(
     useCallback(() => {
       if (!isOnboardingDone()) router.replace('/welcome');
     }, [router]),
   );
-  return done ? <DeckScreen onProfile={() => router.push('/profile')} onJoin={() => router.push('/sign-up')} /> : null;
+  return done ? (
+    <DeckScreen
+      onProfile={() => router.push('/profile')}
+      onJoin={() => router.push('/sign-up')}
+      renderDetails={(id) => <ProductDetailsBody productId={id} />}
+      onAddToBag={addToBag}
+    />
+  ) : null;
 }
