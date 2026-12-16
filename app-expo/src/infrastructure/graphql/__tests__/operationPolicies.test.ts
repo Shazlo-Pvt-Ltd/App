@@ -43,4 +43,8 @@ describe('operation policy registry', () => {
   it('never retries account deletion', () => {
     expect(policyFor('AccountDelete', 'mutation').maxAttempts).toBe(1);
   });
+
+  it('never retries saving a new address, which could save it twice', () => {
+    expect(policyFor('AddressCreate', 'mutation')).toEqual({ unknownOutcomeRetry: false, maxAttempts: 1 });
+  });
 });

@@ -15,6 +15,8 @@ export interface FlippableProductCardProps {
   onFlip: (toBack: boolean) => void;
   /** The sections on the back (the products feature's, passed in by a route). */
   details: ReactNode;
+  /** The front's "swipe up to add to bag" hint; on unless turned off. */
+  sizeHint?: boolean;
 }
 
 const FLIP_MS = 250;
@@ -30,6 +32,7 @@ export function FlippableProductCard({
   flipped,
   onFlip,
   details,
+  sizeHint,
 }: FlippableProductCardProps) {
   const [turned, setTurned] = useState(false);
 
@@ -55,6 +58,7 @@ export function FlippableProductCard({
           onPickSize={onPickSize}
           onDetails={() => flip(true)}
           interactive
+          sizeHint={sizeHint}
         />
       )}
     </Animated.View>

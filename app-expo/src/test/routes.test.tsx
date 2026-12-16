@@ -39,6 +39,7 @@ describe('route tree', () => {
     // The test app is never a customer, so routes that need an account show the join gate; the
     // screens behind it are covered for a customer in application/__tests__/RequireAccount.test.tsx.
     ['/cart', 'Your bag lives in your account'],
+    ['/bag/9a1b2c3d', 'Your bag lives in your account'],
     ['/closets', 'Closets live in your account'],
     ['/profile', 'Profile'],
     ['/welcome', 'Shazlo'],

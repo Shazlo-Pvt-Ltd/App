@@ -15,6 +15,8 @@ export interface TextFieldProps extends Pick<
   | 'secureTextEntry'
   | 'editable'
   | 'autoCapitalize'
+  | 'placeholder'
+  | 'maxLength'
 > {
   label: string;
   /** Shown under the field with a warning icon; the border turns the same colour. */

@@ -27,7 +27,7 @@ describe('adding to the bag', () => {
   it('says it was added, after one of the size went into the bag', async () => {
     const answer = await add({
       request,
-      result: { data: { cartAdd: { __typename: 'Cart', subtotalPaise: 99_900 } } },
+      result: { data: { cartAdd: { __typename: 'Cart', subtotalPaise: 0, lines: [] } } },
     });
     expect(answer).toEqual({ ok: true, message: 'Added to your bag' });
   });

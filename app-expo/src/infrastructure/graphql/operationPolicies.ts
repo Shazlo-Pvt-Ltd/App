@@ -52,6 +52,15 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   // likeRemove records an unlike only when the latest action is a like (shazlo/feed/services.py),
   // so a repeat changes nothing.
   LikeRemove: SAFE_MUTATION,
+  // cartSetQuantity sets the quantity absolutely and cartRemove is safe to repeat (section 10).
+  CartSetQuantity: SAFE_MUTATION,
+  CartRemove: SAFE_MUTATION,
+  // addressSave with an id edits that address and addressDelete is safe to repeat (section 10). A new
+  // address (addressSave without an id) is a separate document, AddressCreate, never auto-retried:
+  // a resend after a lost answer could save the address twice.
+  AddressUpdate: SAFE_MUTATION,
+  AddressDelete: SAFE_MUTATION,
+  AddressCreate: UNSAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */

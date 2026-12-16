@@ -31,6 +31,7 @@ const FEED = graphql(`
         minPricePaise
         buyable
         externalUrl
+        shareUrl
       }
     }
   }

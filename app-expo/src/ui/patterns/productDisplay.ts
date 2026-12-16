@@ -23,6 +23,8 @@ export interface CardProduct {
   minPricePaise: number;
   buyable: boolean;
   externalUrl?: string | null;
+  /** Core's web link to the product, for sharing. No Share button without one. */
+  shareUrl?: string | null;
 }
 
 export interface SizeOption {
@@ -40,12 +42,12 @@ export interface PriceLine {
 }
 
 /** The photos in Core's order. */
-export function photoUrls(product: CardProduct): string[] {
+export function photoUrls(product: Pick<CardProduct, 'images'>): string[] {
   return [...product.images].sort((a, b) => a.position - b.position).map((image) => image.url);
 }
 
 /** The brand line: the label, or the store when Core has no brand name. */
-export function brandLine(product: CardProduct): string {
+export function brandLine(product: Pick<CardProduct, 'brandName' | 'vendor'>): string {
   return product.brandName || product.vendor?.name || '';
 }
 
