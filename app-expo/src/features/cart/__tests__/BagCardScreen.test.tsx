@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
+import { CART_ADD } from '../api/addToBag';
 import { BAG, CART_REMOVE } from '../api/bag';
 import { BAG_CARD } from '../api/bagCard';
 import { BagCardScreen } from '../screens/BagCardScreen';
@@ -72,10 +73,68 @@ describe("a bag piece's own card", () => {
     expect(onBack).toHaveBeenCalled();
   });
 
-  it('keeps the size in the bag as it is when another size is tapped', async () => {
-    await open([bag([line]), card({})]);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Select S' }));
+  it('adds another size as a line of its own, leaving the line it opened as it is', async () => {
+    const small = { ...line, id: 'l2', quantity: 1, variant: variant('s', 'S') };
+    await open([
+      bag([line]),
+      card({}),
+      {
+        request: { query: CART_ADD, variables: { variantId: 's', quantity: 1 } },
+        result: { data: { cartAdd: cart([line, small]) } },
+      },
+    ]);
+    // Nothing is swiped on this card, so it does not say to swipe up.
+    await screen.findByRole('button', { name: 'M, selected' });
+    expect(screen.queryByText(/swipe up/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Add size/ })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Select S' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add size S' }));
+
+    expect(await screen.findByText('Size S added to your bag')).toBeTruthy();
+    // Back to the line's own size; the line itself was never changed.
     expect(screen.getByRole('button', { name: 'M, selected' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Add size/ })).toBeNull();
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("offers nothing for the line's own size, and does not add a size the bag already holds", async () => {
+    const small = { ...line, id: 'l2', quantity: 1, variant: variant('s', 'S') };
+    await open([bag([line, small]), card({})]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Select S' }));
+    expect(screen.getByRole('button', { name: 'Size S is in your bag' })).toBeDisabled();
+    // Tapping the line's own size again takes the offer away.
+    await fireEvent.press(screen.getByRole('button', { name: 'Select M' }));
+    expect(screen.getByRole('button', { name: 'M, selected' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(Add size|Size .+ is in your bag)/ })).toBeNull();
+  });
+
+  it('offers no other size of a piece that can no longer be bought here', async () => {
+    await open([
+      bag([line]),
+      {
+        request: { query: BAG_CARD, variables: { id: 'p1' } },
+        result: { data: { product: { ...product, buyable: false, variants: [variant('s', 'S'), variant('m', 'M')] } } },
+      },
+    ]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Select S' }));
+    expect(screen.queryByRole('button', { name: /^Add size/ })).toBeNull();
+  });
+
+  it('says why when Core does not add the other size, and keeps it picked', async () => {
+    await open([
+      bag([line]),
+      card({}),
+      {
+        request: { query: CART_ADD, variables: { variantId: 's', quantity: 1 } },
+        result: { errors: [{ message: 'refused', extensions: { code: 'stock_unavailable' } }] },
+      },
+    ]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Select S' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add size S' }));
+    expect(await screen.findByText('That size just sold out.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'S, selected' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add size S' })).toBeEnabled();
   });
 
   it('turns over to its details and back', async () => {

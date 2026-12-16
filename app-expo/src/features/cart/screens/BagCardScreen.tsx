@@ -5,9 +5,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppError } from '../../../infrastructure/graphql/errors';
 import { useTranslation } from '../../../lib/i18n';
-import { Button, colors, FlippableProductCard, fontFamily, Text } from '../../../ui';
+import { Button, colors, FlippableProductCard, fontFamily, sizeOptions, Text } from '../../../ui';
 import { useBag, useBagChanges, type BagLine } from '../api/bag';
 import { useBagCard } from '../api/bagCard';
+import { useAddToBag } from '../hooks/useAddToBag';
 
 export interface BagCardScreenProps {
   lineId: string;
@@ -23,9 +24,10 @@ const NOTICE_MS = 3_000;
  * A piece in the bag on its own card (design screen "CardView", "Card from bag"): the product card,
  * which turns over for its details, showing the size that is in the bag, and Remove.
  *
- * The size shows as picked and is not changed here (the bag's sizes are read-only, decided
- * 2026-12-16). Left out on purpose: Move to closet (closets come in P4b), Share and Size guide (as
- * on Discover), the rating line.
+ * The line's own size is not changed here (the bag's sizes are read-only, decided 2026-12-16).
+ * Picking another size offers to add it as a line of its own, for two sizes of one piece (decided
+ * 2026-12-17; not in the design). Left out on purpose: Move to closet (closets come in P4b), Share
+ * and Size guide (as on Discover), the rating line.
  */
 export function BagCardScreen({ lineId, onBack, renderDetails }: BagCardScreenProps) {
   const { t } = useTranslation();
@@ -43,9 +45,11 @@ export function BagCardScreen({ lineId, onBack, renderDetails }: BagCardScreenPr
       return <Message text={t('bag.loadFailed')} action={{ label: t('bag.tryAgain'), onPress: bag.retry }} />;
     if (!line)
       return <Message text={t('bagCard.notInBag')} action={{ label: t('bagCard.backToBag'), onPress: onBack }} />;
+    const inBag = bag.kind === 'ready' ? bag.bag.lines.map((candidate) => candidate.variant.id) : [];
     return (
       <LineCard
         line={line}
+        variantsInBag={inBag}
         onRemoving={() => setLeaving(line)}
         onRemoved={onBack}
         onStayed={() => setLeaving(null)}
@@ -76,12 +80,15 @@ export function BagCardScreen({ lineId, onBack, renderDetails }: BagCardScreenPr
 
 function LineCard({
   line,
+  variantsInBag,
   onRemoving,
   onRemoved,
   onStayed,
   renderDetails,
 }: {
   line: BagLine;
+  /** The sizes the bag holds now, of any piece: one of them is not added again from here. */
+  variantsInBag: readonly string[];
   /** Before Core is asked: Core's answer takes the line out of the bag before the screen goes back. */
   onRemoving: () => void;
   onRemoved: () => void;
@@ -92,8 +99,12 @@ function LineCard({
   const { t } = useTranslation();
   const card = useBagCard(line.product.id);
   const changes = useBagChanges();
+  const addToBag = useAddToBag();
   const [flipped, setFlipped] = useState(false);
   const [removing, setRemoving] = useState(false);
+  /** Another size picked on the card, to add as a line of its own. Null shows the line's size. */
+  const [otherSize, setOtherSize] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -113,6 +124,15 @@ function LineCard({
     });
   }
 
+  function onAdd(variantId: string, size: string): void {
+    setAdding(true);
+    void addToBag(variantId).then((result) => {
+      setAdding(false);
+      if (result.ok) setOtherSize(null);
+      setNotice(result.ok ? t('bagCard.sizeAdded', { size }) : result.message);
+    });
+  }
+
   if (card.kind === 'loading') return <View style={styles.placeholder} testID="bag-card-loading" />;
   if (card.kind === 'failed')
     return <Message text={t('bagCard.loadFailed')} action={{ label: t('bag.tryAgain'), onPress: card.retry }} />;
@@ -129,12 +149,14 @@ function LineCard({
         ) : (
           <FlippableProductCard
             product={card.product}
-            pickedVariantId={line.variant.id}
-            // The size in the bag stays as it is (read-only, decided 2026-12-16).
-            onPickSize={() => undefined}
+            pickedVariantId={otherSize ?? line.variant.id}
+            // The line's own size stays as it is; another size is offered as a line of its own.
+            onPickSize={(variantId) => setOtherSize(variantId === line.variant.id ? null : variantId)}
             flipped={flipped}
             onFlip={setFlipped}
             details={renderDetails(card.product.id)}
+            // Nothing is swiped here: the button below adds the size.
+            sizeHint={false}
           />
         )}
       </View>
@@ -142,8 +164,8 @@ function LineCard({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('bagCard.remove')}
-          accessibilityState={{ busy: removing, disabled: removing }}
-          disabled={removing}
+          accessibilityState={{ busy: removing, disabled: removing || adding }}
+          disabled={removing || adding}
           onPress={onRemove}
           style={({ pressed }) => [styles.remove, pressed ? styles.pressed : null]}
         >
@@ -153,6 +175,16 @@ function LineCard({
             <NativeText style={styles.removeText}>{t('bagCard.remove')}</NativeText>
           )}
         </Pressable>
+        {card.kind === 'ready' ? (
+          <AddSize
+            option={sizeOptions(card.product).find((size) => size.variantId === otherSize)}
+            buyable={card.product.buyable}
+            inBag={otherSize !== null && variantsInBag.includes(otherSize)}
+            busy={adding}
+            locked={removing}
+            onAdd={onAdd}
+          />
+        ) : null}
       </View>
       {notice ? (
         <View style={styles.notice} pointerEvents="none" accessibilityLiveRegion="polite">
@@ -162,6 +194,47 @@ function LineCard({
         </View>
       ) : null}
     </>
+  );
+}
+
+/** The navy button beside Remove, once another size is picked. */
+function AddSize({
+  option,
+  buyable,
+  inBag,
+  busy,
+  locked,
+  onAdd,
+}: {
+  option: { variantId: string; label: string } | undefined;
+  buyable: boolean;
+  /** Already a line of the bag: its quantity is changed in My Bag. */
+  inBag: boolean;
+  busy: boolean;
+  locked: boolean;
+  onAdd: (variantId: string, size: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (!option || !buyable) return null;
+  const label = t(inBag ? 'bagCard.sizeInBag' : 'bagCard.addSize', { size: option.label });
+  const disabled = inBag || busy || locked;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled }}
+      disabled={disabled}
+      onPress={() => onAdd(option.variantId, option.label)}
+      style={({ pressed }) => [styles.add, inBag ? styles.addInBag : null, pressed ? styles.pressed : null]}
+    >
+      {busy ? (
+        <ActivityIndicator color={colors.textOnBrand} />
+      ) : (
+        <NativeText style={[styles.addText, inBag ? styles.addTextInBag : null]} numberOfLines={1}>
+          {label}
+        </NativeText>
+      )}
+    </Pressable>
   );
 }
 
@@ -214,6 +287,19 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.85 },
   removeText: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 15 },
+  // Not in the design: the primary button of the card screens (navy, 48 high, 14 corners).
+  add: {
+    flex: 1,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    backgroundColor: colors.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addInBag: { backgroundColor: colors.blockedFill },
+  addText: { color: colors.textOnBrand, fontFamily: fontFamily.semibold, fontSize: 15 },
+  addTextInBag: { color: colors.textSecondary },
   message: { flex: 1, justifyContent: 'center', gap: 16, paddingHorizontal: 32 },
   centered: { textAlign: 'center' },
   notice: {

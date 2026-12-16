@@ -17,6 +17,8 @@ export interface ProductCardFrontProps {
   onDetails: () => void;
   /** Only the top card takes taps; the ones behind it are scenery. */
   interactive: boolean;
+  /** "Size M picked · swipe up to add to bag" over the photo. Off where swiping adds nothing. */
+  sizeHint?: boolean;
 }
 
 const INFO_ICON_DP = 28;
@@ -36,6 +38,7 @@ export function ProductCardFront({
   onPickSize,
   onDetails,
   interactive,
+  sizeHint = true,
 }: ProductCardFrontProps) {
   const { t } = useTranslation();
   const photos = photoUrls(product);
@@ -91,7 +94,7 @@ export function ProductCardFront({
         style={styles.fade}
         pointerEvents="box-none"
       >
-        {picked ? (
+        {picked && sizeHint ? (
           <View style={styles.hint}>
             <Ionicons name="arrow-up" size={HINT_ICON_DP} color={colors.textOnBrand} />
             <NativeText style={styles.hintText}>{t('card.sizePicked', { size: picked.label })}</NativeText>

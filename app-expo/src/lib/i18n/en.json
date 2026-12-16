@@ -366,7 +366,10 @@
     "notInBag": "This piece is no longer in your bag.",
     "backToBag": "Back to bag",
     "gone": "This piece is no longer available. You can remove it from your bag.",
-    "loadFailed": "Could not load this piece."
+    "loadFailed": "Could not load this piece.",
+    "addSize": "Add size {{size}}",
+    "sizeInBag": "Size {{size}} is in your bag",
+    "sizeAdded": "Size {{size}} added to your bag"
   },
   "addresses": {
     "title": "Addresses",
