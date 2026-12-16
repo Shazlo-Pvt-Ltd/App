@@ -246,7 +246,7 @@ Clean-code rules:
 | `apollo_snapshot` | `Me` (first name, email, phone), cart, liked page 1, orders page 1 | yes (profile, purchases) | convenience only: faster start, offline display |
 | `meta` | schema version, canary | no | integrity |
 
-**Encryption tiers, decided by P0 spike 4:**
+**Encryption tiers, decided by P0 spike 4:** **Decided 2026-12-15: Tier A.** Spike 4 passed on the device: SQLCipher is compiled in, the file cannot be read without its key, it reopens with the key from SecureStore, and the Apollo snapshot is read back after the app was force-stopped. Tier B and U16 are not needed.
 - **Tier A (target):** SQLCipher is available in SDK 58's `expo-sqlite`. The whole database is encrypted, and all four tables are persisted.
 - **Tier B (fallback):** SQLCipher is not available, or fails the spike.
   - `apollo_snapshot` is **disabled**: no profile, cart, liked or order cache on disk. Screens load from the network and show their loading and offline states.
@@ -605,7 +605,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 
 **Feed independence**
 - The feed fetch never waits for the flush, but a flush is triggered (not awaited) before each fetch.
-- `slateFilter` removes products with an open row in `swipe_events`, products already in the deck, and products seen this session. (Amended 2026-12-13: final rows are no longer filtered. Core already leaves out every swipe it has recorded, and after `feedRestart` it shows them again on purpose, which a 24-hour local filter would undo.)
+- `slateFilter` removes products with an open row in `swipe_events`, products already in the deck, and products seen this session. (Amended 2026-12-13: final rows are no longer filtered. Core already leaves out every swipe it has recorded, and after `feedRestart` it shows them again on purpose, which a 24-hour local filter would undo.) (Amended 2026-12-15: it also removes products whose swipe Core answered at or after the moment the slate was asked for. Core may have picked the slate before it recorded them, which a device run showed after reopening with queued swipes. Swipes answered before the request stay Core's to leave out, so feedRestart still brings them back.)
 - If fewer than 4 cards remain, fetch again, at most 2 extra calls.
 - An empty slate shows the "seen everything" state.
 
@@ -745,7 +745,7 @@ B18 is part of B21; B15 is closed.
 | Native incompatibility (RN Firebase, App Check, SQLCipher, Apollo 4 on Hermes) | Medium | High | P0 spikes before any feature work; SQLCipher fallback = no personal data on device | P0 | frontend |
 | App Check enforcement locks out real users | Medium | High | 7-day monitor; enforce at ≥ 99% valid; staged rollout | B7a metrics | backend |
 | Account data visible to, or events sent as, the next user on a shared phone | Low | High | per-uid database and key; a new Apollo client per identity; `expectedUid` check in the headers link; uid-bound flusher; snapshot deleted at sign-out | P1 isolation and sign-out Maestro flows | frontend |
-| SQLCipher unavailable in SDK 58 `expo-sqlite` | Medium | Medium | Tier B: snapshot off; minimal data under OS protection; U16 acceptance | P0 spike 4 | frontend/product |
+| SQLCipher unavailable in SDK 58 `expo-sqlite` | Medium | Medium | Tier B: snapshot off; minimal data under OS protection; U16 acceptance. **Closed 2026-12-15:** spike 4 passed on the device, Tier A | P0 spike 4 | frontend/product |
 | Person believes an item was liked when Core skipped it | Low | Low | liked = `likedProducts` only; `SKIPPED` removed from "Saving…" with a note | P2 tests | frontend/backend |
 | Legacy personal data left on devices | High today | Medium | one-time cleanup | P0 spike 9 | frontend |
 | Legacy users expect their accounts | Unknown | High | U12; truthful notice; B17 if needed | discovery report | product/backend |
@@ -913,7 +913,7 @@ Release rules:
 
 **Unresolved decisions** (none of them changes the architecture):
 - **Before P0:** U1 (live commit and versionCode), U7 (Firebase dev project), U8 (reference device), keystore access.
-- **After P0 spike 4:** U16 (accept Tier B if SQLCipher is unavailable).
+- **After P0 spike 4:** U16 (accept Tier B if SQLCipher is unavailable). Not needed: spike 4 passed on 2026-12-15, Tier A.
 - **Before release:** U11 (owners and dates for B1–B3, B7a/b, B8, B9, B21, B22), U12 (real legacy users), U13 (host routing), U14 (privacy wording), U15 (B21 TTL and the future of `orderPlace`).
 
 **Remaining risk is in execution, not design:**

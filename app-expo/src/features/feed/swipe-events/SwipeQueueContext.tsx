@@ -13,8 +13,8 @@ export interface SwipeQueue {
   isReady(): boolean;
   /** `unavailable`: there is no open queue, so the swipe cannot be kept. */
   record(event: SwipeEvent): 'queued' | 'full' | 'unavailable';
-  /** Products with a swipe Core has not answered yet (the slate filter). */
-  swipedProductIds(): ReadonlySet<string>;
+  /** Products with a swipe Core has not answered, or answered at or after `answeredSince` (the slate filter). */
+  swipedProductIds(answeredSince: number): ReadonlySet<string>;
   capacity(): Capacity;
   /** Likes on their way to Core, and likes it answered without keeping since `since`. */
   likeProgress(since: number): LikeProgress;

@@ -116,6 +116,8 @@ export function createDeckController<P extends { id: string }, G>(
     const wasEmpty = cards.length === 0;
     for (let call = 0; call <= EXTRA_FEED_CALLS_MAX; call += 1) {
       let slate: Slate<P>;
+      // A swipe Core answers after this moment may not be known to the slate it is picking.
+      const askedAt = deps.now();
       try {
         slate = await deps.fetchSlate(gender);
       } catch (error) {
@@ -130,7 +132,7 @@ export function createDeckController<P extends { id: string }, G>(
       if (mine !== generation) return;
       offline = false;
       const inDeck = new Set(cards.map((card) => card.product.id));
-      cards = [...cards, ...slateFilter(slate, { swiped: queue.swipedProductIds(), inDeck, seen })];
+      cards = [...cards, ...slateFilter(slate, { swiped: queue.swipedProductIds(askedAt), inDeck, seen })];
       if (slate.products.length === 0 || cards.length >= REFILL_BELOW_CARDS) break;
     }
     loading = false;

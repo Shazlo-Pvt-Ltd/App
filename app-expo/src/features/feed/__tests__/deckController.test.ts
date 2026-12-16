@@ -17,7 +17,10 @@ function fakeQueue() {
     capacity: 'ok' as Capacity,
     refuse: null as 'full' | 'unavailable' | null,
     recorded: [] as SwipeEvent[],
+    /** Swipes waiting for Core's answer. */
     swiped: new Set<string>(),
+    /** When Core answered a swipe, by product. */
+    answered: new Map<string, number>(),
   };
   const queue: SwipeQueue = {
     subscribe: (listener) => {
@@ -32,7 +35,8 @@ function fakeQueue() {
       state.swiped.add(event.productId);
       return 'queued';
     },
-    swipedProductIds: () => state.swiped,
+    swipedProductIds: (answeredSince) =>
+      new Set([...state.swiped, ...[...state.answered].filter(([, at]) => at >= answeredSince).map(([id]) => id)]),
     capacity: () => state.capacity,
     likeProgress: () => ({ saving: 0, notKept: 0 }),
     subscribeRounds: () => () => undefined,
@@ -216,6 +220,31 @@ describe('deck controller', () => {
       expect(committed.commit()).toBe('unavailable');
       expect(q.state.recorded).toEqual([]);
     });
+  });
+
+  it('hides pieces whose swipes Core answered while the cards were on their way, since it may have picked them first', async () => {
+    // Reopened after swiping offline: two swipes wait, and the deck asks for cards at 10_000.
+    q.state.swiped.add('a');
+    q.state.swiped.add('b');
+    let deliver: (value: Slate<Product>) => void = () => undefined;
+    answers.push(() => new Promise((resolve) => (deliver = resolve)));
+    build();
+    // Core records them before the cards arrive; the phone no longer counts them as waiting.
+    q.state.swiped.clear();
+    q.state.answered.set('a', now + 50);
+    q.state.answered.set('b', now + 60);
+    now += 100;
+    deliver(slate('s1', 'a', 'b', 'c', 'd', 'e'));
+    await flush();
+    expect(ids()).toEqual(['c', 'd', 'e']);
+  });
+
+  it('still shows pieces answered before the cards were asked for, so Start swiping again brings them back', async () => {
+    q.state.answered.set('a', now - 1);
+    answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
+    build();
+    await flush();
+    expect(ids()).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('refills when fewer than four cards are left', async () => {

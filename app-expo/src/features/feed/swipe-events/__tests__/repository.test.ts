@@ -131,13 +131,16 @@ describe('swipe repository', () => {
     expect(small.insert(swipe())).toBe('queued');
   });
 
-  it('lists the products whose swipes Core has not answered yet, for the slate filter', () => {
+  it('lists the products whose swipes are unanswered, or answered since the cards were asked for', () => {
     repo.insert(swipe('p-open'));
     const decided = swipe('p-decided');
     repo.insert(decided);
     repo.takeBatch('b1', 5000);
     repo.settle('b1', [{ clientEventId: decided.clientEventId, state: 'skipped' }], 6000, 6000);
-    expect(repo.swipedProductIds()).toEqual(new Set(['p-open']));
+    // Answered after cards were asked for at 6000: Core may have picked it before knowing.
+    expect(repo.swipedProductIds(6000)).toEqual(new Set(['p-open', 'p-decided']));
+    // Answered before they were asked for: Core already leaves it out, or shows it again on purpose.
+    expect(repo.swipedProductIds(6001)).toEqual(new Set(['p-open']));
   });
 
   it('counts likes still saving, and likes Core did not keep since a given time, for the Liked tab', () => {

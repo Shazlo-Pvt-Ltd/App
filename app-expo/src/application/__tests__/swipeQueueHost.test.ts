@@ -78,6 +78,9 @@ function build(openDatabase?: (uid: string) => Promise<Database>) {
   });
 }
 
+/** No swipe is answered this late, so only swipes still waiting are listed. */
+const WAITING_ONLY = Number.MAX_SAFE_INTEGER;
+
 /** Lets the database open (an awaited promise) finish. */
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -114,7 +117,7 @@ describe('swipe queue host', () => {
 
     expect(host.record(swipe('p9'))).toBe('queued');
     expect(flushers[0]?.flusher.swiped).toHaveBeenCalledTimes(1);
-    expect(host.swipedProductIds()).toEqual(new Set(['p9']));
+    expect(host.swipedProductIds(WAITING_ONLY)).toEqual(new Set(['p9']));
   });
 
   it('keeps the same queue when a guest signs up, because the uid does not change', async () => {
@@ -151,7 +154,7 @@ describe('swipe queue host', () => {
     setState({ status: 'customer', uid: 'B' }, fakeClient('B'));
     await settle();
     expect(flushers[1]?.client).toEqual({ name: 'B' });
-    expect(host.swipedProductIds()).toEqual(new Set());
+    expect(host.swipedProductIds(WAITING_ONLY)).toEqual(new Set());
   });
 
   it("keeps the first identity's unsent swipes for when it comes back", async () => {
@@ -162,7 +165,7 @@ describe('swipe queue host', () => {
     setState({ status: 'initializing' });
     setState({ status: 'guest', uid: 'A' }, fakeClient('A2'));
     await settle();
-    expect(host.swipedProductIds()).toEqual(new Set(['kept']));
+    expect(host.swipedProductIds(WAITING_ONLY)).toEqual(new Set(['kept']));
   });
 
   it('closes a database that finishes opening after its identity has gone', async () => {

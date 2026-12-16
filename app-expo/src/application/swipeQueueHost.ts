@@ -133,7 +133,7 @@ export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
       return result;
     },
 
-    swipedProductIds: () => (open ? open.repository.swipedProductIds() : new Set<string>()),
+    swipedProductIds: (answeredSince) => (open ? open.repository.swipedProductIds(answeredSince) : new Set<string>()),
 
     capacity: () => capacity,
 

@@ -64,10 +64,12 @@ export interface SwipeRepository {
   /** When the next swipe waiting for a retry is due, or null if none waits. */
   nextRetryAt(): number | null;
   /**
-   * Products with a swipe Core has not answered yet, for the slate filter. Core already leaves out
-   * what it has, and after feedRestart it shows those again on purpose.
+   * Products for the slate filter: a swipe Core has not answered yet, or answered at or after
+   * `answeredSince` (when the cards were asked for: Core may have picked them before it knew).
+   * Swipes answered earlier are left to Core, which leaves them out, or shows them again on
+   * purpose after feedRestart.
    */
-  swipedProductIds(): Set<string>;
+  swipedProductIds(answeredSince: number): Set<string>;
   /** Likes still on their way to Core, and likes it answered without keeping since `since`. */
   likeProgress(since: number): LikeProgress;
   purge(now: number): PurgeResult;
@@ -155,9 +157,10 @@ export function createSwipeRepository(db: Database): SwipeRepository {
       return row?.at ?? null;
     },
 
-    swipedProductIds() {
+    swipedProductIds(answeredSince) {
       const rows = db.getAllSync<{ product_id: string }>(
-        `SELECT DISTINCT product_id FROM swipe_events WHERE state IN ${OPEN_STATES};`,
+        `SELECT DISTINCT product_id FROM swipe_events WHERE state IN ${OPEN_STATES} OR decided_at >= ?;`,
+        answeredSince,
       );
       return new Set(rows.map((row) => row.product_id));
     },
