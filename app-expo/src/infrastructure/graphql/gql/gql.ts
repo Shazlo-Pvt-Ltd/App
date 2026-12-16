@@ -20,6 +20,7 @@ type Documents = {
     "\n  query Bag {\n    cart {\n      ...BagCart\n    }\n  }\n": typeof types.BagDocument,
     "\n  mutation CartSetQuantity($lineId: UUID!, $quantity: Int!) {\n    cartSetQuantity(lineId: $lineId, quantity: $quantity) {\n      ...BagCart\n    }\n  }\n": typeof types.CartSetQuantityDocument,
     "\n  mutation CartRemove($lineId: UUID!) {\n    cartRemove(lineId: $lineId) {\n      ...BagCart\n    }\n  }\n": typeof types.CartRemoveDocument,
+    "\n  query BagCard($id: UUID!) {\n    product(id: $id) {\n      id\n      title\n      brandName\n      vendor {\n        id\n        name\n      }\n      images {\n        url\n        position\n      }\n      variants {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      minPricePaise\n      buyable\n      externalUrl\n    }\n  }\n": typeof types.BagCardDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": typeof types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.DiagnosticsStartSessionDocument,
     "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": typeof types.FeedDocument,
@@ -39,6 +40,7 @@ const documents: Documents = {
     "\n  query Bag {\n    cart {\n      ...BagCart\n    }\n  }\n": types.BagDocument,
     "\n  mutation CartSetQuantity($lineId: UUID!, $quantity: Int!) {\n    cartSetQuantity(lineId: $lineId, quantity: $quantity) {\n      ...BagCart\n    }\n  }\n": types.CartSetQuantityDocument,
     "\n  mutation CartRemove($lineId: UUID!) {\n    cartRemove(lineId: $lineId) {\n      ...BagCart\n    }\n  }\n": types.CartRemoveDocument,
+    "\n  query BagCard($id: UUID!) {\n    product(id: $id) {\n      id\n      title\n      brandName\n      vendor {\n        id\n        name\n      }\n      images {\n        url\n        position\n      }\n      variants {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      minPricePaise\n      buyable\n      externalUrl\n    }\n  }\n": types.BagCardDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.DiagnosticsStartSessionDocument,
     "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": types.FeedDocument,
@@ -90,6 +92,10 @@ export function graphql(source: "\n  mutation CartSetQuantity($lineId: UUID!, $q
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation CartRemove($lineId: UUID!) {\n    cartRemove(lineId: $lineId) {\n      ...BagCart\n    }\n  }\n"): (typeof documents)["\n  mutation CartRemove($lineId: UUID!) {\n    cartRemove(lineId: $lineId) {\n      ...BagCart\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query BagCard($id: UUID!) {\n    product(id: $id) {\n      id\n      title\n      brandName\n      vendor {\n        id\n        name\n      }\n      images {\n        url\n        position\n      }\n      variants {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      minPricePaise\n      buyable\n      externalUrl\n    }\n  }\n"): (typeof documents)["\n  query BagCard($id: UUID!) {\n    product(id: $id) {\n      id\n      title\n      brandName\n      vendor {\n        id\n        name\n      }\n      images {\n        url\n        position\n      }\n      variants {\n        id\n        size\n        pricePaise\n        mrpPaise\n        inStock\n      }\n      minPricePaise\n      buyable\n      externalUrl\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -19,6 +19,7 @@ export default function CartRoute() {
         visit={visit}
         onCheckout={() => router.push('/checkout/address')}
         onStartSwiping={() => router.navigate('/')}
+        onOpen={(lineId) => router.push({ pathname: '/bag/[lineId]', params: { lineId } })}
       />
     </RequireAccount>
   );

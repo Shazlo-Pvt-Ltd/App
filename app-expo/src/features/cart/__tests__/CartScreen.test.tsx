@@ -1,6 +1,6 @@
 import type { MockedResponse } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
@@ -74,9 +74,10 @@ function removal(lineId: string, answer: ReturnType<typeof cart> | Error): Mocke
 
 const onCheckout = jest.fn();
 const onStartSwiping = jest.fn();
+const onOpen = jest.fn();
 const screenWith = (mocks: MockedResponse[], visit = 1, cache = createCache()) => (
   <MockedProvider mocks={mocks} cache={cache}>
-    <CartScreen visit={visit} onCheckout={onCheckout} onStartSwiping={onStartSwiping} />
+    <CartScreen visit={visit} onCheckout={onCheckout} onStartSwiping={onStartSwiping} onOpen={onOpen} />
   </MockedProvider>
 );
 const open = (mocks: MockedResponse[]) => render(screenWith(mocks));
@@ -136,14 +137,15 @@ describe('My Bag', () => {
   it('keeps the newest quantity on screen when an older answer comes back first', async () => {
     const atThree = cart([{ ...shirt, quantity: 3 }], 539_700);
     const atFour = cart([{ ...shirt, quantity: 4 }], 719_600);
-    await open([bag([shirt], 359_800), setQuantity('l1', 3, atThree, 10), setQuantity('l1', 4, atFour, 60)]);
+    await open([bag([shirt], 359_800), setQuantity('l1', 3, atThree, 10), setQuantity('l1', 4, atFour, 300)]);
     await screen.findByText('2 items');
     await fireEvent.press(screen.getByRole('button', { name: 'One more' }));
     await fireEvent.press(screen.getByRole('button', { name: 'One more' }));
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
-    // The first answer (3) is in; the second (4) is still on its way.
+    // The first answer (3) is in: its subtotal shows, but the screen keeps the newest quantity, 4.
+    expect(await screen.findByText('₹5,397')).toBeTruthy();
     expect(screen.getByText('4 items')).toBeTruthy();
-    expect(await screen.findByText('₹7,196')).toBeTruthy();
+    // The second answer (4) arrives: the subtotal joins the line's price at four of them.
+    await waitFor(() => expect(screen.getAllByText('₹7,196')).toHaveLength(2));
     expect(screen.getByText('4 items')).toBeTruthy();
   });
 
@@ -186,6 +188,12 @@ describe('My Bag', () => {
     expect(screen.queryByRole('button', { name: 'Checkout' })).toBeNull();
     // Core's subtotal, as sent (decided 2026-12-16).
     expect(screen.getByText('₹6,149')).toBeTruthy();
+  });
+
+  it("opens a piece's own card from its photo", async () => {
+    await open([bag([shirt, blazer], 794_800)]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Open Black Long Blazer card' }));
+    expect(onOpen).toHaveBeenCalledWith('l2');
   });
 
   it('treats a size whose stock Core does not track as available', async () => {

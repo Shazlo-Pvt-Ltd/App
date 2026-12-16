@@ -358,6 +358,15 @@
     "tryAgain": "Try again",
     "emptyTitle": "Your bag is empty",
     "emptyBody": "Swipe up on a piece you love to add it here.",
-    "startSwiping": "Start swiping"
+    "startSwiping": "Start swiping",
+    "open": "Open {{title}} card"
+  },
+  "bagCard": {
+    "back": "Back to bag",
+    "remove": "Remove",
+    "notInBag": "This piece is no longer in your bag.",
+    "backToBag": "Back to bag",
+    "gone": "This piece is no longer available. You can remove it from your bag.",
+    "loadFailed": "Could not load this piece."
   }
 }

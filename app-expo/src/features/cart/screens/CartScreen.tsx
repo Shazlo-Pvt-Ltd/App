@@ -15,6 +15,8 @@ export interface CartScreenProps {
   visit: number;
   onCheckout: () => void;
   onStartSwiping: () => void;
+  /** Opens a bag line's own card. */
+  onOpen: (lineId: string) => void;
 }
 
 const NOTICE_MS = 3_000;
@@ -26,7 +28,7 @@ const EMPTY_ICON_DP = 38;
  * is undone, with the reason, if Core refuses (architecture section 8). The subtotal is Core's own
  * figure; while a change is on its way it is shown dimmed, because it is not up to date yet.
  */
-export function CartScreen({ visit, onCheckout, onStartSwiping }: CartScreenProps) {
+export function CartScreen({ visit, onCheckout, onStartSwiping, onOpen }: CartScreenProps) {
   const { t } = useTranslation();
   const { state, refresh } = useBag();
   const changes = useBagChanges();
@@ -155,6 +157,7 @@ export function CartScreen({ visit, onCheckout, onStartSwiping }: CartScreenProp
             quantity={quantityOf(item)}
             onQuantity={(quantity) => onQuantity(item, quantity)}
             onRemove={() => onRemove(item)}
+            onOpen={() => onOpen(item.id)}
           />
         )}
       />

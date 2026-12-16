@@ -16,6 +16,8 @@ export interface BagItemProps {
   quantity: number;
   onQuantity: (quantity: number) => void;
   onRemove: () => void;
+  /** Opens the piece's own card. */
+  onOpen: () => void;
 }
 
 const REMOVE_ICON_DP = 20;
@@ -29,7 +31,7 @@ const REMOVE_ICON_DP = 20;
  * Left out on purpose: changing the size in the bag (decided 2026-12-16: read-only), Size guide and
  * Move to closet (their screens come later).
  */
-export function BagItem({ line, quantity, onQuantity, onRemove }: BagItemProps) {
+export function BagItem({ line, quantity, onQuantity, onRemove, onOpen }: BagItemProps) {
   const { t } = useTranslation();
   const { product, variant } = line;
   const photo = photoUrls(product)[0];
@@ -46,7 +48,12 @@ export function BagItem({ line, quantity, onQuantity, onRemove }: BagItemProps) 
         soldOut ? t('bag.soldOutLine', { title: product.title, size: variant.size ?? '' }) : undefined
       }
     >
-      <View style={styles.thumb}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('bag.open', { title: product.title })}
+        onPress={onOpen}
+        style={styles.thumb}
+      >
         {photo ? (
           <Image
             source={{ uri: photo }}
@@ -61,7 +68,7 @@ export function BagItem({ line, quantity, onQuantity, onRemove }: BagItemProps) 
             <NativeText style={styles.badgeText}>{t('bag.soldOutBadge')}</NativeText>
           </View>
         ) : null}
-      </View>
+      </Pressable>
 
       <View style={styles.info}>
         <NativeText style={styles.brand} numberOfLines={1}>
