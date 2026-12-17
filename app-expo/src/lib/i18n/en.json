@@ -28,11 +28,7 @@
     "liked": "Liked",
     "cart": "Your bag",
     "addresses": "Addresses",
-    "checkoutAddress": "Delivery address",
-    "checkoutReview": "Review your order",
-    "checkoutResult": "Order placed",
-    "orders": "Your orders",
-    "orderDetail": "Order"
+    "checkoutReview": "Review your order"
   },
   "signIn": {
     "title": "Sign in to Shazlo",
@@ -454,5 +450,186 @@
     "more": "More",
     "moreLabel": "More ways to share",
     "note": "Friends open it in the Shazlo app. If they don't have it yet, the link takes them to download it."
+  },
+  "checkout": {
+    "title": "Review your order",
+    "back": "Back to bag",
+    "deliverTo": "Deliver to",
+    "change": "Change",
+    "changeLabel": "Change the delivery address",
+    "payOnDelivery": "Pay on delivery",
+    "method": {
+      "COD": "Cash on delivery",
+      "UPI_ON_DELIVERY": "UPI on delivery"
+    },
+    "oneDelivery": "{{shop}} · 1 delivery",
+    "deliveries": "{{count}} deliveries",
+    "line": "{{title}} · {{size}} × {{quantity}}",
+    "lineNoSize": "{{title}} × {{quantity}}",
+    "delivery": "Delivery",
+    "deliveryFrom": "Delivery from {{shop}}",
+    "free": "Free",
+    "total": "Total",
+    "held": "Prices and delivery are confirmed by Shazlo and held for 30 minutes.",
+    "place": "Place order · {{total}}",
+    "quoting": "Getting your total from Shazlo…",
+    "checking": "Checking your order with Shazlo…",
+    "noAddressTitle": "Add an address to continue",
+    "noAddressBody": "We deliver across Ahmedabad.",
+    "addAddress": "Add an address",
+    "noPayment": "No way to pay is available right now. Try again later.",
+    "loadFailed": "Could not load checkout.",
+    "tryAgain": "Try again",
+    "placeFailed": "Could not place the order. Try again.",
+    "ended": {
+      "cartChanged": "Your bag changed after you reviewed it. Here is the new total.",
+      "priceChanged": "A price changed. Here is the new total.",
+      "soldOut": "Something in your bag just sold out. Check the new total.",
+      "notServiceable": "We no longer deliver to this address. Choose another.",
+      "shopUnavailable": "A shop in your bag cannot take orders right now.",
+      "paymentUnavailable": "That way to pay is not available now. Choose another.",
+      "expired": "Your review was more than 30 minutes old. Here is a fresh total.",
+      "superseded": "Checkout was started again, so that review ended. Here is the new total.",
+      "stopped": "Your order was stopped.",
+      "other": "That review ended. Here is a fresh total."
+    },
+    "failed": {
+      "cartEmpty": "Your bag is empty.",
+      "addressGone": "That address is no longer saved. Choose another.",
+      "notServiceable": "We don't deliver to this address yet. Edit it, or choose another.",
+      "paymentUnavailable": "That way to pay is not available now.",
+      "tooLarge": "This order is too large to place at once. Remove something from your bag.",
+      "soldOut": "Something in your bag is sold out. Check your bag.",
+      "shopUnavailable": "A shop in your bag cannot take orders right now.",
+      "other": "Could not get your total. Try again."
+    },
+    "editAddress": "Edit this address",
+    "chooseAnother": "Choose another address"
+  },
+  "addressPick": {
+    "title": "Delivery address",
+    "back": "Back to review",
+    "choose": "Deliver to {{name}}, {{street}}"
+  },
+  "checkoutResult": {
+    "placedTitle": "Your order is placed!",
+    "placedTitleMany": "Your orders are placed!",
+    "earlierTitle": "Your earlier order went through",
+    "earlierBody": "It was placed before you started again, so nothing new was placed.",
+    "tooLateTitle": "Your order went through",
+    "tooLateBody": "It was placed before it could be stopped.",
+    "confirmOne": "{{shop}} will confirm it soon.",
+    "confirmMany": "{{count}} shops will confirm their orders soon.",
+    "payCod": "Pay {{total}} in cash when it arrives.",
+    "payUpi": "Pay {{total}} by UPI when it arrives.",
+    "status": {
+      "PLACED": "Placed",
+      "CONFIRMED": "Confirmed",
+      "SHIPPED": "Shipped",
+      "DELIVERED": "Delivered",
+      "CANCELLED": "Cancelled",
+      "RETURN_REQUESTED": "Return requested",
+      "RETURNED": "Returned",
+      "REFUNDED": "Refunded"
+    },
+    "stepPlaced": "Placed",
+    "stepConfirmed": "Confirmed by the shop",
+    "stepConfirmedHint": "Usually within a day",
+    "stepShipped": "Shipped",
+    "stepDelivered": "Delivered · pay {{total}}",
+    "today": "Today",
+    "viewOrders": "View my orders",
+    "keepSwiping": "Keep swiping",
+    "finishingTitle": "Finishing your order…",
+    "finishingBody": "Shazlo is confirming it. It will be placed once at most.",
+    "stop": "Stop this order",
+    "stopping": "Stopping…",
+    "stoppedTitle": "Your order was stopped",
+    "stoppedBody": "Nothing was placed.",
+    "notPlacedTitle": "Your order was not placed",
+    "notPlaced": {
+      "cartChanged": "Your bag changed while it was being placed.",
+      "priceChanged": "A price changed while it was being placed.",
+      "soldOut": "Something in your bag sold out.",
+      "notServiceable": "We no longer deliver to that address.",
+      "shopUnavailable": "A shop in your bag cannot take orders right now.",
+      "paymentUnavailable": "That way to pay is not available now.",
+      "expired": "Its 30 minutes ran out before it was placed.",
+      "superseded": "Checkout was started again.",
+      "stopped": "Nothing was placed.",
+      "other": "Shazlo did not place it."
+    },
+    "backToBag": "Back to bag",
+    "nothing": "There is no order on its way."
+  },
+  "orders": {
+    "title": "Your orders",
+    "back": "Back to profile",
+    "pieces_one": "{{count}} item · {{total}}",
+    "pieces_other": "{{count}} items · {{total}}",
+    "today": "Today",
+    "method": {
+      "COD": "Cash on delivery",
+      "UPI_ON_DELIVERY": "UPI on delivery",
+      "ONLINE": "Paid online"
+    },
+    "line": {
+      "paid": "{{day}} · {{method}}",
+      "cancelled": "{{day}} · Cancelled",
+      "returnRequested": "Return requested {{day}}",
+      "returned": "Returned {{day}}",
+      "refunded": "Returned {{day}} · Refund sent"
+    },
+    "status": {
+      "PLACED": "Placed",
+      "CONFIRMED": "Confirmed",
+      "SHIPPED": "Shipped",
+      "DELIVERED": "Delivered",
+      "CANCELLED": "Cancelled",
+      "RETURN_REQUESTED": "Return requested",
+      "RETURNED": "Returned",
+      "REFUNDED": "Refunded"
+    },
+    "open": "Order {{number}} from {{shop}}, {{status}}",
+    "emptyTitle": "No orders yet",
+    "emptyBody": "Pieces you order show here.",
+    "startSwiping": "Start swiping",
+    "loadFailed": "Could not load your orders.",
+    "offline": "You are offline. Your orders show when you are back online.",
+    "tryAgain": "Try again"
+  },
+  "orderDetail": {
+    "title": "Order details",
+    "back": "Back to orders",
+    "items_one": "{{shop}} · {{count}} item",
+    "items_other": "{{shop}} · {{count}} items",
+    "quantity": "{{size}} × {{quantity}}",
+    "quantityNoSize": "× {{quantity}}",
+    "pay": {
+      "due": {
+        "COD": "Pay by cash on delivery",
+        "UPI_ON_DELIVERY": "Pay by UPI on delivery",
+        "ONLINE": "Paid online"
+      },
+      "paid": {
+        "COD": "Paid by cash on delivery",
+        "UPI_ON_DELIVERY": "Paid by UPI on delivery",
+        "ONLINE": "Paid online"
+      },
+      "none": "Cancelled, nothing to pay"
+    },
+    "help": "Get help with this order",
+    "cancel": "Cancel order",
+    "cancelTitle": "Cancel this order?",
+    "cancelBody": "{{shop}} will not send it, and you pay nothing.",
+    "keep": "Keep order",
+    "cancelled": "Order cancelled",
+    "notCancellable": "This order can no longer be cancelled.",
+    "cancelUnknown": "Could not reach Shazlo. The status above is how the order stands now.",
+    "cancelFailed": "Could not cancel the order. Try again.",
+    "gone": "This order could not be found.",
+    "loadFailed": "Could not load this order.",
+    "offline": "You are offline. The order shows when you are back online.",
+    "tryAgain": "Try again"
   }
 }

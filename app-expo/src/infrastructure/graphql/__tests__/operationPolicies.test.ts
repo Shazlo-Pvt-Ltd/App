@@ -44,6 +44,10 @@ describe('operation policy registry', () => {
     expect(policyFor('AccountDelete', 'mutation').maxAttempts).toBe(1);
   });
 
+  it('never resends cancelling an order: a resend would be refused and mislead', () => {
+    expect(policyFor('OrderCancel', 'mutation')).toEqual({ unknownOutcomeRetry: false, maxAttempts: 1 });
+  });
+
   it('never retries saving a new address, which could save it twice', () => {
     expect(policyFor('AddressCreate', 'mutation')).toEqual({ unknownOutcomeRetry: false, maxAttempts: 1 });
   });

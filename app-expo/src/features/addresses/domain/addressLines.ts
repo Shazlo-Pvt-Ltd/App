@@ -1,6 +1,7 @@
 /**
  * How a saved address reads on its card (design screen "Addresses"). Pure.
  */
+import { spacedPhone } from '../../../lib/phone';
 
 export interface AddressText {
   line1: string;
@@ -22,11 +23,5 @@ export function placeLine(address: AddressText): string {
   return `${address.city}, ${address.state} ${address.pincode}`;
 }
 
-/**
- * Core keeps phones as "+919876543210"; an Indian mobile reads as "+91 98765 43210". Any other
- * number is shown as Core has it.
- */
-export function phoneLine(phone: string): string {
-  const indian = /^\+91(\d{5})(\d{5})$/.exec(phone);
-  return indian ? `+91 ${indian[1]} ${indian[2]}` : phone;
-}
+/** The phone as it reads on an address card (shared with checkout, so it lives in lib). */
+export const phoneLine = spacedPhone;

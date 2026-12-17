@@ -17,7 +17,7 @@ export default function CartRoute() {
     <RequireAccount area="bag">
       <CartScreen
         visit={visit}
-        onCheckout={() => router.push('/checkout/address')}
+        onCheckout={() => router.push('/checkout/review')}
         onStartSwiping={() => router.navigate('/')}
         onOpen={(lineId) => router.push({ pathname: '/bag/[lineId]', params: { lineId } })}
       />

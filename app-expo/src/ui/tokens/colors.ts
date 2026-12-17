@@ -55,6 +55,10 @@ export const colors = {
   soldOutTextDeep: '#7A1F1A',
   /** The sold-out banner and the "Not included" pill. */
   soldOutSoft: '#FDECEB',
+  /** Order pills (design screen "Orders"): shipped text, and returns. */
+  shippedText: '#2B5E80',
+  returnSoft: '#F6EDE6',
+  returnText: '#7A451E',
   /** The checkout bar while something blocks checking out. */
   blockedFill: '#E5E5EA',
   /** Field errors and destructive links. */
