@@ -1,4 +1,4 @@
-import { cardLine, pieceCount, pillLook } from '../domain/orderCard';
+import { cancellable, cardLine, payment, pieceCount, pillLook, timeline } from '../domain/orderCard';
 
 const placedAt = '2026-11-01T10:00:00Z';
 
@@ -41,5 +41,39 @@ describe('an order card', () => {
     });
     // A history without the step falls back to when it was placed.
     expect(cardLine({ status: 'RETURNED', placedAt, history: [] })).toEqual({ key: 'returned', at: placedAt });
+  });
+});
+
+describe('order details', () => {
+  it('may be cancelled only before the shop sends it', () => {
+    expect(cancellable('PLACED')).toBe(true);
+    expect(cancellable('CONFIRMED')).toBe(true);
+    expect(cancellable('SHIPPED')).toBe(false);
+    expect(cancellable('DELIVERED')).toBe(false);
+    expect(cancellable('CANCELLED')).toBe(false);
+  });
+
+  it('is due until delivered, paid after, and nothing when cancelled', () => {
+    expect(payment('PLACED')).toBe('due');
+    expect(payment('SHIPPED')).toBe('due');
+    expect(payment('DELIVERED')).toBe('paid');
+    expect(payment('REFUNDED')).toBe('paid');
+    expect(payment('CANCELLED')).toBe('none');
+  });
+
+  it('shows every step to Delivered while on its way, and only the steps taken once it ended', () => {
+    const placed = { status: 'PLACED' as const, at: placedAt };
+    const confirmed = { status: 'CONFIRMED' as const, at: '2026-11-01T12:00:00Z' };
+    expect(timeline('CONFIRMED', [placed, confirmed])).toEqual([
+      { status: 'PLACED', at: placedAt },
+      { status: 'CONFIRMED', at: '2026-11-01T12:00:00Z' },
+      { status: 'SHIPPED', at: null },
+      { status: 'DELIVERED', at: null },
+    ]);
+    const cancelled = { status: 'CANCELLED' as const, at: '2026-11-02T09:00:00Z' };
+    expect(timeline('CANCELLED', [placed, cancelled])).toEqual([
+      { status: 'PLACED', at: placedAt },
+      { status: 'CANCELLED', at: '2026-11-02T09:00:00Z' },
+    ]);
   });
 });

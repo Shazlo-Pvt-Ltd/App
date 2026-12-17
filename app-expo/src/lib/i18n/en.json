@@ -28,8 +28,7 @@
     "liked": "Liked",
     "cart": "Your bag",
     "addresses": "Addresses",
-    "checkoutReview": "Review your order",
-    "orderDetail": "Order"
+    "checkoutReview": "Review your order"
   },
   "signIn": {
     "title": "Sign in to Shazlo",
@@ -597,6 +596,40 @@
     "startSwiping": "Start swiping",
     "loadFailed": "Could not load your orders.",
     "offline": "You are offline. Your orders show when you are back online.",
+    "tryAgain": "Try again"
+  },
+  "orderDetail": {
+    "title": "Order details",
+    "back": "Back to orders",
+    "items_one": "{{shop}} · {{count}} item",
+    "items_other": "{{shop}} · {{count}} items",
+    "quantity": "{{size}} × {{quantity}}",
+    "quantityNoSize": "× {{quantity}}",
+    "pay": {
+      "due": {
+        "COD": "Pay by cash on delivery",
+        "UPI_ON_DELIVERY": "Pay by UPI on delivery",
+        "ONLINE": "Paid online"
+      },
+      "paid": {
+        "COD": "Paid by cash on delivery",
+        "UPI_ON_DELIVERY": "Paid by UPI on delivery",
+        "ONLINE": "Paid online"
+      },
+      "none": "Cancelled, nothing to pay"
+    },
+    "help": "Get help with this order",
+    "cancel": "Cancel order",
+    "cancelTitle": "Cancel this order?",
+    "cancelBody": "{{shop}} will not send it, and you pay nothing.",
+    "keep": "Keep order",
+    "cancelled": "Order cancelled",
+    "notCancellable": "This order can no longer be cancelled.",
+    "cancelUnknown": "Could not reach Shazlo. The status above is how the order stands now.",
+    "cancelFailed": "Could not cancel the order. Try again.",
+    "gone": "This order could not be found.",
+    "loadFailed": "Could not load this order.",
+    "offline": "You are offline. The order shows when you are back online.",
     "tryAgain": "Try again"
   }
 }

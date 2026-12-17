@@ -68,6 +68,9 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   CheckoutStart: SAFE_MUTATION,
   CheckoutConfirm: SAFE_MUTATION,
   CheckoutCancel: SAFE_MUTATION,
+  // orderCancel moves the order to cancelled once; a resend after a lost answer is refused as
+  // not_cancellable, which would mislead. Sent once; the screen reads the order again instead.
+  OrderCancel: UNSAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */

@@ -1,5 +1,6 @@
 /**
- * How an order reads on its card in Your orders (design screen "Orders"). Pure.
+ * How an order reads in Your orders and Order details (design screens "Orders" and
+ * "OrderDetail"). Pure.
  */
 
 export type OrderStatus =
@@ -57,4 +58,29 @@ export function cardLine(order: { status: OrderStatus; placedAt: string; history
     default:
       return { key: 'paid', at: order.placedAt };
   }
+}
+
+/** A customer may cancel while the shop has not sent it (Core's order_cancel). */
+export function cancellable(status: OrderStatus): boolean {
+  return status === 'PLACED' || status === 'CONFIRMED';
+}
+
+/** Paid once it is delivered (and for what came after); a cancelled order is not paid. */
+export function payment(status: OrderStatus): 'due' | 'paid' | 'none' {
+  if (status === 'CANCELLED') return 'none';
+  if (status === 'PLACED' || status === 'CONFIRMED' || status === 'SHIPPED') return 'due';
+  return 'paid';
+}
+
+const ON_ITS_WAY: readonly OrderStatus[] = ['PLACED', 'CONFIRMED', 'SHIPPED', 'DELIVERED'];
+
+/**
+ * The timeline of Order details: while it is on its way, every step to Delivered, the ones done
+ * with their dates and the rest still to come; once cancelled or returned, the steps it took.
+ */
+export function timeline(status: OrderStatus, history: readonly Step[]): { status: OrderStatus; at: string | null }[] {
+  if (ON_ITS_WAY.includes(status)) {
+    return ON_ITS_WAY.map((step) => ({ status: step, at: history.find((done) => done.status === step)?.at ?? null }));
+  }
+  return history.map((step) => ({ status: step.status, at: step.at }));
 }

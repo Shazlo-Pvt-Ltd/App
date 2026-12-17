@@ -1,6 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import type { ComponentProps } from 'react';
 import { useEffect } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +9,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
 import { Button, colors, fontFamily, Text } from '../../../ui';
 import { useOrders, type OrderSummary } from '../api/orders';
-import { cardLine, pieceCount, pillLook, type PillLook } from '../domain/orderCard';
+import { StatusPill } from '../components/StatusPill';
+import { cardLine, pieceCount } from '../domain/orderCard';
 
 export interface OrderListScreenProps {
   /** Counts each time the screen comes into view; the list is asked for again then. */
@@ -21,20 +21,8 @@ export interface OrderListScreenProps {
 }
 
 const BACK_ICON_DP = 24;
-const PILL_ICON_DP = 14;
 const CHEVRON_DP = 20;
 const NO_PHOTO_DP = 18;
-
-type IconName = ComponentProps<typeof Ionicons>['name'];
-
-/** The design's pill for each look: its icon and colours. */
-const PILLS: Record<PillLook, { icon: IconName; background: string; color: string }> = {
-  waiting: { icon: 'time-outline', background: colors.surface, color: colors.textPrimary },
-  onTheWay: { icon: 'cube-outline', background: colors.brandSoft, color: colors.shippedText },
-  delivered: { icon: 'checkmark', background: colors.brandSoft, color: colors.brandDeep },
-  returned: { icon: 'return-up-back-outline', background: colors.returnSoft, color: colors.returnText },
-  cancelled: { icon: 'close', background: colors.surface, color: colors.textSecondary },
-};
 
 /**
  * Your orders (design screen "Orders"): newest first, each with its number and status, the first
@@ -117,7 +105,6 @@ export function OrderListScreen({ visit, onBack, onOpen, onStartSwiping }: Order
 
 function OrderCard({ order, onPress }: { order: OrderSummary; onPress: () => void }) {
   const { t } = useTranslation();
-  const pill = PILLS[pillLook(order.status)];
   const status = t(`orders.status.${order.status}`);
   const photo = order.items.find((item) => item.imageUrl)?.imageUrl ?? null;
   const line = cardLine(order);
@@ -131,10 +118,7 @@ function OrderCard({ order, onPress }: { order: OrderSummary; onPress: () => voi
     >
       <View style={styles.cardHead}>
         <NativeText style={styles.number}>{order.number}</NativeText>
-        <View style={[styles.pill, { backgroundColor: pill.background }]}>
-          <Ionicons name={pill.icon} size={PILL_ICON_DP} color={pill.color} />
-          <NativeText style={[styles.pillText, { color: pill.color }]}>{status}</NativeText>
-        </View>
+        <StatusPill status={order.status} />
       </View>
       <View style={styles.row}>
         {photo ? (
@@ -181,16 +165,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   number: { color: colors.textSecondary, fontFamily: 'monospace', fontSize: 12 },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 3,
-    paddingLeft: 8,
-    paddingRight: 10,
-    borderRadius: 999,
-  },
-  pillText: { fontFamily: fontFamily.semibold, fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   photo: { width: 48, height: 64, borderRadius: 12, backgroundColor: colors.surface },
   noPhoto: { alignItems: 'center', justifyContent: 'center' },
