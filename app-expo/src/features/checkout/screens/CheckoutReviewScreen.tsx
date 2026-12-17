@@ -18,8 +18,8 @@ export interface CheckoutReviewScreenProps {
   onBack: () => void;
   onChangeAddress: (currentId: string | null) => void;
   onAddAddress: () => void;
-  /** Orders were placed: show the result. */
-  onPlaced: () => void;
+  /** Placed, or Place order is on its way with no answer yet: show the result screen. */
+  onResult: () => void;
 }
 
 const BACK_ICON_DP = 24;
@@ -43,15 +43,15 @@ export function CheckoutReviewScreen({
   onBack,
   onChangeAddress,
   onAddAddress,
-  onPlaced,
+  onResult,
 }: CheckoutReviewScreenProps) {
   const { t } = useTranslation();
   const { engine, state } = useCheckout();
   const choices = useCheckoutAddresses();
   const payments = usePaymentOptions();
   const [method, setMethod] = useState<DeliveryPayment | null>(null);
-  /** The committed attempt already handed to `onPlaced`, so the result opens once. */
-  const placed = useRef<string | null>(null);
+  /** The attempt already handed to `onResult`, so the result opens once for it. */
+  const shown = useRef<string | null>(null);
 
   const saved = choices.kind === 'ready' ? choices.addresses : [];
   const methods = payments.kind === 'ready' ? payments.methods : [];
@@ -90,12 +90,14 @@ export function CheckoutReviewScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, needsQuote, wanted?.addressId, wanted?.paymentMethod]);
 
+  // Placed, or the order is on its way unanswered (rule 4: Finishing your order, with Stop).
   useEffect(() => {
-    if (state?.phase === 'committed' && state.attempt && placed.current !== state.attempt.id) {
-      placed.current = state.attempt.id;
-      onPlaced();
+    const goes = state?.phase === 'committed' || (state?.phase === 'reconciling' && state.orderSent);
+    if (goes && state.attempt && shown.current !== state.attempt.id) {
+      shown.current = state.attempt.id;
+      onResult();
     }
-  }, [state, onPlaced]);
+  }, [state, onResult]);
 
   function place(): void {
     void engine?.confirm();

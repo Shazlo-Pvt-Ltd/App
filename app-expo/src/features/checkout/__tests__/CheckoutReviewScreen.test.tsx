@@ -7,15 +7,12 @@ import { MockedProvider } from '@apollo/client/testing/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
-import { createApolloClient } from '../../../infrastructure/graphql/client';
 import { initI18n } from '../../../lib/i18n';
-import { createB21Simulator, line, type B21Simulator, type SimLine } from '../../../test/b21Simulator';
-import { createCheckoutCore } from '../api/checkout';
+import { line, type B21Simulator, type SimLine } from '../../../test/b21Simulator';
+import { createCheckoutHarness } from '../../../test/checkoutHarness';
 import { CHECKOUT_ADDRESSES, CHECKOUT_OPTIONS } from '../api/checkoutOptions';
 import { CheckoutProvider } from '../CheckoutContext';
-import { createCheckoutEngine, type CheckoutEngine } from '../checkoutEngine';
-import type { AttemptStore } from '../data/attemptStore';
-import type { Pointer } from '../domain/checkoutRules';
+import type { CheckoutEngine } from '../checkoutEngine';
 import { CheckoutReviewScreen } from '../screens/CheckoutReviewScreen';
 
 beforeAll(() => {
@@ -41,20 +38,7 @@ const work = {
 
 let sim: B21Simulator;
 let engine: CheckoutEngine;
-const handlers = { onBack: jest.fn(), onChangeAddress: jest.fn(), onAddAddress: jest.fn(), onPlaced: jest.fn() };
-
-function memoryStore(): AttemptStore {
-  let pointer: Pointer | null = null;
-  return {
-    read: () => pointer,
-    write: (next) => {
-      pointer = next;
-    },
-    clear: () => {
-      pointer = null;
-    },
-  };
-}
+const handlers = { onBack: jest.fn(), onChangeAddress: jest.fn(), onAddAddress: jest.fn(), onResult: jest.fn() };
 
 function open({
   cart = [line('a', { title: 'Denim Shorts' })],
@@ -62,34 +46,7 @@ function open({
   methods = ['COD', 'UPI_ON_DELIVERY', 'ONLINE'],
   picked = null,
 }: { cart?: SimLine[]; saved?: object[]; methods?: string[]; picked?: string | null } = {}) {
-  sim = createB21Simulator(cart);
-  const client = createApolloClient({
-    uri: 'http://core.test/graphql',
-    expectedUid: 'uid-A',
-    appVersion: '4.0.0',
-    auth: {
-      currentUid: () => 'uid-A',
-      getIdToken: async () => 'token',
-      refreshIdToken: async () => undefined,
-      getAppCheckToken: async () => 'app-check',
-    },
-    session: { ensureSession: async () => undefined, onSignedOut: () => undefined },
-    newRequestId: () => 'req',
-    fetch: sim.fetch,
-    random: () => 0,
-  });
-  let keys = 0;
-  engine = createCheckoutEngine({
-    store: memoryStore(),
-    core: createCheckoutCore(client),
-    newKey: () => `key-${++keys}`,
-    now: () => 1_000,
-    setTimer: () => 0,
-    clearTimer: () => undefined,
-    onCommitted: () => undefined,
-    onClosed: () => undefined,
-    log: { info: () => undefined },
-  });
+  ({ sim, engine } = createCheckoutHarness(cart));
   const mocks: MockedResponse[] = [
     { request: { query: CHECKOUT_ADDRESSES }, result: { data: { addresses: saved } } },
     {
@@ -97,10 +54,9 @@ function open({
       result: { data: { publicConfig: { __typename: 'PublicConfig', paymentMethods: methods } } },
     },
   ];
-  const hub = { engine: () => engine, subscribe: () => () => undefined };
   return render(
     <MockedProvider mocks={mocks} cache={createCache()}>
-      <CheckoutProvider hub={hub}>
+      <CheckoutProvider hub={{ engine: () => engine, subscribe: () => () => undefined }}>
         <CheckoutReviewScreen pickedAddressId={picked} {...handlers} />
       </CheckoutProvider>
     </MockedProvider>,
@@ -169,7 +125,7 @@ describe('Review your order', () => {
   it('places the order and opens the result once, even when the screen is drawn again after', async () => {
     const view = await open();
     await fireEvent.press(await placeButton('₹999'));
-    await waitFor(() => expect(handlers.onPlaced).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(handlers.onResult).toHaveBeenCalledTimes(1));
     expect(sim.orders).toHaveLength(1);
 
     // The route draws the screen again (new callbacks): the result must not open a second time.
@@ -177,12 +133,12 @@ describe('Review your order', () => {
     await view.rerender(
       <MockedProvider mocks={[]} cache={createCache()}>
         <CheckoutProvider hub={{ engine: () => engine, subscribe: () => () => undefined }}>
-          <CheckoutReviewScreen pickedAddressId={null} {...handlers} onPlaced={again} />
+          <CheckoutReviewScreen pickedAddressId={null} {...handlers} onResult={again} />
         </CheckoutProvider>
       </MockedProvider>,
     );
     expect(again).not.toHaveBeenCalled();
-    expect(handlers.onPlaced).toHaveBeenCalledTimes(1);
+    expect(handlers.onResult).toHaveBeenCalledTimes(1);
   });
 
   it('says the bag changed, places nothing, and shows the new quote', async () => {
@@ -196,7 +152,7 @@ describe('Review your order', () => {
     expect(await placeButton('₹1,998')).toBeTruthy();
     expect(screen.getByText('Kurta · M × 1')).toBeTruthy();
     expect(sim.orders).toHaveLength(0);
-    expect(handlers.onPlaced).not.toHaveBeenCalled();
+    expect(handlers.onResult).not.toHaveBeenCalled();
   });
 
   it('says why Core would not quote, and does not ask again by itself', async () => {
@@ -207,14 +163,14 @@ describe('Review your order', () => {
     expect(screen.queryByRole('button', { name: /^Place order/ })).toBeNull();
   });
 
-  it('shows that the order is being checked while Core cannot be reached, and holds Place order', async () => {
+  it('opens the result (Finishing your order) when Place order gets no answer', async () => {
     await open();
     await placeButton('₹999');
     sim.cutOff('CheckoutConfirm');
     await fireEvent.press(screen.getByRole('button', { name: 'Place order · ₹999' }));
-    expect(await screen.findByText('Checking your order with Shazlo…')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Place order · ₹999' })).toBeDisabled();
-    expect(handlers.onPlaced).not.toHaveBeenCalled();
+    await waitFor(() => expect(handlers.onResult).toHaveBeenCalledTimes(1));
+    expect(engine.getState()).toMatchObject({ phase: 'reconciling', orderSent: true });
+    expect(sim.orders).toHaveLength(0);
   });
 
   it('asks for an address first when none is saved', async () => {

@@ -41,6 +41,11 @@ export interface CheckoutState {
   requested: StartInput | null;
   /** How the review before this one ended, when Core ended it: the new review says why. */
   previousEnd: { status: AttemptStatus; reason: AttemptReason | null } | null;
+  /**
+   * Place order was sent and its outcome is not known yet (confirming, or reconciling after a
+   * confirm, or stopping it): "Finishing your order…" with Stop this order (rule 4).
+   */
+  orderSent: boolean;
 }
 
 export interface CheckoutEngineDeps {
@@ -85,6 +90,7 @@ const IDLE: CheckoutState = {
   failure: null,
   requested: null,
   previousEnd: null,
+  orderSent: false,
 };
 const RECONCILE_BASE_MS = 1_000;
 const RECONCILE_CAP_MS = 30_000;
@@ -147,11 +153,11 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
     switch (attempt.status) {
       case 'OPEN':
         save({ ...pointer, attemptId: attempt.id, phase: 'open' });
-        set({ phase: 'open', attempt, ended: null, earlierOrder: false, failure: null });
+        set({ phase: 'open', attempt, ended: null, earlierOrder: false, failure: null, orderSent: false });
         return;
       case 'COMMITTED':
         save({ ...pointer, attemptId: attempt.id, phase: 'committed' });
-        set({ phase: 'committed', attempt, ended: null, earlierOrder, failure: null });
+        set({ phase: 'committed', attempt, ended: null, earlierOrder, failure: null, orderSent: false });
         deps.onCommitted();
         return;
       default:
@@ -169,13 +175,14 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
     retries = 0;
     cancelTimer();
     save({ ...pointer, phase: 'closed' });
-    set({ phase: 'closed', attempt, ended: { status, reason }, earlierOrder: false, failure: null });
+    set({ phase: 'closed', attempt, ended: { status, reason }, earlierOrder: false, failure: null, orderSent: false });
     deps.onClosed();
   }
 
   /** The outcome is unknown until Core is asked. */
   function unsure(): void {
-    set({ phase: 'reconciling', failure: null });
+    const lastSent = deps.store.read()?.phase;
+    set({ phase: 'reconciling', failure: null, orderSent: state.orderSent || lastSent === 'confirming' });
   }
 
   /** No usable answer: ask Core after a backoff delay, never in a tight loop. */
@@ -245,7 +252,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
   async function sendConfirm(pointer: Pointer, attempt: CoreAttempt | null): Promise<void> {
     const attemptId = pointer.attemptId!;
     const sent = save({ ...pointer, phase: 'confirming' });
-    set({ phase: 'confirming', attempt, failure: null });
+    set({ phase: 'confirming', attempt, failure: null, orderSent: true });
     try {
       apply(sent, await deps.core.confirm(attemptId));
     } catch (raw) {
@@ -260,7 +267,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
       if (error.kind === 'core') {
         // Refused before anything was decided (rate limited, say): the attempt is still open.
         save({ ...sent, phase: 'open' });
-        set({ phase: 'open', attempt, failure: error });
+        set({ phase: 'open', attempt, failure: error, orderSent: false });
         return;
       }
       askLater();

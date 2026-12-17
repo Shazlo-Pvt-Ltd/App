@@ -316,6 +316,37 @@ describe('the other rules of the gate', () => {
     });
   });
 
+  it('marks an order as on its way only between Place order and its answer', async () => {
+    const engine = engineFor(sim);
+    sim.loseAnswers('CheckoutStart');
+    await engine.start(COD);
+    expect(engine.getState()).toMatchObject({ phase: 'reconciling', orderSent: false });
+    sim.answerAgain('CheckoutStart');
+    tick();
+    await until(engine, 'open');
+
+    sim.cutOff('CheckoutConfirm');
+    await engine.confirm();
+    expect(engine.getState()).toMatchObject({ phase: 'reconciling', orderSent: true });
+    sim.reconnect('CheckoutConfirm');
+    tick();
+    await until(engine, 'committed');
+    expect(engine.getState().orderSent).toBe(false);
+  });
+
+  it('after a restart, still marks an unanswered Place order as on its way', async () => {
+    const before = engineFor(sim);
+    await before.start(COD);
+    sim.cutOff('CheckoutConfirm');
+    await before.confirm();
+    before.dispose();
+
+    sim.network.down = true;
+    const after = engineFor(sim);
+    await after.resume();
+    expect(after.getState()).toMatchObject({ phase: 'reconciling', orderSent: true });
+  });
+
   it('treats an expired attempt as final: closed, never resent (rule 3)', async () => {
     const engine = engineFor(sim);
     await engine.start(COD);

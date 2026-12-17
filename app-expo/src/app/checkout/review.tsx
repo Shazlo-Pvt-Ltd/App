@@ -7,7 +7,7 @@ import { CheckoutReviewScreen } from '../../features/checkout';
 export default function CheckoutReviewRoute() {
   const { addressId } = useLocalSearchParams<{ addressId?: string }>();
   const router = useRouter();
-  const onPlaced = useCallback(() => router.replace('/checkout/result'), [router]);
+  const onResult = useCallback(() => router.replace('/checkout/result'), [router]);
   return (
     <CheckoutReviewScreen
       pickedAddressId={addressId ?? null}
@@ -16,7 +16,7 @@ export default function CheckoutReviewRoute() {
         router.push(current ? { pathname: '/checkout/address', params: { selected: current } } : '/checkout/address')
       }
       onAddAddress={() => router.push('/addresses/edit')}
-      onPlaced={onPlaced}
+      onResult={onResult}
     />
   );
 }
