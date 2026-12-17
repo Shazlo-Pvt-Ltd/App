@@ -1,4 +1,4 @@
-import { dayAndTime } from '../dates';
+import { dayAndTime, dayLabel } from '../dates';
 
 // Built from local dates, so the test reads the same in any time zone.
 const at = (day: number, hours: number, minutes: number) => new Date(2026, 11, day, hours, minutes).toISOString();
@@ -13,5 +13,13 @@ describe('dayAndTime', () => {
 
   it('writes another day with its date', () => {
     expect(dayAndTime(at(16, 9, 30), now, 'Today')).toBe('16 Dec, 9:30 am');
+  });
+});
+
+describe('dayLabel', () => {
+  it('says today, or the date', () => {
+    expect(dayLabel(at(17, 23, 59), now, 'Today')).toBe('Today');
+    expect(dayLabel(at(12, 9, 0), now, 'Today')).toBe('12 Dec');
+    expect(dayLabel(new Date(2026, 10, 4, 9, 0).toISOString(), now, 'Today')).toBe('4 Nov');
   });
 });

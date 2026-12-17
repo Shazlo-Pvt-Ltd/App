@@ -29,7 +29,6 @@
     "cart": "Your bag",
     "addresses": "Addresses",
     "checkoutReview": "Review your order",
-    "orders": "Your orders",
     "orderDetail": "Order"
   },
   "signIn": {
@@ -563,5 +562,41 @@
     },
     "backToBag": "Back to bag",
     "nothing": "There is no order on its way."
+  },
+  "orders": {
+    "title": "Your orders",
+    "back": "Back to profile",
+    "pieces_one": "{{count}} item · {{total}}",
+    "pieces_other": "{{count}} items · {{total}}",
+    "today": "Today",
+    "method": {
+      "COD": "Cash on delivery",
+      "UPI_ON_DELIVERY": "UPI on delivery",
+      "ONLINE": "Paid online"
+    },
+    "line": {
+      "paid": "{{day}} · {{method}}",
+      "cancelled": "{{day}} · Cancelled",
+      "returnRequested": "Return requested {{day}}",
+      "returned": "Returned {{day}}",
+      "refunded": "Returned {{day}} · Refund sent"
+    },
+    "status": {
+      "PLACED": "Placed",
+      "CONFIRMED": "Confirmed",
+      "SHIPPED": "Shipped",
+      "DELIVERED": "Delivered",
+      "CANCELLED": "Cancelled",
+      "RETURN_REQUESTED": "Return requested",
+      "RETURNED": "Returned",
+      "REFUNDED": "Refunded"
+    },
+    "open": "Order {{number}} from {{shop}}, {{status}}",
+    "emptyTitle": "No orders yet",
+    "emptyBody": "Pieces you order show here.",
+    "startSwiping": "Start swiping",
+    "loadFailed": "Could not load your orders.",
+    "offline": "You are offline. Your orders show when you are back online.",
+    "tryAgain": "Try again"
   }
 }
