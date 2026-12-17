@@ -1,5 +1,6 @@
 """The feed's new filters and feedFilterOptions through the real endpoint (B25)."""
 
+import uuid
 from typing import Any
 
 import pytest
@@ -51,6 +52,12 @@ def test_the_app_can_ask_for_a_discount_and_a_colour(graphql: GraphQL, token: st
         ({"cities": [" "]}, "cities"),
         ({"cities": ["x"] * 21}, "cities"),
         ({"cities": ["x" * 81]}, "cities"),
+        ({"fabric": ["x"] * 21}, "fabric"),
+        ({"fabric": ["x" * 81]}, "fabric"),
+        ({"categories": ["x"] * 21}, "categories"),
+        ({"categories": ["x" * 81]}, "categories"),
+        ({"vendorIds": [str(uuid.uuid4()) for _ in range(21)]}, "vendorIds"),
+        ({"colors": ["PINK"] * 9}, "colors"),
     ],
 )
 def test_a_filter_out_of_range_is_refused_naming_it(
@@ -58,6 +65,18 @@ def test_a_filter_out_of_range_is_refused_naming_it(
 ) -> None:
     body = graphql(FEED, {"input": filters}, token=token)
     assert body["errors"][0]["extensions"]["extra"] == {"code": "validation_error", "field": field}
+
+
+def test_every_list_filter_full_to_its_cap_is_accepted(graphql: GraphQL, token: str) -> None:
+    filters = {
+        "fabric": ["x" * 80] * 20,
+        "categories": ["x" * 80] * 20,
+        "vendorIds": [str(uuid.uuid4()) for _ in range(20)],
+        "colors": [color.name for color in ColorFamily],
+        "cities": ["x" * 80] * 20,
+        "brands": ["x" * 120] * 20,
+    }
+    assert feed_titles(graphql, token, **filters) == set()
 
 
 def test_an_unknown_colour_is_refused_by_the_schema(graphql: GraphQL, token: str) -> None:

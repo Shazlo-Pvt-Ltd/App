@@ -64,13 +64,10 @@ Deviations from the plan: MinIO was dropped from the local compose (its communit
 - **Phase 7:** load test (`loadtest/auth_load.py` sends query text, which production now refuses), staging deploy, backup and restore rehearsal, runbooks, and one agreed deploy order (`docs/architecture.md` says `up -d` then `migrate`; `shazlo-server/README.md` says `migrate` then `up -d`).
 
 **Smaller follow-ups found in review**
-- `FeedInput`'s `fabric`, `categories` and `vendorIds` lists have no size cap.
-- A `/graphql` body that is a JSON scalar or deeply nested gives a 500 instead of a clean refusal.
 - `feedFilterOptions` is not cached.
 - `checkoutAttempt` and `checkoutAttemptByKey` have no rate limit.
 - A `checkoutConfirm` already running when the account is deleted can still place orders.
 - The address label (B27) is not copied into orders; product decision pending.
-- `PUBLIC_WEB_BASE_URL` is missing from `.env.example`.
 
 **Outside Core:** the app side of B8 (sending operation ids, copying each release's manifest into Core before publishing). The Expo app on `main` (#117) still sends query text, so staging and production refuse it with `persisted_query_required` until this is done; local development accepts text. Also the website's `/p/` and `/c/` pages and `assetlinks.json` (B30), the vendor portal sending `vendor.commission_changed`, brand profiles and size charts (until then no vendor product can be bought), and task 1.7 (Firebase console).
 

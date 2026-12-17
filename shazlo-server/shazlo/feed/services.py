@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from django.db import IntegrityError, transaction
 from django.db.models import F, Max
 
+from shazlo.catalog.derive import COLOR_FAMILIES
 from shazlo.catalog.models import CatalogItem, ProductEmbedding
 from shazlo.catalog.selectors import ProductFilters, product_get
 from shazlo.core.exceptions import ApplicationError
@@ -33,6 +34,12 @@ MAX_CITIES = 20
 MAX_CITY = 80  # BrandProfile.city holds this many characters
 MAX_BRANDS = 20
 MAX_BRAND = 120  # CatalogItem.brand_name holds this many characters
+MAX_FABRICS = 20
+MAX_FABRIC = 80  # CatalogItem.fabric holds this many characters
+MAX_CATEGORIES = 20
+MAX_CATEGORY = 80  # CatalogItem.category_slug holds this many characters
+MAX_STORES = 20  # vendorIds
+MAX_COLORS = len(COLOR_FAMILIES)
 
 
 class SwipeResult(enum.Enum):
@@ -261,6 +268,27 @@ def _validate_filters(filters: ProductFilters) -> None:
     ):
         raise ApplicationError(
             f"Name up to {MAX_BRANDS} brands", {"code": "validation_error", "field": "brands"}
+        )
+    if len(filters.fabrics) > MAX_FABRICS or any(
+        len(fabric) > MAX_FABRIC for fabric in filters.fabrics
+    ):
+        raise ApplicationError(
+            f"Name up to {MAX_FABRICS} materials", {"code": "validation_error", "field": "fabric"}
+        )
+    if len(filters.categories) > MAX_CATEGORIES or any(
+        len(category) > MAX_CATEGORY for category in filters.categories
+    ):
+        raise ApplicationError(
+            f"Name up to {MAX_CATEGORIES} categories",
+            {"code": "validation_error", "field": "categories"},
+        )
+    if len(filters.vendor_ids) > MAX_STORES:
+        raise ApplicationError(
+            f"Name up to {MAX_STORES} stores", {"code": "validation_error", "field": "vendorIds"}
+        )
+    if len(filters.colors) > MAX_COLORS:
+        raise ApplicationError(
+            f"Name up to {MAX_COLORS} colours", {"code": "validation_error", "field": "colors"}
         )
 
 
