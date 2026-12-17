@@ -37,6 +37,10 @@ export interface CheckoutState {
   earlierOrder: boolean;
   /** The last request was refused (the bag is empty, the address is not served, ...). */
   failure: AppError | null;
+  /** What the quote was last asked for (in memory): a quote is not asked for twice in a row. */
+  requested: StartInput | null;
+  /** How the review before this one ended, when Core ended it: the new review says why. */
+  previousEnd: { status: AttemptStatus; reason: AttemptReason | null } | null;
 }
 
 export interface CheckoutEngineDeps {
@@ -73,7 +77,15 @@ export interface CheckoutEngine {
   dispose(): void;
 }
 
-const IDLE: CheckoutState = { phase: 'idle', attempt: null, ended: null, earlierOrder: false, failure: null };
+const IDLE: CheckoutState = {
+  phase: 'idle',
+  attempt: null,
+  ended: null,
+  earlierOrder: false,
+  failure: null,
+  requested: null,
+  previousEnd: null,
+};
 const RECONCILE_BASE_MS = 1_000;
 const RECONCILE_CAP_MS = 30_000;
 
@@ -82,7 +94,9 @@ type Fenced = 'clear' | 'committed' | 'unknown';
 export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
   const listeners = new Set<() => void>();
   let state: CheckoutState = IDLE;
-  let busy: Promise<void> | null = null;
+  /** Requests run one after another, in order; `running` counts those queued or in progress. */
+  let queue: Promise<void> = Promise.resolve();
+  let running = 0;
   let timer: unknown = null;
   let retries = 0;
   let disposed = false;
@@ -100,19 +114,23 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
     return written;
   }
 
+  /** Back to idle; what was asked for and why the last review ended are kept for the screen. */
   function clear(failure: AppError | null = null): void {
     if (disposed) return;
     deps.store.clear();
-    set({ ...IDLE, failure });
+    set({ ...IDLE, failure, requested: state.requested, previousEnd: state.previousEnd });
   }
 
-  /** One request at a time; a second call while one runs waits for it and does nothing more. */
+  /**
+   * One request at a time, in the order asked. A call made while another runs waits for it, then
+   * decides from the state as it is then: a second Place order finds nothing left on review.
+   */
   function exclusive(task: () => Promise<void>): Promise<void> {
-    if (busy) return busy;
-    const run = task().finally(() => {
-      busy = null;
+    running += 1;
+    const run = queue.then(task).finally(() => {
+      running -= 1;
     });
-    busy = run;
+    queue = run.catch(() => undefined);
     return run;
   }
 
@@ -214,7 +232,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
         await sendConfirm(save({ ...pointer, attemptId: attempt!.id }), attempt);
         return;
       case 'resend_cancel':
-        await sendCancel(save({ ...pointer, attemptId: attempt!.id }), attempt);
+        await sendCancel(save({ ...pointer, attemptId: attempt!.id }), attempt, false);
         return;
       case 'review':
       case 'committed':
@@ -249,17 +267,42 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
     }
   }
 
-  async function sendCancel(pointer: Pointer, attempt: CoreAttempt | null, earlierOrder = true): Promise<void> {
+  /**
+   * Cancels the attempt (the fence). `quiet`: the engine's own fence on the way to a new quote;
+   * an attempt it ends that way is not shown as "ended", since the person did not end it. An
+   * order it turns out to have placed is always shown.
+   */
+  async function sendCancel(pointer: Pointer, attempt: CoreAttempt | null, quiet: boolean): Promise<Fenced> {
     const attemptId = pointer.attemptId!;
     const sent = save({ ...pointer, phase: 'cancelling' });
     set({ phase: 'cancelling', attempt, failure: null });
     try {
-      apply(sent, await deps.core.cancel(attemptId), earlierOrder);
+      const answer = await deps.core.cancel(attemptId);
+      if (disposed) return 'unknown';
+      if (answer.status === 'COMMITTED') {
+        apply(sent, answer, true);
+        return 'committed';
+      }
+      if (answer.status === 'OPEN') {
+        apply(sent, answer);
+        return 'unknown';
+      }
+      if (quiet) {
+        save({ ...sent, phase: 'closed' });
+      } else {
+        apply(sent, answer);
+      }
+      return 'clear';
     } catch (raw) {
       const error = raw as AppError;
-      if (disposed) return;
-      if (error.kind === 'core' && error.code === 'not_found') return clear();
+      if (disposed) return 'unknown';
+      if (error.kind === 'core' && error.code === 'not_found') {
+        if (quiet) deps.store.clear();
+        else clear();
+        return 'clear';
+      }
       askLater();
+      return 'unknown';
     }
   }
 
@@ -268,7 +311,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
    * cancelled or had already ended, `committed` when it turned out to have placed one (shown),
    * `unknown` when Core could not be reached (reconciling).
    */
-  async function fence(pointer: Pointer): Promise<Fenced> {
+  async function fence(pointer: Pointer, quiet: boolean): Promise<Fenced> {
     let known = pointer;
     if (!known.attemptId) {
       const { lookup: answer, attempt } = await lookup(known);
@@ -279,16 +322,16 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
       if (answer.kind === 'not_found') return 'clear';
       known = save({ ...known, attemptId: attempt!.id });
     }
-    await sendCancel(known, null);
-    if (disposed) return 'unknown';
-    if (state.phase === 'committed') return 'committed';
-    if (state.phase === 'closed' || state.phase === 'idle') return 'clear';
-    return 'unknown';
+    return sendCancel(known, null, quiet);
   }
 
-  async function startWithNewKey(input: StartInput, conflictsLeft: number): Promise<void> {
+  async function startWithNewKey(
+    input: StartInput,
+    conflictsLeft: number,
+    previousEnd: CheckoutState['previousEnd'],
+  ): Promise<void> {
     const pointer = save({ startKey: deps.newKey(), attemptId: null, phase: 'starting' });
-    set({ ...IDLE, phase: 'starting' });
+    set({ ...IDLE, phase: 'starting', requested: input, previousEnd });
     let attempt: CoreAttempt;
     try {
       attempt = await deps.core.start(input, pointer.startKey);
@@ -298,8 +341,8 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
       if (error.kind === 'core' && error.code === 'idempotency_conflict' && typeof error.extra.attemptId === 'string') {
         // Rule 2: fence the attempt Core named, then start again with a new key.
         const named = save({ ...pointer, attemptId: error.extra.attemptId, phase: 'cancelling' });
-        const fenced = await fence(named);
-        if (fenced === 'clear' && conflictsLeft > 0) await startWithNewKey(input, conflictsLeft - 1);
+        const fenced = await fence(named, true);
+        if (fenced === 'clear' && conflictsLeft > 0) await startWithNewKey(input, conflictsLeft - 1, previousEnd);
         return;
       }
       // Refused: nothing was stored on Core.
@@ -325,19 +368,22 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
 
     start: (input) =>
       exclusive(async () => {
+        // Read before fencing: a review this person leaves is not "ended by Core".
+        const previousEnd = state.phase === 'closed' ? state.ended : null;
         const pointer = deps.store.read();
         if (needsFence(pointer)) {
-          const fenced = await fence(pointer!);
+          const fenced = await fence(pointer!, true);
           if (fenced !== 'clear') return;
         }
         deps.store.clear();
-        await startWithNewKey(input, 1);
+        await startWithNewKey(input, 1, previousEnd);
       }),
 
     confirm: () =>
       exclusive(async () => {
         const pointer = deps.store.read();
         if (state.phase !== 'open' || !pointer?.attemptId) return;
+        set({ previousEnd: null });
         await sendConfirm(pointer, state.attempt);
       }),
 
@@ -347,7 +393,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
         if (!pointer) return set(IDLE);
         if (pointer.phase === 'committed' || pointer.phase === 'closed') return;
         cancelTimer();
-        const fenced = await fence(pointer);
+        const fenced = await fence(pointer, false);
         if (fenced === 'clear' && state.phase !== 'closed') clear();
       }),
 
@@ -359,7 +405,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
       }),
 
     acknowledge() {
-      if (busy || (state.phase !== 'committed' && state.phase !== 'closed' && state.phase !== 'idle')) return;
+      if (running > 0 || (state.phase !== 'committed' && state.phase !== 'closed' && state.phase !== 'idle')) return;
       cancelTimer();
       clear();
     },

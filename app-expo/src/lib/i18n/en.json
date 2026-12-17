@@ -28,7 +28,6 @@
     "liked": "Liked",
     "cart": "Your bag",
     "addresses": "Addresses",
-    "checkoutAddress": "Delivery address",
     "checkoutReview": "Review your order",
     "checkoutResult": "Order placed",
     "orders": "Your orders",
@@ -454,5 +453,63 @@
     "more": "More",
     "moreLabel": "More ways to share",
     "note": "Friends open it in the Shazlo app. If they don't have it yet, the link takes them to download it."
+  },
+  "checkout": {
+    "title": "Review your order",
+    "back": "Back to bag",
+    "deliverTo": "Deliver to",
+    "change": "Change",
+    "changeLabel": "Change the delivery address",
+    "payOnDelivery": "Pay on delivery",
+    "method": {
+      "COD": "Cash on delivery",
+      "UPI_ON_DELIVERY": "UPI on delivery"
+    },
+    "oneDelivery": "{{shop}} · 1 delivery",
+    "deliveries": "{{count}} deliveries",
+    "line": "{{title}} · {{size}} × {{quantity}}",
+    "lineNoSize": "{{title}} × {{quantity}}",
+    "delivery": "Delivery",
+    "deliveryFrom": "Delivery from {{shop}}",
+    "free": "Free",
+    "total": "Total",
+    "held": "Prices and delivery are confirmed by Shazlo and held for 30 minutes.",
+    "place": "Place order · {{total}}",
+    "quoting": "Getting your total from Shazlo…",
+    "checking": "Checking your order with Shazlo…",
+    "noAddressTitle": "Add an address to continue",
+    "noAddressBody": "We deliver across Ahmedabad.",
+    "addAddress": "Add an address",
+    "noPayment": "No way to pay is available right now. Try again later.",
+    "loadFailed": "Could not load checkout.",
+    "tryAgain": "Try again",
+    "placeFailed": "Could not place the order. Try again.",
+    "ended": {
+      "cartChanged": "Your bag changed after you reviewed it. Here is the new total.",
+      "priceChanged": "A price changed. Here is the new total.",
+      "soldOut": "Something in your bag just sold out. Check the new total.",
+      "notServiceable": "We no longer deliver to this address. Choose another.",
+      "shopUnavailable": "A shop in your bag cannot take orders right now.",
+      "paymentUnavailable": "That way to pay is not available now. Choose another.",
+      "expired": "Your review was more than 30 minutes old. Here is a fresh total.",
+      "superseded": "Checkout was started again, so that review ended. Here is the new total.",
+      "stopped": "Your order was stopped.",
+      "other": "That review ended. Here is a fresh total."
+    },
+    "failed": {
+      "cartEmpty": "Your bag is empty.",
+      "addressGone": "That address is no longer saved. Choose another.",
+      "notServiceable": "We don't deliver to this address yet. Choose another.",
+      "paymentUnavailable": "That way to pay is not available now.",
+      "tooLarge": "This order is too large to place at once. Remove something from your bag.",
+      "soldOut": "Something in your bag is sold out. Check your bag.",
+      "shopUnavailable": "A shop in your bag cannot take orders right now.",
+      "other": "Could not get your total. Try again."
+    }
+  },
+  "addressPick": {
+    "title": "Delivery address",
+    "back": "Back to review",
+    "choose": "Deliver to {{name}}, {{street}}"
   }
 }

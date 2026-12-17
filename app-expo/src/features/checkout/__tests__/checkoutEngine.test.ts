@@ -289,6 +289,33 @@ describe('the other rules of the gate', () => {
     expect(engine.getState().attempt).toMatchObject({ status: 'OPEN', paymentMethod: 'UPI_ON_DELIVERY' });
   });
 
+  it('never shows a review it replaces as ended, since the person did not end it', async () => {
+    const engine = engineFor(sim);
+    await engine.start(COD);
+    const phases: string[] = [];
+    engine.subscribe(() => phases.push(engine.getState().phase));
+    await engine.start(UPI);
+    expect(phases).not.toContain('closed');
+    expect(engine.getState().previousEnd).toBeNull();
+    expect(onClosed).not.toHaveBeenCalled();
+  });
+
+  it('runs a request asked for while another is on its way, after it, instead of dropping it', async () => {
+    const engine = engineFor(sim);
+    await engine.start(COD);
+    sim.beforeHandling('CheckoutConfirm', () => {
+      sim.cart = [...sim.cart, line('b')];
+    });
+    const confirming = engine.confirm();
+    const quoting = engine.start(COD);
+    await Promise.all([confirming, quoting]);
+    expect(engine.getState()).toMatchObject({
+      phase: 'open',
+      previousEnd: { status: 'REJECTED', reason: 'CART_CHANGED' },
+      attempt: { totalPaise: 199_800 },
+    });
+  });
+
   it('treats an expired attempt as final: closed, never resent (rule 3)', async () => {
     const engine = engineFor(sim);
     await engine.start(COD);

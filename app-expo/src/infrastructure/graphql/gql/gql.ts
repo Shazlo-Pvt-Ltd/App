@@ -32,6 +32,8 @@ type Documents = {
     "\n  mutation CheckoutCancel($attemptId: UUID!) {\n    checkoutCancel(attemptId: $attemptId) {\n      ...CheckoutAttemptFields\n    }\n  }\n": typeof types.CheckoutCancelDocument,
     "\n  query CheckoutAttempt($id: UUID!) {\n    checkoutAttempt(id: $id) {\n      ...CheckoutAttemptFields\n    }\n  }\n": typeof types.CheckoutAttemptDocument,
     "\n  query CheckoutAttemptByKey($idempotencyKey: String!) {\n    checkoutAttemptByKey(idempotencyKey: $idempotencyKey) {\n      ...CheckoutAttemptFields\n    }\n  }\n": typeof types.CheckoutAttemptByKeyDocument,
+    "\n  query CheckoutOptions {\n    publicConfig {\n      paymentMethods\n    }\n  }\n": typeof types.CheckoutOptionsDocument,
+    "\n  query CheckoutAddresses {\n    addresses {\n      id\n      recipientName\n      line1\n      pincode\n      isDefault\n    }\n  }\n": typeof types.CheckoutAddressesDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": typeof types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.DiagnosticsStartSessionDocument,
     "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n        shareUrl\n      }\n    }\n  }\n": typeof types.FeedDocument,
@@ -63,6 +65,8 @@ const documents: Documents = {
     "\n  mutation CheckoutCancel($attemptId: UUID!) {\n    checkoutCancel(attemptId: $attemptId) {\n      ...CheckoutAttemptFields\n    }\n  }\n": types.CheckoutCancelDocument,
     "\n  query CheckoutAttempt($id: UUID!) {\n    checkoutAttempt(id: $id) {\n      ...CheckoutAttemptFields\n    }\n  }\n": types.CheckoutAttemptDocument,
     "\n  query CheckoutAttemptByKey($idempotencyKey: String!) {\n    checkoutAttemptByKey(idempotencyKey: $idempotencyKey) {\n      ...CheckoutAttemptFields\n    }\n  }\n": types.CheckoutAttemptByKeyDocument,
+    "\n  query CheckoutOptions {\n    publicConfig {\n      paymentMethods\n    }\n  }\n": types.CheckoutOptionsDocument,
+    "\n  query CheckoutAddresses {\n    addresses {\n      id\n      recipientName\n      line1\n      pincode\n      isDefault\n    }\n  }\n": types.CheckoutAddressesDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.DiagnosticsStartSessionDocument,
     "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n        shareUrl\n      }\n    }\n  }\n": types.FeedDocument,
@@ -162,6 +166,14 @@ export function graphql(source: "\n  query CheckoutAttempt($id: UUID!) {\n    ch
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query CheckoutAttemptByKey($idempotencyKey: String!) {\n    checkoutAttemptByKey(idempotencyKey: $idempotencyKey) {\n      ...CheckoutAttemptFields\n    }\n  }\n"): (typeof documents)["\n  query CheckoutAttemptByKey($idempotencyKey: String!) {\n    checkoutAttemptByKey(idempotencyKey: $idempotencyKey) {\n      ...CheckoutAttemptFields\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query CheckoutOptions {\n    publicConfig {\n      paymentMethods\n    }\n  }\n"): (typeof documents)["\n  query CheckoutOptions {\n    publicConfig {\n      paymentMethods\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query CheckoutAddresses {\n    addresses {\n      id\n      recipientName\n      line1\n      pincode\n      isDefault\n    }\n  }\n"): (typeof documents)["\n  query CheckoutAddresses {\n    addresses {\n      id\n      recipientName\n      line1\n      pincode\n      isDefault\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

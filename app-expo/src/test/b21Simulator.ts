@@ -54,16 +54,30 @@ interface Body {
   variables: Record<string, unknown>;
 }
 
-const ADDRESS = {
-  __typename: 'CheckoutAddress',
-  recipientName: 'Riya Shah',
-  phone: '+919876543210',
-  line1: '12 Satellite Road',
-  line2: '',
-  landmark: 'Near Iscon Mall',
-  city: 'Ahmedabad',
-  state: 'Gujarat',
-  pincode: '380015',
+/** The snapshot Core takes of each saved address the pretend person has. */
+const ADDRESS_BOOK: Record<string, Record<string, string>> = {
+  'address-1': {
+    __typename: 'CheckoutAddress',
+    recipientName: 'Riya Shah',
+    phone: '+919876543210',
+    line1: '12 Satellite Road',
+    line2: '',
+    landmark: 'Near Iscon Mall',
+    city: 'Ahmedabad',
+    state: 'Gujarat',
+    pincode: '380015',
+  },
+  'address-2': {
+    __typename: 'CheckoutAddress',
+    recipientName: 'Riya at work',
+    phone: '+919812345678',
+    line1: '5th floor, Titanium City Centre',
+    line2: '',
+    landmark: '',
+    city: 'Ahmedabad',
+    state: 'Gujarat',
+    pincode: '380054',
+  },
 };
 
 class CoreRefusal extends Error {
@@ -99,7 +113,7 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
   const hooks = new Map<string, () => void>();
   const network = { down: false };
   const cut = new Set<string>();
-  const addresses = new Set(['address-1', 'address-2']);
+  const addresses = new Set(Object.keys(ADDRESS_BOOK));
   let ids = 0;
   const nextId = (prefix: string) => `${prefix}-${++ids}`;
 
@@ -147,7 +161,7 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
         lineTotalPaise: item.unitPricePaise * item.quantity,
       })),
       groups,
-      deliveryAddress: ADDRESS,
+      deliveryAddress: ADDRESS_BOOK[attempt.addressId] ?? ADDRESS_BOOK['address-1'],
       orders: attempt.orderIds.map((orderId) => {
         const order = orders.find((candidate) => candidate.id === orderId)!;
         return {

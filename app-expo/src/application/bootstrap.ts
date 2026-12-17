@@ -28,6 +28,12 @@ import {
   unlinkPasswordProvider,
 } from '../infrastructure/firebase/firebase';
 import { configureGoogleSignIn, getGoogleAccount, signOutOfGoogle } from '../infrastructure/firebase/google';
+import {
+  createAttemptStore,
+  createCheckoutCore,
+  createCheckoutEngine,
+  refreshAfterCheckout,
+} from '../features/checkout';
 import { createSwipeFlusher, createSwipeRepository, sendSwipeEvents } from '../features/feed';
 import { createApolloClient } from '../infrastructure/graphql/client';
 import type { SessionCallbacks } from '../infrastructure/graphql/links';
@@ -46,6 +52,7 @@ import { createSessionLifecycle, type SessionLifecycle } from '../session/sessio
 import { createSignUpActions, type SignUpActions } from '../session/signUpActions';
 import { runLegacyCleanup } from './legacyCleanup';
 import { flushWhenBackgrounded } from './backgroundFlush';
+import { createCheckoutHost, type CheckoutHost } from './checkoutHost';
 import { createSwipeQueueHost, type SwipeQueueHost } from './swipeQueueHost';
 
 /**
@@ -59,6 +66,7 @@ export interface AppServices {
   actions: AccountActions;
   signUp: SignUpActions;
   swipeQueue: SwipeQueueHost;
+  checkout: CheckoutHost;
   prefs: Prefs;
   monitoringOn: boolean;
 }
@@ -104,6 +112,22 @@ export function createAppServices(): AppServices {
     beforeLeave: () => swipeQueue.flush(),
     log: logger,
   });
+  // One checkout engine per identity, on its database (section 11.2).
+  const checkout = createCheckoutHost({
+    appState: AppState,
+    createEngine: (db, client) =>
+      createCheckoutEngine({
+        store: createAttemptStore(db),
+        core: createCheckoutCore(client),
+        newKey: newId,
+        now: Date.now,
+        setTimer: setTimeout,
+        clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+        onCommitted: () => refreshAfterCheckout(client, true),
+        onClosed: () => refreshAfterCheckout(client, false),
+        log: logger,
+      }),
+  });
   const swipeQueue = createSwipeQueueHost({
     lifecycle,
     // Tier A (section 7): the build enables SQLCipher; P0 spike 4 confirms it on the device.
@@ -114,6 +138,7 @@ export function createAppServices(): AppServices {
         )
       ).db,
     createRepository: createSwipeRepository,
+    onDatabaseOpen: (db, client) => checkout.attach(db, client),
     createFlusher: (repository, client, onDrained) =>
       createSwipeFlusher({
         repository,
@@ -144,7 +169,7 @@ export function createAppServices(): AppServices {
     completeSignUp: (input) => runCompleteSignUp(lifecycle.getSnapshot().client, input),
     log: logger,
   });
-  return { lifecycle, actions, signUp, swipeQueue, prefs: openPrefs(), monitoringOn };
+  return { lifecycle, actions, signUp, swipeQueue, checkout, prefs: openPrefs(), monitoringOn };
 }
 
 /** Runs once per device, before any sign-in (section 13). Failures are reported, never fatal. */

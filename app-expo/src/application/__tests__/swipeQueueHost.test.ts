@@ -46,7 +46,10 @@ function swipe(productId = 'p1') {
   });
 }
 
-function build(openDatabase?: (uid: string) => Promise<Database>) {
+function build(
+  openDatabase?: (uid: string) => Promise<Database>,
+  onDatabaseOpen?: (db: Database, client: ApolloClient) => () => void,
+) {
   const platform = fakeUserDbPlatform(dir).platform;
   return createSwipeQueueHost({
     lifecycle: {
@@ -74,6 +77,7 @@ function build(openDatabase?: (uid: string) => Promise<Database>) {
       flushers.push({ uid: (state as { uid: string }).uid, client: flusherClient, flusher, onDrained });
       return flusher;
     },
+    onDatabaseOpen,
     log: { error: jest.fn() },
   });
 }
@@ -155,6 +159,25 @@ describe('swipe queue host', () => {
     await settle();
     expect(flushers[1]?.client).toEqual({ name: 'B' });
     expect(host.swipedProductIds(WAITING_ONLY)).toEqual(new Set());
+  });
+
+  it("attaches others (checkout) to each identity's database with its client, and detaches them before it closes", async () => {
+    const events: string[] = [];
+    build(undefined, (db, attachedClient) => {
+      const name = (attachedClient as unknown as { name: string }).name;
+      events.push(`attach ${name}`);
+      const close = db.closeSync.bind(db);
+      db.closeSync = () => {
+        events.push(`close ${name}`);
+        close();
+      };
+      return () => events.push(`detach ${name}`);
+    });
+    setState({ status: 'guest', uid: 'A' }, fakeClient('A'));
+    await settle();
+    setState({ status: 'customer', uid: 'B' }, fakeClient('B'));
+    await settle();
+    expect(events).toEqual(['attach A', 'detach A', 'close A', 'attach B']);
   });
 
   it("keeps the first identity's unsent swipes for when it comes back", async () => {
