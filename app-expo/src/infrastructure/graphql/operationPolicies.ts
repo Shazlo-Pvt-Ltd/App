@@ -61,6 +61,13 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   AddressUpdate: SAFE_MUTATION,
   AddressDelete: SAFE_MUTATION,
   AddressCreate: UNSAFE_MUTATION,
+  // B21 checkout (section 11): a start resent with the same key and request returns the same
+  // attempt (a changed request is idempotency_conflict, which the engine resolves); a confirm of
+  // a committed attempt returns the same orders and otherwise can only place that attempt's quote;
+  // a cancel of an ended attempt returns it unchanged. All three are safe to resend.
+  CheckoutStart: SAFE_MUTATION,
+  CheckoutConfirm: SAFE_MUTATION,
+  CheckoutCancel: SAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */
