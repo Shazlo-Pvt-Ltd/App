@@ -15,8 +15,11 @@ import { addressToQuote, deliveryLine, endedKey, savedAddressOf, startFailureKey
 export interface CheckoutReviewScreenProps {
   /** The address just chosen on the pick-an-address screen, if any. */
   pickedAddressId: string | null;
+  /** Counts each time the review comes into view; a refused quote is asked for again then. */
+  visit: number;
   onBack: () => void;
   onChangeAddress: (currentId: string | null) => void;
+  onEditAddress: (addressId: string) => void;
   onAddAddress: () => void;
   /** Placed, or Place order is on its way with no answer yet: show the result screen. */
   onResult: () => void;
@@ -40,8 +43,10 @@ const same = (a: StartInput | null, b: StartInput | null) =>
  */
 export function CheckoutReviewScreen({
   pickedAddressId,
+  visit,
   onBack,
   onChangeAddress,
+  onEditAddress,
   onAddAddress,
   onResult,
 }: CheckoutReviewScreenProps) {
@@ -83,6 +88,11 @@ export function CheckoutReviewScreen({
   const ended = state?.phase === 'closed' ? state.ended : (state?.previousEnd ?? null);
   const notice = ended ? t(`checkout.ended.${endedKey(ended.status, ended.reason)}`) : null;
 
+  // Opened, or come back to (from editing the address, say): a refused quote is asked for again.
+  useEffect(() => {
+    engine?.dismissFailure();
+  }, [engine, visit]);
+
   useEffect(() => {
     if (!engine || !wanted || !needsQuote) return;
     void engine.start(wanted);
@@ -109,7 +119,7 @@ export function CheckoutReviewScreen({
         if (choices.kind === 'failed') choices.retry();
         if (payments.kind === 'failed') payments.retry();
       };
-      return <Message text={t('checkout.loadFailed')} action={{ label: t('checkout.tryAgain'), onPress: retry }} />;
+      return <Message text={t('checkout.loadFailed')} actions={[{ label: t('checkout.tryAgain'), onPress: retry }]} />;
     }
     if (!engine || !state || choices.kind === 'loading' || payments.kind === 'loading') return <Waiting />;
     if (saved.length === 0) {
@@ -117,24 +127,21 @@ export function CheckoutReviewScreen({
         <Message
           title={t('checkout.noAddressTitle')}
           text={t('checkout.noAddressBody')}
-          action={{ label: t('checkout.addAddress'), onPress: onAddAddress }}
+          actions={[{ label: t('checkout.addAddress'), onPress: onAddAddress }]}
         />
       );
     }
     if (methods.length === 0) return <Message text={t('checkout.noPayment')} />;
     if (phase === 'idle' && state.failure && !needsQuote) {
       const key = startFailureKey(state.failure.code);
-      const addressProblem = key === 'addressGone' || key === 'notServiceable';
-      return (
-        <Message
-          text={t(`checkout.failed.${key}`)}
-          action={
-            addressProblem
-              ? { label: t('checkout.change'), onPress: () => onChangeAddress(addressId) }
-              : { label: t('checkout.tryAgain'), onPress: () => wanted && void engine.start(wanted) }
-          }
-        />
-      );
+      const chooseAnother = { label: t('checkout.chooseAnother'), onPress: () => onChangeAddress(addressId) };
+      const actions =
+        key === 'notServiceable' && addressId
+          ? [{ label: t('checkout.editAddress'), onPress: () => onEditAddress(addressId) }, chooseAnother]
+          : key === 'addressGone'
+            ? [chooseAnother]
+            : [{ label: t('checkout.tryAgain'), onPress: () => engine.dismissFailure() }];
+      return <Message text={t(`checkout.failed.${key}`)} actions={actions} />;
     }
     if (!attempt || phase === 'idle' || phase === 'starting') return <Waiting label={t('checkout.quoting')} />;
     return (
@@ -320,11 +327,11 @@ function Waiting({ label }: { label?: string }) {
 function Message({
   title,
   text,
-  action,
+  actions = [],
 }: {
   title?: string;
   text: string;
-  action?: { label: string; onPress: () => void };
+  actions?: readonly { label: string; onPress: () => void }[];
 }) {
   return (
     <View style={styles.message}>
@@ -336,7 +343,9 @@ function Message({
       <Text variant="bodyLarge" color="textSecondary" style={styles.centered}>
         {text}
       </Text>
-      {action ? <Button label={action.label} variant="secondary" onPress={action.onPress} /> : null}
+      {actions.map((action) => (
+        <Button key={action.label} label={action.label} variant="secondary" onPress={action.onPress} />
+      ))}
     </View>
   );
 }

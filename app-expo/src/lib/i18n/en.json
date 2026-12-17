@@ -498,13 +498,15 @@
     "failed": {
       "cartEmpty": "Your bag is empty.",
       "addressGone": "That address is no longer saved. Choose another.",
-      "notServiceable": "We don't deliver to this address yet. Choose another.",
+      "notServiceable": "We don't deliver to this address yet. Edit it, or choose another.",
       "paymentUnavailable": "That way to pay is not available now.",
       "tooLarge": "This order is too large to place at once. Remove something from your bag.",
       "soldOut": "Something in your bag is sold out. Check your bag.",
       "shopUnavailable": "A shop in your bag cannot take orders right now.",
       "other": "Could not get your total. Try again."
-    }
+    },
+    "editAddress": "Edit this address",
+    "chooseAnother": "Choose another address"
   },
   "addressPick": {
     "title": "Delivery address",

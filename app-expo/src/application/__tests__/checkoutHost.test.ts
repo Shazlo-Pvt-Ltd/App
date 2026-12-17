@@ -15,6 +15,7 @@ function fakeEngine(): jest.Mocked<CheckoutEngine> {
     stop: jest.fn(async () => undefined),
     reconcileNow: jest.fn(async () => undefined),
     acknowledge: jest.fn(),
+    dismissFailure: jest.fn(),
     dispose: jest.fn(),
   };
 }

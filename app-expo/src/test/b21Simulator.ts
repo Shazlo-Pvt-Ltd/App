@@ -114,6 +114,8 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
   const network = { down: false };
   const cut = new Set<string>();
   const addresses = new Set(Object.keys(ADDRESS_BOOK));
+  /** Saved addresses whose pincode Core does not deliver to. */
+  const unserved = new Set<string>();
   let ids = 0;
   const nextId = (prefix: string) => `${prefix}-${++ids}`;
 
@@ -213,6 +215,7 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
         return { checkoutStart: attemptJson(existing) };
       }
       if (!addresses.has(input.addressId)) throw new CoreRefusal('not_found');
+      if (unserved.has(input.addressId)) throw new CoreRefusal('not_serviceable');
       if (cart.length === 0) throw new CoreRefusal('cart_empty');
       for (const attempt of attempts.values()) {
         if (attempt.status === 'OPEN') close(attempt, 'CANCELLED', 'SUPERSEDED');
@@ -334,6 +337,13 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
     },
     answerAgain(op: string) {
       lost.delete(op);
+    },
+    /** Core stops, or starts again, delivering to this address's pincode (an edited address, say). */
+    unserve(addressId: string) {
+      unserved.add(addressId);
+    },
+    serve(addressId: string) {
+      unserved.delete(addressId);
     },
     cutOff(op: string) {
       cut.add(op);

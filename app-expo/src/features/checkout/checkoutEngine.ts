@@ -79,6 +79,11 @@ export interface CheckoutEngine {
   reconcileNow(): Promise<void>;
   /** The result or the reason was shown: back to idle. */
   acknowledge(): void;
+  /**
+   * Forgets a refused quote, so the review asks Core again: called each time the review comes
+   * into view, since the person may have fixed what Core refused (an address, say).
+   */
+  dismissFailure(): void;
   dispose(): void;
 }
 
@@ -415,6 +420,11 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
       if (running > 0 || (state.phase !== 'committed' && state.phase !== 'closed' && state.phase !== 'idle')) return;
       cancelTimer();
       clear();
+    },
+
+    dismissFailure() {
+      if (running > 0 || state.phase !== 'idle' || !state.failure) return;
+      set({ failure: null, requested: null });
     },
 
     dispose() {

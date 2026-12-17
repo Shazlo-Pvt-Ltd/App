@@ -38,15 +38,23 @@ const work = {
 
 let sim: B21Simulator;
 let engine: CheckoutEngine;
-const handlers = { onBack: jest.fn(), onChangeAddress: jest.fn(), onAddAddress: jest.fn(), onResult: jest.fn() };
+const handlers = {
+  onBack: jest.fn(),
+  onChangeAddress: jest.fn(),
+  onEditAddress: jest.fn(),
+  onAddAddress: jest.fn(),
+  onResult: jest.fn(),
+};
 
 function open({
   cart = [line('a', { title: 'Denim Shorts' })],
   saved = [home, work],
   methods = ['COD', 'UPI_ON_DELIVERY', 'ONLINE'],
   picked = null,
-}: { cart?: SimLine[]; saved?: object[]; methods?: string[]; picked?: string | null } = {}) {
+  unserved = [],
+}: { cart?: SimLine[]; saved?: object[]; methods?: string[]; picked?: string | null; unserved?: string[] } = {}) {
   ({ sim, engine } = createCheckoutHarness(cart));
+  unserved.forEach((addressId) => sim.unserve(addressId));
   const mocks: MockedResponse[] = [
     { request: { query: CHECKOUT_ADDRESSES }, result: { data: { addresses: saved } } },
     {
@@ -54,14 +62,24 @@ function open({
       result: { data: { publicConfig: { __typename: 'PublicConfig', paymentMethods: methods } } },
     },
   ];
-  return render(
-    <MockedProvider mocks={mocks} cache={createCache()}>
-      <CheckoutProvider hub={{ engine: () => engine, subscribe: () => () => undefined }}>
-        <CheckoutReviewScreen pickedAddressId={picked} {...handlers} />
+  const cache = createCache();
+  const hub = { engine: () => engine, subscribe: () => () => undefined };
+  const tree = (visit: number) => (
+    <MockedProvider mocks={mocks} cache={cache}>
+      <CheckoutProvider hub={hub}>
+        <CheckoutReviewScreen pickedAddressId={picked} visit={visit} {...handlers} />
       </CheckoutProvider>
-    </MockedProvider>,
+    </MockedProvider>
   );
+  const view = render(tree(1));
+  // The route counts each time the review comes into view (opened, or come back to).
+  revisit = async (visit) => {
+    await (await view).rerender(tree(visit));
+  };
+  return view;
 }
+
+let revisit: (visit: number) => Promise<void>;
 
 const placeButton = (total: string) => screen.findByRole('button', { name: `Place order · ${total}` });
 const count = (op: string) => sim.calls.filter((call) => call === op).length;
@@ -133,7 +151,7 @@ describe('Review your order', () => {
     await view.rerender(
       <MockedProvider mocks={[]} cache={createCache()}>
         <CheckoutProvider hub={{ engine: () => engine, subscribe: () => () => undefined }}>
-          <CheckoutReviewScreen pickedAddressId={null} {...handlers} onResult={again} />
+          <CheckoutReviewScreen pickedAddressId={null} visit={1} {...handlers} onResult={again} />
         </CheckoutProvider>
       </MockedProvider>,
     );
@@ -171,6 +189,26 @@ describe('Review your order', () => {
     await waitFor(() => expect(handlers.onResult).toHaveBeenCalledTimes(1));
     expect(engine.getState()).toMatchObject({ phase: 'reconciling', orderSent: true });
     expect(sim.orders).toHaveLength(0);
+  });
+
+  it('asks Core again each time the review comes into view, so a fixed address goes through', async () => {
+    await open({ unserved: ['address-1'] });
+    expect(await screen.findByText("We don't deliver to this address yet. Edit it, or choose another.")).toBeTruthy();
+    expect(count('CheckoutStart')).toBe(1);
+
+    // The address is edited (on Profile, or from here) to a pincode Core delivers to.
+    sim.serve('address-1');
+    await revisit(2);
+    expect(await placeButton('₹999')).toBeTruthy();
+    expect(count('CheckoutStart')).toBe(2);
+  });
+
+  it('offers to edit the address, or choose another, when Core does not deliver to it', async () => {
+    await open({ unserved: ['address-1'] });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Edit this address' }));
+    expect(handlers.onEditAddress).toHaveBeenCalledWith('address-1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose another address' }));
+    expect(handlers.onChangeAddress).toHaveBeenCalledWith('address-1');
   });
 
   it('asks for an address first when none is saved', async () => {
