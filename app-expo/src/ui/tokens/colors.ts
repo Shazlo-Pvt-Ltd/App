@@ -59,6 +59,10 @@ export const colors = {
   shippedText: '#2B5E80',
   returnSoft: '#F6EDE6',
   returnText: '#7A451E',
+  /** Move to closet's pill in the bag (design screen "Bag"). */
+  closetPill: '#E7EFF6',
+  /** A viewer's role pill (design screen "ClosetShare"). */
+  viewerSoft: '#FFF4CC',
   /** The checkout bar while something blocks checking out. */
   blockedFill: '#E5E5EA',
   /** Field errors and destructive links. */

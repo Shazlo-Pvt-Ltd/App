@@ -3,8 +3,8 @@
  * Core's answer for each swipe decides its state, and the capacity limits.
  */
 
-/** What a swipe can say. SAVE is off in the MVP; ORDER is Core's, never sent by the deck. */
-export type SwipeAction = 'LIKE' | 'DISLIKE' | 'CART';
+/** What a swipe can say. SAVE (down, to a closet) came with closets in P4b; ORDER is Core's, never sent by the deck. */
+export type SwipeAction = 'LIKE' | 'DISLIKE' | 'CART' | 'SAVE';
 
 export type OpenState = 'pending' | 'in_flight' | 'retryable';
 export type FinalState = 'recorded' | 'skipped' | 'rejected';

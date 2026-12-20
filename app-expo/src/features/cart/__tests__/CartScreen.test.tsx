@@ -75,9 +75,22 @@ function removal(lineId: string, answer: ReturnType<typeof cart> | Error): Mocke
 const onCheckout = jest.fn();
 const onStartSwiping = jest.fn();
 const onOpen = jest.fn();
+const onMoveToCloset = jest.fn((_line: object) =>
+  Promise.resolve<{ saved: boolean; count: number; name: string | null }>({
+    saved: true,
+    count: 1,
+    name: 'Diwali looks',
+  }),
+);
 const screenWith = (mocks: MockedResponse[], visit = 1, cache = createCache()) => (
   <MockedProvider mocks={mocks} cache={cache}>
-    <CartScreen visit={visit} onCheckout={onCheckout} onStartSwiping={onStartSwiping} onOpen={onOpen} />
+    <CartScreen
+      visit={visit}
+      onCheckout={onCheckout}
+      onStartSwiping={onStartSwiping}
+      onOpen={onOpen}
+      onMoveToCloset={onMoveToCloset}
+    />
   </MockedProvider>
 );
 const open = (mocks: MockedResponse[]) => render(screenWith(mocks));
@@ -159,6 +172,27 @@ describe('My Bag', () => {
     expect(more[0]!.props.accessibilityState).toMatchObject({ disabled: true });
     expect(less[1]!.props.accessibilityState).toMatchObject({ disabled: true });
     expect(more[1]!.props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it('moves a piece to a closet: saved there first, then out of the bag', async () => {
+    await open([bag([shirt, blazer], 794_800), removal('l2', cart([shirt], 359_800))]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Move Black Long Blazer to a closet' }));
+    expect(onMoveToCloset).toHaveBeenCalledWith(expect.objectContaining({ id: 'l2' }));
+    expect(await screen.findByText('Moved to Diwali looks')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Black Long Blazer')).toBeNull());
+  });
+
+  it('keeps the piece in the bag when nothing was saved', async () => {
+    onMoveToCloset.mockResolvedValueOnce({ saved: false, count: 0, name: null });
+    const removed = jest.fn(() => ({ data: { cartRemove: cart([shirt], 359_800) } }));
+    await open([
+      bag([shirt, blazer], 794_800),
+      { request: { query: CART_REMOVE, variables: { lineId: 'l2' } }, result: removed },
+    ]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Move Black Long Blazer to a closet' }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(removed).not.toHaveBeenCalled();
+    expect(screen.getByText('Black Long Blazer')).toBeTruthy();
   });
 
   it('takes a piece out at once, and brings it back with the reason when Core refuses', async () => {

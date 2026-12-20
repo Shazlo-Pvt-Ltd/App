@@ -64,6 +64,15 @@ describe('scrubEvent', () => {
   });
 });
 
+describe('scrubBreadcrumb keeps invite tokens out (P4b)', () => {
+  it('blanks an invite token in a breadcrumb message', () => {
+    expect(scrubBreadcrumb({ message: 'Navigated to /c/tok123', category: 'navigation' })).toEqual({
+      message: 'Navigated to /c/[redacted]',
+      category: 'navigation',
+    });
+  });
+});
+
 describe('scrubBreadcrumb', () => {
   it('leaves a breadcrumb without data untouched', () => {
     const crumb = { message: 'navigation' };

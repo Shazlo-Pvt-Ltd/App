@@ -56,6 +56,8 @@ describe('route tree', () => {
     ['/orders/6f3b2a10', 'Your orders live in your account'],
     ['/addresses', 'Addresses live in your account'],
     ['/addresses/edit', 'Addresses live in your account'],
+    ['/closets/9a1b2c3d', 'Closets live in your account'],
+    ['/closets/9a1b2c3d/share', 'Closets live in your account'],
     ['/settings/delete-account', 'Delete account'],
     ['/about', 'About us'],
     ['/help', 'Help and support'],
@@ -63,6 +65,22 @@ describe('route tree', () => {
   ])('%s shows "%s"', async (url, title) => {
     await renderRouter(APP_DIR, { initialUrl: url });
     expect(await screen.findByRole('header', { name: title })).toBeTruthy();
+  });
+
+  it('a closet invite link opens the invite, for a guest too (P4b)', async () => {
+    await renderRouter(APP_DIR, { initialUrl: '/c/AbC_12-xyz' });
+    expect(await screen.findByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+
+  it('a product share link opens the product (P4b)', async () => {
+    await renderRouter(APP_DIR, { initialUrl: '/p/block-print-kurta--0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e' });
+    expect(await screen.findByRole('header', { name: 'Product' })).toBeTruthy();
+    expect(screen).toHavePathname('/product/0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e');
+  });
+
+  it('a product link without a product id says the link leads nowhere', async () => {
+    await renderRouter(APP_DIR, { initialUrl: '/p/block-print-kurta' });
+    expect(await screen.findByRole('header', { name: 'Page not found' })).toBeTruthy();
   });
 
   it('an unknown link lands on the not-found screen instead of crashing', async () => {

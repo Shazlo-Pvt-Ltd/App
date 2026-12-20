@@ -61,6 +61,9 @@ const handlers = {
   onJoin: jest.fn(),
   renderDetails: jest.fn((id: string) => <Text>Sections of {id}</Text>),
   onAddToBag: jest.fn(() => Promise.resolve({ ok: true, message: 'Added to your bag' })),
+  onSaveToCloset: jest.fn(() =>
+    Promise.resolve<{ saved: boolean; message: string | null }>({ saved: true, message: 'Saved to Diwali looks' }),
+  ),
 };
 
 // As in the app's root layout: gestures need this view above them.
@@ -215,6 +218,45 @@ describe('Discover deck', () => {
     await act$('addToBag');
     expect(handlers.onAddToBag).not.toHaveBeenCalled();
     expect(screen.getByText('Your swipes are still being saved. Try again in a moment.')).toBeTruthy();
+  });
+
+  it('saves to a closet with a down-swipe, recording SAVE only once the closet has it', async () => {
+    let answer: (result: { saved: boolean; message: string | null }) => void = () => undefined;
+    handlers.onSaveToCloset.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    mockDeck.cards = [cardOf(product('a'))];
+    mockDeck.status = 'ready';
+    await open();
+    await act$('save');
+    expect(mockDeck.hold).toHaveBeenCalledWith('SAVE');
+    expect(handlers.onSaveToCloset).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+    expect(mockHeld.commit).not.toHaveBeenCalled();
+    await act(async () => answer({ saved: true, message: 'Saved to Diwali looks' }));
+    expect(mockHeld.commit).toHaveBeenCalled();
+    expect(mockHeld.restore).not.toHaveBeenCalled();
+    expect(screen.getByText('Saved to Diwali looks')).toBeTruthy();
+  });
+
+  it('brings the card back when Save to closet is closed unsaved', async () => {
+    handlers.onSaveToCloset.mockResolvedValueOnce({ saved: false, message: null });
+    mockDeck.cards = [cardOf(product('a'))];
+    mockDeck.status = 'ready';
+    await open();
+    await act$('save');
+    await act(async () => undefined);
+    expect(mockHeld.restore).toHaveBeenCalled();
+    expect(mockHeld.commit).not.toHaveBeenCalled();
+    expect(mockDeck.swipe).not.toHaveBeenCalled();
+  });
+
+  it("opens Create an account for a guest's down-swipe, and keeps the card", async () => {
+    mockSession = { status: 'guest', uid: 'g1' };
+    mockDeck.cards = [cardOf(product('a'))];
+    mockDeck.status = 'ready';
+    await open();
+    await act$('save');
+    expect(handlers.onJoin).toHaveBeenCalled();
+    expect(handlers.onSaveToCloset).not.toHaveBeenCalled();
+    expect(mockDeck.hold).not.toHaveBeenCalled();
   });
 
   it("opens Create an account for a guest's up-swipe, and keeps the card", async () => {

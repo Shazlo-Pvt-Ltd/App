@@ -19,6 +19,9 @@ const handlers = {
   onJoin: jest.fn(),
   onAddToBag: jest.fn((_variantId: string) => Promise.resolve({ ok: true, message: 'Added to your bag' })),
   renderDetails: jest.fn((id: string) => <Text>Sections of {id}</Text>),
+  onSaveToCloset: jest.fn((_product: object) =>
+    Promise.resolve<{ saved: boolean; message: string | null }>({ saved: true, message: 'Saved to Diwali looks' }),
+  ),
 };
 
 beforeEach(() => {
@@ -109,6 +112,21 @@ describe('a liked piece on its card', () => {
     expect(handlers.onAddToBag).toHaveBeenCalledTimes(1);
     await act(async () => finish({ ok: false, message: 'That size just sold out.' }));
     expect(screen.getByText('That size just sold out.')).toBeTruthy();
+  });
+
+  it('saves the piece to a closet and says where', async () => {
+    await open([answer(product())]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add to closet' }));
+    expect(handlers.onSaveToCloset).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+    expect(await screen.findByText('Saved to Diwali looks')).toBeTruthy();
+  });
+
+  it('opens Create an account when a guest saves to a closet', async () => {
+    mockSession = { status: 'guest' };
+    await open([answer(product())]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add to closet' }));
+    expect(handlers.onJoin).toHaveBeenCalled();
+    expect(handlers.onSaveToCloset).not.toHaveBeenCalled();
   });
 
   it('opens Create an account for a guest, and adds nothing', async () => {

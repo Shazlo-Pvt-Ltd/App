@@ -17,6 +17,8 @@ export interface CartScreenProps {
   onStartSwiping: () => void;
   /** Opens a bag line's own card. */
   onOpen: (lineId: string) => void;
+  /** Opens Save to closet for the line's piece (the closets feature's, given by the route). */
+  onMoveToCloset?: (line: BagLine) => Promise<{ saved: boolean; count: number; name: string | null }>;
 }
 
 const NOTICE_MS = 3_000;
@@ -28,7 +30,7 @@ const EMPTY_ICON_DP = 38;
  * is undone, with the reason, if Core refuses (architecture section 8). The subtotal is Core's own
  * figure; while a change is on its way it is shown dimmed, because it is not up to date yet.
  */
-export function CartScreen({ visit, onCheckout, onStartSwiping, onOpen }: CartScreenProps) {
+export function CartScreen({ visit, onCheckout, onStartSwiping, onOpen, onMoveToCloset }: CartScreenProps) {
   const { t } = useTranslation();
   const { state, refresh } = useBag();
   const changes = useBagChanges();
@@ -83,6 +85,17 @@ export function CartScreen({ visit, onCheckout, onStartSwiping, onOpen }: CartSc
     changes.remove(line.id).then(settle, (error: unknown) => {
       settle();
       failed(error);
+    });
+  }
+
+  /** Saved to a closet first; only then out of the bag (a removal Core refuses is put back). */
+  function onMove(line: BagLine): void {
+    void onMoveToCloset?.(line).then((result) => {
+      if (!result.saved) return;
+      onRemove(line);
+      setNotice(
+        result.name ? t('bag.moved', { count: 1, name: result.name }) : t('bag.moved', { count: result.count }),
+      );
     });
   }
 
@@ -158,6 +171,7 @@ export function CartScreen({ visit, onCheckout, onStartSwiping, onOpen }: CartSc
             onQuantity={(quantity) => onQuantity(item, quantity)}
             onRemove={() => onRemove(item)}
             onOpen={() => onOpen(item.id)}
+            onMove={onMoveToCloset ? () => onMove(item) : undefined}
           />
         )}
       />

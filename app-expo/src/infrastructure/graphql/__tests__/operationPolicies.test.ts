@@ -48,6 +48,18 @@ describe('operation policy registry', () => {
     expect(policyFor('OrderCancel', 'mutation')).toEqual({ unknownOutcomeRetry: false, maxAttempts: 1 });
   });
 
+  it("resends adding a closet's pieces to the bag only after a refusal that ran nothing", () => {
+    expect(policyFor('ClosetAddToCart', 'mutation').unknownOutcomeRetry).toBe(false);
+  });
+
+  it('never resends making an invite link, which would make another', () => {
+    expect(policyFor('ClosetInvite', 'mutation')).toEqual({ unknownOutcomeRetry: false, maxAttempts: 1 });
+  });
+
+  it('never resends making a closet, which could make two', () => {
+    expect(policyFor('ClosetCreate', 'mutation')).toEqual({ unknownOutcomeRetry: false, maxAttempts: 1 });
+  });
+
   it('never retries saving a new address, which could save it twice', () => {
     expect(policyFor('AddressCreate', 'mutation')).toEqual({ unknownOutcomeRetry: false, maxAttempts: 1 });
   });

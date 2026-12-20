@@ -16,6 +16,10 @@ export interface LikedCardScreenProps {
   onAddToBag: (variantId: string) => Promise<{ ok: boolean; message: string }>;
   /** The sections on the back of the card (the products feature's, given by the route). */
   renderDetails: (productId: string) => ReactNode;
+  /** Opens Save to closet (the closets feature's, given by the route); resolves when it closes. */
+  onSaveToCloset: (product: LikedCardProduct) => Promise<{ saved: boolean; message: string | null }>;
+  /** The bar's title and back label; Liked Stuff's unless given (a product opened from its link). */
+  heading?: { title: string; back: string };
 }
 
 const BACK_ICON_DP = 24;
@@ -24,12 +28,19 @@ const NOTICE_MS = 3_000;
 
 /**
  * A liked piece on its own (design screen "LikedCard", "Card from Liked Stuff"): the product
- * card, which turns over for its details, and Add to bag for the size picked on it.
- *
- * Left out on purpose: the design's Add to closet (closets come later), Share and Size guide (as
- * on Discover). A piece sold on the label's own site gets "Buy on the label's site" instead.
+ * card, which turns over for its details, Add to closet (P4b) and Add to bag for the size picked
+ * on it. Left out on purpose: Size guide (as on Discover). A piece sold on the label's own site
+ * gets "Buy on the label's site" instead.
  */
-export function LikedCardScreen({ productId, onBack, onJoin, onAddToBag, renderDetails }: LikedCardScreenProps) {
+export function LikedCardScreen({
+  productId,
+  onBack,
+  onJoin,
+  onAddToBag,
+  renderDetails,
+  onSaveToCloset,
+  heading,
+}: LikedCardScreenProps) {
   const { t } = useTranslation();
   const state = useLikedCard(productId);
   const isCustomer = useSessionState().status === 'customer';
@@ -98,6 +109,21 @@ export function LikedCardScreen({ productId, onBack, onJoin, onAddToBag, renderD
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={t('liked.addToCloset')}
+                disabled={adding}
+                onPress={() => {
+                  if (!isCustomer) return onJoin();
+                  void onSaveToCloset(product).then((result) => {
+                    if (result.message) setNotice(result.message);
+                  });
+                }}
+                style={({ pressed }) => [styles.closet, pressed ? styles.pressed : null]}
+              >
+                <Ionicons name="bookmark-outline" size={BAG_ICON_DP} color={colors.textPrimary} />
+                <NativeText style={styles.closetText}>{t('liked.addToCloset')}</NativeText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityState={{ busy: adding, disabled: adding }}
                 disabled={adding}
@@ -129,14 +155,14 @@ export function LikedCardScreen({ productId, onBack, onJoin, onAddToBag, renderD
       <View style={styles.bar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('liked.backTo')}
+          accessibilityLabel={heading?.back ?? t('liked.backTo')}
           onPress={onBack}
           style={styles.back}
         >
           <Ionicons name="chevron-back" size={BACK_ICON_DP} color={colors.textPrimary} />
         </Pressable>
         <NativeText style={styles.barTitle} accessibilityRole="header">
-          {t('liked.title')}
+          {heading?.title ?? t('liked.title')}
         </NativeText>
       </View>
       {body()}
@@ -188,6 +214,20 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.85 },
   buyText: { color: colors.textOnBrand, fontFamily: fontFamily.semibold, fontSize: 15 },
+  // Add to closet, as in the screen: outlined beside Add to bag, sharing the row, 50 high.
+  closet: {
+    flex: 1,
+    minHeight: 50,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.borderButton,
+    backgroundColor: colors.background,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  closetText: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 15 },
   message: { flex: 1, justifyContent: 'center', gap: 16, paddingHorizontal: 32 },
   centered: { textAlign: 'center' },
   notice: {

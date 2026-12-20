@@ -47,6 +47,11 @@ export default function RootLayout() {
                 <Stack.Screen name="checkout" />
                 <Stack.Screen name="orders/index" />
                 <Stack.Screen name="orders/[id]" />
+                <Stack.Screen name="closets/[id]" />
+                <Stack.Screen name="closets/[id]/piece/[productId]" />
+                <Stack.Screen name="closets/[id]/share" />
+                <Stack.Screen name="c/[token]" />
+                <Stack.Screen name="p/[slug]" />
                 <Stack.Screen name="addresses/index" />
                 <Stack.Screen name="addresses/edit" />
                 <Stack.Screen name="settings/delete-account" />

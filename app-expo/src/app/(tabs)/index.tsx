@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 
 import { isOnboardingDone } from '../../application/onboarding';
 import { useAddToBag } from '../../features/cart';
+import { useSaveToCloset } from '../../features/closets';
 import { DeckScreen } from '../../features/feed';
 import { ProductDetailsBody } from '../../features/products';
 
@@ -13,6 +14,7 @@ import { ProductDetailsBody } from '../../features/products';
 export default function DiscoverRoute() {
   const router = useRouter();
   const addToBag = useAddToBag();
+  const saveToCloset = useSaveToCloset();
   const done = isOnboardingDone();
   useFocusEffect(
     useCallback(() => {
@@ -20,11 +22,15 @@ export default function DiscoverRoute() {
     }, [router]),
   );
   return done ? (
-    <DeckScreen
-      onProfile={() => router.push('/profile')}
-      onJoin={() => router.push('/sign-up')}
-      renderDetails={(id) => <ProductDetailsBody productId={id} />}
-      onAddToBag={addToBag}
-    />
+    <>
+      <DeckScreen
+        onProfile={() => router.push('/profile')}
+        onJoin={() => router.push('/sign-up')}
+        renderDetails={(id) => <ProductDetailsBody productId={id} />}
+        onAddToBag={addToBag}
+        onSaveToCloset={saveToCloset.ask}
+      />
+      {saveToCloset.sheet}
+    </>
   ) : null;
 }
