@@ -9,8 +9,9 @@ from django.test import Client
 
 pytestmark = pytest.mark.django_db
 
-# Within the body limit, but far deeper than Python's JSON parser recurses.
-DEPTH = 5000
+# Within the body limit (two bytes a level), but deeper than Python's JSON parser recurses on
+# any platform: Linux, where Core runs, gives up near 10,000 levels; Windows far sooner.
+DEPTH = 30_000
 
 
 def post(body: bytes) -> Any:
@@ -33,11 +34,7 @@ def test_a_json_scalar_is_refused_as_a_bad_request(body: bytes) -> None:
     "body",
     [
         b"[" * DEPTH + b"]" * DEPTH,
-        b'{"query": "{ serverVersion }", "variables": {"a": '
-        + b'{"a": ' * DEPTH
-        + b"1"
-        + b"}" * DEPTH
-        + b"}}",
+        b'{"query": "{ serverVersion }", "variables": {"a": ' + b"[" * DEPTH + b"]" * DEPTH + b"}}",
     ],
     ids=["nested lists", "nested variables"],
 )
