@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking, Text } from 'react-native';
 
 import { initI18n } from '../../../lib/i18n';
+import { stillAsking } from '../../../test/apollo';
 import { LIKED_CARD } from '../api/likedCard';
 import { LikedCardScreen } from '../screens/LikedCardScreen';
 
@@ -64,9 +65,13 @@ const open = (mocks: MockedResponse[]) =>
 const addToBag = () => screen.getByRole('button', { name: 'Add to bag' });
 
 describe('a liked piece on its card', () => {
+  it('shows a placeholder while Core is asked', async () => {
+    await open([stillAsking(answer(product()))]);
+    expect(screen.getByTestId('liked-card-loading')).toBeTruthy();
+  });
+
   it('shows the card from Core under the way back to Liked Stuff', async () => {
     await open([answer(product())]);
-    expect(screen.getByTestId('liked-card-loading')).toBeTruthy();
     expect(await screen.findByText('Denim Shorts')).toBeTruthy();
     expect(screen.getByText('₹999')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Back to Liked Stuff' }));

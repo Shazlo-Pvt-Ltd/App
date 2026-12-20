@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
+import { stillAsking } from '../../../test/apollo';
 import { BAG, CART_REMOVE, CART_SET_QUANTITY } from '../api/bag';
 import { CartScreen } from '../screens/CartScreen';
 
@@ -108,9 +109,13 @@ const blazer = line({
 beforeEach(() => jest.clearAllMocks());
 
 describe('My Bag', () => {
+  it('shows a placeholder while Core is asked', async () => {
+    await open([stillAsking(bag([shirt, blazer], 794_800))]);
+    expect(screen.getByTestId('bag-loading')).toBeTruthy();
+  });
+
   it("shows each piece with its size, line price, MRP and % off, the count, and Core's subtotal", async () => {
     await open([bag([shirt, blazer], 794_800)]);
-    expect(screen.getByTestId('bag-loading')).toBeTruthy();
     expect(await screen.findByText('Grey Muse Casual Shirt')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'My Bag' })).toBeTruthy();
     expect(screen.getByText('3 items')).toBeTruthy();

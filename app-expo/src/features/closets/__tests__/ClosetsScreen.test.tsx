@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
+import { stillAsking } from '../../../test/apollo';
 import { CLOSET_CREATE, CLOSETS, CLOSETS_MAX } from '../api/closets';
 import { ClosetsScreen } from '../screens/ClosetsScreen';
 
@@ -67,9 +68,13 @@ async function openSheet() {
 beforeEach(() => jest.clearAllMocks());
 
 describe('My Closets', () => {
+  it('shows a placeholder while Core is asked', async () => {
+    await open([stillAsking(list([diwali, office]))]);
+    expect(screen.getByTestId('closets-loading')).toBeTruthy();
+  });
+
   it('lists each closet as designed: cover, name, and who is in it or that it is only yours', async () => {
     await open([list([diwali, office])]);
-    expect(screen.getByTestId('closets-loading')).toBeTruthy();
     expect(await screen.findByText('Diwali looks')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'My Closets' })).toBeTruthy();
     expect(screen.getByText('2 closets')).toBeTruthy();

@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
+import { stillAsking } from '../../../test/apollo';
 import { ORDERS, ORDERS_PAGE } from '../api/orders';
 import { OrderListScreen } from '../screens/OrderListScreen';
 
@@ -55,6 +56,11 @@ async function open(mocks: MockedResponse[]) {
 beforeEach(() => jest.clearAllMocks());
 
 describe('Your orders', () => {
+  it('shows a placeholder while Core is asked', async () => {
+    await open([stillAsking(page([order(123)]))]);
+    expect(screen.getByTestId('orders-loading')).toBeTruthy();
+  });
+
   it('lists each order as designed, newest first', async () => {
     await open([
       page([
@@ -85,7 +91,6 @@ describe('Your orders', () => {
         }),
       ]),
     ]);
-    expect(screen.getByTestId('orders-loading')).toBeTruthy();
     expect(await screen.findByText('SHZ-2026-000123')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Your orders' })).toBeTruthy();
     expect(screen.getByText('Placed')).toBeTruthy();

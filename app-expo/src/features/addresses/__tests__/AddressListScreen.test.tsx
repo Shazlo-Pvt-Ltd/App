@@ -5,6 +5,7 @@ import { Alert, type AlertButton } from 'react-native';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
+import { stillAsking } from '../../../test/apollo';
 import { ADDRESS_DELETE, ADDRESS_UPDATE, ADDRESSES } from '../api/addresses';
 import { AddressListScreen } from '../screens/AddressListScreen';
 
@@ -58,9 +59,13 @@ beforeEach(() => {
 });
 
 describe('Addresses', () => {
+  it('shows a placeholder while Core is asked', async () => {
+    await open([stillAsking(list([home, work]))]);
+    expect(screen.getByTestId('addresses-loading')).toBeTruthy();
+  });
+
   it('lists the addresses, the default first with its label and pill, each read as designed', async () => {
     await open([list([home, work])]);
-    expect(screen.getByTestId('addresses-loading')).toBeTruthy();
     expect(await screen.findByText('Riya Shah')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Addresses' })).toBeTruthy();
     expect(screen.getByText('Home')).toBeTruthy();

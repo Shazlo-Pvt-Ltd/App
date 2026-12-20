@@ -5,6 +5,7 @@ import { Alert, type AlertButton } from 'react-native';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
+import { stillAsking } from '../../../test/apollo';
 import { ORDER, ORDER_CANCEL } from '../api/order';
 import { OrderDetailScreen } from '../screens/OrderDetailScreen';
 
@@ -84,9 +85,13 @@ beforeEach(() => {
 });
 
 describe('Order details', () => {
+  it('shows a placeholder while Core is asked', async () => {
+    await open([stillAsking(answer(order()))]);
+    expect(screen.getByTestId('order-loading')).toBeTruthy();
+  });
+
   it('shows the order as designed: status, timeline, pieces, total and how it is paid', async () => {
     await open([answer(order())]);
-    expect(screen.getByTestId('order-loading')).toBeTruthy();
     expect(await screen.findByText('SHZ-2026-000031')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Order details' })).toBeTruthy();
     expect(screen.getAllByText('Placed')).toHaveLength(2); // the pill and the first step

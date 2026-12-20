@@ -3,6 +3,7 @@ import { MockedProvider } from '@apollo/client/testing/react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { initI18n } from '../../../lib/i18n';
+import { stillAsking } from '../../../test/apollo';
 import { PRODUCT_DETAILS } from '../api/productDetails';
 import { ProductDetailsBody } from '../components/ProductDetailsBody';
 
@@ -34,9 +35,13 @@ const open = (mocks: MockedResponse[]) =>
   );
 
 describe('the back of a card', () => {
+  it('shows a placeholder while Core is asked', async () => {
+    await open([stillAsking(answer(details))]);
+    expect(screen.getByTestId('product-details-loading')).toBeTruthy();
+  });
+
   it('shows description, material and the return window from Core', async () => {
     await open([answer(details)]);
-    expect(screen.getByTestId('product-details-loading')).toBeTruthy();
     expect(await screen.findByText('High-rise barrel jeans with a curved leg.')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Description' })).toBeTruthy();
     expect(screen.getByText('100% cotton')).toBeTruthy();

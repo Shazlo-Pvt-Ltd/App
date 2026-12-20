@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { graphql } from '../../../infrastructure/graphql/gql';
 import { initI18n } from '../../../lib/i18n';
+import { stillAsking } from '../../../test/apollo';
 import { LIKED_PAGE, LIKED_PRODUCTS } from '../api/liked';
 import { LikedScreen } from '../screens/LikedScreen';
 
@@ -74,9 +75,13 @@ const open = (mocks: MockedResponse[], shown?: Shown) => render(screenWith(mocks
 const many = (from: number, count: number) => Array.from({ length: count }, (_, i) => `p${from + i}`);
 
 describe('Liked Stuff', () => {
+  it('shows a placeholder while Core is asked', async () => {
+    await open([stillAsking(page(['a', 'b', 'c']))]);
+    expect(screen.getByTestId('liked-loading')).toBeTruthy();
+  });
+
   it("shows Core's liked pieces with brand, sizes, price and how many", async () => {
     await open([page(['a', 'b', 'c'])]);
-    expect(screen.getByTestId('liked-loading')).toBeTruthy();
     expect(await screen.findByText('Kurta a')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Liked Stuff' })).toBeTruthy();
     expect(screen.getByText('3 items')).toBeTruthy();

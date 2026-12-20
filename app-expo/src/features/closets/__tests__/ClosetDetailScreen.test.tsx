@@ -5,6 +5,7 @@ import { Alert, Text, type AlertButton } from 'react-native';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
+import { stillAsking } from '../../../test/apollo';
 import { CLOSET, CLOSET_ADD_TO_CART, CLOSET_LEAVE, CLOSET_REMOVE_ITEM } from '../api/closet';
 import { CLOSETS } from '../api/closets';
 import { ClosetDetailScreen } from '../screens/ClosetDetailScreen';
@@ -107,9 +108,13 @@ beforeEach(() => {
 });
 
 describe('Closet detail', () => {
+  it('shows a placeholder while Core is asked', async () => {
+    await open([stillAsking(answer(closet()))]);
+    expect(screen.getByTestId('closet-loading')).toBeTruthy();
+  });
+
   it('shows who is in it and each piece as designed, with who added it', async () => {
     await open([answer(closet())]);
-    expect(screen.getByTestId('closet-loading')).toBeTruthy();
     expect(await screen.findByText('You, Priya and Neha')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Diwali looks' })).toBeTruthy();
     expect(screen.getByText('Invite')).toBeTruthy();
