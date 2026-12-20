@@ -1,6 +1,8 @@
 # 0007: The MVP scope follows the final designs
 
-- Status: proposed (draft of 2026-12-07, for the owner to accept or change)
+- Status: proposed (draft of 2026-12-07, for the owner to accept or change). Accepted in part:
+  closets and invites on 2026-12-16 (built in P4b); feed filters, the store directory, size guides
+  and reviews on 2026-12-20 (built in P5, `../p5-plan.md`). Returns stay deferred (P5 decision D6)
 - Amends: `../architecture.md` sections 2 (MVP scope), 17 (phases) and 18 (backend register)
 - See: the design canvas "Shazlo App Screens" (54 screens, version `1796644573-85f4`,
   https://claude.ai/artifact/NqeLizTE8Nr9PWWwYWH78p)

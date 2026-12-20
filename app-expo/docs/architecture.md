@@ -39,7 +39,7 @@ Principles:
 | In the MVP | Notes |
 | --- | --- |
 | Authentication | Guest start (anonymous), email sign-up and sign-in with verification, Google sign-in, sign-out, **account deletion** (Google Play requires in-app deletion for apps that create accounts), one-time legacy cleanup and notice |
-| Product feed | Swipe deck on `feed`; no filters in the MVP |
+| Product feed | Swipe deck on `feed`; no filters in the MVP. (Amended 2026-12-20: filters are in the MVP, with the Stores screen, built first in P5; see `p5-plan.md`) |
 | Swipe actions | Right = LIKE, left = DISLIKE, up = add to cart (customers; guests see the join sheet), down = save to a closet (customers; guests see the join sheet). (Amended 2026-12-16: down was disabled while closets were deferred; it comes with closets in P4b) |
 | Liked products | Liked tab (needs B2) |
 | Product details | Images, variants (size), price, returnable flag, add to cart, link-out for non-buyable items. (Amended 2026-12-13: on Discover the details are the back of the card, turned over in place as in the design screen "Product": description, material, returns. The design's Reviews wait for Core to have reviews) |
@@ -55,7 +55,7 @@ Principles:
 | iOS | Separate initiative (Apple account, APNs) |
 | Push notifications | Needs B6 and a real FCM project; order status is visible in the app |
 | Deep links, product sharing | Non-essential. (Amended 2026-12-16: App Links for closet invites are in the MVP, with closets; they need the website's `assetlinks.json` before release.) (Amended 2026-12-17: product sharing is in the MVP, built in P3: the card's Share button and share sheet send Core's `shareUrl`, `www.shazlo.store/p/<name>--<id>`. Until P4b's App Links also cover `/p/`, the link opens the website, which must show the product there before release) (Amended 2026-12-17, P4b: the app's App Links cover `/c/` and `/p/` on `www.shazlo.store`; a `/p/<name>--<id>` link opens the product on the Liked card's layout, headed "Product", as the canvas has no page for a shared product. They open the app only once the website's `assetlinks.json` lists the app; until then, the website) |
-| Feed filters, discover similar, shops | Non-essential; B11/B12 not built |
+| Feed filters, discover similar, shops | Non-essential; B11/B12 not built. (Amended 2026-12-20: feed filters and the store directory moved into the MVP (P5). Core built them on 2026-12-10: B11 `stores` and the filter fields of `FeedInput`. Discover similar, B12, stays deferred) |
 | Returns | Core supports them; post-MVP UI |
 | Rewards, profile fields, search | Not in Core; dropped from v1 |
 | Analytics beyond swipes | Decision U3 |
@@ -232,7 +232,7 @@ Clean-code rules:
 | Store | Technology | Scope | Encryption | Contents |
 | --- | --- | --- | --- | --- |
 | Per-user database | `expo-sqlite`, file `user-<sha256(uid)>.db` in the app's private storage | one identity | **SQLCipher, required for the snapshot** (see the tiers below) | see the classification table |
-| Preferences | MMKV, instance `prefs` | device | none | onboarding done, legacy-cleanup done, current uid hash, UI preferences. **No personal data** (CI test: an allow-list of prefs keys) |
+| Preferences | MMKV, instance `prefs` | device | none | onboarding done, legacy-cleanup done, current uid hash, UI preferences: since P5, Discover's filters for each collection, cleared whenever a person leaves. **No personal data** (CI test: an allow-list of prefs keys) |
 | Credentials | RN Firebase native store | device | managed by Firebase | Firebase session; the app stores no token |
 | Database key | `expo-secure-store` (Android Keystore) | per identity | hardware-backed where available | one random 256-bit key per user database |
 | Images | expo-image cache | device | none | public catalogue images only |
@@ -707,9 +707,9 @@ Every phase change is one SQLite transaction, committed **before** the network c
 | **P3 Cart and addresses** | Cart screen, quantity, remove, size sheet; address CRUD and serviceability. (Amended 2026-12-17: another size of a bag piece added from its card; product sharing) | `cartAdd` never auto-retried; optimistic quantity reconciles and rolls back; address validation; Maestro `cart`, `address` | Addresses never persisted | — | Device |
 | **P4 Checkout and orders** | `completeCheckout` (B21), review, result, orders list and detail, cancel | Client phases and the reconciliation table (every row); `idempotency_conflict` → cancel the named attempt, then a new key, and a `committed` answer shows the earlier order; `attempt_closed` → `closed` plus a cart refetch, never resent; the `checkout_attempt` row holds only `startKey`, `attemptId`, `phase` and `updatedAt` (schema test); fence before a new key; truthful "Stop"; sign-out during `reconciling` keeps the pointer; MSW B21 simulator for T1, T2, T4–T7 (amended 2026-12-17: a pretend B21 Core behind a fake `fetch` under the real Apollo client, `src/test/b21Simulator.ts`, instead of MSW: the same cases, no new package; the cases are defined in section 11.2); Maestro `checkout-cod`, `checkout-out-of-stock`, `checkout-cart-changed-elsewhere`, `token-expiry-during-confirm`, `order-cancel` | Ownership: another customer's attempt is `not_found` | — | Device **against Core with B21**, through a proxy that delays or drops responses: delayed confirm after a cart edit gives no order; lost confirm response gives exactly one order; Stop during unknown; expiry. Core order counts checked |
 | **P4b Closets and sharing** (added 2026-12-16) | Closets tab, closet detail, new closet, save to closet (down-swipe, from the bag and Liked), remove, add a closet to the bag; invite by link, join from the link, leave, who added what; App Links for invite links and for product links (`/p/`, amended 2026-12-17). (Decided 2026-12-17: a down-swipe whose Save to closet sheet is closed unsaved brings the card back, and the swipe is recorded as SAVE only once Core saved it; adding a closet's pieces to the bag asks sizes in a sheet first; the Android App Links settings come in P4b with a new development build; a closet offers Leave only, since Core has no rename or delete yet (requested from the Core session); covers are drawn from the pieces' photos, as `Closet` has no cover field. Built 2026-12-17: invite tokens are blanked in logs and Sentry breadcrumbs wherever a `/c/<token>` path appears; the invite shows no members' initials, as Core's preview gives only the inviter's first name) | Save and remove reconcile with Core's answer; a join link for a closet already joined, an expired or revoked invite, and a full closet each say so; invite tokens are never logged; Maestro `closet-save`, `closet-share-join` | Only members see a closet; invite links carry a token only, no names | — | Device: an invite link opens the app on a second phone and joins; the link opens the website when the app is not installed |
-| **P5 Hardening and Android release** | Accessibility pass; empty, error and offline states; forced-update gate (B1); runbooks; store listing; data-safety form | Full Maestro suite **on staging**; a 30-minute exploratory session on 2 devices | Security review (section 14 checklist); B7a monitoring live; B8 enforced; B22 deployed; dependency audit | All of section 16 re-measured on the reference device | Staging Core with prod-like config and the dev Firebase project. Internal → closed testing → production 10% → 50% → 100%. Advance only at crash-free ≥ 99.5%, no new high-severity issues for 48 h, and **B7b enforced before going beyond 10%** |
+| **P5 Hardening and Android release** | (Amended 2026-12-20: P5 first builds the filters, the Stores screen, size guides and reviews, then the work below; the plan and its decisions are in `p5-plan.md`.) Accessibility pass; empty, error and offline states; forced-update gate (B1); runbooks; store listing; data-safety form | Full Maestro suite **on staging**; a 30-minute exploratory session on 2 devices | Security review (section 14 checklist); B7a monitoring live; B8 enforced; B22 deployed; dependency audit | All of section 16 re-measured on the reference device | Staging Core with prod-like config and the dev Firebase project. Internal → closed testing → production 10% → 50% → 100%. Advance only at crash-free ≥ 99.5%, no new high-severity issues for 48 h, and **B7b enforced before going beyond 10%** |
 
-Post-MVP phases, in priority order: P6 push, deep links beyond closet invites, filters, returns. (Amended 2026-12-16: closets and invites moved into the MVP as P4b.) P7 online payments (Razorpay sandbox first). P8 iOS.
+Post-MVP phases, in priority order: P6 push, deep links beyond closet invites, filters, returns. (Amended 2026-12-16: closets and invites moved into the MVP as P4b.) P7 online payments (Razorpay sandbox first). P8 iOS. (Amended 2026-12-20: filters moved into the MVP, in P5.)
 
 ---
 
@@ -736,7 +736,7 @@ Post-MVP phases, in priority order: P6 push, deep links beyond closet invites, f
 - B5 image metadata.
 - B6 FCM channel id (needed for push).
 - B10 merge Phase 6.
-- B11 vendors.
+- B11 vendors. (Built in Core on 2026-12-10, PR #105, as `stores`; needed by P5 since 2026-12-20.)
 - B12 `similarTo`.
 - B13 `excludeProductIds`.
 - B14 `cartAdd` key.

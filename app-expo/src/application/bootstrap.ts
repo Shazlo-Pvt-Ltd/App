@@ -34,7 +34,7 @@ import {
   createCheckoutEngine,
   refreshAfterCheckout,
 } from '../features/checkout';
-import { createSwipeFlusher, createSwipeRepository, sendSwipeEvents } from '../features/feed';
+import { createSwipeFlusher, createSwipeRepository, feedFilters, sendSwipeEvents } from '../features/feed';
 import { createApolloClient } from '../infrastructure/graphql/client';
 import type { SessionCallbacks } from '../infrastructure/graphql/links';
 import { logger } from '../infrastructure/monitoring/logger';
@@ -109,8 +109,12 @@ export function createAppServices(): AppServices {
       }),
     startSession: runStartSession,
     classifyFailure: classifyBootFailure,
-    // Assigned just below, before anyone can leave.
-    beforeLeave: () => swipeQueue.flush(),
+    // Assigned just below, before anyone can leave. Discover's filters belong to the person
+    // leaving, so the next one starts without them (P5 decision D1).
+    beforeLeave: () => {
+      feedFilters.clearAll();
+      return swipeQueue.flush();
+    },
     log: logger,
   });
   // One checkout engine per identity, on its database (section 11.2).

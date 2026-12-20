@@ -1,5 +1,6 @@
 /** Public API of the feed feature. Other layers import only from here. */
 export { DeckScreen } from './screens/DeckScreen';
+export { feedFilters } from './filters/feedFilterStore';
 export { sendSwipeEvents } from './api/swipeEventsRecord';
 export { capacityFor, type Capacity, type LikeProgress } from './swipe-events/domain/queue';
 export { createSwipeFlusher, type SwipeFlusher } from './swipe-events/flusher';

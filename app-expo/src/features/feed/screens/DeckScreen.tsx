@@ -1,6 +1,6 @@
 import { useApolloClient } from '@apollo/client/react';
 import { Image } from 'expo-image';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -20,6 +20,7 @@ import { SwipeDeck } from '../components/SwipeDeck';
 import { MOUNTED_CARDS } from '../domain/deck';
 import type { SwipeOutcome } from '../deck/deckController';
 import { useDeck } from '../hooks/useDeck';
+import { useFeedFilters } from '../hooks/useFeedFilters';
 
 export interface DeckScreenProps {
   onProfile: () => void;
@@ -53,7 +54,11 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag, onSav
   const client = useApolloClient();
   const isCustomer = session.status === 'customer';
   const [collection, setCollection] = useState<Collection>('woman');
-  const deck = useDeck(GENDER_OF[collection]);
+  const gender = GENDER_OF[collection];
+  // Each collection keeps its own filters (P5 decisions D1 and D3).
+  const filters = useFeedFilters(gender);
+  const query = useMemo(() => ({ gender, filters }), [gender, filters]);
+  const deck = useDeck(query);
   // Size picks belong to the account they were made in: another person signed in on this phone
   // starts with none, and a guest who signs up (same uid) keeps theirs.
   const uid = 'uid' in session ? session.uid : null;

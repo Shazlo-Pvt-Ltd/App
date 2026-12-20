@@ -50,13 +50,23 @@ The WOMAN / MAN switch already exists and sends `gender`. `feedFilterOptions` an
 - How `feed` treats pieces already seen under filters, and whether `feedRestart` respects filters.
 - A colour outside Core's 8 families, such as maroon, matches none. This is product's call, noted in Core's PR.
 
+**What slice 1 found (2026-12-20, Core's own selectors run read-only on the local database):**
+
+- Every choice Core offered matched exactly the pieces it counted, and combinations narrow as expected (kurtas and black: 4).
+- Choices within one filter mean "any of these"; different filters must all match. Price matches a piece whose range of sizes overlaps the range asked. Core refuses a price below zero, a lowest price above the highest, a discount outside 1% to 99%, and more than 20 cities or 20 labels; the app's filters never hold those.
+- Pieces already swiped stay out under any filters. `feedRestart` takes no filters: it lets every swiped piece come back.
+- `feedFilterOptions` and `stores` count against the same rate limit as `feed`.
+- Core says nothing about which discounts lead somewhere: locally, 30%, 40% and 50% off match nothing.
+- **The local database has no local store** (no vendor with a published brand profile): the Stores filter has no local stores, Location has no cities, and the Stores screen shows one label, "Demo Label". The Stage 1 gate needs seed data with local stores in two cities.
+- The local catalog is small: 50 pieces for WOMAN, 20 for MAN.
+
 ## 2. Stage 1: filters and stores
 
 Each slice ends as before: tests that fail first, deliberate breaks, the full suite twice, then your review and commit.
 
 | Slice | What it builds | Notes |
 | --- | --- | --- |
-| 1. Filters reach the feed | A pure filter state (what is picked, how many, the chip labels, the `FeedInput` it makes). The deck restarts when filters change, as it does for WOMAN / MAN. Choices are read from `feedFilterOptions` and `stores`. | Runs every filter against local Core first. Amends the architecture's sections 2, 17 and 18, and ADR 0007's status |
+| 1. Filters reach the feed | A pure filter state and the `FeedInput` it makes; filters kept per collection and cleared when a person leaves; the deck restarts when they change, as it does for WOMAN / MAN | Runs every filter against local Core first. Amends the architecture's sections 2, 7, 17 and 18, and ADR 0007's status. (Built 2026-12-20: reading the choices from `feedFilterOptions` and `stores` moved to slice 2, and the chip labels to slice 3, where they are first used) |
 | 2. Filters screen | All seven tabs as designed: the price slider, built with the gesture and animation libraries the app already has (no new native code); Discount as radios; Stores with search and the two groups; colour swatches; count badges; Clear all; Close; Show results | |
 | 3. Discover's filter row | The filter button with its count, a chip per filter that is on (with ✕) and the plain chips; each opens its tab. "Nothing matches these filters", with Clear filters. "Change filters" on the Seen all screen | |
 | 4. Stores tab | The design's list and search for the current collection; empty, offline and failed states. Tapping a store opens Discover showing that store only (decision D2) | Replaces the "P5b" placeholder |

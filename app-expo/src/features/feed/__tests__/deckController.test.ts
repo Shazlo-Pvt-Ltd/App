@@ -211,7 +211,7 @@ describe('deck controller', () => {
       build();
       await flush();
       const restored = heldOf(deck.hold('CART'));
-      deck.setGender('MEN');
+      deck.setQuery('MEN');
       await flush();
       restored.restore();
       expect(ids()).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
@@ -310,11 +310,43 @@ describe('deck controller', () => {
     answers.push(() => new Promise((resolve) => (late = resolve)));
     answers.push(async () => slate('men', 'm1', 'm2', 'm3', 'm4'));
     build('WOMEN');
-    deck.setGender('MEN');
+    deck.setQuery('MEN');
     late?.(slate('women', 'w1', 'w2', 'w3', 'w4'));
     await flush();
     expect(fetches).toEqual(['WOMEN', 'MEN']);
     expect(ids()).toEqual(['m1', 'm2', 'm3', 'm4']);
+  });
+
+  it('keeps the deck when asked again for the same thing, and drops it only for a different one', async () => {
+    type Query = { gender: string; colors: string[] };
+    const asked: Query[] = [];
+    const filtered = createDeckController<Product, Query>(
+      {
+        fetchSlate: async (query) => {
+          asked.push(query);
+          return slate(`s${asked.length}`, 'a', 'b', 'c', 'd');
+        },
+        sameQuery: (a, b) => a.gender === b.gender && a.colors.join() === b.colors.join(),
+        queue: q.queue,
+        now: () => now,
+        newId: () => 'event',
+        log: { warn: jest.fn() },
+      },
+      { gender: 'WOMEN', colors: [] },
+    );
+    const stopFiltered = filtered.start();
+    await flush();
+    filtered.setQuery({ gender: 'WOMEN', colors: [] });
+    await flush();
+    expect(asked).toHaveLength(1);
+    expect(filtered.getSnapshot().cards).toHaveLength(4);
+    filtered.setQuery({ gender: 'WOMEN', colors: ['BLUE'] });
+    await flush();
+    expect(asked).toEqual([
+      { gender: 'WOMEN', colors: [] },
+      { gender: 'WOMEN', colors: ['BLUE'] },
+    ]);
+    stopFiltered();
   });
 
   it("drops the deck when the identity changes, so one person's cards never show to the next", async () => {

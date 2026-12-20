@@ -5,7 +5,10 @@ import { createGestureController } from 'react-native-gesture-handler/jest-utils
 
 import { AppError } from '../../../infrastructure/graphql/errors';
 import { initI18n } from '../../../lib/i18n';
+import type { DeckQuery } from '../api/feed';
 import type { DeckCard, DeckStatus } from '../domain/deck';
+import { NO_FILTERS } from '../domain/filters';
+import { feedFilters } from '../filters/feedFilterStore';
 import type { CardProduct } from '../../../ui';
 import { DeckScreen } from '../screens/DeckScreen';
 
@@ -23,7 +26,13 @@ const mockHeld = { commit: jest.fn(() => 'swiped'), restore: jest.fn() };
 let mockSession: { status: string; uid?: string } = { status: 'customer', uid: 'u1' };
 const mockRestart = jest.fn(() => Promise.resolve());
 
-jest.mock('../hooks/useDeck', () => ({ useDeck: () => mockDeck }));
+let mockDeckQuery: DeckQuery | undefined;
+jest.mock('../hooks/useDeck', () => ({
+  useDeck: (query: DeckQuery) => {
+    mockDeckQuery = query;
+    return mockDeck;
+  },
+}));
 jest.mock('../api/feedRestart', () => ({ restartFeed: () => mockRestart() }));
 jest.mock('../../../session/SessionProvider', () => ({ useSessionState: () => mockSession }));
 jest.mock('@apollo/client/react', () => ({
@@ -98,9 +107,25 @@ beforeEach(() => {
   Object.assign(mockDeck, { cards: [], status: 'loading', full: false, offline: false });
   mockDeck.swipe.mockReturnValue('swiped');
   mockDeck.hold.mockReturnValue(mockHeld);
+  feedFilters.clearAll();
 });
 
 describe('Discover deck', () => {
+  it("asks the deck for the collection with that collection's own filters, kept on the phone (P5)", async () => {
+    feedFilters.set('WOMEN', { ...NO_FILTERS, colors: ['BLUE'] });
+    await open();
+    expect(mockDeckQuery).toEqual({ gender: 'WOMEN', filters: { ...NO_FILTERS, colors: ['BLUE'] } });
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'MAN' }));
+    expect(mockDeckQuery).toEqual({ gender: 'MEN', filters: NO_FILTERS });
+
+    await act(async () => feedFilters.set('MEN', { ...NO_FILTERS, maxPricePaise: 300_000 }));
+    expect(mockDeckQuery).toEqual({ gender: 'MEN', filters: { ...NO_FILTERS, maxPricePaise: 300_000 } });
+
+    await act(async () => feedFilters.clearAll());
+    expect(mockDeckQuery).toEqual({ gender: 'MEN', filters: NO_FILTERS });
+  });
+
   it('shows the waiting card while loading', async () => {
     await open();
     expect(screen.getByTestId('deck-skeleton')).toBeTruthy();

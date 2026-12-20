@@ -3,7 +3,7 @@
  *
  * The file is not encrypted, so it may hold only the keys listed here, none of which is
  * personal data. Writing any other key is impossible through this module's types, and
- * `prefs.test.ts` keeps the list honest.
+ * `__tests__/prefs.test.ts` keeps the list honest.
  */
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 
@@ -19,11 +19,15 @@ export const PREF_KEYS = {
   legacyNoticePending: 'legacy.noticePending',
   /** sha256 of the uid whose database is current; never the uid itself. */
   currentUidHash: 'session.currentUidHash',
+  /** Discover's filters for each collection (P5): price, discount, stores, product types,
+   * colours, materials, cities. Cleared whenever a person leaves. */
+  feedFiltersWomen: 'feed.filters.women',
+  feedFiltersMen: 'feed.filters.men',
 } as const;
 
 type BooleanPref =
   typeof PREF_KEYS.onboardingDone | typeof PREF_KEYS.legacyCleanupDone | typeof PREF_KEYS.legacyNoticePending;
-type StringPref = typeof PREF_KEYS.currentUidHash;
+type StringPref = typeof PREF_KEYS.currentUidHash | typeof PREF_KEYS.feedFiltersWomen | typeof PREF_KEYS.feedFiltersMen;
 
 export interface Prefs {
   getBoolean(key: BooleanPref): boolean;

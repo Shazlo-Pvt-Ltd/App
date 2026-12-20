@@ -42,21 +42,25 @@ export interface HeldSwipe {
   restore(): void;
 }
 
-export interface DeckDeps<P, G> {
-  fetchSlate(gender: G): Promise<Slate<P>>;
+/** Q is what the deck is asked for: the collection, and since P5 its filters. */
+export interface DeckDeps<P, Q> {
+  fetchSlate(query: Q): Promise<Slate<P>>;
+  /** Whether two queries ask Core for the same; the same one never drops the deck. Default: `===`. */
+  sameQuery?(a: Q, b: Q): boolean;
   queue: SwipeQueue;
   now(): number;
   newId(): string;
   log: { warn(message: string, data?: Record<string, unknown>): void };
 }
 
-export interface DeckController<P, G> {
+export interface DeckController<P, Q> {
   getSnapshot(): DeckSnapshot<P>;
   subscribe(listener: () => void): () => void;
   swipe(action: SwipeAction): SwipeOutcome;
   /** Takes the top card off without queueing its swipe yet; settle it once, with commit or restore. */
   hold(action: SwipeAction): HeldSwipe | Exclude<SwipeOutcome, 'swiped'>;
-  setGender(gender: G): void;
+  /** Another collection or other filters: drops the deck and loads for them. */
+  setQuery(query: Q): void;
   /** Tries the feed again after offline or an error. */
   retry(): void;
   /** The network came back: loads again at once if the last load found no network. */
@@ -71,13 +75,14 @@ function isOffline(error: unknown): boolean {
   return (error as Partial<AppError> | null)?.kind === 'network';
 }
 
-export function createDeckController<P extends { id: string }, G>(
-  deps: DeckDeps<P, G>,
-  initialGender: G,
-): DeckController<P, G> {
+export function createDeckController<P extends { id: string }, Q>(
+  deps: DeckDeps<P, Q>,
+  initialQuery: Q,
+): DeckController<P, Q> {
   const { queue } = deps;
   const listeners = new Set<() => void>();
-  let gender = initialGender;
+  let query = initialQuery;
+  const sameQuery = deps.sameQuery ?? ((a: Q, b: Q) => a === b);
   let cards: DeckCard<P>[] = [];
   let status: DeckStatus = 'loading';
   /** Raised whenever the deck is dropped; a slate fetched for an older value is ignored. */
@@ -121,7 +126,7 @@ export function createDeckController<P extends { id: string }, G>(
       // A swipe Core answers after this moment may not be known to the slate it is picking.
       const askedAt = deps.now();
       try {
-        slate = await deps.fetchSlate(gender);
+        slate = await deps.fetchSlate(query);
       } catch (error) {
         if (mine !== generation) return;
         loading = false;
@@ -240,9 +245,9 @@ export function createDeckController<P extends { id: string }, G>(
       };
     },
 
-    setGender(next) {
-      if (next === gender) return;
-      gender = next;
+    setQuery(next) {
+      if (sameQuery(next, query)) return;
+      query = next;
       drop();
       publish();
       void refill();
