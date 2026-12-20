@@ -312,6 +312,10 @@
     "seenAllTitle": "You have seen it all",
     "seenAllBody": "New pieces come in every day. Go through everything again, or change your filters.",
     "startAgain": "Start swiping again",
+    "noMatchTitle": "Nothing new matches these filters",
+    "noMatchBody": "None of the pieces match them, or you have already swiped every one that does. New pieces come in every day.",
+    "clearFilters": "Clear filters",
+    "changeFilters": "Change filters",
     "restartFailed": "Could not start again. Try once more.",
     "savingTitle": "Saving your swipes…",
     "savingBody": "New pieces load as soon as your swipes are sent.",
@@ -869,6 +873,13 @@
     "open": "Filters",
     "openOn_one": "Filters, {{count}} on",
     "openOn_other": "Filters, {{count}} on",
+    "chip": {
+      "on": "{{tab}}: {{value}}, selected. Tap to change",
+      "clear": "Clear the {{tab}} filter",
+      "under": "Under {{price}}",
+      "discount": "{{percent}}%+ off",
+      "more": "{{first}} +{{rest}}"
+    },
     "color": {
       "BLACK": "Black",
       "WHITE": "White",

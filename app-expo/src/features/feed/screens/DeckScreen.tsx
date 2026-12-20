@@ -18,7 +18,10 @@ import { OfflineBanner } from '../components/OfflineBanner';
 import { SeenAll } from '../components/SeenAll';
 import { SwipeDeck } from '../components/SwipeDeck';
 import { MOUNTED_CARDS } from '../domain/deck';
+import { clearTab, filterRowChips, type FilterTab } from '../domain/filterEditing';
+import { NO_FILTERS } from '../domain/filters';
 import type { SwipeOutcome } from '../deck/deckController';
+import { feedFilters } from '../filters/feedFilterStore';
 import { useDeck } from '../hooks/useDeck';
 import { useFeedFilters } from '../hooks/useFeedFilters';
 import { FilterRow } from '../components/FilterRow';
@@ -35,8 +38,8 @@ export interface DeckScreenProps {
    * when it closes: saved or not, and what to tell the person.
    */
   onSaveToCloset: (product: CardProduct) => Promise<{ saved: boolean; message: string | null }>;
-  /** Opens Filters for the collection on screen (P5). */
-  onOpenFilters: (gender: FeedGender) => void;
+  /** Opens Filters for the collection on screen (P5), on a chip's own tab or else the first. */
+  onOpenFilters: (gender: FeedGender, tab?: FilterTab) => void;
 }
 
 /** The screen's height in the design, to place its background stops (0, 110, 240, 360 and 480 px). */
@@ -214,7 +217,14 @@ export function DeckScreen({
     }
     switch (deck.status) {
       case 'seen_all':
-        return <SeenAll onStartAgain={() => void onStartAgain()} busy={restarting} />;
+        return (
+          <SeenAll
+            onStartAgain={() => void onStartAgain()}
+            busy={restarting}
+            onChangeFilters={() => onOpenFilters(gender)}
+            onClearFilters={filterRowChips(filters).on.length > 0 ? () => feedFilters.set(gender, NO_FILTERS) : null}
+          />
+        );
       case 'saving':
         return <DeckMessage title={t('deck.savingTitle')} body={t('deck.savingBody')} />;
       case 'error':
@@ -244,7 +254,11 @@ export function DeckScreen({
           onProfile={onProfile}
           onJoin={onJoin}
         />
-        <FilterRow filters={filters} onOpen={() => onOpenFilters(gender)} />
+        <FilterRow
+          filters={filters}
+          onOpen={(tab) => (tab ? onOpenFilters(gender, tab) : onOpenFilters(gender))}
+          onClear={(tab) => feedFilters.set(gender, clearTab(filters, tab))}
+        />
         {deck.offline ? <OfflineBanner /> : null}
         <View style={styles.deckArea}>{body()}</View>
         {notice ? (

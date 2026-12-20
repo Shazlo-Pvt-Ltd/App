@@ -139,6 +139,68 @@ describe('Discover deck', () => {
     expect(handlers.onOpenFilters).toHaveBeenLastCalledWith('MEN');
   });
 
+  it('shows a dark chip for each filter that is on, then the plain ones, as designed (P5)', async () => {
+    feedFilters.set('WOMEN', { ...NO_FILTERS, colors: ['BLUE'], maxPricePaise: 300_000 });
+    await open();
+    const chips = screen
+      .getAllByRole('button')
+      .map((button) => button.props.accessibilityLabel as string)
+      .filter((name) => /selected|^(Stores|Price|Product|Color|Location)$/.test(name));
+    expect(chips).toEqual([
+      'Price: Under ₹3k, selected. Tap to change',
+      'Color: Blue, selected. Tap to change',
+      'Stores',
+      'Product',
+      'Location',
+    ]);
+    expect(screen.getByText('Under ₹3k')).toBeTruthy();
+    expect(screen.getByText('Blue')).toBeTruthy();
+  });
+
+  it('names every kind of filter on its chip (P5)', async () => {
+    feedFilters.set('WOMEN', {
+      minPricePaise: 100_000,
+      maxPricePaise: null,
+      minDiscountPercent: 20,
+      stores: [
+        { kind: 'LABEL', brand: 'Demo Label', name: 'Demo Label' },
+        { kind: 'LOCAL', vendorId: 'v1', name: 'Fasino' },
+      ],
+      categories: [{ slug: 'kurtas', name: 'Kurtas' }],
+      colors: ['MULTICOLOUR', 'BLUE', 'PINK'],
+      materials: ['cotton'],
+      cities: ['Ahmedabad'],
+    });
+    feedFilters.set('MEN', { ...NO_FILTERS, minPricePaise: 100_000, maxPricePaise: 255_000 });
+    await open();
+    for (const text of ['₹1k+', '20%+ off', 'Fasino +1', 'Kurtas', 'Multicolour +2', 'Cotton', 'Ahmedabad']) {
+      expect(screen.getByText(text)).toBeTruthy();
+    }
+    await fireEvent.press(screen.getByRole('tab', { name: 'MAN' }));
+    expect(screen.getByText('₹1k – ₹2,550')).toBeTruthy();
+  });
+
+  it('opens Filters on the tab of the chip tapped, dark or plain (P5)', async () => {
+    feedFilters.set('WOMEN', { ...NO_FILTERS, colors: ['BLUE'] });
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Color: Blue, selected. Tap to change' }));
+    expect(handlers.onOpenFilters).toHaveBeenLastCalledWith('WOMEN', 'color');
+    await fireEvent.press(screen.getByRole('button', { name: 'Stores' }));
+    expect(handlers.onOpenFilters).toHaveBeenLastCalledWith('WOMEN', 'stores');
+  });
+
+  it("clears one filter with its chip's ✕, keeping the others and the other collection's (P5)", async () => {
+    feedFilters.set('WOMEN', { ...NO_FILTERS, colors: ['BLUE'], maxPricePaise: 300_000 });
+    feedFilters.set('MEN', { ...NO_FILTERS, colors: ['BLACK'] });
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear the Color filter' }));
+    expect(handlers.onOpenFilters).not.toHaveBeenCalled();
+    expect(feedFilters.get('WOMEN')).toEqual({ ...NO_FILTERS, maxPricePaise: 300_000 });
+    expect(feedFilters.get('MEN')).toEqual({ ...NO_FILTERS, colors: ['BLACK'] });
+    expect(mockDeckQuery).toEqual({ gender: 'WOMEN', filters: { ...NO_FILTERS, maxPricePaise: 300_000 } });
+    expect(screen.getByRole('button', { name: 'Color' })).toBeTruthy();
+  });
+
   it('shows the waiting card while loading', async () => {
     await open();
     expect(screen.getByTestId('deck-skeleton')).toBeTruthy();
@@ -367,6 +429,34 @@ describe('Discover deck', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Start swiping again' }));
     expect(mockRestart).toHaveBeenCalled();
     expect(mockDeck.reload).toHaveBeenCalled();
+  });
+
+  it('offers to change the filters when everything is seen (P5)', async () => {
+    mockDeck.status = 'seen_all';
+    await open();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Change filters' }));
+    expect(handlers.onOpenFilters).toHaveBeenCalledWith('WOMEN');
+  });
+
+  it('says when nothing new matches the filters, and offers to clear or change them or start again (P5)', async () => {
+    // Core cannot say whether nothing matches or everything that does was swiped: the screen says both.
+    feedFilters.set('WOMEN', { ...NO_FILTERS, minDiscountPercent: 50 });
+    feedFilters.set('MEN', { ...NO_FILTERS, colors: ['BLACK'] });
+    mockDeck.status = 'seen_all';
+    await open();
+    expect(screen.getByRole('header', { name: 'Nothing new matches these filters' })).toBeTruthy();
+    expect(screen.queryByRole('header', { name: 'You have seen it all' })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Change filters' }));
+    expect(handlers.onOpenFilters).toHaveBeenCalledWith('WOMEN');
+    await fireEvent.press(screen.getByRole('button', { name: 'Start swiping again' }));
+    expect(mockRestart).toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(feedFilters.get('WOMEN')).toEqual(NO_FILTERS);
+    expect(feedFilters.get('MEN')).toEqual({ ...NO_FILTERS, colors: ['BLACK'] });
+    expect(mockDeckQuery).toEqual({ gender: 'WOMEN', filters: NO_FILTERS });
   });
 
   it('forgets the sizes picked before "Start swiping again", so a piece that comes back needs a fresh pick', async () => {

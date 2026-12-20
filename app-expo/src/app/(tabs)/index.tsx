@@ -29,7 +29,9 @@ export default function DiscoverRoute() {
         renderDetails={(id) => <ProductDetailsBody productId={id} />}
         onAddToBag={addToBag}
         onSaveToCloset={saveToCloset.ask}
-        onOpenFilters={(gender) => router.push({ pathname: '/filters', params: { gender } })}
+        onOpenFilters={(gender, tab) =>
+          router.push({ pathname: '/filters', params: tab ? { gender, tab } : { gender } })
+        }
       />
       {saveToCloset.sheet}
     </>

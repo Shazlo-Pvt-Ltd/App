@@ -1,7 +1,9 @@
 /**
- * Editing filters on the Filters screen (design screen "Filters"): the count on each tab, picking
- * and unpicking with Core's limits, and the price slider's arithmetic. Pure.
+ * Editing filters on the Filters screen (design screen "Filters") and Discover's filter row
+ * (design screen "FilterApplied"): the count on each tab, picking and unpicking with Core's
+ * limits, the price slider's arithmetic, and which chips the row shows. Pure.
  */
+import { formatPaise } from '../../../lib/money';
 import { MAX_CITIES, MAX_LABELS, type FeedFilters, type StorePick } from './filters';
 
 export type FilterTab = 'price' | 'discount' | 'stores' | 'product' | 'color' | 'material' | 'location';
@@ -20,8 +22,12 @@ export const FILTER_TABS: readonly FilterTab[] = [
 /** The design's discount choices: "10% off or more" and so on. */
 export const DISCOUNT_STEPS: readonly number[] = [10, 20, 30, 40, 50];
 
+/** The plain chips on Discover's filter row, in the design's order; Discount and Material have none. */
+const PLAIN_CHIPS: readonly FilterTab[] = ['stores', 'price', 'product', 'color', 'location'];
+
 /** The slider moves in ₹100 steps; a screen reader's swipe moves it ₹500. */
 export const PRICE_STEP_PAISE = 10_000;
+const THOUSAND_RUPEES_PAISE = 100_000;
 export const PRICE_ACCESSIBLE_STEP_PAISE = 50_000;
 const PRICE_TOP_ROUNDING_PAISE = 100_000;
 /** When Core has no price range yet: the design's ₹5,000+. */
@@ -45,6 +51,46 @@ export function tabCount(filters: FeedFilters, tab: FilterTab): number {
     case 'location':
       return filters.cities.length;
   }
+}
+
+/**
+ * Discover's filter row: a chip for each filter that is on, in the tabs' order, then the plain
+ * chips for those that are not (design screens "Discover" and "FilterApplied").
+ */
+export function filterRowChips(filters: FeedFilters): { on: FilterTab[]; plain: FilterTab[] } {
+  const on = FILTER_TABS.filter((tab) => tabCount(filters, tab) > 0);
+  return { on, plain: PLAIN_CHIPS.filter((tab) => !on.includes(tab)) };
+}
+
+/** The filters without one tab's, as a chip's ✕ leaves them. */
+export function clearTab(filters: FeedFilters, tab: FilterTab): FeedFilters {
+  switch (tab) {
+    case 'price':
+      return { ...filters, minPricePaise: null, maxPricePaise: null };
+    case 'discount':
+      return { ...filters, minDiscountPercent: null };
+    case 'stores':
+      return { ...filters, stores: [] };
+    case 'product':
+      return { ...filters, categories: [] };
+    case 'color':
+      return { ...filters, colors: [] };
+    case 'material':
+      return { ...filters, materials: [] };
+    case 'location':
+      return { ...filters, cities: [] };
+  }
+}
+
+/** A price as short as a chip needs it: "₹3k", "₹2.5k"; anything not a whole ₹100 in full. */
+export function shortPrice(paise: number): string {
+  if (paise >= THOUSAND_RUPEES_PAISE && paise % PRICE_STEP_PAISE === 0) return `₹${paise / THOUSAND_RUPEES_PAISE}k`;
+  return formatPaise(paise);
+}
+
+/** Core sends materials as it matches them, in lower case ("cotton"); shown "Cotton". */
+export function materialName(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function sameStore(a: StorePick, b: StorePick): boolean {

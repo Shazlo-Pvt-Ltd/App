@@ -12,6 +12,7 @@ import { STORE_SEARCH_MAX, useFilterOptions, useFilterStores, type FilterStore }
 import {
   DISCOUNT_STEPS,
   FILTER_TABS,
+  materialName,
   priceTop,
   setPrice,
   tabCount,
@@ -60,11 +61,6 @@ function initials(name: string): string {
     .map((word) => word[0])
     .join('')
     .toUpperCase();
-}
-
-/** Core sends materials as it matches them, in lower case ("cotton"); shown "Cotton". */
-function materialName(name: string): string {
-  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function storeOf(store: FilterStore): StorePick | null {

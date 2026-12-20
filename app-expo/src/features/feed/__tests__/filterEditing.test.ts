@@ -1,8 +1,12 @@
 import {
+  clearTab,
   DISCOUNT_STEPS,
+  filterRowChips,
+  FILTER_TABS,
   paiseFromInput,
   priceTop,
   setPrice,
+  shortPrice,
   tabCount,
   toggleCity,
   toggleStore,
@@ -78,5 +82,48 @@ describe('price', () => {
 
   it("offers the design's discounts", () => {
     expect(DISCOUNT_STEPS).toEqual([10, 20, 30, 40, 50]);
+  });
+
+  it('writes a round price short on a chip, and any other in full', () => {
+    expect(shortPrice(300_000)).toBe('₹3k');
+    expect(shortPrice(250_000)).toBe('₹2.5k');
+    expect(shortPrice(1_000_000)).toBe('₹10k');
+    expect(shortPrice(50_000)).toBe('₹500');
+    expect(shortPrice(255_000)).toBe('₹2,550');
+  });
+});
+
+describe("Discover's filter row", () => {
+  const ALL: FeedFilters = {
+    minPricePaise: 50_000,
+    maxPricePaise: 300_000,
+    minDiscountPercent: 20,
+    stores: [label(1)],
+    categories: [{ slug: 'kurtas', name: 'Kurtas' }],
+    colors: ['BLUE'],
+    materials: ['cotton'],
+    cities: ['Ahmedabad'],
+  };
+
+  it("shows the design's plain chips when no filter is on", () => {
+    expect(filterRowChips(NO_FILTERS)).toEqual({ on: [], plain: ['stores', 'price', 'product', 'color', 'location'] });
+  });
+
+  it("puts the filters that are on first, in the tabs' order, and leaves them out of the plain chips", () => {
+    // Design screen "FilterApplied": Under ₹3k, Blue, then Stores, Product, Location.
+    const priceAndBlue: FeedFilters = { ...NO_FILTERS, colors: ['BLUE'], maxPricePaise: 300_000 };
+    expect(filterRowChips(priceAndBlue)).toEqual({ on: ['price', 'color'], plain: ['stores', 'product', 'location'] });
+    // Discount and Material have no plain chip, but show when they are on.
+    const discountAndCotton: FeedFilters = { ...NO_FILTERS, minDiscountPercent: 20, materials: ['cotton'] };
+    expect(filterRowChips(discountAndCotton).on).toEqual(['discount', 'material']);
+  });
+
+  it('clears one filter and keeps the others', () => {
+    for (const tab of FILTER_TABS) {
+      const cleared = clearTab(ALL, tab);
+      expect(tabCount(cleared, tab)).toBe(0);
+      for (const other of FILTER_TABS.filter((t) => t !== tab)) expect(tabCount(cleared, other)).toBe(1);
+    }
+    expect(clearTab(ALL, 'price')).toMatchObject({ minPricePaise: null, maxPricePaise: null });
   });
 });

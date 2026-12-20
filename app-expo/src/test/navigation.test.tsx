@@ -23,13 +23,21 @@ beforeAll(() => {
   openPrefs().setBoolean(PREF_KEYS.onboardingDone, true);
 }, 300_000);
 
-const TAB_NAMES = ['Discover', 'Closets', 'Stores', 'Liked', 'Bag'];
+// A tab is labelled "Stores, tab, 3 of …", except Bag, whose label is the app's own ("Bag",
+// "Bag, 3 items"). Matched in full: Discover's filter row also has a "Stores" chip (P5).
+const TAB_LABELS = [
+  /^Discover, tab, 1 of/,
+  /^Closets, tab, 2 of/,
+  /^Stores, tab, 3 of/,
+  /^Liked, tab, 4 of/,
+  /^Bag(,|$)/,
+];
 
 describe('navigation', () => {
   it('has the five tabs of the design, in order, and no Profile tab', async () => {
     await renderRouter(APP_DIR, { initialUrl: '/' });
     await findDiscover();
-    const tabs = TAB_NAMES.map((name) => screen.getByLabelText(new RegExp(`^${name}`)));
+    const tabs = TAB_LABELS.map((label) => screen.getByLabelText(label));
     expect(tabs).toHaveLength(5);
     expect(screen.queryByLabelText(/^Profile, tab/)).toBeNull();
   });
