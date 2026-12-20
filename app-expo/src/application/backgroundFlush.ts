@@ -21,3 +21,18 @@ export function flushWhenBackgrounded(
   });
   return () => subscription.remove();
 }
+
+/**
+ * Sends the swipes still waiting as soon as the network comes back (architecture section 12),
+ * instead of on the queue's next backoff. Logs it, as above. Returns a function that stops it.
+ */
+export function flushWhenReconnected(
+  onReconnect: (listener: () => void) => () => void,
+  queue: { flush(): Promise<void> },
+  log: { info(message: string, data?: Record<string, unknown>): void },
+): () => void {
+  return onReconnect(() => {
+    log.info('swipe.flush_on_reconnect');
+    void queue.flush();
+  });
+}

@@ -106,6 +106,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     plugins: [
       'expo-router',
+      // Expo asks for it since expo-status-bar 58.0.6; with no options it changes nothing native.
+      'expo-status-bar',
       'expo-secure-store',
       'expo-localization',
       // Identity (ADR 0004): Firebase owns the credentials; App Check uses Play Integrity.

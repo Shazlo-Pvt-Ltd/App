@@ -1,6 +1,6 @@
 import type { AppStateStatus } from 'react-native';
 
-import { flushWhenBackgrounded } from '../backgroundFlush';
+import { flushWhenBackgrounded, flushWhenReconnected } from '../backgroundFlush';
 
 function fakeAppState() {
   const listeners = new Set<(state: AppStateStatus) => void>();
@@ -36,5 +36,25 @@ describe('sending swipes when the app goes to the background', () => {
     stop();
     appState.goTo('background');
     expect(queue.flush).not.toHaveBeenCalled();
+  });
+});
+
+describe('sending swipes when the network comes back', () => {
+  it('sends what waits as soon as the network is back, and logs it', () => {
+    let reconnected: () => void = () => undefined;
+    const queue = { flush: jest.fn(() => Promise.resolve()) };
+    const log = { info: jest.fn() };
+    flushWhenReconnected(
+      (listener) => {
+        reconnected = listener;
+        return () => undefined;
+      },
+      queue,
+      log,
+    );
+    expect(queue.flush).not.toHaveBeenCalled();
+    reconnected();
+    expect(queue.flush).toHaveBeenCalledTimes(1);
+    expect(log.info).toHaveBeenCalledWith('swipe.flush_on_reconnect');
   });
 });

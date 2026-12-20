@@ -347,6 +347,40 @@ describe('deck controller', () => {
     expect(deck.getSnapshot().offline).toBe(false);
   });
 
+  it('loads again as soon as the network is back, after a load found none (with cards or without)', async () => {
+    answers.push(() => Promise.reject(new AppError({ kind: 'network', code: 'network', message: 'offline' })));
+    answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
+    build();
+    await flush();
+    expect(deck.getSnapshot().status).toBe('offline');
+    deck.reconnected();
+    await flush();
+    expect(deck.getSnapshot()).toMatchObject({ status: 'ready', offline: false });
+    expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+
+    answers.push(() => Promise.reject(new AppError({ kind: 'network', code: 'network', message: 'offline' })));
+    answers.push(async () => slate('s2', 'e', 'f', 'g', 'h'));
+    deck.swipe('LIKE');
+    await flush();
+    expect(deck.getSnapshot()).toMatchObject({ status: 'ready', offline: true });
+    deck.reconnected();
+    await flush();
+    expect(deck.getSnapshot().offline).toBe(false);
+    expect(ids()).toEqual(['b', 'c', 'd', 'e', 'f', 'g', 'h']);
+  });
+
+  it('does not load again on reconnecting when the last load did not lack the network', async () => {
+    answers.push(() => Promise.reject(new AppError({ kind: 'core', code: 'rate_limited', message: 'slow' })));
+    build();
+    await flush();
+    expect(deck.getSnapshot().status).toBe('error');
+    const asked = fetches.length;
+    deck.reconnected();
+    await flush();
+    expect(fetches.length).toBe(asked);
+    expect(deck.getSnapshot().status).toBe('error');
+  });
+
   it('starts over after a feed restart: drops the deck and may show seen products again', async () => {
     answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
     answers.push(async () => slate('s2'));

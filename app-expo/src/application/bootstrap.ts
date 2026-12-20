@@ -38,6 +38,7 @@ import { createSwipeFlusher, createSwipeRepository, sendSwipeEvents } from '../f
 import { createApolloClient } from '../infrastructure/graphql/client';
 import type { SessionCallbacks } from '../infrastructure/graphql/links';
 import { logger } from '../infrastructure/monitoring/logger';
+import { whenReconnected } from '../infrastructure/network/connectivity';
 import { initMonitoring } from '../infrastructure/monitoring/sentry';
 import { openPrefs, type Prefs } from '../infrastructure/storage/prefs';
 import { openUserDb } from '../infrastructure/storage/userDb';
@@ -51,7 +52,7 @@ import { classifyBootFailure } from '../session/bootFailure';
 import { createSessionLifecycle, type SessionLifecycle } from '../session/sessionLifecycle';
 import { createSignUpActions, type SignUpActions } from '../session/signUpActions';
 import { runLegacyCleanup } from './legacyCleanup';
-import { flushWhenBackgrounded } from './backgroundFlush';
+import { flushWhenBackgrounded, flushWhenReconnected } from './backgroundFlush';
 import { createCheckoutHost, type CheckoutHost } from './checkoutHost';
 import { createSwipeQueueHost, type SwipeQueueHost } from './swipeQueueHost';
 
@@ -115,6 +116,7 @@ export function createAppServices(): AppServices {
   // One checkout engine per identity, on its database (section 11.2).
   const checkout = createCheckoutHost({
     appState: AppState,
+    onReconnect: whenReconnected,
     createEngine: (db, client) =>
       createCheckoutEngine({
         store: createAttemptStore(db),
@@ -153,6 +155,7 @@ export function createAppServices(): AppServices {
     log: logger,
   });
   flushWhenBackgrounded(AppState, swipeQueue, logger);
+  flushWhenReconnected(whenReconnected, swipeQueue, logger);
   const actions = createAccountActions(lifecycle, { signInWithEmail });
   const signUp = createSignUpActions(lifecycle, {
     getGoogleAccount,

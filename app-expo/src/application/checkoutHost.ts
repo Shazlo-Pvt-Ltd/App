@@ -5,7 +5,8 @@
  *
  * - On attaching, an attempt left from before (the app closed, or a sign-out mid-order) is
  *   reconciled with Core.
- * - Coming back to the foreground asks Core again while the outcome is unknown.
+ * - Coming back to the foreground, or the network coming back, asks Core again while the
+ *   outcome is unknown.
  */
 import type { ApolloClient } from '@apollo/client';
 
@@ -16,6 +17,8 @@ import type { AppStateSource } from './backgroundFlush';
 export interface CheckoutHostDeps {
   createEngine(db: Database, client: ApolloClient): CheckoutEngine;
   appState: AppStateSource;
+  /** Calls the listener each time the network comes back; returns what stops it. */
+  onReconnect(listener: () => void): () => void;
 }
 
 export interface CheckoutHost extends CheckoutHub {
@@ -34,6 +37,7 @@ export function createCheckoutHost(deps: CheckoutHostDeps): CheckoutHost {
   deps.appState.addEventListener('change', (status) => {
     if (status === 'active') void current?.reconcileNow();
   });
+  deps.onReconnect(() => void current?.reconcileNow());
 
   return {
     engine: () => current,

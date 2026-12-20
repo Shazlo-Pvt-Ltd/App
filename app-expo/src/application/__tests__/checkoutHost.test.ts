@@ -25,6 +25,7 @@ const client = {} as ApolloClient;
 
 function setup() {
   let appStateListener: (status: AppStateStatus) => void = () => undefined;
+  let reconnectListener: () => void = () => undefined;
   const engines: jest.Mocked<CheckoutEngine>[] = [];
   const host = createCheckoutHost({
     appState: {
@@ -33,16 +34,33 @@ function setup() {
         return { remove: () => undefined };
       },
     },
+    onReconnect: (listener) => {
+      reconnectListener = listener;
+      return () => undefined;
+    },
     createEngine: () => {
       const engine = fakeEngine();
       engines.push(engine);
       return engine;
     },
   });
-  return { host, engines, appState: (status: AppStateStatus) => appStateListener(status) };
+  return {
+    host,
+    engines,
+    appState: (status: AppStateStatus) => appStateListener(status),
+    reconnect: () => reconnectListener(),
+  };
 }
 
 describe('checkout host', () => {
+  it('asks Core again when the network comes back, and does nothing without an engine', () => {
+    const { host, engines, reconnect } = setup();
+    reconnect();
+    host.attach(db, client);
+    reconnect();
+    expect(engines[0]?.reconcileNow).toHaveBeenCalledTimes(1);
+  });
+
   it('has no engine before a database is open', () => {
     expect(setup().host.engine()).toBeNull();
   });

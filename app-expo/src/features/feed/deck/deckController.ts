@@ -59,6 +59,8 @@ export interface DeckController<P, G> {
   setGender(gender: G): void;
   /** Tries the feed again after offline or an error. */
   retry(): void;
+  /** The network came back: loads again at once if the last load found no network. */
+  reconnected(): void;
   /** After Core's feedRestart: forget this deck and load from the start. */
   reload(): void;
   /** Follows the queue and loads cards; the returned function stops both. Can start again. */
@@ -250,6 +252,15 @@ export function createDeckController<P extends { id: string }, G>(
       if (cards.length > 0 || loading) return;
       status = 'loading';
       publish();
+      void refill();
+    },
+
+    reconnected() {
+      if (!offline || loading) return;
+      if (cards.length === 0) {
+        status = 'loading';
+        publish();
+      }
       void refill();
     },
 
