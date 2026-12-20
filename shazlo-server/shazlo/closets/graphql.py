@@ -31,11 +31,13 @@ from shazlo.closets.selectors import (
 from shazlo.closets.services import (
     closet_add_item,
     closet_create,
+    closet_delete,
     closet_invite,
     closet_invite_revoke,
     closet_join,
     closet_leave,
     closet_remove_item,
+    closet_rename,
 )
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.rate_limit import Rule
@@ -153,6 +155,11 @@ def _create(user: User, name: str) -> Closet:
     return _present(user, closet_create(user, name).pk)
 
 
+def _rename(user: User, closet_id: uuid.UUID, name: str) -> Closet:
+    closet_rename(user, closet_id, name)
+    return _present(user, closet_id)
+
+
 def _add_item(user: User, closet_ids: list[uuid.UUID], product_id: uuid.UUID) -> list[Closet]:
     closet_add_item(user, closet_ids, product_id)
     return [Closet.from_model(c) for c in closets_get_many(user, closet_ids)]
@@ -253,4 +260,21 @@ class ClosetMutation:
         user = await current_user(info)
         await enforce_per_uid(CLOSET_WRITE_PER_USER, str(user.pk))
         await sync_to_async(closet_leave)(user, closet_id)
+        return True
+
+    @strawberry.mutation(permission_classes=[IsCustomer])
+    async def closet_rename(self, info: Info, closet_id: uuid.UUID, name: str) -> Closet:
+        """Give a closet a new name (1 to 80 characters, trimmed), which every member sees. The
+        owner and editors may; viewers may not."""
+        user = await current_user(info)
+        await enforce_per_uid(CLOSET_WRITE_PER_USER, str(user.pk))
+        return await sync_to_async(_rename)(user, closet_id, name)
+
+    @strawberry.mutation(permission_classes=[IsCustomer])
+    async def closet_delete(self, info: Info, closet_id: uuid.UUID) -> bool:
+        """Delete a closet for every member, with its items and invite links. Owner only.
+        Deleting one that is already gone, or that you are not in, does nothing."""
+        user = await current_user(info)
+        await enforce_per_uid(CLOSET_WRITE_PER_USER, str(user.pk))
+        await sync_to_async(closet_delete)(user, closet_id)
         return True

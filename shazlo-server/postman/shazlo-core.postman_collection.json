@@ -3220,6 +3220,108 @@
           ]
         },
         {
+          "name": "closetRename as B (an editor may rename; every member sees it)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!, $n: String!) { closetRename(closetId: $c, name: $n) { id name } }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\",\n  \"n\": \"  Wedding outfits  \"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('renamed, trimmed', () => pm.expect(b.data.closetRename.name).to.eql('Wedding outfits'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetDelete as B (refused: owner only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!) { closetDelete(closetId: $c) }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('refused with not_owner', () => pm.expect(b.errors && b.errors[0].extensions.code).to.eql('not_owner'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "closetLeave as B",
           "request": {
             "method": "POST",
@@ -3364,6 +3466,88 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('null', () => pm.expect(pm.response.json().data.closet).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closetDelete as A (deletes it for every member; safe to repeat)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ($c: UUID!) { closetDelete(closetId: $c) }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('true', () => pm.expect(pm.response.json().data.closetDelete).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "closet as A after deleting (null)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/graphql",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ($c: UUID!) { closet(id: $c) { id } }",
+                "variables": "{\n  \"c\": \"{{closet_id}}\"\n}"
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('no errors', () => pm.expect(b.errors).to.be.undefined);",
+                  "pm.test('gone', () => pm.expect(b.data.closet).to.eql(null));"
                 ]
               }
             }
