@@ -5,7 +5,7 @@ import type { AppError } from '../../../infrastructure/graphql/errors';
 import { useTranslation } from '../../../lib/i18n';
 import { Button, colors, fontFamily, Text, TextField } from '../../../ui';
 import { CLOSET_NAME_MAX, CLOSETS_MAX, useClosetCreate } from '../api/closets';
-import { nameProblem } from '../domain/closetCard';
+import { nameProblem, sameNameAs } from '../domain/closetCard';
 
 export interface NewClosetSheetProps {
   visible: boolean;
@@ -14,13 +14,15 @@ export interface NewClosetSheetProps {
   onCreated: (closetId: string) => void;
   /** A create whose answer was lost: the list is asked for again, it may be there. */
   onUnsure: () => void;
+  /** The names of the person's closets: a new one may not repeat them. */
+  takenNames: readonly string[];
 }
 
 /**
  * New closet (design screen "NewCloset"): a sheet over My Closets with the name, the help line,
  * three suggested names (tapping one fills it in), Create closet and Cancel.
  */
-export function NewClosetSheet({ visible, onClose, onCreated, onUnsure }: NewClosetSheetProps) {
+export function NewClosetSheet({ visible, onClose, onCreated, onUnsure, takenNames }: NewClosetSheetProps) {
   const { t } = useTranslation();
   const create = useClosetCreate();
   const [name, setName] = useState('');
@@ -29,13 +31,15 @@ export function NewClosetSheet({ visible, onClose, onCreated, onUnsure }: NewClo
   const [message, setMessage] = useState<string | null>(null);
   const suggestions = t('closets.sheet.suggestions', { returnObjects: true }) as unknown as string[];
 
-  const problem = checked ? nameProblem(name, CLOSET_NAME_MAX) : null;
+  const problem = checked ? nameProblem(name, CLOSET_NAME_MAX, takenNames) : null;
   const fieldError =
     problem === 'empty'
       ? t('closets.sheet.empty')
       : problem === 'tooLong'
         ? t('closets.sheet.tooLong', { max: CLOSET_NAME_MAX })
-        : undefined;
+        : problem === 'taken'
+          ? t('closets.sheet.taken', { name: sameNameAs(name, takenNames) })
+          : undefined;
 
   function close(): void {
     if (busy) return;
@@ -48,7 +52,7 @@ export function NewClosetSheet({ visible, onClose, onCreated, onUnsure }: NewClo
   async function submit(): Promise<void> {
     setChecked(true);
     setMessage(null);
-    if (nameProblem(name, CLOSET_NAME_MAX)) return;
+    if (nameProblem(name, CLOSET_NAME_MAX, takenNames)) return;
     setBusy(true);
     try {
       const id = await create(name.trim());

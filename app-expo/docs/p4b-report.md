@@ -25,7 +25,8 @@ Nothing of P4b is committed yet: the commit is yours.
 1. **People in two closets got one role everywhere.** Core's `ClosetMember.id` is the person's id, so the cache merged a person's membership across closets: an owner of one closet and a viewer of another showed one role in both, and Save to closet could offer a closet they may only view. Members are now kept inside their closet (`cache.ts`). Found by the Save to closet test, which failed first.
 2. **Adding a closet to the bag warned when the bag was not on screen**, as it asked Apollo to refetch a `Bag` query no screen was watching. The bag is now dropped from the cache instead, so whichever screen shows it next asks Core.
 3. **Expo's typed routes named the closet route `/closets/[id]/index`,** so a local `npm run typecheck` (with `expo start`'s generated types) failed while CI, which has no generated types, passed. The closet page moved from `closets/[id]/index.tsx` to `closets/[id].tsx`, the same shape as `orders/[id].tsx`.
-4. **Core has no rename or delete for a closet, and no cover:** the user asked the Core session for `closetRename`, `closetDelete` and `Closet.previews`.
+4. **Two closets could share a name** (found on the phone). Core refuses only empty or too-long names. The New closet sheet, in My Closets and in Save to closet, now refuses a name already in the person's closets, capitals and extra spaces aside, before asking Core. Core should refuse it too: two phones at once, or joining someone's closet, can still give two of a name (to ask of the Core session).
+5. **Core has no rename or delete for a closet, and no cover:** the user asked the Core session for `closetRename`, `closetDelete` and `Closet.previews`.
 
 ## 4. Decisions to confirm
 

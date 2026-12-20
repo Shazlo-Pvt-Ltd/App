@@ -114,6 +114,19 @@ describe('My Closets', () => {
     expect(created).not.toHaveBeenCalled();
   });
 
+  it('refuses a name already in My Closets before sending anything', async () => {
+    const created = jest.fn(() => ({ data: { closetCreate: { __typename: 'Closet', id: 'c9', name: 'x' } } }));
+    await open([
+      list([office]),
+      { request: { query: CLOSET_CREATE, variables: { name: 'office wear' } }, result: created },
+    ]);
+    await openSheet();
+    await fireEvent.changeText(screen.getByLabelText('Closet name'), ' office wear ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create closet' }));
+    expect(screen.getByText('You already have a closet called Office wear.')).toBeTruthy();
+    expect(created).not.toHaveBeenCalled();
+  });
+
   it("says when Core's closet limit is reached", async () => {
     await open([
       list([office]),

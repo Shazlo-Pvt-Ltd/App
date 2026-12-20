@@ -108,6 +108,14 @@ describe('Save to closet', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  it('refuses a new closet named like one already in My Closets, one only viewed too', async () => {
+    await open([list([diwali, theirs])]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'New closet' }));
+    await fireEvent.changeText(screen.getByLabelText('Closet name'), 'priya PICKS');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create closet' }));
+    expect(screen.getByText('You already have a closet called Priya picks.')).toBeTruthy();
+  });
+
   it('says to make a closet first when there is none to save to', async () => {
     await open([list([theirs])]);
     expect(await screen.findByText('Make a closet to save this piece in.')).toBeTruthy();

@@ -261,6 +261,8 @@ export function SaveToClosetSheet({ product, onDone }: SaveToClosetSheetProps) {
           refresh();
         }}
         onUnsure={refresh}
+        // Every closet in My Closets, those only viewed too: a new one may not repeat their names.
+        takenNames={state.kind === 'ready' ? state.closets.map((closet) => closet.name) : []}
       />
     </Modal>
   );

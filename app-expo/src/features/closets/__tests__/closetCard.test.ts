@@ -40,4 +40,12 @@ describe('a closet card', () => {
     expect(nameProblem('x'.repeat(81), 80)).toBe('tooLong');
     expect(nameProblem(` ${'x'.repeat(80)} `, 80)).toBeNull();
   });
+
+  it("refuses a name already in the person's closets, whatever its capitals and spaces", () => {
+    const taken = ['Office wear', 'Diwali looks'];
+    expect(nameProblem('Office wear', 80, taken)).toBe('taken');
+    expect(nameProblem('  office   WEAR ', 80, taken)).toBe('taken');
+    expect(nameProblem('Office wear 2', 80, taken)).toBeNull();
+    expect(nameProblem('Office wear', 80, [])).toBeNull();
+  });
 });

@@ -667,7 +667,8 @@
       "empty": "Give it a name.",
       "tooLong": "Use at most {{max}} characters.",
       "failed": "Could not create the closet. Try again.",
-      "lost": "Could not tell if it was created. Check My Closets before trying again."
+      "lost": "Could not tell if it was created. Check My Closets before trying again.",
+      "taken": "You already have a closet called {{name}}."
     }
   },
   "closetDetail": {

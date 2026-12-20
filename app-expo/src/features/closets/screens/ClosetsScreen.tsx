@@ -119,6 +119,7 @@ export function ClosetsScreen({ visit, onOpen }: ClosetsScreenProps) {
           onOpen(id);
         }}
         onUnsure={refresh}
+        takenNames={closets.map((closet) => closet.name)}
       />
     </SafeAreaView>
   );
