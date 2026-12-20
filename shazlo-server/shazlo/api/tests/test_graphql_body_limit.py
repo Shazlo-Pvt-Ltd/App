@@ -1,12 +1,14 @@
 """The size limit on /graphql request bodies (B8).
 
-The largest legitimate body is a feed request with every capped filter full, about a third of
-the limit. Anything larger is refused with 413 before it is parsed or anyone is authenticated.
-Caddy has a looser limit of its own in front, so the refusal clients see is this one.
+The largest legitimate body is a feed request with every list filter full of the longest
+names, written in a script that JSON escapes (about 45 KB, two thirds of the limit). Anything
+larger is refused with 413 before it is parsed or anyone is authenticated. Caddy has a looser
+limit of its own in front, so the refusal clients see is this one.
 """
 
 import json
 import re
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +18,17 @@ from django.test import Client
 
 from shazlo.api import views
 from shazlo.feed.graphql import ColorFamily
-from shazlo.feed.services import MAX_BRAND, MAX_BRANDS, MAX_CITIES, MAX_CITY
+from shazlo.feed.services import (
+    MAX_BRAND,
+    MAX_BRANDS,
+    MAX_CATEGORIES,
+    MAX_CATEGORY,
+    MAX_CITIES,
+    MAX_CITY,
+    MAX_FABRIC,
+    MAX_FABRICS,
+    MAX_STORES,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -88,9 +100,9 @@ def test_a_body_django_refuses_to_read_is_a_413_not_a_400(settings: Any) -> None
     assert_too_large(post(padded(1001)))
 
 
-def test_a_feed_request_with_every_capped_filter_full_fits(settings: Any) -> None:
+def test_a_feed_request_with_every_list_filter_full_fits(settings: Any) -> None:
     """Gujarati letters are three bytes in UTF-8 and six once escaped in JSON; this counts the
-    escaped form, the larger. fabric, categories and vendorIds have no cap and are left out."""
+    escaped form, the larger. Category slugs and materials can be Gujarati too."""
     letter = "અ"  # GUJARATI LETTER A
     body = {
         "extensions": {"persistedQuery": {"version": 1, "sha256Hash": "sha256:" + "0" * 64}},
@@ -105,11 +117,14 @@ def test_a_feed_request_with_every_capped_filter_full_fits(settings: Any) -> Non
                 "colors": [color.name for color in ColorFamily],
                 "cities": [letter * MAX_CITY] * MAX_CITIES,
                 "brands": [letter * MAX_BRAND] * MAX_BRANDS,
+                "fabric": [letter * MAX_FABRIC] * MAX_FABRICS,
+                "categories": [letter * MAX_CATEGORY] * MAX_CATEGORIES,
+                "vendorIds": [str(uuid.uuid4()) for _ in range(MAX_STORES)],
             }
         },
     }
     encoded = json.dumps(body).encode()
-    assert len(encoded) * 2 < settings.GRAPHQL_MAX_BODY_BYTES  # at least twice the headroom
+    assert len(encoded) * 4 < settings.GRAPHQL_MAX_BODY_BYTES * 3  # a quarter of it to spare
     assert post(encoded).status_code == 200
 
 
