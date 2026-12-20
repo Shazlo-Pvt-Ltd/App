@@ -819,5 +819,65 @@
   },
   "product": {
     "backTo": "Back"
+  },
+  "filters": {
+    "title": "Filters",
+    "close": "Close filters",
+    "clearAll": "Clear all",
+    "closeButton": "Close",
+    "show": "Show results",
+    "tabsLabel": "Filter type",
+    "tab": {
+      "price": "Price",
+      "discount": "Discount",
+      "stores": "Stores",
+      "product": "Product",
+      "color": "Color",
+      "material": "Material",
+      "location": "Location"
+    },
+    "tabPicked_one": "{{tab}}, {{count}} picked",
+    "tabPicked_other": "{{tab}}, {{count}} picked",
+    "pickOne": "Pick one",
+    "pickAny": "Pick any",
+    "price": {
+      "range": "{{low}} – {{high}}",
+      "top": "{{price}}+",
+      "min": "Min",
+      "max": "Max",
+      "help": "Drag the dots or type a price.",
+      "lowest": "Lowest price",
+      "highest": "Highest price",
+      "noLimit": "No limit"
+    },
+    "discount": "{{percent}}% off or more",
+    "stores": {
+      "search_one": "Search {{count}} store",
+      "search_other": "Search {{count}} stores",
+      "searchLabel": "Search stores",
+      "local": "LOCAL STORES",
+      "labels": "BIG LABELS",
+      "labelSub": "Big label",
+      "noMatch": "No store matches \"{{search}}\".",
+      "limit": "Pick up to {{max}} big labels."
+    },
+    "locationLimit": "Pick up to {{max}} cities.",
+    "nothing": "Nothing to pick here in this collection yet.",
+    "loadFailed": "Could not load the filters.",
+    "offline": "You are offline. Try again when you are back online.",
+    "tryAgain": "Try again",
+    "open": "Filters",
+    "openOn_one": "Filters, {{count}} on",
+    "openOn_other": "Filters, {{count}} on",
+    "color": {
+      "BLACK": "Black",
+      "WHITE": "White",
+      "BLUE": "Blue",
+      "BEIGE": "Beige",
+      "GREY": "Grey",
+      "GREEN": "Green",
+      "PINK": "Pink",
+      "MULTICOLOUR": "Multicolour"
+    }
   }
 }

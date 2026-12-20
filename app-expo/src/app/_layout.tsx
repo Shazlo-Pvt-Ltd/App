@@ -50,6 +50,7 @@ export default function RootLayout() {
                 <Stack.Screen name="closets/[id]" />
                 <Stack.Screen name="closets/[id]/piece/[productId]" />
                 <Stack.Screen name="closets/[id]/share" />
+                <Stack.Screen name="filters" />
                 <Stack.Screen name="c/[token]" />
                 <Stack.Screen name="p/[slug]" />
                 <Stack.Screen name="addresses/index" />

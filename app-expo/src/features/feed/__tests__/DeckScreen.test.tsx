@@ -73,6 +73,7 @@ const handlers = {
   onSaveToCloset: jest.fn(() =>
     Promise.resolve<{ saved: boolean; message: string | null }>({ saved: true, message: 'Saved to Diwali looks' }),
   ),
+  onOpenFilters: jest.fn(),
 };
 
 // As in the app's root layout: gestures need this view above them.
@@ -124,6 +125,18 @@ describe('Discover deck', () => {
 
     await act(async () => feedFilters.clearAll());
     expect(mockDeckQuery).toEqual({ gender: 'MEN', filters: NO_FILTERS });
+  });
+
+  it('opens Filters for the collection on screen, saying how many filters are on (P5)', async () => {
+    feedFilters.set('WOMEN', { ...NO_FILTERS, colors: ['BLUE', 'BLACK'], maxPricePaise: 300_000 });
+    await open();
+    expect(screen.getByText('2')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Filters, 2 on' }));
+    expect(handlers.onOpenFilters).toHaveBeenCalledWith('WOMEN');
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'MAN' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Filters' }));
+    expect(handlers.onOpenFilters).toHaveBeenLastCalledWith('MEN');
   });
 
   it('shows the waiting card while loading', async () => {

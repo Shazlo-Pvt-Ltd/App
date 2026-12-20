@@ -63,6 +63,20 @@ export const colors = {
   closetPill: '#E7EFF6',
   /** A viewer's role pill (design screen "ClosetShare"). */
   viewerSoft: '#FFF4CC',
+  /** Filters (design screen "Filters"): the lines under its tabs and its rows, the slider's track. */
+  filterTabLine: '#E8E8EC',
+  filterRowLine: '#F0F0F3',
+  sliderTrack: '#E3E3E8',
+  /** A store's initials circle when it has no logo (designs "Filters", "Stores"), after navy. */
+  storeSand: '#E7DCC7',
+  storeMist: '#DDE5EE',
+  storeCream: '#F3E3B5',
+  /** The colour filter's swatches (design screen "Filters"); black, white and multicolour aside. */
+  swatchBlue: '#3B6FB6',
+  swatchBeige: '#D9C3A0',
+  swatchGrey: '#9A9AA0',
+  swatchGreen: '#4F7D5A',
+  swatchPink: '#E7A3B6',
   /** The checkout bar while something blocks checking out. */
   blockedFill: '#E5E5EA',
   /** Field errors and destructive links. */

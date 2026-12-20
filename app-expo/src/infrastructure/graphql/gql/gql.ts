@@ -50,6 +50,8 @@ type Documents = {
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.DiagnosticsStartSessionDocument,
     "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n        shareUrl\n      }\n    }\n  }\n": typeof types.FeedDocument,
     "\n  mutation FeedRestart {\n    feedRestart\n  }\n": typeof types.FeedRestartDocument,
+    "\n  query FeedFilterOptions($gender: ProductGender) {\n    feedFilterOptions(gender: $gender) {\n      priceRange {\n        minPaise\n        maxPaise\n      }\n      categories {\n        slug\n        name\n      }\n      colors\n      materials {\n        name\n      }\n      cities\n    }\n  }\n": typeof types.FeedFilterOptionsDocument,
+    "\n  query FilterStores($gender: ProductGender, $search: String!) {\n    stores(gender: $gender, search: $search) {\n      kind\n      vendorId\n      brand\n      name\n      city\n    }\n  }\n": typeof types.FilterStoresDocument,
     "\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n": typeof types.SwipeEventsRecordDocument,
     "\n  query LikedProducts($cursor: String, $limit: Int) {\n    likedProducts(cursor: $cursor, limit: $limit) {\n      cursor\n      product {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": typeof types.LikedProductsDocument,
     "\n  mutation LikeRemove($productId: UUID!) {\n    likeRemove(productId: $productId)\n  }\n": typeof types.LikeRemoveDocument,
@@ -98,6 +100,8 @@ const documents: Documents = {
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.DiagnosticsStartSessionDocument,
     "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n        shareUrl\n      }\n    }\n  }\n": types.FeedDocument,
     "\n  mutation FeedRestart {\n    feedRestart\n  }\n": types.FeedRestartDocument,
+    "\n  query FeedFilterOptions($gender: ProductGender) {\n    feedFilterOptions(gender: $gender) {\n      priceRange {\n        minPaise\n        maxPaise\n      }\n      categories {\n        slug\n        name\n      }\n      colors\n      materials {\n        name\n      }\n      cities\n    }\n  }\n": types.FeedFilterOptionsDocument,
+    "\n  query FilterStores($gender: ProductGender, $search: String!) {\n    stores(gender: $gender, search: $search) {\n      kind\n      vendorId\n      brand\n      name\n      city\n    }\n  }\n": types.FilterStoresDocument,
     "\n  mutation SwipeEventsRecord($inputs: [SwipeInput!]!) {\n    swipeEventsRecord(inputs: $inputs) {\n      results {\n        clientEventId\n        status\n        code\n        field\n      }\n    }\n  }\n": types.SwipeEventsRecordDocument,
     "\n  query LikedProducts($cursor: String, $limit: Int) {\n    likedProducts(cursor: $cursor, limit: $limit) {\n      cursor\n      product {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n      }\n    }\n  }\n": types.LikedProductsDocument,
     "\n  mutation LikeRemove($productId: UUID!) {\n    likeRemove(productId: $productId)\n  }\n": types.LikeRemoveDocument,
@@ -268,6 +272,14 @@ export function graphql(source: "\n  query Feed($input: FeedInput!) {\n    feed(
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation FeedRestart {\n    feedRestart\n  }\n"): (typeof documents)["\n  mutation FeedRestart {\n    feedRestart\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query FeedFilterOptions($gender: ProductGender) {\n    feedFilterOptions(gender: $gender) {\n      priceRange {\n        minPaise\n        maxPaise\n      }\n      categories {\n        slug\n        name\n      }\n      colors\n      materials {\n        name\n      }\n      cities\n    }\n  }\n"): (typeof documents)["\n  query FeedFilterOptions($gender: ProductGender) {\n    feedFilterOptions(gender: $gender) {\n      priceRange {\n        minPaise\n        maxPaise\n      }\n      categories {\n        slug\n        name\n      }\n      colors\n      materials {\n        name\n      }\n      cities\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query FilterStores($gender: ProductGender, $search: String!) {\n    stores(gender: $gender, search: $search) {\n      kind\n      vendorId\n      brand\n      name\n      city\n    }\n  }\n"): (typeof documents)["\n  query FilterStores($gender: ProductGender, $search: String!) {\n    stores(gender: $gender, search: $search) {\n      kind\n      vendorId\n      brand\n      name\n      city\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

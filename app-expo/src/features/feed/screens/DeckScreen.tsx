@@ -21,6 +21,7 @@ import { MOUNTED_CARDS } from '../domain/deck';
 import type { SwipeOutcome } from '../deck/deckController';
 import { useDeck } from '../hooks/useDeck';
 import { useFeedFilters } from '../hooks/useFeedFilters';
+import { FilterRow } from '../components/FilterRow';
 
 export interface DeckScreenProps {
   onProfile: () => void;
@@ -34,6 +35,8 @@ export interface DeckScreenProps {
    * when it closes: saved or not, and what to tell the person.
    */
   onSaveToCloset: (product: CardProduct) => Promise<{ saved: boolean; message: string | null }>;
+  /** Opens Filters for the collection on screen (P5). */
+  onOpenFilters: (gender: FeedGender) => void;
 }
 
 /** The screen's height in the design, to place its background stops (0, 110, 240, 360 and 480 px). */
@@ -48,7 +51,14 @@ const NO_PICKS: Readonly<Record<string, string>> = {};
  * to the bag, down saves it to a closet (P4b). A guest's up- or down-swipe opens the join screen
  * and the card stays.
  */
-export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag, onSaveToCloset }: DeckScreenProps) {
+export function DeckScreen({
+  onProfile,
+  onJoin,
+  renderDetails,
+  onAddToBag,
+  onSaveToCloset,
+  onOpenFilters,
+}: DeckScreenProps) {
   const { t } = useTranslation();
   const session = useSessionState();
   const client = useApolloClient();
@@ -234,6 +244,7 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag, onSav
           onProfile={onProfile}
           onJoin={onJoin}
         />
+        <FilterRow filters={filters} onOpen={() => onOpenFilters(gender)} />
         {deck.offline ? <OfflineBanner /> : null}
         <View style={styles.deckArea}>{body()}</View>
         {notice ? (
@@ -248,11 +259,10 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag, onSav
   );
 }
 
-// The deck area as in the screen: padded 0 16 under the header. The design's filter row (44dp) is
-// left out until the filters are built, so the space it took stays above the card.
+// The deck area as in the screen: padded 0 16 under the filter row.
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  deckArea: { flex: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 },
+  deckArea: { flex: 1, paddingHorizontal: 16, paddingBottom: 16 },
   notice: {
     position: 'absolute',
     left: 32,

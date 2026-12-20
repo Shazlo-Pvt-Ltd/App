@@ -58,6 +58,7 @@ describe('route tree', () => {
     ['/addresses/edit', 'Addresses live in your account'],
     ['/closets/9a1b2c3d', 'Closets live in your account'],
     ['/closets/9a1b2c3d/share', 'Closets live in your account'],
+    ['/filters', 'Filters'],
     ['/settings/delete-account', 'Delete account'],
     ['/about', 'About us'],
     ['/help', 'Help and support'],
