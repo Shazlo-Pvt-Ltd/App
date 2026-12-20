@@ -9,7 +9,7 @@ Written 2026-12-17 for the review of the P4b pull request (`app/p4b`). Everythin
 | 1 My Closets | My Closets (design "Closets"): two columns of cards, each a cover of four photos from its pieces, the name, "N items · Shared" with members' initials or "Only you" with a lock; New closet (design "NewCloset") with suggestions, at most 50 closets; empty, failed and offline states. Guests keep the existing "Closets live in your account" gate (design "GuestClosets") |
 | 2 A closet | The closet (design "ClosetDetail"): who is in it, "+ Invite" for owners and editors, pieces with "Added by", remove at once and put back if Core refuses, select pieces and Add N to bag, asking sizes first in a Pick sizes sheet; a piece on its own card (design "ClosetCard"); More options: Leave closet, asking first ("Leave and delete" when the last one in) |
 | 3 Save to closet | Save to closet sheet (design "SaveToCloset"): only closets the person may add to, those already holding the piece ticked and fixed, New closet inside it. Reached by the down-swipe on Discover (the card flies off; closed unsaved, it comes back; recorded as SAVE only once Core saved it), Add to closet on the Liked card, Move to closet in the bag and on a bag piece's card (out of the bag only once saved) |
-| 4 Share closet | Share closet (design "ClosetShare"): Edit or View for people who join, Share invite link (a new link from Core through the phone's share menu), the people with Owner / Editor / Viewer pills, Turn off this link for the owner, asking first; a viewer sees the people only |
+| 4 Share closet | Share closet (design "ClosetShare"): Edit or View for people who join, Share invite link (a new link from Core through the phone's share menu), the people with Owner / Editor / Viewer pills, Turn off invite links for the owner, asking first; a viewer sees the people only |
 | 5 Join and links | A closet invite opened from its link (design "ClosetJoin"): who invited, the closet, items and people, Join closet and Not now; a guest joins Shazlo first and comes back to it; links that expired or were turned off, full closets and the 50-closet limit each say so. Android App Links for `https://www.shazlo.store/c/…` and `/p/…`; a product link opens the product. Invite tokens are blanked in logs and Sentry breadcrumbs |
 
 Nothing of P4b is committed yet: the commit is yours.
@@ -30,11 +30,13 @@ Nothing of P4b is committed yet: the commit is yours.
 
 ## 4. Decisions to confirm
 
-Made with you (2026-12-17):
+Made with you (2026-12-17 and 2026-12-20):
 - A down-swipe opens Save to closet; closed unsaved, the card comes back; SAVE is recorded only once Core saved it.
 - Adding a closet to the bag asks sizes first, in a sheet.
 - The Android App Links come now, with a new development build.
 - A closet offers Leave only until Core has rename and delete.
+- The owner's button reads "Turn off invite links", not the design's "Turn off this link", as it turns off every live link of the closet (2026-12-20).
+- No request to join: a link joins at once, held in by its role, its 14 days or 20 joins, the 20-person limit and Turn off invite links (2026-12-20).
 
 Made by me:
 - **A shared product's link opens the product on the Liked card's layout, headed "Product"** (card, details, Add to closet, Add to bag). The canvas has no page for a shared product; this replaced the "built in P2" placeholder at `/product/[id]`.
@@ -58,5 +60,6 @@ Made by me:
 - **Release blocker:** `www.shazlo.store/.well-known/assetlinks.json` must list each variant's package (`com.shazlo.mobile`, `.preview`, `.dev`) with its signing key's SHA-256, or Android opens the links in the browser.
 - **Release blocker, from P3:** the website shows a blank page at `/p/…` for people without the app.
 - Rename, delete and cover photos for a closet wait for Core.
+- **The owner cannot remove anyone or change their role once they joined:** Core has neither. Turning the links off stops only new joins. To ask of the Core session: `closetMemberRemove` and `closetMemberSetRole`, owner only.
 - The Liked grid's tile icons for closet and bag are not built.
 - Still open from P3 and P4: the Liked card's "swipe up" hint; Expo doctor in CI; the Expo SDK upgrade.

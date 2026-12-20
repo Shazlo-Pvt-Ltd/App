@@ -27,7 +27,8 @@ type JoinRole = 'EDITOR' | 'VIEWER';
 /**
  * Share closet (design screen "ClosetShare"): the cover, who may do what once they join (Edit or
  * View), Share invite link (a new link from Core, through the phone's share menu), the people in
- * it with their roles, and Turn off this link.
+ * it with their roles, and Turn off invite links (the design's "Turn off this link": it turns off
+ * every live link of the closet, so it is named for what it does).
  *
  * Owners and editors make links; only the owner turns them off; a viewer sees the people only.
  * The link's token is never logged.

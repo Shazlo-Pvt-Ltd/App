@@ -114,7 +114,7 @@ describe('Share closet', () => {
         result: { data: { closetInviteRevoke: true } },
       },
     ]);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Turn off this link' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Turn off invite links' }));
     expect(Alert.alert).toHaveBeenCalledWith('Turn off the invite links?', expect.any(String), expect.any(Array));
     answerAlert('Turn off');
     expect(await screen.findByText('Invite links turned off')).toBeTruthy();
@@ -123,7 +123,7 @@ describe('Share closet', () => {
   it('offers an editor the link but not turning it off', async () => {
     await open([answer('u2'), config]);
     expect(await screen.findByRole('button', { name: 'Share invite link' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Turn off this link' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Turn off invite links' })).toBeNull();
   });
 
   it('shows a viewer the people only', async () => {

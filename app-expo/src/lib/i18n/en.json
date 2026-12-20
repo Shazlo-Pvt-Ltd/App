@@ -781,7 +781,7 @@
       "EDITOR": "Editor",
       "VIEWER": "Viewer"
     },
-    "turnOff": "Turn off this link",
+    "turnOff": "Turn off invite links",
     "turnOffTitle": "Turn off the invite links?",
     "turnOffBody": "Anyone who has not joined yet can no longer join with them. People already in the closet stay.",
     "turnOffConfirm": "Turn off",
