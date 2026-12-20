@@ -23,7 +23,16 @@ describe('classifySwipe', () => {
   it('sends a short, slow drag back', () => {
     expect(classifySwipe(release(60, 0))).toBeNull();
     expect(classifySwipe(release(0, -80))).toBeNull();
-    expect(classifySwipe(release(0, 200))).toBeNull();
+    expect(classifySwipe(release(0, 80))).toBeNull();
+  });
+
+  it('saves to a closet on a long drag down, or a fast flick down (P4b)', () => {
+    expect(classifySwipe(release(10, 200))).toBe('SAVE');
+    expect(classifySwipe(release(0, 40, 0, FLICK_VELOCITY_DP_S + 1))).toBe('SAVE');
+    // A flick back up while dragged down cancels.
+    expect(classifySwipe(release(0, 40, 0, -(FLICK_VELOCITY_DP_S + 1)))).toBeNull();
+    // More sideways than down is still a like.
+    expect(classifySwipe(release(150, 120))).toBe('LIKE');
   });
 
   it('counts a fast flick even when it is short, but only in the direction dragged', () => {

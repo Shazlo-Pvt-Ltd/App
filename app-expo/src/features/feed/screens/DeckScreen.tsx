@@ -28,6 +28,11 @@ export interface DeckScreenProps {
   renderDetails: (productId: string) => ReactNode;
   /** Adds one of a size to the bag; never rejects, and says what to tell the person. */
   onAddToBag: (variantId: string) => Promise<{ ok: boolean; message: string }>;
+  /**
+   * Opens Save to closet for the piece (the closets feature's, given by the route) and resolves
+   * when it closes: saved or not, and what to tell the person.
+   */
+  onSaveToCloset: (product: CardProduct) => Promise<{ saved: boolean; message: string | null }>;
 }
 
 /** The screen's height in the design, to place its background stops (0, 110, 240, 360 and 480 px). */
@@ -39,9 +44,10 @@ const NO_PICKS: Readonly<Record<string, string>> = {};
 /**
  * Discover (design screens Discover, DiscoverMen, GuestDiscover, DiscoverOffline,
  * DiscoverOfflineEmpty and SeenAll). Right likes, left passes, up adds the size picked on the card
- * to the bag. A guest's up-swipe opens the join screen and the card stays.
+ * to the bag, down saves it to a closet (P4b). A guest's up- or down-swipe opens the join screen
+ * and the card stays.
  */
-export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: DeckScreenProps) {
+export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag, onSaveToCloset }: DeckScreenProps) {
   const { t } = useTranslation();
   const session = useSessionState();
   const client = useApolloClient();
@@ -98,8 +104,16 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
     return up.kind === 'add' || up.kind === 'external';
   }
 
+  /** Before a down-swipe flies: closets need an account. */
+  function canDownSwipe(): boolean {
+    if (isCustomer) return true;
+    onJoin();
+    return false;
+  }
+
   function onSwipe(action: Parameters<typeof deck.swipe>[0]): boolean {
     const top = deck.cards[0];
+    if (action === 'SAVE' && top) return saveHeld(top.product);
     const up = action === 'CART' && top ? bagActionFor(top.product, pickedSizes[top.product.id] ?? null) : null;
     if (up?.kind === 'external') {
       // Sold on the label's own site: the swipe counts once its page is opened (section 12).
@@ -125,6 +139,24 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
       if (result.ok) held.commit();
       else held.restore();
       notify(result.message);
+    });
+    return true;
+  }
+
+  /**
+   * The card has left and Save to closet is open. The SAVE swipe is queued only once Core has
+   * saved it; closing the sheet unsaved brings the card back on top (decided 2026-12-17).
+   */
+  function saveHeld(product: CardProduct): boolean {
+    const held = deck.hold('SAVE');
+    if (typeof held === 'string') {
+      refused(held);
+      return false;
+    }
+    void onSaveToCloset(product).then((result) => {
+      if (result.saved) held.commit();
+      else held.restore();
+      if (result.message) notify(result.message);
     });
     return true;
   }
@@ -160,6 +192,7 @@ export function DeckScreen({ onProfile, onJoin, renderDetails, onAddToBag }: Dec
           }
           onSwipe={onSwipe}
           canUpSwipe={canUpSwipe}
+          canDownSwipe={canDownSwipe}
           renderDetails={renderDetails}
         />
       );

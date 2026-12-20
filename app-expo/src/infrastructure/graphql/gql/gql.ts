@@ -34,6 +34,18 @@ type Documents = {
     "\n  query CheckoutAttemptByKey($idempotencyKey: String!) {\n    checkoutAttemptByKey(idempotencyKey: $idempotencyKey) {\n      ...CheckoutAttemptFields\n    }\n  }\n": typeof types.CheckoutAttemptByKeyDocument,
     "\n  query CheckoutOptions {\n    publicConfig {\n      paymentMethods\n    }\n  }\n": typeof types.CheckoutOptionsDocument,
     "\n  query CheckoutAddresses {\n    addresses {\n      id\n      recipientName\n      line1\n      pincode\n      isDefault\n    }\n  }\n": typeof types.CheckoutAddressesDocument,
+    "\n  query Closet($id: UUID!) {\n    me {\n      id\n    }\n    closet(id: $id) {\n      id\n      name\n      itemCount\n      members {\n        id\n        firstName\n        role\n      }\n      entries {\n        addedAt\n        addedBy {\n          id\n          firstName\n        }\n        product {\n          id\n          title\n          brandName\n          vendor {\n            id\n            name\n          }\n          images {\n            url\n            position\n          }\n          variants {\n            id\n            size\n            pricePaise\n            mrpPaise\n            inStock\n          }\n          minPricePaise\n          buyable\n          externalUrl\n          shareUrl\n        }\n      }\n    }\n  }\n": typeof types.ClosetDocument,
+    "\n  mutation ClosetRemoveItem($closetId: UUID!, $productId: UUID!) {\n    closetRemoveItem(closetId: $closetId, productId: $productId) {\n      id\n      itemCount\n    }\n  }\n": typeof types.ClosetRemoveItemDocument,
+    "\n  mutation ClosetAddToCart($closetId: UUID!, $productIds: [UUID!]!) {\n    closetAddToCart(closetId: $closetId, productIds: $productIds) {\n      subtotalPaise\n    }\n  }\n": typeof types.ClosetAddToCartDocument,
+    "\n  mutation ClosetLeave($closetId: UUID!) {\n    closetLeave(closetId: $closetId)\n  }\n": typeof types.ClosetLeaveDocument,
+    "\n  mutation ClosetInvite($closetId: UUID!, $role: ClosetInviteRole!) {\n    closetInvite(closetId: $closetId, role: $role)\n  }\n": typeof types.ClosetInviteDocument,
+    "\n  mutation ClosetInviteRevoke($closetId: UUID!) {\n    closetInviteRevoke(closetId: $closetId)\n  }\n": typeof types.ClosetInviteRevokeDocument,
+    "\n  query ShareConfig {\n    publicConfig {\n      webBaseUrl\n    }\n  }\n": typeof types.ShareConfigDocument,
+    "\n  query Closets {\n    me {\n      id\n    }\n    closets {\n      id\n      name\n      itemCount\n      members {\n        id\n        firstName\n        role\n      }\n      items {\n        id\n        images {\n          url\n          position\n        }\n      }\n    }\n  }\n": typeof types.ClosetsDocument,
+    "\n  mutation ClosetCreate($name: String!) {\n    closetCreate(name: $name) {\n      id\n      name\n    }\n  }\n": typeof types.ClosetCreateDocument,
+    "\n  mutation ClosetAddItem($closetIds: [UUID!]!, $productId: UUID!) {\n    closetAddItem(closetIds: $closetIds, productId: $productId) {\n      id\n      itemCount\n    }\n  }\n": typeof types.ClosetAddItemDocument,
+    "\n  query ClosetInvitePreview($token: String!) {\n    closetInvitePreview(token: $token) {\n      closetName\n      itemCount\n      previews\n      inviterFirstName\n      memberCount\n      role\n    }\n  }\n": typeof types.ClosetInvitePreviewDocument,
+    "\n  mutation ClosetJoin($token: String!) {\n    closetJoin(token: $token) {\n      id\n      name\n    }\n  }\n": typeof types.ClosetJoinDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": typeof types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.DiagnosticsStartSessionDocument,
     "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n        shareUrl\n      }\n    }\n  }\n": typeof types.FeedDocument,
@@ -70,6 +82,18 @@ const documents: Documents = {
     "\n  query CheckoutAttemptByKey($idempotencyKey: String!) {\n    checkoutAttemptByKey(idempotencyKey: $idempotencyKey) {\n      ...CheckoutAttemptFields\n    }\n  }\n": types.CheckoutAttemptByKeyDocument,
     "\n  query CheckoutOptions {\n    publicConfig {\n      paymentMethods\n    }\n  }\n": types.CheckoutOptionsDocument,
     "\n  query CheckoutAddresses {\n    addresses {\n      id\n      recipientName\n      line1\n      pincode\n      isDefault\n    }\n  }\n": types.CheckoutAddressesDocument,
+    "\n  query Closet($id: UUID!) {\n    me {\n      id\n    }\n    closet(id: $id) {\n      id\n      name\n      itemCount\n      members {\n        id\n        firstName\n        role\n      }\n      entries {\n        addedAt\n        addedBy {\n          id\n          firstName\n        }\n        product {\n          id\n          title\n          brandName\n          vendor {\n            id\n            name\n          }\n          images {\n            url\n            position\n          }\n          variants {\n            id\n            size\n            pricePaise\n            mrpPaise\n            inStock\n          }\n          minPricePaise\n          buyable\n          externalUrl\n          shareUrl\n        }\n      }\n    }\n  }\n": types.ClosetDocument,
+    "\n  mutation ClosetRemoveItem($closetId: UUID!, $productId: UUID!) {\n    closetRemoveItem(closetId: $closetId, productId: $productId) {\n      id\n      itemCount\n    }\n  }\n": types.ClosetRemoveItemDocument,
+    "\n  mutation ClosetAddToCart($closetId: UUID!, $productIds: [UUID!]!) {\n    closetAddToCart(closetId: $closetId, productIds: $productIds) {\n      subtotalPaise\n    }\n  }\n": types.ClosetAddToCartDocument,
+    "\n  mutation ClosetLeave($closetId: UUID!) {\n    closetLeave(closetId: $closetId)\n  }\n": types.ClosetLeaveDocument,
+    "\n  mutation ClosetInvite($closetId: UUID!, $role: ClosetInviteRole!) {\n    closetInvite(closetId: $closetId, role: $role)\n  }\n": types.ClosetInviteDocument,
+    "\n  mutation ClosetInviteRevoke($closetId: UUID!) {\n    closetInviteRevoke(closetId: $closetId)\n  }\n": types.ClosetInviteRevokeDocument,
+    "\n  query ShareConfig {\n    publicConfig {\n      webBaseUrl\n    }\n  }\n": types.ShareConfigDocument,
+    "\n  query Closets {\n    me {\n      id\n    }\n    closets {\n      id\n      name\n      itemCount\n      members {\n        id\n        firstName\n        role\n      }\n      items {\n        id\n        images {\n          url\n          position\n        }\n      }\n    }\n  }\n": types.ClosetsDocument,
+    "\n  mutation ClosetCreate($name: String!) {\n    closetCreate(name: $name) {\n      id\n      name\n    }\n  }\n": types.ClosetCreateDocument,
+    "\n  mutation ClosetAddItem($closetIds: [UUID!]!, $productId: UUID!) {\n    closetAddItem(closetIds: $closetIds, productId: $productId) {\n      id\n      itemCount\n    }\n  }\n": types.ClosetAddItemDocument,
+    "\n  query ClosetInvitePreview($token: String!) {\n    closetInvitePreview(token: $token) {\n      closetName\n      itemCount\n      previews\n      inviterFirstName\n      memberCount\n      role\n    }\n  }\n": types.ClosetInvitePreviewDocument,
+    "\n  mutation ClosetJoin($token: String!) {\n    closetJoin(token: $token) {\n      id\n      name\n    }\n  }\n": types.ClosetJoinDocument,
     "\n  query Diagnostics {\n    serverVersion\n    publicConfig {\n      signInMethods\n    }\n  }\n": types.DiagnosticsDocument,
     "\n  mutation DiagnosticsStartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.DiagnosticsStartSessionDocument,
     "\n  query Feed($input: FeedInput!) {\n    feed(input: $input) {\n      slateId\n      products {\n        id\n        title\n        brandName\n        vendor {\n          id\n          name\n        }\n        images {\n          url\n          position\n        }\n        variants {\n          id\n          size\n          pricePaise\n          mrpPaise\n          inStock\n        }\n        minPricePaise\n        buyable\n        externalUrl\n        shareUrl\n      }\n    }\n  }\n": types.FeedDocument,
@@ -180,6 +204,54 @@ export function graphql(source: "\n  query CheckoutOptions {\n    publicConfig {
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query CheckoutAddresses {\n    addresses {\n      id\n      recipientName\n      line1\n      pincode\n      isDefault\n    }\n  }\n"): (typeof documents)["\n  query CheckoutAddresses {\n    addresses {\n      id\n      recipientName\n      line1\n      pincode\n      isDefault\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Closet($id: UUID!) {\n    me {\n      id\n    }\n    closet(id: $id) {\n      id\n      name\n      itemCount\n      members {\n        id\n        firstName\n        role\n      }\n      entries {\n        addedAt\n        addedBy {\n          id\n          firstName\n        }\n        product {\n          id\n          title\n          brandName\n          vendor {\n            id\n            name\n          }\n          images {\n            url\n            position\n          }\n          variants {\n            id\n            size\n            pricePaise\n            mrpPaise\n            inStock\n          }\n          minPricePaise\n          buyable\n          externalUrl\n          shareUrl\n        }\n      }\n    }\n  }\n"): (typeof documents)["\n  query Closet($id: UUID!) {\n    me {\n      id\n    }\n    closet(id: $id) {\n      id\n      name\n      itemCount\n      members {\n        id\n        firstName\n        role\n      }\n      entries {\n        addedAt\n        addedBy {\n          id\n          firstName\n        }\n        product {\n          id\n          title\n          brandName\n          vendor {\n            id\n            name\n          }\n          images {\n            url\n            position\n          }\n          variants {\n            id\n            size\n            pricePaise\n            mrpPaise\n            inStock\n          }\n          minPricePaise\n          buyable\n          externalUrl\n          shareUrl\n        }\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ClosetRemoveItem($closetId: UUID!, $productId: UUID!) {\n    closetRemoveItem(closetId: $closetId, productId: $productId) {\n      id\n      itemCount\n    }\n  }\n"): (typeof documents)["\n  mutation ClosetRemoveItem($closetId: UUID!, $productId: UUID!) {\n    closetRemoveItem(closetId: $closetId, productId: $productId) {\n      id\n      itemCount\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ClosetAddToCart($closetId: UUID!, $productIds: [UUID!]!) {\n    closetAddToCart(closetId: $closetId, productIds: $productIds) {\n      subtotalPaise\n    }\n  }\n"): (typeof documents)["\n  mutation ClosetAddToCart($closetId: UUID!, $productIds: [UUID!]!) {\n    closetAddToCart(closetId: $closetId, productIds: $productIds) {\n      subtotalPaise\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ClosetLeave($closetId: UUID!) {\n    closetLeave(closetId: $closetId)\n  }\n"): (typeof documents)["\n  mutation ClosetLeave($closetId: UUID!) {\n    closetLeave(closetId: $closetId)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ClosetInvite($closetId: UUID!, $role: ClosetInviteRole!) {\n    closetInvite(closetId: $closetId, role: $role)\n  }\n"): (typeof documents)["\n  mutation ClosetInvite($closetId: UUID!, $role: ClosetInviteRole!) {\n    closetInvite(closetId: $closetId, role: $role)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ClosetInviteRevoke($closetId: UUID!) {\n    closetInviteRevoke(closetId: $closetId)\n  }\n"): (typeof documents)["\n  mutation ClosetInviteRevoke($closetId: UUID!) {\n    closetInviteRevoke(closetId: $closetId)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ShareConfig {\n    publicConfig {\n      webBaseUrl\n    }\n  }\n"): (typeof documents)["\n  query ShareConfig {\n    publicConfig {\n      webBaseUrl\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Closets {\n    me {\n      id\n    }\n    closets {\n      id\n      name\n      itemCount\n      members {\n        id\n        firstName\n        role\n      }\n      items {\n        id\n        images {\n          url\n          position\n        }\n      }\n    }\n  }\n"): (typeof documents)["\n  query Closets {\n    me {\n      id\n    }\n    closets {\n      id\n      name\n      itemCount\n      members {\n        id\n        firstName\n        role\n      }\n      items {\n        id\n        images {\n          url\n          position\n        }\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ClosetCreate($name: String!) {\n    closetCreate(name: $name) {\n      id\n      name\n    }\n  }\n"): (typeof documents)["\n  mutation ClosetCreate($name: String!) {\n    closetCreate(name: $name) {\n      id\n      name\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ClosetAddItem($closetIds: [UUID!]!, $productId: UUID!) {\n    closetAddItem(closetIds: $closetIds, productId: $productId) {\n      id\n      itemCount\n    }\n  }\n"): (typeof documents)["\n  mutation ClosetAddItem($closetIds: [UUID!]!, $productId: UUID!) {\n    closetAddItem(closetIds: $closetIds, productId: $productId) {\n      id\n      itemCount\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ClosetInvitePreview($token: String!) {\n    closetInvitePreview(token: $token) {\n      closetName\n      itemCount\n      previews\n      inviterFirstName\n      memberCount\n      role\n    }\n  }\n"): (typeof documents)["\n  query ClosetInvitePreview($token: String!) {\n    closetInvitePreview(token: $token) {\n      closetName\n      itemCount\n      previews\n      inviterFirstName\n      memberCount\n      role\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ClosetJoin($token: String!) {\n    closetJoin(token: $token) {\n      id\n      name\n    }\n  }\n"): (typeof documents)["\n  mutation ClosetJoin($token: String!) {\n    closetJoin(token: $token) {\n      id\n      name\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -18,6 +18,8 @@ export interface SwipeDeckProps {
   onSwipe: (action: SwipeAction) => boolean;
   /** Asked before an up-swipe flies: false keeps the card (a guest, no size, sold out). */
   canUpSwipe: (product: CardProduct, pickedVariantId: string | null) => boolean;
+  /** Asked before a down-swipe (save to a closet) flies: false keeps the card (a guest). */
+  canDownSwipe: (product: CardProduct) => boolean;
   /** The sections on the back of the top card, shown when it is flipped. */
   renderDetails: (productId: string) => ReactNode;
 }
@@ -33,7 +35,15 @@ const NEXT_CARD_SCALE = 0.96;
  * React hears of a swipe once, when the card has flown off. Only the top two cards are drawn.
  * The details button turns the top card over in place; it is not swiped while its back shows.
  */
-export function SwipeDeck({ cards, pickedSizes, onPickSize, onSwipe, canUpSwipe, renderDetails }: SwipeDeckProps) {
+export function SwipeDeck({
+  cards,
+  pickedSizes,
+  onPickSize,
+  onSwipe,
+  canUpSwipe,
+  canDownSwipe,
+  renderDetails,
+}: SwipeDeckProps) {
   const top = cards[0];
   const next = cards[1];
   return (
@@ -57,6 +67,7 @@ export function SwipeDeck({ cards, pickedSizes, onPickSize, onSwipe, canUpSwipe,
           onPickSize={(variantId) => onPickSize(top.product.id, variantId)}
           onSwipe={onSwipe}
           canUpSwipe={canUpSwipe}
+          canDownSwipe={canDownSwipe}
           details={renderDetails}
         />
       ) : null}
@@ -70,10 +81,11 @@ interface TopCardProps {
   onPickSize: (variantId: string | null) => void;
   onSwipe: (action: SwipeAction) => boolean;
   canUpSwipe: (product: CardProduct, pickedVariantId: string | null) => boolean;
+  canDownSwipe: (product: CardProduct) => boolean;
   details: (productId: string) => ReactNode;
 }
 
-function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, details }: TopCardProps) {
+function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, canDownSwipe, details }: TopCardProps) {
   const { t } = useTranslation();
   const x = useSharedValue(0);
   const y = useSharedValue(0);
@@ -96,9 +108,9 @@ function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, de
       'worklet';
       if (finished) scheduleOnRN(commit, action);
     };
-    if (action === 'CART') {
+    if (action === 'CART' || action === 'SAVE') {
       x.value = withTiming(0, { duration: FLY_OFF_MS });
-      y.value = withTiming(-FLY_OFF_DP, { duration: FLY_OFF_MS }, done);
+      y.value = withTiming(action === 'CART' ? -FLY_OFF_DP : FLY_OFF_DP, { duration: FLY_OFF_MS }, done);
       return;
     }
     x.value = withTiming((action === 'LIKE' ? 1 : -1) * FLY_OFF_DP, { duration: FLY_OFF_MS }, done);
@@ -107,6 +119,12 @@ function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, de
   /** Decided on the phone, so the card never waits for the network; the bag is asked after it left. */
   function upSwipe(): void {
     if (canUpSwipe(product, pickedVariantId)) flyOff('CART');
+    else springBack();
+  }
+
+  /** The closets are chosen after the card has left; closing unsaved brings it back. */
+  function downSwipe(): void {
+    if (canDownSwipe(product)) flyOff('SAVE');
     else springBack();
   }
 
@@ -137,6 +155,10 @@ function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, de
         scheduleOnRN(upSwipe);
         return;
       }
+      if (action === 'SAVE') {
+        scheduleOnRN(downSwipe);
+        return;
+      }
       x.value = withSpring(0);
       y.value = withSpring(0);
     },
@@ -163,6 +185,9 @@ function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, de
         return;
       case 'addToBag':
         upSwipe();
+        return;
+      case 'save':
+        downSwipe();
     }
   }
 
@@ -180,6 +205,7 @@ function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, de
                 { name: 'like', label: t('card.like') },
                 { name: 'pass', label: t('card.pass') },
                 { name: 'addToBag', label: t('card.addToBag') },
+                { name: 'save', label: t('card.save') },
               ]
         }
         onAccessibilityAction={onAccessibilityAction}

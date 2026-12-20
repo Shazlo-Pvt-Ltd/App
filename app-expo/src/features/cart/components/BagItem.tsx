@@ -18,6 +18,8 @@ export interface BagItemProps {
   onRemove: () => void;
   /** Opens the piece's own card. */
   onOpen: () => void;
+  /** Move to closet (P4b): saves the piece to a closet, then takes it out of the bag. */
+  onMove?: () => void;
 }
 
 const REMOVE_ICON_DP = 20;
@@ -28,10 +30,10 @@ const REMOVE_ICON_DP = 20;
  * out since it went into the bag is greyed and marked, with "Not included" in place of the
  * stepper.
  *
- * Left out on purpose: changing the size in the bag (decided 2026-12-16: read-only), Size guide and
- * Move to closet (their screens come later).
+ * Move to closet under the size (P4b). Left out on purpose: changing the size in the bag (decided
+ * 2026-12-16: read-only) and Size guide (its screen comes later).
  */
-export function BagItem({ line, quantity, onQuantity, onRemove, onOpen }: BagItemProps) {
+export function BagItem({ line, quantity, onQuantity, onRemove, onOpen, onMove }: BagItemProps) {
   const { t } = useTranslation();
   const { product, variant } = line;
   const photo = photoUrls(product)[0];
@@ -143,6 +145,18 @@ export function BagItem({ line, quantity, onQuantity, onRemove, onOpen }: BagIte
         ) : soldOut ? (
           <NativeText style={styles.soldOutMessage}>{t('bag.pieceSoldOut')}</NativeText>
         ) : null}
+
+        {onMove ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('bag.moveLabel', { title: product.title })}
+            onPress={onMove}
+            style={({ pressed }) => [styles.move, pressed ? styles.movePressed : null]}
+          >
+            <Ionicons name="bookmark-outline" size={15} color={colors.brand} />
+            <NativeText style={styles.moveText}>{t('bag.move')}</NativeText>
+          </Pressable>
+        ) : null}
       </View>
 
       <Pressable
@@ -214,6 +228,21 @@ const styles = StyleSheet.create({
   notIncludedText: { color: colors.soldOutText, fontFamily: fontFamily.bold, fontSize: 12 },
   size: { marginTop: 2, color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 13 },
   soldOutMessage: { marginTop: 2, color: colors.soldOutText, fontFamily: fontFamily.semibold, fontSize: 13 },
+  // Move to closet, as in the screen: a pale navy pill, 34 high, padded 0 12 0 9, 13/500.
+  move: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 34,
+    marginTop: 'auto',
+    paddingLeft: 9,
+    paddingRight: 12,
+    borderRadius: 999,
+    backgroundColor: colors.closetPill,
+  },
+  movePressed: { opacity: 0.85 },
+  moveText: { color: colors.brand, fontFamily: fontFamily.medium, fontSize: 13 },
   remove: {
     position: 'absolute',
     top: 4,

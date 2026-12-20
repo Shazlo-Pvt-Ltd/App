@@ -5,6 +5,8 @@
  * - Cursor lists merge page by page; a request without a cursor is a refresh and replaces them.
  *   `likedProducts` items have no id of their own (a like, not an entity), so its pages are
  *   de-duplicated by each like's cursor.
+ * - `ClosetMember.id` is the person's id, not the membership's, and one person has a different
+ *   role in each closet: members are kept inside their closet, never merged across closets.
  */
 import { InMemoryCache, type FieldPolicy, type Reference } from '@apollo/client';
 
@@ -38,6 +40,7 @@ export function createCache(): InMemoryCache {
   return new InMemoryCache({
     typePolicies: {
       Cart: { keyFields: [] },
+      ClosetMember: { keyFields: false },
       Query: {
         fields: {
           orders: cursorListPolicy(),

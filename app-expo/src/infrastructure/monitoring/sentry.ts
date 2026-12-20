@@ -7,7 +7,7 @@
  */
 import * as Sentry from '@sentry/react-native';
 
-import { scrub, setLogSink, type LogLevel } from './logger';
+import { scrub, scrubText, setLogSink, type LogLevel } from './logger';
 
 export interface MonitoringConfig {
   dsn: string | null;
@@ -37,7 +37,14 @@ export function scrubEvent(event: SentryEvent): SentryEvent {
 }
 
 export function scrubBreadcrumb(breadcrumb: SentryBreadcrumb): SentryBreadcrumb {
-  return breadcrumb.data ? { ...breadcrumb, data: scrub(breadcrumb.data) as SentryBreadcrumb['data'] } : breadcrumb;
+  // A navigation breadcrumb's message can hold an invite link's path: its token is blanked.
+  const message = breadcrumb.message === undefined ? undefined : scrubText(breadcrumb.message);
+  if (!breadcrumb.data && message === breadcrumb.message) return breadcrumb;
+  return {
+    ...breadcrumb,
+    ...(message !== undefined ? { message } : {}),
+    ...(breadcrumb.data ? { data: scrub(breadcrumb.data) as SentryBreadcrumb['data'] } : {}),
+  };
 }
 
 const BREADCRUMB_LEVEL: Record<LogLevel, Sentry.SeverityLevel> = {

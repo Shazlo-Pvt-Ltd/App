@@ -71,6 +71,23 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   // orderCancel moves the order to cancelled once; a resend after a lost answer is refused as
   // not_cancellable, which would mislead. Sent once; the screen reads the order again instead.
   OrderCancel: UNSAFE_MUTATION,
+  // closetCreate makes a new closet each time: a resend after a lost answer could make two.
+  ClosetCreate: UNSAFE_MUTATION,
+  // closetAddItem: adding a piece that is already in a closet is fine (shazlo/closets/services.py).
+  ClosetAddItem: SAFE_MUTATION,
+  // closetRemoveItem: removing a piece that is not there is fine (shazlo/closets/services.py).
+  ClosetRemoveItem: SAFE_MUTATION,
+  // closetAddToCart adds to the bag's quantities like cartAdd: resent only after a refusal that
+  // ran nothing.
+  ClosetAddToCart: REFUSAL_RETRY_ONLY,
+  // closetLeave: leaving a closet you are not in does nothing, so a resend is safe.
+  ClosetLeave: SAFE_MUTATION,
+  // closetInvite makes a new link each time (at most 10 live): never resent after a lost answer.
+  ClosetInvite: UNSAFE_MUTATION,
+  // closetInviteRevoke switches off the live links; doing it again changes nothing.
+  ClosetInviteRevoke: SAFE_MUTATION,
+  // closetJoin gives an existing member the closet back without using a place: safe to resend.
+  ClosetJoin: SAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */

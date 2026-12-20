@@ -16,9 +16,17 @@ const SENSITIVE_KEY =
   /^(authorization|cookie|password|secret|.*token|.*email|.*phone|(first|last|full|recipient|customer|user)?name|username|address.*|.*address|line[12]|landmark|pincode|(db|api|secret|private|encryption)key)$/i;
 const REDACTED = '[redacted]';
 const MAX_DEPTH = 4;
+/** A closet invite link's token in any text, a URL included (P4b: invite tokens are never logged). */
+const INVITE_PATH = /\/c\/[A-Za-z0-9_-]+/g;
+
+/** Text with any closet invite token blanked: "https://www.shazlo.store/c/[redacted]". */
+export function scrubText(text: string): string {
+  return text.replace(INVITE_PATH, `/c/${REDACTED}`);
+}
 
 export function scrub(value: unknown, depth = 0): unknown {
   if (depth > MAX_DEPTH) return '[truncated]';
+  if (typeof value === 'string') return scrubText(value);
   if (Array.isArray(value)) return value.map((item) => scrub(item, depth + 1));
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(

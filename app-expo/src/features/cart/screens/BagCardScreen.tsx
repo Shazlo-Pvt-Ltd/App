@@ -15,6 +15,8 @@ export interface BagCardScreenProps {
   onBack: () => void;
   /** The sections on the back of the card (the products feature's, given by the route). */
   renderDetails: (productId: string) => ReactNode;
+  /** Opens Save to closet for the line's piece (the closets feature's, given by the route). */
+  onMoveToCloset?: (line: BagLine) => Promise<{ saved: boolean }>;
 }
 
 const BACK_ICON_DP = 24;
@@ -26,10 +28,10 @@ const NOTICE_MS = 3_000;
  *
  * The line's own size is not changed here (the bag's sizes are read-only, decided 2026-12-16).
  * Picking another size offers to add it as a line of its own, for two sizes of one piece (decided
- * 2026-12-17; not in the design). Left out on purpose: Move to closet (closets come in P4b), Share
- * and Size guide (as on Discover), the rating line.
+ * 2026-12-17; not in the design). Move to closet (P4b) saves it to a closet, then takes it out of
+ * the bag. Left out on purpose: Share and Size guide (as on Discover), the rating line.
  */
-export function BagCardScreen({ lineId, onBack, renderDetails }: BagCardScreenProps) {
+export function BagCardScreen({ lineId, onBack, renderDetails, onMoveToCloset }: BagCardScreenProps) {
   const { t } = useTranslation();
   const { state: bag } = useBag();
   /** The line being removed from this card: it stays on screen until the screen goes back. */
@@ -54,6 +56,7 @@ export function BagCardScreen({ lineId, onBack, renderDetails }: BagCardScreenPr
         onRemoved={onBack}
         onStayed={() => setLeaving(null)}
         renderDetails={renderDetails}
+        onMoveToCloset={onMoveToCloset}
       />
     );
   }
@@ -85,6 +88,7 @@ function LineCard({
   onRemoved,
   onStayed,
   renderDetails,
+  onMoveToCloset,
 }: {
   line: BagLine;
   /** The sizes the bag holds now, of any piece: one of them is not added again from here. */
@@ -95,6 +99,7 @@ function LineCard({
   /** Core refused: the line is still in the bag. */
   onStayed: () => void;
   renderDetails: (productId: string) => ReactNode;
+  onMoveToCloset?: (line: BagLine) => Promise<{ saved: boolean }>;
 }) {
   const { t } = useTranslation();
   const card = useBagCard(line.product.id);
@@ -161,6 +166,19 @@ function LineCard({
         )}
       </View>
       <View style={styles.actions}>
+        {onMoveToCloset ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('bagCard.move')}
+            disabled={removing || adding}
+            // Saved to a closet first; only then out of the bag, as Remove does.
+            onPress={() => void onMoveToCloset(line).then((result) => result.saved && onRemove())}
+            style={({ pressed }) => [styles.remove, styles.moveButton, pressed ? styles.pressed : null]}
+          >
+            <Ionicons name="bookmark-outline" size={18} color={colors.textPrimary} />
+            <NativeText style={styles.removeText}>{t('bagCard.move')}</NativeText>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('bagCard.remove')}
@@ -286,6 +304,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pressed: { opacity: 0.85 },
+  moveButton: { flexDirection: 'row', gap: 8 },
   removeText: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 15 },
   // Not in the design: the primary button of the card screens (navy, 48 high, 14 corners).
   add: {

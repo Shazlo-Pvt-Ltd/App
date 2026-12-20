@@ -54,10 +54,11 @@ const card = (value: object | null): MockedResponse => ({
 
 const onBack = jest.fn();
 const renderDetails = jest.fn((id: string) => <Text>Sections of {id}</Text>);
+const onMoveToCloset = jest.fn(async () => ({ saved: true }));
 const open = (mocks: MockedResponse[], lineId = 'l1') =>
   render(
     <MockedProvider mocks={mocks} cache={createCache()}>
-      <BagCardScreen lineId={lineId} onBack={onBack} renderDetails={renderDetails} />
+      <BagCardScreen lineId={lineId} onBack={onBack} renderDetails={renderDetails} onMoveToCloset={onMoveToCloset} />
     </MockedProvider>,
   );
 
@@ -163,6 +164,33 @@ describe("a bag piece's own card", () => {
     // The card stays until the screen goes back: no "no longer in your bag" in between.
     expect(screen.getByText('Grey Muse Casual Shirt')).toBeTruthy();
     expect(screen.queryByText('This piece is no longer in your bag.')).toBeNull();
+  });
+
+  it('moves the piece to a closet: saved first, then out of the bag (P4b)', async () => {
+    await open([
+      bag([line]),
+      card({}),
+      { request: { query: CART_REMOVE, variables: { lineId: 'l1' } }, result: { data: { cartRemove: cart([]) } } },
+    ]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Move to closet' }));
+    expect(onMoveToCloset).toHaveBeenCalledWith(expect.objectContaining({ id: 'l1' }));
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the piece in the bag when it was not saved to a closet', async () => {
+    onMoveToCloset.mockResolvedValueOnce({ saved: false });
+    // Core would remove it if asked: the piece stays only because it is not asked.
+    await open([
+      bag([line]),
+      card({}),
+      { request: { query: CART_REMOVE, variables: { lineId: 'l1' } }, result: { data: { cartRemove: cart([]) } } },
+    ]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Move to closet' }));
+    await waitFor(() => expect(onMoveToCloset).toHaveBeenCalled());
+    // Long enough for a removal, had one been asked, to come back.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onBack).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
   });
 
   it('stays and says why when Core refuses the removal', async () => {
