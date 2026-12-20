@@ -280,6 +280,8 @@ type Mutation {
   closetInviteRevoke(closetId: UUID!): Boolean!
   closetJoin(token: String!): Closet!
   closetLeave(closetId: UUID!): Boolean!
+  closetRename(closetId: UUID!, name: String!): Closet!
+  closetDelete(closetId: UUID!): Boolean!
   cartAdd(variantId: UUID!, quantity: Int!): Cart!
   cartSetQuantity(lineId: UUID!, quantity: Int!): Cart!
   cartRemove(lineId: UUID!): Cart!
