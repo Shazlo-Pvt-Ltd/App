@@ -1,14 +1,26 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, View } from 'react-native';
+import { Pressable, ScrollView, Text as NativeText, View } from 'react-native';
 
 import type { AppError } from '../../../infrastructure/graphql/errors';
 import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
-import { Button, colors, fontFamily, photoUrls, priceLine, Text, type CardProduct } from '../../../ui';
+import {
+  AvatarStack,
+  BottomSheet,
+  Button,
+  Divider,
+  fontFamily,
+  Icon,
+  makeStyles,
+  photoUrls,
+  priceLine,
+  radii,
+  Text,
+  type CardProduct,
+} from '../../../ui';
 import { useClosetAddItem, useClosets, type ClosetSummary } from '../api/closets';
-import { coverPhotos, initial, isShared } from '../domain/closetCard';
+import { coverPhotos, isShared } from '../domain/closetCard';
 import { canEdit, myRole } from '../domain/closetDetail';
 import { NewClosetSheet } from './NewClosetSheet';
 
@@ -26,21 +38,25 @@ const NOT_SAVED: SaveResult = { saved: false, count: 0, name: null, message: nul
 export interface SaveToClosetSheetProps {
   /** The piece to save; null hides the sheet. */
   product: CardProduct | null;
-  /** Closed: saved, or not (closed, or the back button). */
+  /** Closed: saved, or not (closed, the scrim, or the back button). */
   onDone: (result: SaveResult) => void;
 }
 
-const CLOSE_DP = 22;
-const TICK_DP = 16;
-const AVATARS_SHOWN = 3;
+const CLOSE_DP = 24;
+/** The 40 close box keeps the 48 touch target. */
+const CLOSE_SLOP = { top: 4, right: 4, bottom: 4, left: 4 };
+const LOCK_DP = 14;
+const TICK_DP = 15;
+const PLUS_DP = 22;
 
 /**
- * Save to closet (design screen "SaveToCloset"): the piece with its price, the person's closets to
- * tick (those they can add to; ones already holding it show as saved), New closet, and Save to N
- * closets. Used for the down-swipe on Discover, Add to closet on Liked and Move to closet in the bag.
+ * Save to closet (S-17): the piece with its price, the person's closets to tick (those they can add
+ * to; ones already holding it show ticked and fixed), New closet, and Save to N closets. Used for the
+ * down-swipe on Discover, Add to closet on Liked and Move to closet in the bag.
  */
 export function SaveToClosetSheet({ product, onDone }: SaveToClosetSheetProps) {
   const { t } = useTranslation();
+  const styles = useStyles();
   const { state, refresh } = useClosets();
   const addItem = useClosetAddItem();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -48,6 +64,7 @@ export function SaveToClosetSheet({ product, onDone }: SaveToClosetSheetProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  // Closets the person only views are left out: they cannot add to them.
   const closets =
     state.kind === 'ready' ? state.closets.filter((closet) => canEdit(myRole(closet.members, state.meId))) : [];
   const holds = (closet: ClosetSummary) => (product ? closet.items.some((item) => item.id === product.id) : false);
@@ -99,157 +116,107 @@ export function SaveToClosetSheet({ product, onDone }: SaveToClosetSheetProps) {
     }
   }
 
-  const price = product ? priceLine(product, null) : null;
+  // The design shows the title and the price only: no MRP or % off here.
+  const price = product ? formatPaise(priceLine(product, null).pricePaise) : null;
   const photo = product ? photoUrls(product)[0] : undefined;
 
   return (
-    <Modal
+    <BottomSheet
       visible={product !== null}
-      transparent
-      animationType="slide"
-      onRequestClose={() => {
-        if (!busy) finish(NOT_SAVED);
-      }}
-      statusBarTranslucent
+      onClose={() => finish(NOT_SAVED)}
+      dismissable={!busy}
+      accessibilityLabel={t('saveToCloset.title')}
+      testID="save-to-closet-sheet"
     >
-      <View style={styles.root}>
-        <Pressable
-          style={styles.scrim}
-          onPress={() => {
-            if (!busy) finish(NOT_SAVED);
-          }}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-        <View style={styles.sheet} accessibilityViewIsModal>
-          <View style={styles.grabber} />
-          <View style={styles.head}>
-            {photo ? (
-              <Image source={{ uri: photo }} contentFit="cover" style={styles.thumb} />
-            ) : (
-              <View style={styles.thumb} />
-            )}
-            <View style={styles.headText}>
-              <NativeText style={styles.title} accessibilityRole="header">
-                {t('saveToCloset.title')}
-              </NativeText>
-              {product && price ? (
-                <NativeText style={styles.priceLine} numberOfLines={1}>
-                  {product.title} · {formatPaise(price.pricePaise)}
-                  {price.mrpPaise ? (
-                    <>
-                      {' '}
-                      <NativeText style={styles.mrp}>{formatPaise(price.mrpPaise)}</NativeText>{' '}
-                      <NativeText style={styles.off}>
-                        {t('card.percentOff', { percent: price.discountPercent })}
-                      </NativeText>
-                    </>
-                  ) : null}
-                </NativeText>
-              ) : null}
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('saveToCloset.close')}
-              disabled={busy}
-              onPress={() => finish(NOT_SAVED)}
-              style={styles.close}
-            >
-              <Ionicons name="close" size={CLOSE_DP} color={colors.textPrimary} />
-            </Pressable>
-          </View>
-
-          {state.kind === 'failed' ? (
-            <View style={styles.inline}>
-              <Text variant="body" color="textSecondary">
-                {t('saveToCloset.loadFailed')}
-              </Text>
-              <Button label={t('saveToCloset.tryAgain')} variant="secondary" onPress={state.retry} />
-            </View>
+      <View style={styles.content}>
+        <View style={styles.head}>
+          {photo ? (
+            <Image source={{ uri: photo }} contentFit="cover" style={styles.thumb} />
           ) : (
-            <ScrollView style={styles.list}>
-              {state.kind === 'ready' && closets.length === 0 ? (
-                <Text variant="body" color="textSecondary" style={styles.none}>
-                  {t('saveToCloset.none')}
-                </Text>
-              ) : null}
-              {closets.map((closet) => {
-                const already = holds(closet);
-                const on = already || chosen.has(closet.id);
-                return (
-                  <Pressable
-                    key={closet.id}
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={
-                      already
-                        ? `${closet.name}. ${t('saveToCloset.already')}`
-                        : t('saveToCloset.choose', { name: closet.name })
-                    }
-                    accessibilityState={{ checked: on, disabled: already || busy }}
-                    disabled={already || busy}
-                    onPress={() => toggle(closet.id)}
-                    style={styles.row}
-                  >
-                    <Cover closet={closet} />
-                    <View style={styles.rowText}>
-                      <NativeText style={styles.name} numberOfLines={1}>
-                        {closet.name}
-                      </NativeText>
-                      <View style={styles.meta}>
-                        {isShared(closet.members) ? (
-                          <View style={styles.avatars}>
-                            {closet.members.slice(0, AVATARS_SHOWN).map((member, index) => (
-                              <View
-                                key={member.id}
-                                style={[styles.avatar, index === 0 ? styles.avatarFirst : styles.avatarOverlap]}
-                              >
-                                <NativeText style={styles.avatarText}>{initial(member.firstName)}</NativeText>
-                              </View>
-                            ))}
-                          </View>
-                        ) : (
-                          <Ionicons name="lock-closed-outline" size={13} color={colors.textTertiary} />
-                        )}
-                        <NativeText style={styles.metaText}>
-                          {already ? t('saveToCloset.already') : t('saveToCloset.items', { count: closet.itemCount })}
-                        </NativeText>
-                      </View>
-                    </View>
-                    <View style={[styles.box, on ? styles.boxOn : null, already ? styles.boxAlready : null]}>
-                      {on ? <Ionicons name="checkmark" size={TICK_DP} color={colors.textOnBrand} /> : null}
-                    </View>
-                  </Pressable>
-                );
-              })}
-              {state.kind === 'ready' ? (
+            <View style={styles.thumb} />
+          )}
+          <View style={styles.headText}>
+            <Text variant="heading" accessibilityRole="header">
+              {t('saveToCloset.title')}
+            </Text>
+            {product && price ? (
+              <Text variant="bodySmall" color="textSecondary" numberOfLines={1} style={styles.piece}>
+                {t('saveToCloset.piece', { title: product.title, price })}
+              </Text>
+            ) : null}
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('saveToCloset.close')}
+            disabled={busy}
+            onPress={() => finish(NOT_SAVED)}
+            hitSlop={CLOSE_SLOP}
+            style={styles.close}
+          >
+            <Icon name="x" size={CLOSE_DP} color="textPrimary" />
+          </Pressable>
+        </View>
+
+        {state.kind === 'failed' ? (
+          <View style={styles.inline}>
+            <Text variant="body" color="textSecondary">
+              {t('saveToCloset.loadFailed')}
+            </Text>
+            <Button label={t('saveToCloset.tryAgain')} variant="secondary" onPress={state.retry} />
+          </View>
+        ) : (
+          <ScrollView style={styles.list}>
+            {state.kind === 'ready' && closets.length === 0 ? (
+              <Text variant="body" color="textSecondary" style={styles.none}>
+                {t('saveToCloset.none')}
+              </Text>
+            ) : null}
+            {closets.map((closet, index) => {
+              const already = holds(closet);
+              return (
+                <ClosetRow
+                  key={closet.id}
+                  closet={closet}
+                  first={index === 0}
+                  already={already}
+                  on={already || chosen.has(closet.id)}
+                  disabled={already || busy}
+                  onPress={() => toggle(closet.id)}
+                />
+              );
+            })}
+            {state.kind === 'ready' ? (
+              <>
+                <Divider style={styles.divider} />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('saveToCloset.new')}
                   disabled={busy}
                   onPress={() => setCreating(true)}
-                  style={[styles.row, styles.newRow]}
+                  style={styles.newRow}
                 >
                   <View style={styles.newTile}>
-                    <Ionicons name="add" size={22} color={colors.textPrimary} />
+                    <Icon name="plus" size={PLUS_DP} color="textPrimary" />
                   </View>
-                  <NativeText style={styles.name}>{t('saveToCloset.new')}</NativeText>
+                  <NativeText style={styles.newLabel}>{t('saveToCloset.new')}</NativeText>
                 </Pressable>
-              ) : null}
-            </ScrollView>
-          )}
+              </>
+            ) : null}
+          </ScrollView>
+        )}
 
-          {message ? (
-            <Text variant="caption" color="danger" accessibilityRole="alert">
-              {message}
-            </Text>
-          ) : null}
-          <Button
-            label={t('saveToCloset.save', { count: chosen.size })}
-            busy={busy}
-            disabled={busy || chosen.size === 0}
-            onPress={() => void save()}
-          />
-        </View>
+        {message ? (
+          <Text variant="caption" color="danger" accessibilityRole="alert" style={styles.message}>
+            {message}
+          </Text>
+        ) : null}
+        <Button
+          label={t('saveToCloset.save', { count: chosen.size })}
+          busy={busy}
+          disabled={busy || chosen.size === 0}
+          onPress={() => void save()}
+          style={styles.save}
+        />
       </View>
       <NewClosetSheet
         visible={creating}
@@ -264,95 +231,143 @@ export function SaveToClosetSheet({ product, onDone }: SaveToClosetSheetProps) {
         // Every closet in My Closets, those only viewed too: a new one may not repeat their names.
         takenNames={state.kind === 'ready' ? state.closets.map((closet) => closet.name) : []}
       />
-    </Modal>
+    </BottomSheet>
   );
 }
 
-function Cover({ closet }: { closet: ClosetSummary }) {
+interface ClosetRowProps {
+  closet: ClosetSummary;
+  first: boolean;
+  /** Already holds the piece: ticked, and cannot be unticked. */
+  already: boolean;
+  on: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}
+
+/** One closet to tick: its mosaic, name, who is in it or a lock, and the checkbox. */
+function ClosetRow({ closet, first, already, on, disabled, onPress }: ClosetRowProps) {
+  const { t } = useTranslation();
+  const styles = useStyles();
+  const shared = isShared(closet.members);
   return (
-    <View style={styles.cover}>
-      {coverPhotos(closet.items).map((url, index) =>
-        url ? (
-          <Image key={index} source={{ uri: url }} contentFit="cover" style={styles.tile} />
-        ) : (
-          <View key={index} style={[styles.tile, styles.blank]} />
-        ),
-      )}
-    </View>
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={
+        already ? `${closet.name}. ${t('saveToCloset.already')}` : t('saveToCloset.choose', { name: closet.name })
+      }
+      accessibilityState={{ checked: on, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.row, first ? null : styles.rowAfter]}
+    >
+      <View style={styles.mosaic} testID={`save-to-closet-mosaic-${closet.id}`}>
+        {coverPhotos(closet.items).map((url, index) =>
+          url ? (
+            <Image key={index} source={{ uri: url }} contentFit="cover" style={styles.mosaicTile} />
+          ) : (
+            <View key={index} style={[styles.mosaicTile, styles.blank]} />
+          ),
+        )}
+      </View>
+      <View style={styles.rowText}>
+        <NativeText style={styles.name} numberOfLines={1}>
+          {closet.name}
+        </NativeText>
+        <View style={styles.meta}>
+          {shared ? (
+            <AvatarStack
+              names={closet.members.map((member) => member.firstName)}
+              size={18}
+              step={13}
+              ringColor="card"
+              max={3}
+            />
+          ) : (
+            <Icon name="lock" size={LOCK_DP} color="textTertiary" />
+          )}
+          <Text
+            variant="bodySmall"
+            color="textTertiary"
+            numberOfLines={1}
+            style={[styles.metaText, shared ? styles.metaAfterAvatars : styles.metaAfterLock]}
+          >
+            {already ? t('saveToCloset.already') : t('saveToCloset.items', { count: closet.itemCount })}
+          </Text>
+        </View>
+      </View>
+      <View
+        style={[styles.box, on ? styles.boxOn : null, already ? styles.boxAlready : null]}
+        testID={`save-to-closet-box-${closet.id}`}
+      >
+        {on ? <Icon name="check" size={TICK_DP} color="textOnBrand" /> : null}
+      </View>
+    </Pressable>
   );
 }
 
-// As in the screen: the sheet with 20 top corners and a grabber; the piece's thumbnail 44 by 58
-// with 12 corners, the title 19/600, the price line 13; rows 60 high with a 48 cover of four
-// tiles (8 corners), the name 15/600, the meta 13 with 20 avatars or a lock, and a 22 checkbox;
-// New closet a dashed 48 tile over a 1dp line; Save a 52 navy button.
-const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(17, 17, 17, 0.5)' },
-  sheet: {
-    maxHeight: '88%',
-    backgroundColor: colors.background,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingTop: 8,
-    paddingHorizontal: 16,
-    paddingBottom: 24,
-    gap: 12,
-  },
-  grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 999, backgroundColor: colors.sheetHandle },
+// As in S-17, under the shared sheet's grabber: the head 11 below it, a 44 by 58 photo with 6
+// corners, 12 to the title 19/600 and, 3 below, the title and price 14/400 on one line; the close
+// box 40 at the right inset with a 24 cross. The rows start 24 below the photo, 52 high and 9 apart:
+// a 44 mosaic with 6 corners (four 21 photos 2 apart), 16 to the name 16/600, the meta 3 below it,
+// and a 22 checkbox. The divider 11 below the last row, New closet 7 below it (a dashed 48 tile, 15
+// to its 16/500 label), and Save 54 high 16 below, 24 from the bottom.
+const useStyles = makeStyles((c) => ({
+  content: { flexShrink: 1, paddingTop: 11, paddingHorizontal: 16, paddingBottom: 24 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  thumb: { width: 44, height: 58, borderRadius: 12, backgroundColor: colors.surface },
-  headText: { flex: 1, gap: 2 },
-  title: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 19 },
-  priceLine: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 13 },
-  mrp: { color: colors.placeholder, textDecorationLine: 'line-through' },
-  off: { color: colors.discountText, fontFamily: fontFamily.bold },
-  close: { width: 40, height: 40, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
-  list: { flexGrow: 0 },
+  thumb: { width: 44, height: 58, borderRadius: 6, backgroundColor: c.surface },
+  headText: { flex: 1, minWidth: 0, alignSelf: 'flex-start', paddingTop: 10 },
+  piece: { marginTop: 3, lineHeight: 17 },
+  close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  list: { flexGrow: 0, flexShrink: 1, marginTop: 24 },
   none: { paddingVertical: 8 },
-  inline: { gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 6 },
-  rowText: { flex: 1, minWidth: 0, gap: 2 },
-  cover: { width: 48, height: 48, flexDirection: 'row', flexWrap: 'wrap', gap: 3, borderRadius: 8, overflow: 'hidden' },
-  tile: { width: 22.5, height: 22.5 },
-  blank: { backgroundColor: colors.surface },
-  name: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 15 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  avatars: { flexDirection: 'row' },
-  avatar: {
-    width: 20,
-    height: 20,
-    borderRadius: 999,
-    borderWidth: 2,
-    borderColor: colors.background,
-    backgroundColor: colors.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
+  inline: { gap: 8, marginTop: 24 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 52 },
+  rowAfter: { marginTop: 9 },
+  mosaic: {
+    width: 44,
+    height: 44,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 2,
+    borderRadius: 6,
+    overflow: 'hidden',
+    // The gaps between the photos: white in light, #0E0B09 in dark (sheets.md S-17 correction).
+    backgroundColor: c.background,
   },
-  avatarFirst: { backgroundColor: colors.brandDeep },
-  avatarOverlap: { marginLeft: -5 },
-  avatarText: { color: colors.textOnBrand, fontFamily: fontFamily.semibold, fontSize: 9 },
-  metaText: { color: colors.textTertiary, fontFamily: fontFamily.regular, fontSize: 13 },
+  mosaicTile: { width: 21, height: 21 },
+  blank: { backgroundColor: c.surface },
+  rowText: { flex: 1, minWidth: 0 },
+  name: { color: c.textPrimary, fontFamily: fontFamily.semibold, fontSize: 16, lineHeight: 20 },
+  meta: { flexDirection: 'row', alignItems: 'center', marginTop: 3 },
+  metaText: { flexShrink: 1, lineHeight: 17 },
+  metaAfterAvatars: { marginLeft: 7 },
+  metaAfterLock: { marginLeft: 6 },
   box: {
     width: 22,
     height: 22,
-    borderRadius: 4,
+    borderRadius: radii.sm,
     borderWidth: 1.5,
-    borderColor: colors.borderControl,
+    borderColor: c.borderControl,
+    backgroundColor: c.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  boxOn: { borderColor: colors.brand, backgroundColor: colors.brand },
+  boxOn: { borderColor: c.brand, backgroundColor: c.brand },
   boxAlready: { opacity: 0.45 },
-  newRow: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 6 },
+  divider: { marginTop: 11 },
+  newRow: { flexDirection: 'row', alignItems: 'center', gap: 15, minHeight: 48, marginTop: 7 },
   newTile: {
     width: 48,
     height: 48,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: radii.size,
+    borderWidth: 1.2,
     borderStyle: 'dashed',
-    borderColor: colors.borderControl,
+    borderColor: c.borderControl,
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+  newLabel: { color: c.textPrimary, fontFamily: fontFamily.medium, fontSize: 16, lineHeight: 20 },
+  message: { marginTop: 12 },
+  save: { marginTop: 16 },
+}));

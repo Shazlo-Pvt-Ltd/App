@@ -38,16 +38,18 @@ Principles:
 
 | In the MVP | Notes |
 | --- | --- |
-| Authentication | Guest start (anonymous), email sign-up and sign-in with verification, Google sign-in, sign-out, **account deletion** (Google Play requires in-app deletion for apps that create accounts), one-time legacy cleanup and notice |
-| Product feed | Swipe deck on `feed`; no filters in the MVP |
+| Authentication | Guest start (anonymous), email sign-up and sign-in with verification, Google sign-in, sign-out, **account deletion** (Google Play requires in-app deletion for apps that create accounts), one-time legacy cleanup and notice. (Amended 2026-12-21, redesign Phase B: deletion is built, as the S-43 dialog from Profile; see section 9) |
+| Product feed | Swipe deck on `feed`, with Filters (S-16): collection, price, category, fabric, colour and brand; no size until Core has one (core-asks P2 #8). (Amended 2026-12-21, redesign Phase B: the filters row under the Discover header opens Filters at a section; the collection, WOMEN, MEN or All, is one per person, shared by Discover, Stores and every store deck, and remembered on the device. The Mystery coins pill opens a static sheet, behind the `mysteryCoins` flag, until Core has a coin balance. Amended 2026-12-22, the user's pick from the options book, A-SW-12 · 3: Filters is a tall sheet over the deck with a rail of filter types (Show, Price, Shops, Category, Colour, Fabric), each but Show with a count of picks, and the chosen type on the right; Shops has its own search and a Big labels group. By the user's request only the deck's top bar chooses the collection, WOMEN or MEN; the sheet has no gender control, and All is no longer offered. On MEN the deck's background turns slate blue, as the legacy deck did; WOMEN and All keep the lilac. The button reads "Show results" until Core can count matches (core-asks #17). On the card, dragging dims the photo and shows LIKE, PASS or CLOSET, and a pinch zooms the photo, as the legacy app did) |
+| Stores | (Added 2026-12-21, redesign Phase B.) The Stores tab lists Core's `stores(gender, search)` for the shared collection, with a search of up to 80 characters. A store opens its own deck (S-39) inside the tabs: the same deck and filters for one store (`vendorId` or `brand`), without Brand, headed by the store's name, with the Discover tile shown as the tab in use. WOMEN or MEN goes back to Discover, Android's Back to Stores |
 | Swipe actions | Right = LIKE, left = DISLIKE, up = add to cart (customers; guests see the join sheet), down = save to a closet (customers; guests see the join sheet). (Amended 2026-12-16: down was disabled while closets were deferred; it comes with closets in P4b) |
 | Liked products | Liked tab (needs B2) |
-| Product details | Images, variants (size), price, returnable flag, add to cart, link-out for non-buyable items. (Amended 2026-12-13: on Discover the details are the back of the card, turned over in place as in the design screen "Product": description, material, returns. The design's Reviews wait for Core to have reviews) |
-| Cart | View, change quantity, remove |
+| Product details | Images, variants (size), price, returnable flag, add to cart, link-out for non-buyable items. (Amended 2026-12-13: on Discover the details are the back of the card, turned over in place as in the design screen "Product": description, material, returns. Amended 2026-12-21: then Reviews, which come from Core's `productReviews`: each reviewer's first name, a line of their review, and the customer photos, which open bigger. The size a reviewer bought waits for Core to have it) |
+| Cart | View, change quantity, remove. (Amended 2026-12-21, redesign: one piece per size, with size chips on each line and no quantity stepper; a size already in the bag says so. Until Core has `cartSetVariant`, a size change is a remove then an add, and if both the add and the put-back fail the bag says the piece left it. A line Core still holds with a quantity above 1 shows "Qty N") |
 | Addresses | Add, edit, delete, default, pincode serviceability (needed for checkout) |
 | Checkout | COD and UPI on delivery, through B21's two-step attempt |
-| Orders | Order history (paged), order detail with status history, cancel while PLACED or CONFIRMED (Core supports it; avoids support calls for COD) |
-| Closets | (Added 2026-12-16, by decision: closets are important to the product.) Your closets: create, save pieces (the down-swipe, Move to closet from the bag, Add to closet from Liked), remove, add a closet's pieces to the bag. Shared closets: invite by an https link that opens the app (App Links), join, leave, see who added what. Core supports all of it (B29, B30) |
+| Orders | Order history (paged), order detail with status history, cancel while PLACED or CONFIRMED (Core supports it; avoids support calls for COD). (Amended 2026-12-21, redesign Phase B: returns. A DELIVERED order offers Return items (S-37): pick pieces and one of four reasons, sent with `returnRequest`, never resent. Until Core has per-piece `returnable` and `returnableUntil` (core-asks P1 #3), every piece is listed and Core's own refusals show per piece) |
+| Closets | (Added 2026-12-16, by decision: closets are important to the product.) Your closets: create, save pieces (the down-swipe, Move to closet from the bag, Add to closet from Liked), remove, add a closet's pieces to the bag. Shared closets: invite by an https link that opens the app (App Links), join, leave, see who added what. Core supports all of it (B29, B30). (Amended 2026-12-21, redesign Phase B: a closet's More options is a sheet with Rename (owner and editors) and Delete (owner only), through Core's `closetRename` and `closetDelete`) |
+| Feedback | (Added 2026-12-21, redesign Phase B.) Give your feedback (S-41), from Profile: a star rating, an optional topic and a message, sent through the phone's mail app to the support address until Core has `feedbackSubmit` (core-asks P1 #5) |
 
 | Deferred (post-MVP) | Why |
 | --- | --- |
@@ -55,8 +57,7 @@ Principles:
 | iOS | Separate initiative (Apple account, APNs) |
 | Push notifications | Needs B6 and a real FCM project; order status is visible in the app |
 | Deep links, product sharing | Non-essential. (Amended 2026-12-16: App Links for closet invites are in the MVP, with closets; they need the website's `assetlinks.json` before release.) (Amended 2026-12-17: product sharing is in the MVP, built in P3: the card's Share button and share sheet send Core's `shareUrl`, `www.shazlo.store/p/<name>--<id>`. Until P4b's App Links also cover `/p/`, the link opens the website, which must show the product there before release) (Amended 2026-12-17, P4b: the app's App Links cover `/c/` and `/p/` on `www.shazlo.store`; a `/p/<name>--<id>` link opens the product on the Liked card's layout, headed "Product", as the canvas has no page for a shared product. They open the app only once the website's `assetlinks.json` lists the app; until then, the website) |
-| Feed filters, discover similar, shops | Non-essential; B11/B12 not built |
-| Returns | Core supports them; post-MVP UI |
+| Discover similar | Non-essential; B12 not built. (Amended 2026-12-21: feed filters and shops are built in the redesign's Phase B, on Core's `feed` filters, `feedFilterOptions` and `stores`; see the MVP table) |
 | Rewards, profile fields, search | Not in Core; dropped from v1 |
 | Analytics beyond swipes | Decision U3 |
 
@@ -133,6 +134,7 @@ Principles:
 | Codegen | GraphQL Codegen client preset from `../shazlo-server/schema.graphql`, output committed, CI drift check; also emits the persisted-document manifest for B8 | introspection is off in production |
 | Gestures | Reanimated 4 + worklets + Gesture Handler 3 | UI-thread swipe |
 | Images | `expo-image` | caching, prefetch |
+| Theme and launch | `userInterfaceStyle: 'automatic'`; `expo-system-ui` (the root view's background follows the theme); `expo-splash-screen` (white launch screen in light, `#0E0B09` in dark, the wordmark 150 wide); `@expo-google-fonts/roboto-mono` (order numbers and the version line) embedded by the `expo-font` plugin. (Added 2026-12-22, redesign Phase C) | dark mode follows the phone, with a Light / Dark / System choice in Profile |
 | Observability | `@sentry/react-native` | crashes, request-id breadcrumbs |
 | i18n | i18next + expo-localization, English first | Hindi/Gujarati later |
 | Tooling | ESLint (boundaries), Prettier, Jest + RNTL + MSW, Maestro, GitHub Actions | |
@@ -163,6 +165,7 @@ Rules, enforced by ESLint boundaries (CI fails on a violation):
 5. **`infrastructure`** modules may import each other and `lib`, never higher layers. Anything they must call back into (`ensureSession`, `onSignedOut`) is injected by `application/bootstrap.ts`.
 6. **`ui` and `lib`** import nothing app-specific.
 7. **`features/*/domain/`** imports no React, React Native or I/O.
+8. **Colours** (added 2026-12-22, redesign Phase C): only `src/ui/tokens` and `src/ui/theme` read the static palettes (`lightColors`, `darkColors`, `palettes`, `lightWashes`, `darkWashes`, `washPalettes`). Every component reads the active ones through `useColors()`, `makeStyles()` or `useWashes()` from `ui`, so it follows the Light / Dark / System choice. ESLint's `no-restricted-imports` enforces it (`STATIC_PALETTES` in `eslint.config.js`); tests may import the palettes to pin values. No raw hex or rgba outside `src/ui/tokens`.
 
 **Simplified application layer (revision 3.3).** Only what is genuinely cross-feature or lifecycle-wide:
 
@@ -191,24 +194,31 @@ app-expo/
 ├─ app.config.ts  eas.json  codegen.ts  tsconfig.json  eslint.config.js  jest.config.ts  .nvmrc  README.md
 ├─ docs/  adr/0001..0006  error-codes.md
 ├─ .maestro/  flows/  scripts/
-├─ assets/  fonts/  images/
+├─ assets/  fonts/  images/  design/ (incl. tab-discover-dark.png and tab-discover-active-dark.png, the dark Discover tiles; added 2026-12-22)
 └─ src/
    ├─ app/                       routes only
    │  ├─ _layout.tsx  +native-intent.tsx (reserved for post-MVP links)
-   │  ├─ (onboarding)/  (auth)/  (tabs)/{index (deck), liked, cart, profile}
-   │  ├─ product/[id].tsx  liked/[id].tsx  checkout/{address,review,result}.tsx  orders/{index,[id]}.tsx  addresses/  settings/
+   │  ├─ (onboarding)/  (auth)/  (tabs)/{index (deck), closets, stores, liked, cart, profile, store (a store's deck, hidden tab)}
+   │  ├─ product/[id].tsx  liked/[id].tsx  checkout/{address,review,result}.tsx  orders/{index,[id],[id]/return}.tsx  addresses/  settings/delete-account.tsx
+   │  ├─ filters.tsx  feedback.tsx  closets/  c/[token].tsx  p/[slug].tsx
    ├─ application/               bootstrap.ts lifecycle.ts legacyCleanup.ts use-cases/{recordSwipe,completeCheckout,upgradeGuestAccount}.ts
-   ├─ session/                   domain/session.ts (pure state machine) SessionProvider.tsx useSession.ts
+   │                             ThemedNavigation.tsx (navigation theme, status bar, root background) tabBar.tsx (themed tab bar, Discover tile per scheme)
+   ├─ session/                   domain/session.ts (pure state machine) SessionProvider.tsx useSession.ts api/accountDelete.ts deleteAccountFailure.ts
    ├─ features/                  each: index.ts, screens/, components/, hooks/, api/ (documents), domain/ (pure), __tests__/
-   │  ├─ account/                sign-in/up, verify email, profile, delete
+   │  ├─ account/                sign-in/up, verify email, profile, delete (screens/DeleteAccountScreen.tsx, the S-43 dialog), screens/FeedbackScreen.tsx + domain/feedback.ts (S-41)
    │  ├─ feed/                   deck/ (Deck, Card, gestures worklets) swipe-events/ (domain/queue.ts, repository.ts, flusher.ts) domain/{classifySwipe,slateFilter}.ts
-   │  ├─ products/  liked/  cart/  addresses/  checkout/  orders/
+   │  │                          domain/{filters,filterForm}.ts hooks/useFeedFilters.ts (the shared collection and filters) api/filterOptions.ts screens/FiltersScreen.tsx (S-16) components/{FilterBar,FilterRail,ShopList,FilterChips,PriceFilter,MysteryCoinsSheet,SwipeFeedback}.tsx
+   │  ├─ stores/                 api/stores.ts domain/storeLine.ts components/StoreCardRow.tsx screens/StoresScreen.tsx (S-38)
+   │  ├─ closets/                api/closetManage.ts components/{ClosetOptionsSheet,RenameClosetSheet}.tsx (Rename and Delete)
+   │  ├─ orders/                 api/returnRequest.ts domain/returns.ts screens/ReturnItemsScreen.tsx (S-37)
+   │  ├─ products/  liked/  cart/  addresses/  checkout/
    ├─ infrastructure/
    │  ├─ graphql/                client.ts cache.ts snapshot.ts operationPolicies.ts errors.ts links/{requestId,authRecovery,retry,errorsAsFailures,headers}.ts gql/ (generated)
    │  ├─ firebase/               app.ts auth.ts appCheck.ts google.ts
    │  ├─ storage/                userDb.ts (expo-sqlite per identity, migrations, key, canary) prefs.ts (MMKV)
    │  └─ monitoring/             sentry.ts logger.ts
    ├─ ui/                        tokens/ primitives/ patterns/ (incl. the product card front, back and display rules, shared by Discover, Liked and the bag; amended 2026-12-14)
+   │                             theme/ (AppThemeProvider, useColors, useWashes, useScheme, useAppearance, makeStyles; tokens/ holds lightColors and darkColors; amended 2026-12-22)
    ├─ lib/                       env money uuid time backoff i18n/
    └─ test/                      msw handlers (incl. B3 and B21 simulators), factories, renderWithProviders
 ```
@@ -232,7 +242,7 @@ Clean-code rules:
 | Store | Technology | Scope | Encryption | Contents |
 | --- | --- | --- | --- | --- |
 | Per-user database | `expo-sqlite`, file `user-<sha256(uid)>.db` in the app's private storage | one identity | **SQLCipher, required for the snapshot** (see the tiers below) | see the classification table |
-| Preferences | MMKV, instance `prefs` | device | none | onboarding done, legacy-cleanup done, current uid hash, UI preferences. **No personal data** (CI test: an allow-list of prefs keys) |
+| Preferences | MMKV, instance `prefs` | device | none | onboarding done, legacy-cleanup done, current uid hash, the last Discover collection (tagged with a short uid hash; it can follow the gender the person gave, so it is removed whenever they leave: sign-out, revoked, deleted), UI preferences. **No personal data** beyond that collection (CI test: an allow-list of prefs keys). (Amended 2026-12-22, redesign Phase C: `appearance.colorScheme`, the Light / Dark / System choice, is a device setting, not personal data, and is kept across sign-out and deletion) |
 | Credentials | RN Firebase native store | device | managed by Firebase | Firebase session; the app stores no token |
 | Database key | `expo-secure-store` (Android Keystore) | per identity | hardware-backed where available | one random 256-bit key per user database |
 | Images | expo-image cache | device | none | public catalogue images only |
@@ -258,7 +268,7 @@ Clean-code rules:
 - Each database has a schema version and forward migrations.
 - **One database is open at a time,** and it always belongs to the current Firebase uid. Opening checks that the file's stored uid hash matches the current uid.
 - **Retention:** a database left on the device after sign-out keeps only `swipe_events` and `checkout_attempt`, because the snapshot is deleted at sign-out. Such a database is deleted after 30 days without that user signing in again.
-- **`accountDelete`, and an abandoned guest,** delete that uid's file and key immediately.
+- **`accountDelete`, and an abandoned guest,** delete that uid's file and key immediately. (Amended 2026-12-21: account deletion also removes the remembered Discover collection in prefs at once, and so does a leave for `revoked` or `account_deleted`, which Core sends only for a deleted account: that leave deletes the uid's file and key too.)
 - **Key loss** (missing key, open failure, or canary mismatch): the file is deleted and recreated, and the event is reported. This is the single accepted loss path (section 14).
 - `android.allowBackup: false`, so a backup restore can never pair a database with a missing key.
 
@@ -344,8 +354,8 @@ Carry-over rules:
 3. Flush that user's swipe queue with their own token, at most 5 s. Anything unsent stays in their database file; it is never sent under another identity.
 4. Stop the flusher. Abort in-flight requests (an aborted batch stays `in_flight` and becomes `retryable` when this user's database is next opened). Call `client.stop()` and discard the client.
 5. Delete `apollo_snapshot`. Keep only `swipe_events` and `checkout_attempt`, which hold no profile or purchase data. Close the database.
-6. `GoogleSignin.signOut()`, then `auth().signOut()`.
-7. Set the current uid hash in prefs to empty. Then sign in anonymously, `startSession`, open the new guest's database, and create a new client.
+6. `GoogleSignin.signOut()`, then `auth().signOut()` (a Google failure is logged and never stops the Firebase sign-out).
+7. Set the current uid hash in prefs to empty and remove the last Discover collection. Then sign in anonymously, `startSession`, open the new guest's database, and create a new client.
 
 For a guest who signs out, the guest's credentials are gone after step 6, so its file is deleted after step 5 and its unsent swipes are reported as lost. This is ADR 0009's rule.
 
@@ -358,19 +368,24 @@ For a guest who signs out, the guest's credentials are gone after step 6, so its
 6. Open that account's database, which may hold its own events from an earlier session. Its flusher resumes them with that account's token. Then create a new client and restore the snapshot (Tier A).
 
 **Account deletion:**
-1. Enter `leaving`.
-2. Re-authenticate, then `accountDelete`.
-3. Stop the flusher and the client.
-4. Delete the database file and key.
-5. `auth().signOut()`, then a fresh guest.
+1. Re-authenticate while still `customer` (password, or Google's account picker), then force a fresh ID token.
+2. Enter `leaving('deletion')`. No new actions; the client stays for the deletion itself.
+3. `accountDelete`. A refusal (`sign_in_stale`, `rate_limited`, `service_unavailable`, or no network) goes back through `leave_aborted`: `leaving('deletion')` is called off and the person is the same customer on the same client, and the dialog says why. An unknown outcome (a network, server or masked error after sending) is checked with the `AccountProbe` query (`me { id }`) before anything else: `revoked` or `account_deleted` means the deletion happened. Core anonymises the row in one transaction and only then, outside it and as a best effort, sets a revocation floor and drops the cached identity (`auth/services.py:93-101`). So the same token is normally refused `revoked` and a newer one `account_deleted`; if those Redis writes failed, `me` still loads the row itself and answers `account_deleted`. Nothing is resent.
+4. Stop the flusher and the client.
+5. `GoogleSignin.signOut()`, then `auth().signOut()` (a Google failure is logged and never stops the Firebase sign-out).
+6. Delete the uid's database file and key, and the remembered Discover collection.
+7. A fresh guest starts without waiting for the network, and the dialog's route lands on Welcome (S-01).
 
-Unsent swipes are not flushed: Core deletes the account's data anyway.
+Unsent swipes are never flushed: Core deletes the account's data anyway.
 
-**`revoked` or `account_deleted` from Core:** run the sign-out sequence without step 3, because the token is no longer accepted. Unsent events stay in that user's file under the 30-day retention rule.
+A deleted identity found at boot (the app was killed after Core committed) is signed out and its data deleted, and a fresh guest starts, once per start. Each client tells the lifecycle which identity a refusal was for, so a late `revoked` for the deleted identity never signs out the guest that came after it.
+
+**`revoked` or `account_deleted` from Core:** run the sign-out sequence without step 3, because the token is no longer accepted. Core revokes only when an account is deleted (`auth/session.py:55`, whose one caller is `auth/services.py:100`), so after the sign-out that uid's database file and key are deleted too; unsent events are lost with it. A refusal is acted on only for the client of the identity in use: each client's `onSignedOut` carries its own uid, and the lifecycle ignores one for any other uid. A deleted identity found at boot signs out and starts a fresh guest instead of the error screen.
 
 Flows:
 - **Email sign-up:** link the credential → verification email → `reload()` + `getIdToken(true)` → re-authenticate → `completeSignUp`.
 - **Google** (amended 2026-12-11, after device testing): one "Continue with Google" on both Sign in and sign-up. Pick the account, then link it to the guest (same uid, so the guest's swipes carry over). If that Google account already has its own Firebase user (`credential-already-in-use`, `email-already-in-use`, or "already linked"), take the returning-user path: sign in to it. A Core customer is then signed in; otherwise the person gives a first name and accepts the terms, then re-authenticate → `completeSignUp`. Firebase cannot sign in "only if the account exists", so consent and first name are asked after linking, not before.
+- **Consent versions:** read from `publicConfig` when the person accepts the terms (the sign-up form's submit; Finish sign-up's submit) and sent to `completeSignUp` unchanged. On `consent_outdated` the terms changed since: the person must accept again (the verify step shows the terms box). There is no silent refetch-and-retry.
 - **Deletion:** the account deletion sequence above.
 
 Tokens:
@@ -409,8 +424,10 @@ Verified Apollo Client 4 behaviour (source and docs; not yet run on Hermes):
 | `swipeRecordBatch` / B3 operation | Apollo: 1 attempt; the flusher retries durably | per-user unique `clientEventId` |
 | `checkoutStart` | yes, same key | same intent returns the same attempt |
 | `checkoutConfirm`, `checkoutCancel` | yes, same `attemptId` | idempotent per attempt (B21) |
-| `cartSetQuantity`, `cartRemove`, `orderCancel`, `addressSave` with id, `addressDelete`, `startSession`, `completeSignUp` | yes | absolute, or safe to repeat |
-| `cartAdd`, `addressSave` without id, `accountDelete` | **no** | not safe to repeat. On an unknown outcome, refetch and let the person decide. An existing cart line uses `cartSetQuantity` instead |
+| `cartSetQuantity`, `cartRemove`, `addressSave` with id, `addressDelete`, `startSession`, `completeSignUp`, `closetRename`, `closetDelete` | yes | absolute, or safe to repeat |
+| `cartAdd`, `addressSave` without id, `orderCancel`, `returnRequest`, `accountDelete` | **no** | not safe to repeat. On an unknown outcome, refetch and let the person decide. An existing cart line uses `cartSetQuantity` instead |
+
+`returnRequest` is not resent: when its answer is lost, the return screen reads the order again and treats `RETURN_REQUESTED` as done. `accountDelete` is not resent either. Core anonymises the account in one transaction, then, as a best effort after the commit, sets a revocation floor and drops the cached identity. So a resend with the same token is normally refused `revoked` and one with a newer token `account_deleted`; if both Redis writes failed, a same-token resend could even answer `true` again, since Core skips a row already deleted. The app asks `AccountProbe` instead, whose `me` loads the row and so sees the deletion either way, and treats both refusals as deleted (section 9). `closetRename` sets an absolute name, and `closetDelete` of a closet that is already gone does nothing and answers true, so both are safe to repeat.
 
 Idempotency keys are **variables** created and persisted by use cases before sending. Links never create or change them.
 
@@ -622,6 +639,8 @@ Every phase change is one SQLite transaction, committed **before** the network c
 - `slateFilter` removes products with an open row in `swipe_events`, products already in the deck, and products seen this session. (Amended 2026-12-13: final rows are no longer filtered. Core already leaves out every swipe it has recorded, and after `feedRestart` it shows them again on purpose, which a 24-hour local filter would undo.) (Amended 2026-12-15: it also removes products whose swipe Core answered at or after the moment the slate was asked for. Core may have picked the slate before it recorded them, which a device run showed after reopening with queued swipes. Swipes answered before the request stay Core's to leave out, so feedRestart still brings them back.)
 - If fewer than 4 cards remain, fetch again, at most 2 extra calls.
 - An empty slate shows the "seen everything" state.
+- A deck out of focus (a store deck under Discover, or the reverse) fetches nothing; it loads what it skipped once it is in front again.
+- Start swiping again restarts Core's whole feed (redesign decision D8), so every deck starts over: the others once they are in front.
 
 ---
 
@@ -783,6 +802,7 @@ B18 is part of B21; B15 is closed.
 Release rules:
 - **versionCode:** stored remotely, set above the Play maximum (U1). versionName is `4.0.0`.
 - **Binary vs OTA:** a binary release is needed for any native change. EAS Update is for JavaScript and assets only, and `runtimeVersion` uses the fingerprint policy.
+- **Redesign Phase C (2026-12-22) changes native code:** `userInterfaceStyle: 'automatic'`, `expo-system-ui`, `expo-splash-screen` and the embedded Roboto Mono. It needs a new development build (`npx expo run:android`, or `eas build --profile development --platform android`), and the splash is checked on a preview or release build. The fingerprint `runtimeVersion` changes, so no OTA update can carry it to an older binary. An older binary ignores the phone's dark setting, shows no splash and draws order numbers in the default font.
 - **Rollback:** republish the previous update. A binary fault means halting the rollout and fixing forward.
 - **Keys:** the keystore stays in the team password manager. Every SHA-1 and SHA-256 is registered in Firebase.
 
@@ -882,6 +902,12 @@ Release rules:
 ---
 
 ## 24. Change log
+
+### Redesign Phase C, dark mode (2026-12-22)
+1. **Theme (sections 4, 5, 6).** `AppThemeProvider` in `src/ui/theme` resolves Light, Dark or System; components read colours through `useColors`, `makeStyles` and `useWashes`. The static palettes are read only in `src/ui/tokens` and `src/ui/theme`, enforced by a `no-restricted-imports` rule. The deprecated `colors` and `washes` aliases are removed.
+2. **Shell (section 6).** `application/ThemedNavigation.tsx` gives Expo Router the navigation theme, an explicit status bar per scheme and the root view's background; `application/tabBar.tsx` themes the tab bar and picks the dark Discover tiles.
+3. **Native (sections 4, 20).** `userInterfaceStyle: 'automatic'`, `expo-system-ui`, `expo-splash-screen` and Roboto Mono. A new development build is required; no OTA update can carry it.
+4. **Storage (section 7).** The prefs key `appearance.colorScheme`, a device setting kept across sign-out.
 
 ### 3.3 → 3.4 (final correction pass)
 1. **SQLite encryption and privacy (sections 7, 14, 17, 21, 22).**

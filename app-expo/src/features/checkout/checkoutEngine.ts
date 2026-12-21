@@ -39,6 +39,11 @@ export interface CheckoutState {
   failure: AppError | null;
   /** What the quote was last asked for (in memory): a quote is not asked for twice in a row. */
   requested: StartInput | null;
+  /**
+   * What the caller asked from, as `start` was given it: the review keeps the saved address as it
+   * was then, so an edit since asks again. Kept and forgotten with `requested`; never sent to Core.
+   */
+  requestedFrom: string | null;
   /** How the review before this one ended, when Core ended it: the new review says why. */
   previousEnd: { status: AttemptStatus; reason: AttemptReason | null } | null;
   /**
@@ -69,8 +74,8 @@ export interface CheckoutEngine {
   subscribe(listener: () => void): () => void;
   /** On opening: an attempt left from before is reconciled with Core. */
   resume(): Promise<void>;
-  /** Prices the bag for review (fencing any earlier attempt first). */
-  start(input: StartInput): Promise<void>;
+  /** Prices the bag for review (fencing any earlier attempt first). `from` is kept as `requestedFrom`. */
+  start(input: StartInput, from?: string | null): Promise<void>;
   /** Place order: confirms the attempt on review. */
   confirm(): Promise<void>;
   /** "Stop this order", or leaving the review: cancels the attempt (the fence). */
@@ -94,6 +99,7 @@ const IDLE: CheckoutState = {
   earlierOrder: false,
   failure: null,
   requested: null,
+  requestedFrom: null,
   previousEnd: null,
   orderSent: false,
 };
@@ -129,7 +135,13 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
   function clear(failure: AppError | null = null): void {
     if (disposed) return;
     deps.store.clear();
-    set({ ...IDLE, failure, requested: state.requested, previousEnd: state.previousEnd });
+    set({
+      ...IDLE,
+      failure,
+      requested: state.requested,
+      requestedFrom: state.requestedFrom,
+      previousEnd: state.previousEnd,
+    });
   }
 
   /**
@@ -339,11 +351,12 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
 
   async function startWithNewKey(
     input: StartInput,
+    from: string | null,
     conflictsLeft: number,
     previousEnd: CheckoutState['previousEnd'],
   ): Promise<void> {
     const pointer = save({ startKey: deps.newKey(), attemptId: null, phase: 'starting' });
-    set({ ...IDLE, phase: 'starting', requested: input, previousEnd });
+    set({ ...IDLE, phase: 'starting', requested: input, requestedFrom: from, previousEnd });
     let attempt: CoreAttempt;
     try {
       attempt = await deps.core.start(input, pointer.startKey);
@@ -354,7 +367,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
         // Rule 2: fence the attempt Core named, then start again with a new key.
         const named = save({ ...pointer, attemptId: error.extra.attemptId, phase: 'cancelling' });
         const fenced = await fence(named, true);
-        if (fenced === 'clear' && conflictsLeft > 0) await startWithNewKey(input, conflictsLeft - 1, previousEnd);
+        if (fenced === 'clear' && conflictsLeft > 0) await startWithNewKey(input, from, conflictsLeft - 1, previousEnd);
         return;
       }
       // Refused: nothing was stored on Core.
@@ -378,7 +391,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
         if (deps.store.read()) await reconcile();
       }),
 
-    start: (input) =>
+    start: (input, from = null) =>
       exclusive(async () => {
         // Read before fencing: a review this person leaves is not "ended by Core".
         const previousEnd = state.phase === 'closed' ? state.ended : null;
@@ -388,7 +401,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
           if (fenced !== 'clear') return;
         }
         deps.store.clear();
-        await startWithNewKey(input, 1, previousEnd);
+        await startWithNewKey(input, from, 1, previousEnd);
       }),
 
     confirm: () =>
@@ -424,7 +437,7 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
 
     dismissFailure() {
       if (running > 0 || state.phase !== 'idle' || !state.failure) return;
-      set({ failure: null, requested: null });
+      set({ failure: null, requested: null, requestedFrom: null });
     },
 
     dispose() {

@@ -1,11 +1,24 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import type { MockedResponse } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import type { ReactElement } from 'react';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
+import { fontFamily, type ColorScheme } from '../../../ui';
 import { ORDERS, ORDERS_PAGE } from '../api/orders';
 import { OrderListScreen } from '../screens/OrderListScreen';
+import { answersFrom, heldAnswers, type HeldAnswers } from '../../../test/heldAnswers';
+import {
+  diffColours,
+  findLightOnlyColours,
+  lightColors,
+  renderInScheme,
+  styleOf,
+  type HostNode,
+  type HostTree,
+} from '../../../test/theme';
 
 beforeAll(() => {
   initI18n();
@@ -41,22 +54,28 @@ const page = (orders: object[], cursor?: string): MockedResponse => ({
 
 const handlers = { onBack: jest.fn(), onOpen: jest.fn(), onStartSwiping: jest.fn() };
 
-async function open(mocks: MockedResponse[]) {
+/** The glyph a vector-icon font draws for a name. */
+const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
+/** Icons are hidden from screen readers, so queries for them must look at hidden elements too. */
+const HIDDEN = { includeHiddenElements: true };
+
+async function open(mocks: MockedResponse[] | HeldAnswers, scheme?: ColorScheme) {
   const cache = createCache();
   const tree = (visit: number) => (
-    <MockedProvider mocks={mocks} cache={cache}>
+    <MockedProvider {...answersFrom(mocks)} cache={cache}>
       <OrderListScreen visit={visit} {...handlers} />
     </MockedProvider>
   );
-  const view = await render(tree(1));
-  return { comeBack: () => view.rerender(tree(2)) };
+  const draw = (ui: ReactElement) => (scheme ? renderInScheme(ui, scheme) : render(ui));
+  const view = await draw(tree(1));
+  return { view, comeBack: () => view.rerender(tree(2)) };
 }
 
 beforeEach(() => jest.clearAllMocks());
 
 describe('Your orders', () => {
   it('lists each order as designed, newest first', async () => {
-    await open([
+    const answers = heldAnswers([
       page([
         order(123),
         order(97, {
@@ -85,7 +104,9 @@ describe('Your orders', () => {
         }),
       ]),
     ]);
+    await open(answers);
     expect(screen.getByTestId('orders-loading')).toBeTruthy();
+    await act(async () => answers.release());
     expect(await screen.findByText('SHZ-2026-000123')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Your orders' })).toBeTruthy();
     expect(screen.getByText('Placed')).toBeTruthy();
@@ -100,13 +121,79 @@ describe('Your orders', () => {
     expect(screen.getByText('9 Nov · Cancelled')).toBeTruthy();
   });
 
+  it('draws the header and each card as in S-35', async () => {
+    await open([page([order(123)])]);
+    await screen.findByText('SHZ-2026-000123');
+    expect(screen.getByRole('header', { name: 'Your orders' })).toHaveStyle({
+      fontSize: 28,
+      fontFamily: fontFamily.bold,
+    });
+    expect(screen.getByTestId('orders-list').props.contentContainerStyle).toMatchObject({
+      paddingTop: 14,
+      paddingHorizontal: 16,
+      gap: 14,
+    });
+    // 20 above the pill row, 16 each side and 18 below the photo, each less the 1px line inside.
+    expect(screen.getByTestId('order-o123')).toHaveStyle({
+      minHeight: 126,
+      paddingTop: 19,
+      paddingHorizontal: 15,
+      paddingBottom: 17,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: lightColors.border,
+      backgroundColor: lightColors.card,
+    });
+    expect(screen.getByText('SHZ-2026-000123')).toHaveStyle({
+      fontFamily: fontFamily.mono,
+      fontSize: 13,
+      color: lightColors.textTertiary,
+    });
+    const shop = screen.getByText('Kalki Studio');
+    expect(shop).toHaveStyle({ fontFamily: fontFamily.semibold, fontSize: 12, color: lightColors.textTertiary });
+    expect(shop).not.toHaveStyle({ letterSpacing: 0.2 });
+    expect(screen.getByText('2 items · ₹3,549')).toHaveStyle({
+      fontFamily: fontFamily.semibold,
+      fontSize: 17,
+      color: lightColors.textPrimary,
+      marginTop: 2,
+    });
+    expect(screen.getByText('Today · Cash on delivery')).toHaveStyle({
+      fontFamily: fontFamily.regular,
+      fontSize: 14,
+      color: lightColors.textTertiary,
+      marginTop: 1,
+    });
+    expect(screen.getByText(glyph(Ionicons.glyphMap['chevron-forward']), HIDDEN)).toHaveStyle({
+      fontSize: 20,
+      color: lightColors.textPrimary,
+    });
+  });
+
+  it.each([
+    ['PLACED', 'Placed', lightColors.surface, lightColors.textPrimary, 'time-outline'],
+    ['CONFIRMED', 'Confirmed', lightColors.surface, lightColors.textPrimary, 'checkmark'],
+    ['SHIPPED', 'Shipped', lightColors.shippedSoft, lightColors.shippedText, 'cube-outline'],
+    ['DELIVERED', 'Delivered', lightColors.brandSoft, lightColors.textBrand, 'checkmark'],
+    ['CANCELLED', 'Cancelled', lightColors.surface, lightColors.textPrimary, 'close'],
+    ['RETURN_REQUESTED', 'Return requested', lightColors.returnSoft, lightColors.returnText, 'return-up-back-outline'],
+    ['RETURNED', 'Returned', lightColors.returnSoft, lightColors.returnText, 'return-up-back-outline'],
+    ['REFUNDED', 'Refunded', lightColors.returnSoft, lightColors.returnText, 'return-up-back-outline'],
+  ] as const)("draws a %s order's pill as the kit does", async (status, label, fill, ink, icon) => {
+    await open([page([order(123, { status })])]);
+    const pill = await screen.findByTestId('order-o123-status');
+    expect(pill).toHaveStyle({ backgroundColor: fill, minHeight: 22, borderRadius: 11 });
+    expect(within(pill).getByText(label)).toHaveStyle({ color: ink, fontSize: 13, fontFamily: fontFamily.semibold });
+    expect(within(pill).getByText(glyph(Ionicons.glyphMap[icon]), HIDDEN)).toHaveStyle({ fontSize: 13, color: ink });
+  });
+
   it('opens an order, and goes back to Profile', async () => {
     await open([page([order(123)])]);
     await fireEvent.press(
       await screen.findByRole('button', { name: 'Order SHZ-2026-000123 from Kalki Studio, Placed' }),
     );
     expect(handlers.onOpen).toHaveBeenCalledWith('o123');
-    await fireEvent.press(screen.getByRole('button', { name: 'Back to profile' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(handlers.onBack).toHaveBeenCalled();
   });
 
@@ -151,5 +238,70 @@ describe('Your orders', () => {
     expect(await screen.findByText('You are offline. Your orders show when you are back online.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('SHZ-2026-000123')).toBeTruthy();
+  });
+});
+
+/** Every status in one full page, so one dark render shows every pill and the spinner for more. */
+const EVERY_STATUS = [
+  order(1),
+  order(2, { status: 'CONFIRMED' }),
+  order(3, { status: 'SHIPPED' }),
+  order(4, { status: 'DELIVERED' }),
+  order(5, { status: 'CANCELLED' }),
+  order(6, { status: 'RETURN_REQUESTED' }),
+  order(7, { status: 'RETURNED' }),
+  order(8, { status: 'REFUNDED' }),
+  ...Array.from({ length: ORDERS_PAGE - 8 }, (_, index) => order(9 + index)),
+];
+
+/** The list with its orders in, drawn in `scheme`; the tree is taken, then the screen unmounted. */
+async function drawnTree(scheme: ColorScheme): Promise<HostTree> {
+  const { view } = await open([page(EVERY_STATUS)], scheme);
+  await screen.findByText('SHZ-2026-000001');
+  const tree = view.toJSON() as HostTree;
+  await view.unmount();
+  return tree;
+}
+
+describe('Your orders in dark (S-35)', () => {
+  it('draws the page, the cards, the text and the pills in the dark colours', async () => {
+    const { view } = await open([page(EVERY_STATUS)], 'dark');
+    await screen.findByText('SHZ-2026-000001');
+    expect(styleOf(view.toJSON() as HostNode)).toMatchObject({ backgroundColor: '#0E0B09' });
+    expect(screen.getByTestId('order-o1')).toHaveStyle({ backgroundColor: '#1A1512', borderColor: '#2E2622' });
+    expect(screen.getByRole('header', { name: 'Your orders' })).toHaveStyle({ color: '#FFFCE3' });
+    expect(screen.getByText('SHZ-2026-000001')).toHaveStyle({ color: '#B5AA9C' });
+    expect(screen.getAllByText('Kalki Studio')[0]).toHaveStyle({ color: '#B5AA9C' });
+    expect(screen.getAllByText('2 items · ₹3,549')[0]).toHaveStyle({ color: '#FFFCE3' });
+    expect(screen.getAllByText('Today · Cash on delivery')[0]).toHaveStyle({ color: '#B5AA9C' });
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      expect(screen.getByTestId(`order-o${n}-status`)).toHaveStyle({ backgroundColor: '#241D19' });
+    }
+    const shipped = screen.getByTestId('order-o3-status');
+    expect(within(shipped).getByText('Shipped')).toHaveStyle({ color: '#9CC3E6' });
+    expect(within(shipped).getByText(glyph(Ionicons.glyphMap['cube-outline']), HIDDEN)).toHaveStyle({
+      color: '#9CC3E6',
+    });
+    expect(within(screen.getByTestId('order-o1-status')).getByText('Placed')).toHaveStyle({ color: '#FFFCE3' });
+    // The return tones: the dark rust label on the pill fill.
+    expect(within(screen.getByTestId('order-o6-status')).getByText('Return requested')).toHaveStyle({
+      color: '#FFB08A',
+    });
+    expect(screen.getByTestId('orders-more')).toHaveProp('color', '#B5AA9C');
+  });
+
+  it('draws no light-only colour, and changes every colour the design changes', async () => {
+    const light = await drawnTree('light');
+    const dark = await drawnTree('dark');
+    expect(findLightOnlyColours(dark)).toEqual([]);
+    expect(diffColours(light, dark)).toEqual([]);
+  });
+
+  it('draws the loading card in the dark surface', async () => {
+    const answers = heldAnswers([page([order(1)])]);
+    await open(answers, 'dark');
+    expect(screen.getByTestId('orders-loading')).toHaveStyle({ backgroundColor: '#241D19' });
+    expect(findLightOnlyColours(screen.toJSON() as HostTree)).toEqual([]);
+    await act(async () => answers.release());
   });
 });

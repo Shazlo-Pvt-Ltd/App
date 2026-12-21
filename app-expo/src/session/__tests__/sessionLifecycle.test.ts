@@ -1,3 +1,5 @@
+import { AppError } from '../../infrastructure/graphql/errors';
+import { IdentityDeletedError } from '../deleteAccountFailure';
 import type { BootFailure, Role } from '../domain/session';
 import { createSessionLifecycle, type LifecycleDeps } from '../sessionLifecycle';
 
@@ -443,3 +445,312 @@ describe('sending what is queued before leaving', () => {
     expect(deps.log.warn).toHaveBeenCalledWith('Sending before leaving failed', { message: 'offline' });
   });
 });
+
+/** Core's answer to a token whose account was deleted. */
+const deletedIdentity = (reason: 'revoked' | 'account_deleted' = 'account_deleted') =>
+  new AppError({ kind: 'core', code: 'unauthenticated', message: 'deleted', extra: { reason } });
+
+describe('deleting the account', () => {
+  /** A customer `u1`, with every deletion step recorded in `calls`. */
+  async function customer(overrides: Partial<LifecycleDeps<FakeClient>> = {}) {
+    const ctx = setup({
+      destroyUserData: jest.fn(async (uid: string) => {
+        ctx.calls.push(`destroy:${uid}:${ctx.lifecycle.getSnapshot().state.status}`);
+      }),
+      beforeLeave: jest.fn(async () => undefined),
+      ...overrides,
+    });
+    ctx.fake.uid = 'u1';
+    ctx.fake.role = 'CUSTOMER';
+    await ctx.lifecycle.start();
+    ctx.calls.length = 0;
+    ctx.fake.anonymousUid = 'guest-2';
+    ctx.fake.role = 'GUEST';
+    return ctx;
+  }
+
+  it('begins from customer: leaving for the deletion, with the same client, and sends nothing', async () => {
+    const { lifecycle, deps, calls } = await customer();
+    const client = lifecycle.getSnapshot().client;
+
+    expect(lifecycle.beginDeletion()).toBe(true);
+
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'leaving', uid: 'u1', reason: 'deletion' });
+    expect(lifecycle.getSnapshot().client).toBe(client);
+    expect(client.stopped).toBe(false);
+    expect(deps.beforeLeave).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  it('does not begin for a guest, and says so', async () => {
+    const { lifecycle, deps } = setup();
+    await lifecycle.start();
+    expect(lifecycle.beginDeletion()).toBe(false);
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+    expect(deps.log.warn).toHaveBeenCalledWith('Session event refused', { event: 'begin_deletion', state: 'guest' });
+  });
+
+  it('calls it off: the same customer again, on the same client', async () => {
+    const { lifecycle, calls } = await customer();
+    const client = lifecycle.getSnapshot().client;
+    lifecycle.beginDeletion();
+
+    lifecycle.abortDeletion();
+
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'customer', uid: 'u1' });
+    expect(lifecycle.getSnapshot().client).toBe(client);
+    expect(client.stopped).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('has nothing to call off or finish when no deletion is running', async () => {
+    const { lifecycle, deps, calls } = await customer();
+    lifecycle.abortDeletion();
+    await lifecycle.finishDeletion();
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'customer', uid: 'u1' });
+    expect(calls).toEqual([]);
+    expect(deps.log.warn).toHaveBeenCalledWith('Session event refused', {
+      event: 'finish_deletion',
+      state: 'customer',
+    });
+  });
+
+  it('finishes: stops the client, signs out, ends signed out, then deletes what the phone kept for the uid', async () => {
+    const { lifecycle, calls, deps } = await customer();
+    const client = lifecycle.getSnapshot().client;
+    lifecycle.beginDeletion();
+
+    await lifecycle.finishDeletion();
+
+    expect(client.stopped).toBe(true);
+    expect(calls.slice(0, 3)).toEqual(['createClient:none', 'signOut', 'destroy:u1:unauthenticated']);
+    expect(deps.destroyUserData).toHaveBeenCalledTimes(1);
+    expect(deps.beforeLeave).not.toHaveBeenCalled();
+  });
+
+  it("resolves as soon as the data is gone, without waiting for the fresh guest's session", async () => {
+    let answerGuest: ((role: Role) => void) | undefined;
+    const asked: string[] = [];
+    const ctx = await customer({
+      startSession: (client) => {
+        asked.push(client.uid ?? 'none');
+        // The fresh guest's session does not answer until the test says so.
+        return client.uid === 'u1'
+          ? Promise.resolve('CUSTOMER')
+          : new Promise<Role>((resolve) => (answerGuest = resolve));
+      },
+    });
+    ctx.lifecycle.beginDeletion();
+
+    await ctx.lifecycle.finishDeletion();
+    expect(ctx.calls).toContain('destroy:u1:unauthenticated');
+    expect(ctx.lifecycle.getSnapshot().state).toEqual({ status: 'initializing' });
+
+    await waitForCall(asked, 'guest-2');
+    expect(ctx.lifecycle.getSnapshot().state).toEqual({ status: 'initializing' });
+    answerGuest?.('GUEST');
+    await waitForState(ctx.lifecycle, 'guest');
+    expect(ctx.lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-2' });
+  });
+
+  it('still starts the guest when deleting the data fails, and says so', async () => {
+    const { lifecycle, deps } = await customer({
+      destroyUserData: jest.fn(async () => {
+        throw new Error('disk');
+      }),
+    });
+    lifecycle.beginDeletion();
+
+    await lifecycle.finishDeletion();
+    await waitForState(lifecycle, 'guest');
+
+    expect(deps.log.error).toHaveBeenCalledWith('Deleting the data kept for an identity failed', { message: 'disk' });
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-2' });
+  });
+
+  it('still finishes when signing out fails, and says so', async () => {
+    const { lifecycle, deps, calls } = await customer({ signOut: jest.fn().mockRejectedValue(new Error('storage')) });
+    lifecycle.beginDeletion();
+    await lifecycle.finishDeletion();
+    expect(deps.log.error).toHaveBeenCalledWith('Sign-out failed', { message: 'storage' });
+    expect(calls).toContain('destroy:u1:unauthenticated');
+  });
+
+  it('starts no second sequence when Core refuses a request that was in flight', async () => {
+    const { lifecycle, calls } = await customer();
+    lifecycle.beginDeletion();
+
+    await lifecycle.leave('revoked');
+    await lifecycle.leave('account_deleted', 'u1');
+
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'leaving', uid: 'u1', reason: 'deletion' });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('a refusal that comes late', () => {
+  it("never signs out whoever is here now: a late `revoked` for the deleted identity's client is ignored", async () => {
+    const { lifecycle, calls, deps } = setup();
+    await lifecycle.start();
+    calls.length = 0;
+
+    await lifecycle.leave('revoked', 'old-uid');
+
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+    expect(calls).toEqual([]);
+    // The reason only: no uid in the log.
+    expect(deps.log.warn).toHaveBeenCalledWith('Leave for an identity no longer signed in ignored', {
+      reason: 'revoked',
+    });
+  });
+
+  it('is ignored while nobody is signed in', async () => {
+    const { lifecycle, calls, deps } = setup();
+    await lifecycle.leave('account_deleted', 'old-uid');
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'initializing' });
+    expect(calls).toEqual(['createClient:none']);
+    expect(deps.log.warn).toHaveBeenCalledWith('Leave for an identity no longer signed in ignored', {
+      reason: 'account_deleted',
+    });
+  });
+});
+
+describe('Core refusing the identity signed in now', () => {
+  async function customerWithData() {
+    const ctx = setup({
+      destroyUserData: jest.fn(async (uid: string) => {
+        ctx.calls.push(`destroy:${uid}:${ctx.lifecycle.getSnapshot().state.status}`);
+      }),
+    });
+    ctx.fake.uid = 'u1';
+    ctx.fake.role = 'CUSTOMER';
+    await ctx.lifecycle.start();
+    ctx.calls.length = 0;
+    ctx.fake.anonymousUid = 'guest-2';
+    ctx.fake.role = 'GUEST';
+    return ctx;
+  }
+
+  it.each(['revoked', 'account_deleted'] as const)(
+    'after %s for its own client: signs out, then deletes its data before the fresh guest starts',
+    async (reason) => {
+      const { lifecycle, calls } = await customerWithData();
+      await lifecycle.leave(reason, 'u1');
+      expect(calls).toEqual([
+        'createClient:none',
+        'signOut',
+        'destroy:u1:unauthenticated',
+        'signInAnonymously',
+        'createClient:guest-2',
+        'startSession:guest-2',
+      ]);
+      expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-2' });
+    },
+  );
+
+  it('keeps the data at a plain sign-out: the person may come back', async () => {
+    const { lifecycle, deps } = await customerWithData();
+    await lifecycle.leave('sign_out');
+    expect(deps.destroyUserData).not.toHaveBeenCalled();
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-2' });
+  });
+});
+
+describe('starting with an identity whose account was deleted', () => {
+  /** Core refuses `deleted` as deleted; anyone else starts normally. */
+  function refusing(deleted: string, overrides: Partial<LifecycleDeps<FakeClient>> = {}) {
+    const ctx = setup({
+      startSession: async (client) => {
+        ctx.calls.push(`startSession:${client.uid ?? 'none'}`);
+        if (client.uid === deleted) throw deletedIdentity();
+        return ctx.fake.role;
+      },
+      destroyUserData: jest.fn(async (uid: string) => void ctx.calls.push(`destroy:${uid}`)),
+      ...overrides,
+    });
+    return ctx;
+  }
+
+  it.each(['revoked', 'account_deleted'] as const)(
+    'after %s: signs it out, deletes its data and starts a fresh guest, not the error screen',
+    async (reason) => {
+      const ctx = setup({
+        startSession: async (client) => {
+          ctx.calls.push(`startSession:${client.uid ?? 'none'}`);
+          if (client.uid === 'u1') throw deletedIdentity(reason);
+          return 'GUEST';
+        },
+        destroyUserData: jest.fn(async (uid: string) => void ctx.calls.push(`destroy:${uid}`)),
+      });
+      ctx.fake.uid = 'u1';
+
+      await ctx.lifecycle.start();
+
+      expect(ctx.calls).toEqual([
+        'createClient:none',
+        'createClient:u1',
+        'startSession:u1',
+        'createClient:none',
+        'signOut',
+        'destroy:u1',
+        'signInAnonymously',
+        'createClient:guest-1',
+        'startSession:guest-1',
+      ]);
+      expect(ctx.lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+      expect(ctx.deps.log.warn).toHaveBeenCalledWith('Signed-in identity was deleted; starting a fresh guest', {
+        reason,
+      });
+    },
+  );
+
+  it('ends in the error screen, not a loop, when it is refused again in the same start', async () => {
+    // Signing out fails, so Firebase still holds the deleted identity on the second pass.
+    const { lifecycle, fake, calls } = refusing('u1', { signOut: jest.fn().mockRejectedValue(new Error('storage')) });
+    fake.uid = 'u1';
+
+    await lifecycle.start();
+
+    expect(calls.filter((call) => call === 'startSession:u1')).toHaveLength(2);
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'error', failure: 'service_unavailable' });
+  });
+
+  it('switching into a deleted account throws IdentityDeletedError and leaves a fresh guest', async () => {
+    const { lifecycle, fake, calls } = refusing('u9');
+    await lifecycle.start();
+    fake.anonymousUid = 'guest-2';
+    calls.length = 0;
+
+    await expect(
+      lifecycle.switchAccount(async () => {
+        fake.uid = 'u9';
+      }),
+    ).rejects.toBeInstanceOf(IdentityDeletedError);
+
+    expect(calls).toContain('destroy:u9');
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-2' });
+  });
+
+  it('a later switch that works throws nothing', async () => {
+    const { lifecycle, fake } = refusing('u9');
+    await lifecycle.start();
+    await expect(lifecycle.switchAccount(async () => void (fake.uid = 'u9'))).rejects.toBeInstanceOf(
+      IdentityDeletedError,
+    );
+
+    fake.role = 'CUSTOMER';
+    await expect(lifecycle.switchAccount(async () => void (fake.uid = 'u3'))).resolves.toBeUndefined();
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'customer', uid: 'u3' });
+  });
+});
+
+/** Lets the promises the lifecycle did not wait for run until `call` was made. */
+async function waitForCall(calls: string[], call: string): Promise<void> {
+  for (let i = 0; i < 20 && !calls.includes(call); i += 1) await Promise.resolve();
+  expect(calls).toContain(call);
+}
+
+async function waitForState(lifecycle: { getSnapshot(): { state: { status: string } } }, status: string) {
+  for (let i = 0; i < 20 && lifecycle.getSnapshot().state.status !== status; i += 1) await Promise.resolve();
+  expect(lifecycle.getSnapshot().state.status).toBe(status);
+}

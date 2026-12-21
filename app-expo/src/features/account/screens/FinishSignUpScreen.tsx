@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useTranslation } from '../../../lib/i18n';
 import { useSignUpActions } from '../../../session/SessionProvider';
-import { Button, Checkbox, Screen, Text, TextField } from '../../../ui';
-import { InlineLink, TitleHeader } from '../components/AuthParts';
-import { PRIVACY_URL, SIGN_UP_FAILURE_KEYS, TERMS_URL } from '../signUpMessages';
+import type { SignUpGender, SignUpOutcome } from '../../../session/signUpActions';
+import { Button, Text, TextField } from '../../../ui';
+import { AgeField, ConsentRow, FormPage, GenderChoice, TitleHeader } from '../components/AuthParts';
+import { SIGN_UP_FAILURE_KEYS } from '../signUpMessages';
 
 export interface FinishSignUpScreenProps {
   /** The account is created: close the sign-in flow. */
@@ -16,102 +17,122 @@ export interface FinishSignUpScreenProps {
   onBack: () => void;
 }
 
-function openLink(url: string) {
-  void Linking.openURL(url).catch(() => undefined);
+/** Where an error is shown: under the Age field, or under the form. */
+type Message = { field: 'age' | 'form'; key: string };
+
+function messageFor(outcome: SignUpOutcome): Message | null {
+  if (outcome.outcome !== 'failed') return null;
+  const key = SIGN_UP_FAILURE_KEYS[outcome.failure];
+  return outcome.failure === 'too_young' || outcome.failure === 'invalid_age'
+    ? { field: 'age', key }
+    : { field: 'form', key };
 }
 
 /**
  * The last step of "Continue with Google" for an account that is new to Shazlo: the person is signed
- * in with Google already, and adds the first name and accepts the terms. There is no design screen
- * for it; it is made of the "Create account" screen's parts, so it looks the same.
+ * in with Google already, and adds the first name and the age (and a gender, if they like) and accepts
+ * the terms. Core needs the age as it does for an email sign-up. There is no design screen for it; it
+ * is made of S-07's parts, with the same rules and copy, so it looks the same.
  */
 export function FinishSignUpScreen({ onDone, onStartAgain, onBack }: FinishSignUpScreenProps) {
   const { t } = useTranslation();
   const signUp = useSignUpActions();
   const suggested = signUp.pendingGoogleFirstName();
   const [firstName, setFirstName] = useState(suggested ?? '');
+  const [gender, setGender] = useState<SignUpGender | null>(null);
+  const [age, setAge] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
 
   // Leaving the screen without finishing (Back) drops the waiting sign-up. After finishing, this does nothing.
   useEffect(() => () => signUp.abandonGoogleSignUp(), [signUp]);
 
   async function finish() {
     setBusy(true);
-    setError(null);
-    const outcome = await signUp.finishGoogleSignUp({ firstName, acceptedTerms });
+    setMessage(null);
+    const outcome = await signUp.finishGoogleSignUp({ firstName, age: Number(age), gender, acceptedTerms });
     setBusy(false);
-    if (outcome.outcome === 'completed') onDone();
-    else if (outcome.outcome === 'failed') setError(SIGN_UP_FAILURE_KEYS[outcome.failure]);
+    if (outcome.outcome === 'completed') return onDone();
+    // Core has newer terms than the ones accepted: untick the box, so only the person can accept them.
+    if (outcome.outcome === 'failed' && outcome.failure === 'consent_outdated') setAcceptedTerms(false);
+    setMessage(messageFor(outcome));
   }
+
+  const header = <TitleHeader title={t('finishSignUp.title')} backLabel={t('common.back')} onBack={onBack} />;
 
   if (suggested === null) {
     return (
-      <Screen>
-        <TitleHeader title={t('finishSignUp.title')} backLabel={t('common.back')} onBack={onBack} />
-        <View style={styles.form}>
-          <Text variant="body" color="textSecondary">
+      <FormPage header={header}>
+        <View style={styles.page}>
+          <Text variant="body" color="textSecondary" style={styles.lead}>
             {t('finishSignUp.interrupted')}
           </Text>
           <View style={styles.grow} />
           <Button label={t('finishSignUp.startAgain')} onPress={onStartAgain} />
         </View>
-      </Screen>
+      </FormPage>
     );
   }
 
   return (
-    <Screen scroll>
-      <TitleHeader title={t('finishSignUp.title')} backLabel={t('common.back')} onBack={onBack} />
-      <View style={styles.form}>
-        <Text variant="body" color="textSecondary">
+    <FormPage header={header}>
+      <View style={styles.page}>
+        <Text variant="body" color="textSecondary" style={styles.lead}>
           {t('finishSignUp.body')}
         </Text>
-        <TextField
-          label={t('signUp.firstName')}
-          value={firstName}
-          onChangeText={setFirstName}
-          autoCapitalize="words"
-          autoComplete="given-name"
-          textContentType="givenName"
-          editable={!busy}
-        />
-        <View style={styles.consent}>
-          <Checkbox
-            checked={acceptedTerms}
-            onChange={setAcceptedTerms}
-            accessibilityLabel={t('signUp.agreeLabel')}
-            disabled={busy}
+        <View style={styles.fields}>
+          <TextField
+            label={t('signUp.firstName')}
+            value={firstName}
+            onChangeText={setFirstName}
+            autoCapitalize="words"
+            autoComplete="given-name"
+            textContentType="givenName"
+            editable={!busy}
           />
-          <Text variant="body" color="textSecondary" style={styles.consentText}>
-            {t('signUp.agreePrefix')}
-            <InlineLink label={t('signUp.terms')} onPress={() => openLink(TERMS_URL)} />
-            {t('signUp.and')}
-            <InlineLink label={t('signUp.privacy')} onPress={() => openLink(PRIVACY_URL)} />.
-          </Text>
+          <View style={styles.genderAndAge}>
+            <GenderChoice value={gender} onChange={setGender} disabled={busy} />
+            <AgeField
+              value={age}
+              onChange={setAge}
+              editable={!busy}
+              error={message?.field === 'age' ? t(message.key) : undefined}
+            />
+          </View>
         </View>
-        {error ? (
-          <Text variant="caption" color="danger" accessibilityRole="alert">
-            {t(error)}
+        <View style={styles.consent}>
+          <ConsentRow checked={acceptedTerms} onChange={setAcceptedTerms} disabled={busy} />
+        </View>
+        {message?.field === 'form' ? (
+          <Text variant="bodySmall" color="danger" accessibilityRole="alert" style={styles.formError}>
+            {t(message.key)}
           </Text>
         ) : null}
         <View style={styles.grow} />
         <Button
           label={t('finishSignUp.submit')}
           busy={busy}
-          disabled={busy || firstName.trim() === '' || !acceptedTerms}
+          disabled={busy || firstName.trim() === '' || age === '' || !acceptedTerms}
           onPress={() => void finish()}
+          style={styles.create}
         />
       </View>
-    </Screen>
+    </FormPage>
   );
 }
 
-// The "Create account" screen's spacing.
+// S-07's spacing: the text 12 under the header, 16 between fields (8 after the gender helper), the box
+// 16 under the last field and the button 28 under the box.
 const styles = StyleSheet.create({
-  form: { flexGrow: 1, gap: 8, paddingTop: 8, paddingBottom: 12 },
-  consent: { flexDirection: 'row', alignItems: 'flex-start', marginLeft: -13 },
-  consentText: { flex: 1, lineHeight: 20, paddingTop: 13 },
+  page: { flexGrow: 1, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 16 },
+  // 15/400 with a 1.35 line height, as S-07's subtitle.
+  lead: { lineHeight: 20.25, maxWidth: 330, marginBottom: 12 },
+  fields: { gap: 16 },
+  genderAndAge: { gap: 8 },
+  // The checkbox's touch target reaches 13 above and below its box.
+  consent: { marginTop: 16 - 13 },
+  formError: { marginTop: 8 },
   grow: { flexGrow: 1 },
+  create: { marginTop: 28 - 13 },
 });

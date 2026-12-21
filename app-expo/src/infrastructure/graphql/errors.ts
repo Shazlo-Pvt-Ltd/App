@@ -16,6 +16,8 @@ export const KNOWN_CODES = [
   'email_not_verified',
   'verification_required',
   'consent_required',
+  'consent_outdated',
+  'age_below_minimum',
   'already_signed_up',
   'email_taken',
   'phone_taken',
@@ -43,6 +45,11 @@ export const KNOWN_CODES = [
   'invalid_transition',
   'online_payments_disabled',
   'payment_unavailable',
+  // closets and returns
+  'return_not_allowed',
+  'not_owner',
+  'closet_read_only',
+  'closet_limit',
   // only on the unmerged Phase 6 branch today (B10)
   'vendor_not_approved',
   // proposed by B21, not in Core yet

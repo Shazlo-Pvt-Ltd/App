@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { useTranslation } from '../../../lib/i18n';
-import { colors, radii, spacing, Text } from '../../../ui';
+import { makeStyles, radii, spacing, Text } from '../../../ui';
 
 const FLING_DISTANCE_DP = 120;
 const FLING_VELOCITY_DP_S = 800;
@@ -18,6 +18,7 @@ const FLY_OFF_MS = 200;
  */
 export function SwipeTestCard() {
   const { t } = useTranslation();
+  const styles = useStyles();
   const [flings, setFlings] = useState(0);
   const x = useSharedValue(0);
   const y = useSharedValue(0);
@@ -65,14 +66,14 @@ export function SwipeTestCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((c) => ({
   area: { height: 240, alignItems: 'center', justifyContent: 'center', marginTop: spacing.lg },
   card: {
     width: 200,
     height: 200,
     borderRadius: radii.lg,
-    backgroundColor: colors.brand,
+    backgroundColor: c.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

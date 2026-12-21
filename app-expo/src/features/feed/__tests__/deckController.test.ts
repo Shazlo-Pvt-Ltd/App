@@ -56,7 +56,7 @@ let q: ReturnType<typeof fakeQueue>;
 let deck: DeckController<Product, Gender>;
 let stop: () => void;
 
-function build(gender: Gender = 'WOMEN') {
+function build(gender: Gender = 'WOMEN', active = true) {
   let id = 0;
   deck = createDeckController<Product, Gender>(
     {
@@ -71,6 +71,7 @@ function build(gender: Gender = 'WOMEN') {
       log: { warn: jest.fn() },
     },
     gender,
+    active,
   );
   stop = deck.start();
 }
@@ -211,7 +212,7 @@ describe('deck controller', () => {
       build();
       await flush();
       const restored = heldOf(deck.hold('CART'));
-      deck.setGender('MEN');
+      deck.setFilter('MEN');
       await flush();
       restored.restore();
       expect(ids()).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
@@ -305,16 +306,26 @@ describe('deck controller', () => {
     expect(deck.getSnapshot().status).toBe('ready');
   });
 
-  it('drops the deck and loads the other collection when WOMAN / MAN changes, ignoring the old answer', async () => {
+  it('drops the deck and loads the other collection when the filter changes (here WOMEN / MEN), ignoring the old answer', async () => {
     let late: ((value: Slate<Product>) => void) | undefined;
     answers.push(() => new Promise((resolve) => (late = resolve)));
     answers.push(async () => slate('men', 'm1', 'm2', 'm3', 'm4'));
     build('WOMEN');
-    deck.setGender('MEN');
+    deck.setFilter('MEN');
     late?.(slate('women', 'w1', 'w2', 'w3', 'w4'));
     await flush();
     expect(fetches).toEqual(['WOMEN', 'MEN']);
     expect(ids()).toEqual(['m1', 'm2', 'm3', 'm4']);
+  });
+
+  it('keeps the deck when the same filter is set again', async () => {
+    answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
+    build('WOMEN');
+    await flush();
+    deck.setFilter('WOMEN');
+    await flush();
+    expect(fetches).toEqual(['WOMEN']);
+    expect(ids()).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it("drops the deck when the identity changes, so one person's cards never show to the next", async () => {
@@ -359,6 +370,55 @@ describe('deck controller', () => {
     deck.reload();
     await flush();
     expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  describe('out of focus', () => {
+    it('fetches nothing: not when it starts, nor for a new identity, a retry, a filter or a restart', async () => {
+      answers.push(async () => slate('men', 'm1', 'm2', 'm3', 'm4'));
+      build('WOMEN', false);
+      await flush();
+      q.state.ready = false;
+      q.notify();
+      q.state.ready = true;
+      q.notify();
+      deck.retry();
+      deck.setFilter('MEN');
+      deck.reload();
+      await flush();
+      expect(fetches).toEqual([]);
+
+      // Back in front: one load, with the filter it was given last.
+      deck.setActive(true);
+      await flush();
+      expect(fetches).toEqual(['MEN']);
+      expect(ids()).toEqual(['m1', 'm2', 'm3', 'm4']);
+    });
+
+    it('fetches nothing when the queue frees up while it is out of focus, and loads once back in front', async () => {
+      answers.push(async () => slate('s1', 'a', 'b', 'c', 'd'));
+      answers.push(async () => slate('s2', 'e', 'f', 'g', 'h'));
+      q.state.capacity = 'paused';
+      build();
+      await flush();
+      expect(deck.getSnapshot().status).toBe('saving');
+
+      deck.setActive(false);
+      q.state.capacity = 'ok';
+      q.notify();
+      await flush();
+      expect(fetches).toEqual([]);
+
+      deck.setActive(true);
+      await flush();
+      expect(fetches).toEqual(['WOMEN']);
+      expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+
+      // Nothing skipped since: leaving and coming back loads nothing more.
+      deck.setActive(false);
+      deck.setActive(true);
+      await flush();
+      expect(fetches).toEqual(['WOMEN']);
+    });
   });
 
   it('ignores a slate that arrives after the deck stopped', async () => {

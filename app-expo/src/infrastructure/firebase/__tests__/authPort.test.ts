@@ -5,6 +5,7 @@ function deps(overrides: Partial<FirebaseAuthDeps> = {}): FirebaseAuthDeps {
     currentUid: () => 'uid-a',
     getIdToken: async (force) => (force ? 'fresh-token' : 'cached-token'),
     getAppCheckToken: async () => 'app-check-token',
+    sendPasswordResetEmail: async () => undefined,
     ...overrides,
   };
 }
@@ -66,5 +67,28 @@ describe('createFirebaseAuthPort', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  describe('the password reset email', () => {
+    it('forwards the address to Firebase as it is', async () => {
+      const sendPasswordResetEmail = jest.fn(async () => undefined);
+      const port = createFirebaseAuthPort(deps({ sendPasswordResetEmail }));
+      await expect(port.sendPasswordResetEmail('riya@example.com')).resolves.toBeUndefined();
+      expect(sendPasswordResetEmail).toHaveBeenCalledTimes(1);
+      expect(sendPasswordResetEmail).toHaveBeenCalledWith('riya@example.com');
+    });
+
+    it("passes Firebase's error through untouched, so the caller can read its code", async () => {
+      const refusal = Object.assign(new Error('x'), { code: 'auth/too-many-requests' });
+      const port = createFirebaseAuthPort(deps({ sendPasswordResetEmail: () => Promise.reject(refusal) }));
+      await expect(port.sendPasswordResetEmail('riya@example.com')).rejects.toBe(refusal);
+    });
+
+    it('needs no one signed in', async () => {
+      const sendPasswordResetEmail = jest.fn(async () => undefined);
+      const port = createFirebaseAuthPort(deps({ currentUid: () => null, sendPasswordResetEmail }));
+      await port.sendPasswordResetEmail('riya@example.com');
+      expect(sendPasswordResetEmail).toHaveBeenCalledWith('riya@example.com');
+    });
   });
 });

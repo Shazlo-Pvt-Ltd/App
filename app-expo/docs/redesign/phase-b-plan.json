@@ -1,0 +1,854 @@
+{
+ "waves": [
+  {
+   "wave": 0,
+   "purpose": "Phase B foundations, with no dependency on each other: every new GraphQL document (one codegen run, every new mutation registered), the kit pieces the new screens need (segmented control, range slider, star rating, centred dialog, a visual-only checkbox, one icon, three type styles, one colour), the filters model and store that Discover, Filters, Stores and the store deck share (it takes over Phase A's remembered collection, collectionMemory, with all of Phase A's rules; the deck is keyed on a whole FeedInput instead of a gender and pauses while out of focus), the Mystery coins sheet (S-15) as a standalone component, and the account-deletion sequence in the session layer (state machine, lifecycle, account actions, a deleted identity at boot) with injected dependencies. PRECONDITION: start B0 only after the Phase A adversarial review's fixes are in the working tree, because B0 edits Phase A files (DeckScreen, collectionMemory, (tabs)/index.tsx, CoinsPill, Checkbox, Icon, colors, typography, SignInScreen's failure map and two account test fakes); every builder re-reads a file before editing it and rewrites against what is there, not against this plan's description of it. No screen layout of an existing screen changes in B0: DeckScreen keeps its look and behaviour while its collection moves into the store. Acceptance inside a wave runs only the WP's own test files and checks typecheck errors in its own files; the full run is the post-wave gate.",
+   "wps": [
+    {
+     "id": "B0-api",
+     "title": "Phase B GraphQL documents, one codegen run, retry policies and error codes",
+     "screens": [
+      "S-16",
+      "S-37",
+      "S-38",
+      "S-39",
+      "S-43",
+      "Closet Rename and Delete (More options)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/sheets.md S-16 Core API, and Verifier corrections S-16 (Brand options come from Query.stores; FilterOptions.stores lists only local vendors with a published brand profile; no app operation for Query.stores yet)",
+      "specs/orders-stores.md Shared facts 6d-6f and 7, S-37 Core API, S-38 Core API, S-39 Core API, Verifier corrections S-37/S-38 (ReturnRequest must be UNSAFE_MUTATION; a Stores query is QUERY_DEFAULT and counts against feed_user 60/min) and Shared fact 7 (search up to 80 characters)",
+      "specs/profile.md S-43 Core API and Verifier corrections S-43 (a repeat accountDelete with the old token is refused unauthenticated `revoked`; `account_deleted` only with a newer token; the operationPolicies.ts:44 comment is inaccurate)",
+      "specs/closet.md S-24 Core API (closetRename, closetDelete) and Verifier corrections S-24",
+      "core-asks.md P1 #3 (returns), P2 #8 (no size filter; brand options from stores)"
+     ],
+     "ownsFiles": [
+      "src/features/feed/api/filterOptions.ts (new)",
+      "src/features/stores/api/stores.ts (new)",
+      "src/features/orders/api/returnRequest.ts (new)",
+      "src/features/closets/api/closetManage.ts (new)",
+      "src/session/api/accountDelete.ts (new)",
+      "src/infrastructure/graphql/operationPolicies.ts",
+      "src/infrastructure/graphql/__tests__/operationPolicies.test.ts",
+      "src/infrastructure/graphql/errors.ts",
+      "src/infrastructure/graphql/__tests__/errors.test.ts (only if it pins KNOWN_CODES)",
+      "src/infrastructure/graphql/gql/* (codegen output; B0-api is the only WP that runs codegen in Phase B)"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "shazlo-server/schema.graphql (FeedInput 210-222, FilterOptions 224-231, StoreCard 509-518, Mutation block, Query block)",
+      "shazlo-server/shazlo/feed/graphql.py (stores, feed_filter_options, FEED_PER_USER, MAX_STORE_SEARCH)",
+      "shazlo-server/shazlo/orders/returns.py, orders/order_graphql.py (return_request)",
+      "shazlo-server/shazlo/closets/services.py, closets/graphql.py (closet_rename, closet_delete)",
+      "shazlo-server/shazlo/auth/graphql.py, auth/services.py, auth/session.py (account_delete)",
+      "src/features/orders/api/order.ts (ORDER and ORDER_CANCEL as the pattern)",
+      "src/session/api/completeSignUp.ts (session api pattern)"
+     ],
+     "dependsOn": [],
+     "tasks": [
+      "Write each document complete in one edit, every one inline (no shared fragments: the client preset masks fragments). Operation names must be exactly these eight (none exists in src today): FeedFilterOptions, FilterBrands, Stores, ReturnRequest, ClosetRename, ClosetDelete, AccountDelete, AccountProbe.",
+      "features/feed/api/filterOptions.ts: `export const FEED_FILTER_OPTIONS = graphql(`query FeedFilterOptions($gender: ProductGender) { feedFilterOptions(gender: $gender) { priceRange { minPaise maxPaise } categories { slug name count } colors materials { name count } } }`)` and `export const FILTER_BRANDS = graphql(`query FilterBrands($gender: ProductGender) { stores(gender: $gender, search: \"\") { kind vendorId brand name } }`)`; export the result types (FilterOptionsData = FeedFilterOptionsQuery['feedFilterOptions'], FilterBrand = FilterBrandsQuery['stores'][number]). Doc comment: Core's facts (IsAuthenticated so guests may call; feed_user 60/min and feed_ip 600/min shared with the feed; priceRange null when nothing matches; categories sorted by count; colors in the design's order; materials are the top 50 by count with names as stored, possibly lower case; FilterOptions.stores is only local vendors, so brand chips come from stores(gender); StoreCard has no id, so FilterBrands is read with fetchPolicy 'no-cache' to keep it from clobbering the Stores tab's cached stores field). B1-filters adds the hook to this file.",
+      "features/stores/api/stores.ts: `export const STORES = graphql(`query Stores($gender: ProductGender, $search: String!) { stores(gender: $gender, search: $search) { kind vendorId brand name genders previewImages } }`)`, `export type StoreCardData = StoresQuery['stores'][number]`, `export const STORE_SEARCH_MAX = 80` (Core refuses longer with validation_error, extra.field 'search'). Doc comment: sorted by name; part of the name, ignoring case; only stores with something in the feed for that gender (unisex counts for both); previewImages at most 2; LOCAL cards carry vendorId, LABEL cards carry brand; feed(input: { vendorIds: [vendorId] }) or { brands: [brand] } swipes one store (Core ORs the two lists). B1-stores adds the hook.",
+      "features/orders/api/returnRequest.ts: `export const RETURN_REQUEST = graphql(`mutation ReturnRequest($orderId: UUID!, $itemIds: [UUID!]!, $reason: String!) { returnRequest(orderId: $orderId, itemIds: $itemIds, reason: $reason) { id status history { status at } } }`)`; doc comment with Core's rules: customers only; order_write_user 30/min; reason trimmed, 1-300 characters (validation_error extra.fields.reason), at least one item (extra.fields.itemIds); not_found for an order that is not theirs or an item not in it; invalid_transition (extra.from/to) unless the order is DELIVERED; return_not_allowed with extra.items { <orderItemId>: 'not_returnable' | 'window_closed' }; whole lines are returned (the line's quantity); the order moves to RETURN_REQUESTED, one open return per order; the vendor approves (RETURNED) or declines (back to DELIVERED, reason not exposed). B1-returns adds the hook.",
+      "features/closets/api/closetManage.ts: `CLOSET_RENAME = graphql(`mutation ClosetRename($closetId: UUID!, $name: String!) { closetRename(closetId: $closetId, name: $name) { id name } }`)` and `CLOSET_DELETE = graphql(`mutation ClosetDelete($closetId: UUID!) { closetDelete(closetId: $closetId) }`)`; doc comment with Core's rules: both customers only, closet_write_user 60/min; rename: the owner and EDITORS may (Core, not owner-only), a viewer gets closet_read_only, not a member gets not_found, the name is trimmed and must be 1-80 characters (validation_error extra.fields.name 'Use 1 to 80 characters'), duplicates are not refused (core-asks P3 #13); delete: owner only (not_owner), a closet already gone or not theirs answers true and does nothing, members, items and invite links go with it. B1-closets adds the hooks.",
+      "session/api/accountDelete.ts (no React): `ACCOUNT_DELETE = graphql(`mutation AccountDelete { accountDelete }`)` and `ACCOUNT_PROBE = graphql(`query AccountProbe { me { id } }`)`. `export async function runAccountDelete(client: ApolloClient): Promise<void>` (mutate; throw toAppError(error); throw if data?.accountDelete !== true). `export async function runAccountProbe(client: ApolloClient): Promise<'alive' | 'gone'>` (query, fetchPolicy 'no-cache'; 'alive' on an answer; 'gone' when the AppError is unauthenticated with authReason 'revoked' or 'account_deleted'; rethrow anything else). Doc comment with Core's behaviour: strict principal; account_delete_uid 5 a day; sign-in older than FIREBASE_MAX_SIGN_IN_AGE_SECONDS (300) is refused with sign_in_stale before anything happens; one transaction anonymises the user row (email, phone, names blanked, unusable password, inactive, deleted_at) and deletes addresses, devices and social identities, then revokes every token issued before now and drops the cached identity; the Firebase user is removed by Core's sweep within about 10 minutes; orders keep the money and lose name, phone, address and note in the 5-minute erasure sweep; swipes and closet memberships stay on the anonymised row (deleted members are hidden from closets). B0-delete-session codes against injected functions; B1-delete-ui wires these two into bootstrap.",
+      "Run codegen once all five files are written: `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/withlock.mjs\" codegen npm run codegen`. Confirm the generated gql.ts lists the eight operations and nothing else changed.",
+      "operationPolicies.ts MUTATION_POLICIES, each with its reason from Core: `ReturnRequest: UNSAFE_MUTATION` (returnRequest moves the order to return_requested once; a resend after a lost answer is refused invalid_transition, which would mislead; sent once and the screen reads the order again, as OrderCancel); `ClosetRename: SAFE_MUTATION` (closet_rename sets the name absolutely, so a repeat changes nothing); `ClosetDelete: SAFE_MUTATION` (deleting a closet already gone, or one you are not in, does nothing and answers true). Correct the AccountDelete comment: 'accountDelete is not repeatable: a repeat with the same token is refused unauthenticated `revoked` (Core's revocation floor), one with a newer token `account_deleted`; the app treats both as deleted.' Keep AccountDelete UNSAFE_MUTATION.",
+      "errors.ts KNOWN_CODES: add 'return_not_allowed', 'not_owner', 'closet_read_only', 'closet_limit' (comment group 'closets and returns'). Nothing else changes."
+     ],
+     "tests": [
+      "src/infrastructure/graphql/__tests__/operationPolicies.test.ts: the registry test passes with the three new mutation documents (AccountDelete was already registered); new cases: ReturnRequest is never resent ({ unknownOutcomeRetry: false, maxAttempts: 1 }); ClosetRename and ClosetDelete are SAFE_MUTATION ({ unknownOutcomeRetry: true, maxAttempts: 3 }); AccountDelete still maxAttempts 1.",
+      "src/infrastructure/graphql/__tests__/errors.test.ts: if it pins KNOWN_CODES, add the four codes; an AppError with code return_not_allowed isKnown()."
+     ],
+     "acceptance": [
+      "node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/withlock.mjs\" codegen npm run codegen reports no drift when run a second time",
+      "npx jest src/infrastructure/graphql passes",
+      "npm run typecheck shows no error in an owned file (the generated gql types compile); npx eslint on the owned files passes"
+     ],
+     "fallbacks": [
+      "core-asks P2 #8: no sizes in FeedInput or FilterOptions; FilterBrands reads stores(gender) for brand chips.",
+      "core-asks P1 #3: ReturnRequest sends reason: String (no enum yet)."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "B0-kit",
+     "title": "Kit additions: SegmentedControl, RangeSlider, StarRating, Dialog, CheckboxMark, the returns icon, three type styles and dangerSoft",
+     "screens": [
+      "S-16 (segmented, range slider)",
+      "S-41 (stars)",
+      "S-43 (dialog, warning circle)",
+      "S-37 (checkbox look, rotate icon)",
+      "S-38/S-39 (type)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/sheets.md S-16 Specs SHOW and PRICE, Risks (no range-slider library; build on gesture-handler and reanimated, step about Rs 100)",
+      "specs/profile.md S-41 Specs (stars), S-43 Specs (dialog), Verifier corrections S-41/S-43 (every Modal is a slide-up sheet; a centred fade dialog is new UI; danger 54/r12)",
+      "specs/orders-stores.md S-36 Return items button (rotate-left icon 18), S-37 PIECE ROWS checkbox and Verifier corrections S-36/S-37 (the Checkbox 48 target overlaps the photo at x50)",
+      "specs/kit.md KIT-LANG radii and type scale"
+     ],
+     "ownsFiles": [
+      "src/ui/primitives/SegmentedControl.tsx (new)",
+      "src/ui/primitives/RangeSlider.tsx (new)",
+      "src/ui/primitives/rangeSliderMath.ts (new)",
+      "src/ui/primitives/StarRating.tsx (new)",
+      "src/ui/patterns/Dialog.tsx (new)",
+      "src/ui/primitives/Checkbox.tsx",
+      "src/ui/primitives/Icon.tsx",
+      "src/ui/primitives/kit.ts",
+      "src/ui/patterns/sheets.ts",
+      "src/ui/tokens/colors.ts",
+      "src/ui/tokens/typography.ts",
+      "src/ui/tokens/__tests__/tokens.test.ts",
+      "src/ui/primitives/__tests__/SegmentedControl.test.tsx (new)",
+      "src/ui/primitives/__tests__/RangeSlider.test.tsx (new)",
+      "src/ui/primitives/__tests__/StarRating.test.tsx (new)",
+      "src/ui/primitives/__tests__/controls.test.tsx",
+      "src/ui/patterns/__tests__/Dialog.test.tsx (new)"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/patterns/BottomSheet.tsx (scrim, KeyboardAvoidingView and safe-area pattern to copy for Dialog)",
+      "src/features/feed/hooks/useSwipeCard.ts (the gesture-handler 3 usePanGesture API and reanimated style used in this app)",
+      "src/ui/index.ts (unchanged: kit.ts and sheets.ts are already re-exported)"
+     ],
+     "dependsOn": [],
+     "tasks": [
+      "Do not rename or remove any existing token, prop or export; ui imports nothing app-specific (no i18n: every label comes in as a prop).",
+      "colors.ts: add `dangerSoft: '#FDECE6'` with JSDoc 'The warning circle behind the delete icon (S-43). Dark: rgba(232, 135, 90, 0.16).' typography.ts: add `bodyMedium: { fontFamily: fontFamily.medium, fontSize: 15, lineHeight: 18 }` (unselected segments, 'Change filters'), `labelMedium: { fontFamily: fontFamily.medium, fontSize: 14, lineHeight: 17 }` (filter pills), `storeTitle: { fontFamily: fontFamily.extrabold, fontSize: 28, lineHeight: 34, letterSpacing: 1 }` (the store name in place of the logo, S-39). Each with a one-line JSDoc naming its screen.",
+      "SegmentedControl<T extends string>({ options: { value: T; label: string }[]; value: T; onChange(value: T): void; accessibilityLabel: string; style? }): track 46 high, padding 4, colors.surface (#F2F2F4), radius 12 (radii.md); segments flex 1, 38 high, 3 apart, radius 10 (radii.field). Selected: colors.card, shadow (shadowColor colors.shadowBlack, shadowOpacity 0.08, shadowRadius 1.5, shadowOffset {0,1}, elevation 1), label 'strong' 15/600 textPrimary. Others: transparent, label 'bodyMedium' 15/500 textSecondary. The track has accessibilityRole 'radiogroup' and the label; each segment accessibilityRole 'radio' with accessibilityState { checked }, minimum height 48 through hitSlop.",
+      "rangeSliderMath.ts (pure): `valueAt(offset, width, min, max, step)` snaps to the step and clamps; `offsetOf(value, width, min, max)`; `clampPair(low, high, min, max, step)` keeps min <= low <= high <= max (a thumb stops at the other, never crosses). RangeSlider({ min, max, step, low, high, onChange(low, high) (while dragging, throttled to value changes), onChangeEnd?(low, high), lowLabel, highLabel, formatValue(v): string, style? }): the view spans the content width (358 on a 390 screen); the track is inset 11 each side (x27 to x363 at 16 content insets), 3 high, colors.border (#EFEFF2), radius 2, centred; the span between the thumbs 3 high colors.brand; two thumbs 20x20 circles colors.card with a 2 inner colors.brand ring, each in a 44x44 touch box; drag with gesture-handler 3's usePanGesture (as useSwipeCard does) and reanimated shared values; measure the width with onLayout. Accessibility: each thumb is accessibilityRole 'adjustable' with accessibilityLabel lowLabel/highLabel, accessibilityValue { min, max, now, text: formatValue(now) }, and accessibilityActions increment/decrement that move one step (clamped).",
+      "StarRating({ value: number (0-5); onChange(n: number): void; accessibilityLabel: string; starLabel(n: number): string }): five Icon 'star' filled glyphs, 26, in 46x46 touch boxes 10 apart (56 pitch; the first star's box starts at the row's left, so its glyph sits at x30 when the row starts at x20); a star n <= value is colors.accent (#FAB62A), the rest colors.chipBorder (#D1D1D6) (the same filled shape, not an outline). Row accessibilityRole 'radiogroup' with the label; each star accessibilityRole 'radio', label starLabel(n), accessibilityState { checked: n === value }; tapping the current value again keeps it (no clearing).",
+      "Dialog({ onDismiss(): void; dismissable?: boolean (default true); accessibilityLabel: string; children; testID? }): NOT a Modal: it is the whole content of a transparentModal route (S-43). Absolute-fill root; a full-screen Pressable scrim colors.scrim (#000 at 45%) calling onDismiss only when dismissable, hidden from accessibility; a centred card width min(342, window width - 48), colors.card, radius 16 (radii.card), padding 26 top, 20 sides, 20 bottom, accessibilityViewIsModal, accessibilityLabel; wrapped in KeyboardAvoidingView behavior 'padding' so a password field stays visible. Export from patterns/sheets.ts.",
+      "Checkbox.tsx: extract the 22 box into `export function CheckboxMark({ checked }: { checked: boolean })` (visual only, no touch target, importantForAccessibility 'no'); Checkbox renders it, unchanged look. Export CheckboxMark from primitives/kit.ts. S-37 and later screens put it inside a row-wide Pressable so the 48 target does not overlap the photo.",
+      "Icon.tsx: add `returns: { family: 'feather', name: 'rotate-ccw' }` (S-36's Return items button, the design's rotate-left 18).",
+      "primitives/kit.ts: export SegmentedControl (+ props type), RangeSlider (+ props type), StarRating (+ props type), CheckboxMark. patterns/sheets.ts: export Dialog (+ props type)."
+     ],
+     "tests": [
+      "src/ui/primitives/__tests__/SegmentedControl.test.tsx (new): three radios, the selected one checked with the card fill and 15/600 label, others 15/500 textSecondary; pressing one calls onChange with its value.",
+      "src/ui/primitives/__tests__/RangeSlider.test.tsx (new): rangeSliderMath snaps to the step, clamps to bounds and never lets low pass high; the two thumbs are adjustable with their labels and formatted values; accessibility increment/decrement move one step and stop at the other thumb and at the bounds.",
+      "src/ui/primitives/__tests__/StarRating.test.tsx (new): five radios named by starLabel; pressing the fourth calls onChange(4); stars 1-4 accent and 5 chipBorder when value is 4.",
+      "src/ui/patterns/__tests__/Dialog.test.tsx (new): scrim press calls onDismiss; with dismissable false it does not; the card is modal and labelled; children render.",
+      "src/ui/primitives/__tests__/controls.test.tsx: Icon 'returns' renders Feather rotate-ccw; CheckboxMark draws the off and on box; Checkbox still behaves as before.",
+      "src/ui/tokens/__tests__/tokens.test.ts: dangerSoft is #FDECE6; bodyMedium 15/500, labelMedium 14/500, storeTitle 28 extrabold with letterSpacing 1."
+     ],
+     "acceptance": [
+      "npx jest src/ui passes (only B0-kit edits src/ui this wave)",
+      "npm run typecheck shows no error in an owned file; npx eslint src/ui passes (ui imports no feature, session, application or i18n)"
+     ],
+     "fallbacks": [
+      "No range-slider dependency is added (none installed; a native one would need a new build): the slider is built on gesture-handler 3 and reanimated 4, as the spec suggests.",
+      "The kit filter glyph stays Ionicons options-outline (no react-native-svg)."
+     ],
+     "openQuestions": [
+      "RangeSlider drag smoothness on a low-end Android phone cannot be checked here; it is a device check in the report."
+     ]
+    },
+    {
+     "id": "B0-feed-core",
+     "title": "Filters model and shared store (taking over Phase A's remembered collection); the deck keyed on a whole FeedInput and paused while out of focus",
+     "screens": [
+      "S-10/S-11 (collection)",
+      "S-16 (filters model)",
+      "S-18 (reload with filters)",
+      "S-38/S-39 (store scope)"
+     ],
+     "changes": [
+      2
+     ],
+     "specRefs": [
+      "specs/sheets.md Group findings 7 (one FeedFilters state shared by Discover and Filters), S-16 Core API and Risks (options depend on Show; feed_user rate limit), Verifier corrections S-16 (setGender compares by ===; a FeedInput object needs a stable key; the collection lives in DeckScreen state and must be lifted)",
+      "specs/orders-stores.md Shared fact 8 and Verifier corrections S-39 (createDeckController is generic; key by a memoised object or string)",
+      "specs/sheets.md S-18 Risks (deck.reload after feedRestart keeps the current filters)",
+      "Phase A (working tree): src/features/feed/deck/collectionMemory.ts (each person's WOMEN/MEN kept in MMKV prefs 'deck.collection', tagged with a uid hash) and DeckScreen's ShownCollection / arrivingCollection / settled / askedUid logic with its tests (DeckScreen.test.tsx 84-99, 740-765; collectionMemory.test.ts)",
+      "core-asks.md P2 #8"
+     ],
+     "ownsFiles": [
+      "src/features/feed/domain/filters.ts (new)",
+      "src/features/feed/hooks/useFeedFilters.ts (new)",
+      "src/features/feed/deck/collectionMemory.ts",
+      "src/features/feed/api/feed.ts",
+      "src/features/feed/hooks/useDeck.ts",
+      "src/features/feed/deck/deckController.ts",
+      "src/features/feed/screens/DeckScreen.tsx (collection state moves to the store; the useDeck call; the active prop)",
+      "src/features/feed/index.ts",
+      "src/app/(tabs)/index.tsx (drop the collectionMemory prop; pass active)",
+      "src/features/feed/__tests__/filters.test.ts (new)",
+      "src/features/feed/__tests__/feedFilters.test.tsx (new)",
+      "src/features/feed/__tests__/useDeck.test.tsx (new)",
+      "src/features/feed/__tests__/collectionMemory.test.ts",
+      "src/features/feed/__tests__/deckController.test.ts",
+      "src/features/feed/__tests__/feedApi.test.ts",
+      "src/features/feed/__tests__/DeckScreen.test.tsx"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/features/feed/screens/DeckScreen.tsx as it stands after the Phase A review (re-read it first: ShownCollection, UNSETTLED, arrivingCollection, the `arrived` setState-during-render, the memory-write effect, the Me.gender effect with askedUid, foregrounds and deck.offline)",
+      "src/features/feed/components/DiscoverHeader.tsx (its Collection type stays 'woman' | 'man' in B0; B1-deck widens it)",
+      "src/infrastructure/storage/prefs.ts (PREF_KEYS.deckCollection; Prefs.remove)",
+      "src/session/SessionProvider.tsx (useSessionState for the identity binding)",
+      "shazlo-server/shazlo/feed/services.py _validate_filters and MAX_* (limits)"
+     ],
+     "dependsOn": [],
+     "tasks": [
+      "domain/filters.ts (pure; no React, Expo or Apollo): `export type FeedCollection = 'WOMEN' | 'MEN' | 'ALL'` (a new name, so it never clashes with DiscoverHeader's exported `Collection`; 'ALL' sends no gender); `export type ColorFamily = 'BLACK' | 'WHITE' | 'BLUE' | 'BEIGE' | 'GREY' | 'GREEN' | 'PINK' | 'MULTICOLOUR'`; `export interface FeedFilters { gender: FeedCollection; minPricePaise: number | null; maxPricePaise: number | null; categories: readonly string[] /* slugs */; fabrics: readonly string[] /* names as Core gives them */; colors: readonly ColorFamily[]; brands: readonly string[] /* LABEL stores */; vendorIds: readonly string[] /* LOCAL stores */; sizes: readonly string[] /* core-asks P2 #8: kept empty and never sent until Core has FeedInput.sizes */ }`; `export const DEFAULT_FILTERS: FeedFilters` (gender 'WOMEN', everything else empty or null); `export type StoreScope = { kind: 'LOCAL'; vendorId: string; name: string } | { kind: 'LABEL'; brand: string; name: string }`; `export type FilterSection = 'all' | 'brand' | 'price' | 'category' | 'fabric' | 'color' | 'size'`; `export const SIZE_FILTER_AVAILABLE = false` (core-asks P2 #8); `export const FILTER_SECTIONS: readonly FilterSection[]` = the sections shown today (every one except 'size' while SIZE_FILTER_AVAILABLE is false; routes accept only these); `export const MAX_PER_LIST = 20` (Core: categories, fabric, brands, vendorIds at most 20 each; colours at most 8); `export interface FeedInputValue { gender?: 'WOMEN' | 'MEN' | null; minPricePaise?: number | null; maxPricePaise?: number | null; fabric?: string[] | null; categories?: string[] | null; colors?: ColorFamily[] | null; brands?: string[] | null; vendorIds?: string[] | null }` (structurally Core's FeedInput; no sizes field).",
+      "domain/filters.ts functions: `toFeedInput(filters, store?: StoreScope | null): FeedInputValue` ('ALL' -> no gender; omits empty lists and null prices; never sends sizes; with a store, vendorIds or brands come only from the store and the person's brand/store picks are dropped); `feedInputKey(input): string` (canonical JSON: keys sorted, lists sorted, empty and null left out; two inputs with the same meaning give the same key); `activeSections(filters): ReadonlySet<FilterSection>` (price when either bound is set, category, fabric, color, brand when brands or vendorIds, size when sizes); `isFiltered(filters): boolean` (any section active; the collection alone is not a filter); `reconcile(filters, offered: { priceRange: { minPaise: number; maxPaise: number } | null; categories: readonly string[]; fabrics: readonly string[]; colors: readonly ColorFamily[]; brands: readonly string[]; vendorIds: readonly string[] }): FeedFilters` (drops picks the collection does not offer, fabrics compared ignoring case; a price outside the new range is cleared; null range clears both bounds).",
+      "deck/collectionMemory.ts (Phase A file, kept and widened): the interface now speaks FeedCollection: `read(uid): FeedCollection | null`, `write(uid, collection: FeedCollection)`, and a new `forget(uid): void` that removes the slot (Prefs.remove(PREF_KEYS.deckCollection)) only when its tag is this uid's (account deletion wipes it; another person's slot is left alone). The stored text keeps Phase A's spellings so a slot written by a Phase A build still reads: `<uid tag>:woman` / `:man`, plus the new `:all` (decision D4/D5: All is a settled pick and is remembered like the others); anything else reads as unknown. It no longer imports DiscoverHeader (the type comes from domain/filters.ts). CollectionSlot gains `remove(): void`; deviceCollectionMemory wires it to devicePrefs().remove.",
+      "hooks/useFeedFilters.ts: `createFeedFiltersStore(memory: CollectionMemory = deviceCollectionMemory)` holding `{ uid: string | null; filters: FeedFilters; settled: boolean }` (settled has Phase A's meaning: the person picked the collection, now or on an earlier launch, or Me.gender set it; Me.gender no longer moves it). Methods: `getSnapshot()`; `subscribe(listener)`; `peek(uid: string)`: the state this uid arrives with, computed without changing anything and cached per (uid, state) so it returns the same object until something changes: Phase A's arrivingCollection rules: the remembered collection (memory.read(uid)) settled, with default filters; else, when the bound uid is null and the collection is settled (a pick made before anyone was signed in on this launch), that state with uid set; else DEFAULT_FILTERS unsettled; `bindIdentity(uid: string | null)`: null is ignored (leaving and the start of a fresh guest do not reset twice); the same uid keeps everything (a guest who signs up); a different uid takes exactly peek(uid) (the same object, so the deck key does not change); `setFilters(next: FeedFilters)` (Filters' Show results; settled becomes true when next.gender differs from the current one); `chooseGender(gender: FeedCollection)` (the top bar or Show; settled true); `seedGender(uid: string, gender: 'WOMEN' | 'MEN')` (Me.gender: applies only while the bound uid is this uid and !settled; sets settled true). Whenever the state is settled with a non-null uid, the collection is written to memory (memory.write skips an unchanged value, as now). Price, category, fabric, colour and brand picks are memory-only: they last until the app is closed or someone else signs in (decision D4). `export const feedFiltersStore = createFeedFiltersStore()`.",
+      "hooks/useFeedFilters.ts `useFeedFilters(store = feedFiltersStore)`: reads the session uid during render ('uid' in session ? session.uid : null) and the store through useSyncExternalStore; when that uid is non-null and differs from the snapshot's uid it returns store.peek(uid) for this very render (so a new identity's deck is created with that person's own input, never the previous person's: the same guarantee Phase A's `arrived` gives), and binds in a useLayoutEffect(() => store.bindIdentity(uid), [store, uid]). Returns { filters, settled, store }.",
+      "api/feed.ts: `fetchSlate(client, input: FeedInputValue)` sends `variables: { input }` (no-cache, as now); keep `FeedGender` exported for viewerGender.",
+      "deckController.ts: rename the generic G to F and `setGender` to `setFilter` (same === check; doc: 'Changing the collection, the filters, the store or the identity drops the deck and loads again'); `fetchSlate(filter: F)`. No behaviour change.",
+      "hooks/useDeck.ts: `useDeck(input: FeedInputValue, options: { active?: boolean } = {})`: `const key = feedInputKey(input); const stable = useMemo(() => input, [key])` (eslint comment: the key is the dependency); the controller is created with `stable` (deps [client, queue], as now); `useEffect(() => { if (active !== false) deck.setFilter(stable); }, [deck, stable, active])`: a deck that is out of focus (the Discover tab under a store deck, or the other way round) does not reload when the shared filters change; it takes the latest input when it comes back into focus. A re-render with an equal input never drops the deck.",
+      "DeckScreen.tsx (re-read it after the Phase A review; keep every Phase A behaviour): remove the ShownCollection state, UNSETTLED, arrivingCollection, the `arrived` setState and the memory-write effect, and the `collectionMemory` prop (the store does all of that now). `const { filters, settled, store } = useFeedFilters();` the header gets `collection={filters.gender === 'MEN' ? 'man' : 'woman'}` and onCollection maps 'man' -> store.chooseGender('MEN'), 'woman' -> 'WOMEN' ('ALL' cannot occur before B1; B1-deck widens the header). The Me.gender effect stays here with all its rules (asked when someone becomes the customer here; askedUid; tried again on foreground or when the deck finds the network; never over a settled collection; a failure logs only the code), but its result goes to `store.seedGender(customerUid, gender === 'MEN' ? 'MEN' : 'WOMEN')` and its guard reads `settled` and filters' bound uid instead of `shown`. New optional prop `active?: boolean` (default true; the route passes useIsFocused()): passed to useDeck, and the Me.gender ask waits while inactive. The deck input is `useDeck({ gender: filters.gender === 'ALL' ? null : filters.gender }, { active })` (B1-deck replaces it with toFeedInput). Update the doc comment (the collection is remembered per person by the feed's filters store).",
+      "Route (tabs)/index.tsx: remove `collectionMemory={deviceCollectionMemory}` and its import; add `active={useIsFocused()}` (from expo-router's re-export or @react-navigation/native, whichever the app already uses; check before importing). Nothing else.",
+      "features/feed/index.ts: export `useFeedFilters`, `feedFiltersStore`, `deviceCollectionMemory` (still: bootstrap calls forget on account deletion), and the types `FeedFilters`, `FeedCollection`, `StoreScope`, `FilterSection`, `CollectionMemory` plus `FILTER_SECTIONS`, `toFeedInput` (routes parse params; the store-deck and Stores routes read the collection). Do not export screens that do not exist yet."
+     ],
+     "tests": [
+      "src/features/feed/__tests__/filters.test.ts (new): toFeedInput sends no gender for 'ALL', drops empty lists and null prices and never sends sizes; a LOCAL store sends vendorIds [id] and a LABEL store brands [brand], replacing the person's brand picks; feedInputKey is equal for reordered lists and keys and differs when a value changes; activeSections and isFiltered (the collection alone is not filtered; sizes count once set); FILTER_SECTIONS has no 'size' while SIZE_FILTER_AVAILABLE is false; reconcile drops a category not offered, keeps a fabric that differs only in case, clears a price outside the range and both bounds when the range is null.",
+      "src/features/feed/__tests__/feedFilters.test.tsx (new; a fake CollectionMemory): a remembered collection is settled on bind and Me.gender is then ignored; a pick made while the uid is null carries to the first uid and is written for it; another uid with nothing remembered starts on WOMEN unsettled with default filters; the same uid after sign-up keeps price and category picks; null is ignored; chooseGender and setFilters with a new gender settle and write ('ALL' is written too); seedGender applies once, only for the bound uid and never after a pick, and is written; peek returns the same object until something changes and bindIdentity takes that very object; useFeedFilters returns the new uid's filters on the first render after the uid changes (no render carries the previous person's filters); it re-renders only on change.",
+      "src/features/feed/__tests__/collectionMemory.test.ts: the Phase A cases pass with 'WOMEN'/'MEN' in place of 'woman'/'man' and the stored text unchanged ('<tag>:man'); 'ALL' round-trips as ':all'; forget(uid) removes this uid's slot and leaves another uid's alone; a Phase A slot '<tag>:woman' still reads WOMEN.",
+      "src/features/feed/__tests__/useDeck.test.tsx (new; mock createDeckController): a re-render with an equal but new input object does not call setFilter again; a changed price calls it once with the new input; with active false a change does not call setFilter, and turning active back on calls it once with the latest input; the controller is created with the input of the first render.",
+      "src/features/feed/__tests__/deckController.test.ts: setGender calls become setFilter; existing behaviour assertions unchanged.",
+      "src/features/feed/__tests__/feedApi.test.ts: fetchSlate sends the whole input ({ gender: 'MEN', categories: ['kurtas'] }) as variables.input.",
+      "src/features/feed/__tests__/DeckScreen.test.tsx: jest.mock the useFeedFilters module so DeckScreen gets a real createFeedFiltersStore(fakeMemory) per test (the old `collectionMemory` prop goes; its write assertions at ~740-765 move to fakeMemory.write with 'MEN'/'WOMEN'); useDeck's mock takes (input, options): { gender: 'WOMEN' } by default and { gender: 'MEN' } after tapping MEN; every Phase A collection case still passes (remembered collection opens at once; a pick before the uid is known carries over; Me.gender sets an unsettled collection, is retried on foreground and after offline, never overrides a pick, and is not asked for a guest); with active false Me.gender is not asked."
+     ],
+     "acceptance": [
+      "npx jest src/features/feed/__tests__/filters.test.ts src/features/feed/__tests__/feedFilters.test.tsx src/features/feed/__tests__/collectionMemory.test.ts src/features/feed/__tests__/useDeck.test.tsx src/features/feed/__tests__/deckController.test.ts src/features/feed/__tests__/feedApi.test.ts src/features/feed/__tests__/DeckScreen.test.tsx passes",
+      "npm run typecheck shows no error in an owned file (errors in files other WPs are still writing are left to the post-wave gate)",
+      "npx eslint on the owned files passes (domain/filters.ts imports nothing restricted)"
+     ],
+     "fallbacks": [
+      "core-asks P2 #8: FeedFilters.sizes and the size section exist but are never shown or sent while SIZE_FILTER_AVAILABLE is false."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "B0-coins",
+     "title": "S-15 Mystery coins sheet and a pressable coins pill (behind env().features.mysteryCoins)",
+     "screens": [
+      "S-15",
+      "S-10 (pill as a button)"
+     ],
+     "changes": [
+      1
+     ],
+     "specRefs": [
+      "specs/sheets.md Group findings 1 (shared sheet chrome), S-15 (Changes, Specs, Core API, Risks)",
+      "specs/deck.md S-10 change 1 and Verifier corrections (pill placement)",
+      "core-asks.md P3 #10; README Made by me (flag at build time; pill shows 0)"
+     ],
+     "ownsFiles": [
+      "src/features/feed/components/MysteryCoinsSheet.tsx (new)",
+      "src/features/feed/components/MysteryCoin.tsx (new)",
+      "src/features/feed/components/CoinsPill.tsx",
+      "src/features/feed/__tests__/MysteryCoinsSheet.test.tsx (new)",
+      "src/features/feed/__tests__/CoinsPill.test.tsx"
+     ],
+     "i18nSections": [
+      "coins"
+     ],
+     "readsOnly": [
+      "src/ui/patterns/BottomSheet.tsx",
+      "src/ui/primitives/Button.tsx (size large is 54/r14 with the 16/600 label, as S-15 draws Got it)",
+      "src/lib/env.ts (features.mysteryCoins)"
+     ],
+     "dependsOn": [],
+     "tasks": [
+      "Strings via `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" '<json patch>'` with {\"coins.title\":\"Mystery coins\",\"coins.comingSoon\":\"COMING SOON\",\"coins.body\":\"You receive coins on the swipes you do and how well you make closets.\",\"coins.swipeTitle\":\"Swipe\",\"coins.swipeBody\":\"Every swipe counts\",\"coins.closetsTitle\":\"Build closets\",\"coins.closetsBody\":\"Better closets, more coins\",\"coins.gotIt\":\"Got it\",\"coins.openHint\":\"Opens Mystery coins\"}.",
+      "MysteryCoin.tsx: the 84x84 'mystery coin' drawn with Views (no SVG dependency, and the colours stay tokens for Phase C): a back ellipse 59.5x36.4 colors.coin (#C98A12) and, 11.2 higher, a top ellipse colors.coinText (#F6C752) (an ellipse is a circle View scaled with transform scaleY), a 37.1x21.7 ring on the top ellipse with a 0.9 colors.coin border, and a '?' in colors.viewerText (#7A451E), bold, centred on the ring. accessibilityElementsHidden.",
+      "MysteryCoinsSheet({ visible, onClose }) on the shared BottomSheet (scrim 45%, top corners 24, grabber 40x5 10 from the top), content centred with 24 side insets: 21 below the grabber a 120 circle colors.viewerSoft (#FFF4CC) holding MysteryCoin; 13 below, the COMING SOON chip 118x22 radius 11 colors.brandSoft, text 12/600 (fontFamily.semibold) letterSpacing 0.4 colors.textBrand; 15 below, the title headlineSmall 26/700 (letterSpacing -0.5, lineHeight 31) centred, accessibilityRole header; 10 below, the body 15/400 lineHeight 22.5 textSecondary centred, max width 300; 17 below, two tiles 166x104 (flex 1 each), radius 14 (radii.lg), colors.surfaceSoft, 10 apart: Icon heart / bookmark 22 textPrimary 16 from the tile top, the title 'strong' 15/600 at tile top +44, the subtitle 'fine' 12/400 textTertiary at +66 (the second wraps to two lines in 126 width, lineHeight 16); 20 below, Button primary size 'large' (54/r14, 16/600) 'Got it' calling onClose; 34 bottom padding (the sheet adds the safe area). Scrim, Got it and Android back close it. The same for guests and customers.",
+      "CoinsPill: add `onPress?: () => void`. With it, the pill is a Pressable (accessibilityRole 'button', label t('discover.coins', { count }), hint t('coins.openHint'), hitSlop { top: 6, bottom: 6 } so the touch target is 44); without it, it stays the plain labelled View it is now (DiscoverHeader passes nothing until B1-deck). Remove the 'not a button yet' comment."
+     ],
+     "tests": [
+      "src/features/feed/__tests__/MysteryCoinsSheet.test.tsx (new): visible shows the header 'Mystery coins', COMING SOON, the body, both tiles and Got it; Got it and the scrim call onClose; not visible renders nothing.",
+      "src/features/feed/__tests__/CoinsPill.test.tsx: existing cases pass; with onPress it is a button named 'Mystery coins, 0' that calls onPress; without onPress there is no button."
+     ],
+     "acceptance": [
+      "npx jest src/features/feed/__tests__/MysteryCoinsSheet.test.tsx src/features/feed/__tests__/CoinsPill.test.tsx passes",
+      "npm run typecheck shows no error in an owned file; npx eslint on the owned files passes"
+     ],
+     "fallbacks": [
+      "core-asks P3 #10: no coin balance in Core; the pill shows 0 and the sheet is static copy; the flag stays off in production."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "B0-delete-session",
+     "title": "S-43 deletion sequence in the session layer: re-auth while a customer, leaving(deletion), accountDelete, abort or finish; a deleted identity never strands the app",
+     "screens": [
+      "S-43 (behaviour)",
+      "S-03 Sign in (a just-deleted account)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/profile.md S-43 (Behaviour to build, Core API, Risks) and Verifier corrections S-43 (no abort from leaving; no deletion entry point; in-flight requests get revoked after the commit; revoked vs account_deleted; destroyUserDb exists; guests reach the URL)",
+      "docs/architecture.md section 7 (accountDelete deletes the uid file and key at once), section 9 (Account deletion steps 1-5; revoked/account_deleted handling), line 88 (300 s)",
+      "README Phase B (S-43 is a Google Play release blocker)",
+      "Core: auth/services.py start_session (24-32: an inactive or deleted user raises InvalidToken('account_deleted')) and delete_account (85-101: the anonymising transaction commits before revoke_tokens_issued_before_now and forget_identity); auth/session.py 55 and 83-89 (revoke_tokens_issued_before_now has exactly one caller, delete_account, so `revoked` means the account was deleted; the only other `revoked` is a damaged floor, logged as an error); auth/graphql.py 116 (accountDelete uses principal(strict=True): an unreadable revocation store raises AuthUnavailable, code service_unavailable, before anything runs); auth/deletion.py with config/settings/celery.py 44-45 (the Firebase user is removed by a sweep every 600 s)"
+     ],
+     "ownsFiles": [
+      "src/session/domain/session.ts",
+      "src/session/sessionLifecycle.ts",
+      "src/session/accountActions.ts",
+      "src/session/deleteAccountFailure.ts (new)",
+      "src/session/signInFailure.ts",
+      "src/infrastructure/firebase/firebase.ts",
+      "src/features/account/screens/SignInScreen.tsx (the FAILURE_KEYS map only)",
+      "src/session/__tests__/session.test.ts",
+      "src/session/__tests__/sessionLifecycle.test.ts",
+      "src/session/__tests__/accountActions.test.ts",
+      "src/session/__tests__/signInFailure.test.ts",
+      "src/session/__tests__/deleteAccountFailure.test.ts (new)",
+      "src/features/account/__tests__/profileScreen.test.tsx (the AccountActions fake only)",
+      "src/features/account/__tests__/signInScreen.test.tsx (the AccountActions fake, and one case for the new failure)"
+     ],
+     "i18nSections": [
+      "signIn"
+     ],
+     "readsOnly": [
+      "src/application/bootstrap.ts (wiring is B1-delete-ui; the new deps are optional so bootstrap compiles unchanged)",
+      "src/application/swipeQueueHost.ts (the database stays open while leaving and closes synchronously when the state leaves the uid)",
+      "src/infrastructure/storage/userDb.ts (destroyUserDb(platform, uidHash), sha256Hex)",
+      "src/infrastructure/graphql/links.ts and errors.ts (authRecoveryLink calls onSignedOut for revoked/account_deleted; AppError.kind core | network | server | unexpected | local; AppError.authReason)",
+      "src/session/bootFailure.ts (classifyBootFailure: a deleted identity would read as service_unavailable)",
+      "src/session/signUpActions.ts (Firebase error and re-auth patterns)",
+      "shazlo-server/shazlo/auth/services.py:24-32,85-101, auth/session.py:55,70-92, auth/graphql.py:99-120"
+     ],
+     "dependsOn": [],
+     "tasks": [
+      "domain/session.ts: add event `{ type: 'leave_aborted' }`. fromLeaving: leave_aborted moves leaving(reason 'deletion') back to { status: 'customer', uid } and is refused for any other reason. Nothing else changes (customer -> leaving(deletion) is already allowed; leave_requested while leaving stays 'ignored'; flushesSwipesBeforeLeaving('deletion') stays false).",
+      "deleteAccountFailure.ts (no React): `isDeletedIdentityError(error): boolean` (toAppError(error): code 'unauthenticated' with authReason 'revoked' or 'account_deleted'; Core revokes only on account deletion, auth/session.py:55 has one caller, auth/services.py:100); `export class IdentityDeletedError extends Error` (thrown by switchAccount when the account signed in to was deleted); `classifyReauthFailure(error): 'wrong_password' | 'wrong_account' | 'too_many_attempts' | 'offline' | 'identity_gone' | 'unknown'` from Firebase codes (auth/wrong-password, auth/invalid-credential, auth/invalid-login-credentials -> wrong_password; auth/user-mismatch -> wrong_account; auth/too-many-requests -> too_many_attempts; auth/network-request-failed -> offline; auth/user-not-found, auth/user-token-expired, auth/user-disabled -> identity_gone: Core's 10-minute sweep may already have removed the Firebase user); `classifyDeleteError(error): 'sign_in_stale' | 'rate_limited' | 'unavailable' | 'already_deleted' | 'unknown_outcome' | 'refused'`, in this order: code sign_in_stale -> sign_in_stale; rate_limited -> rate_limited; service_unavailable -> unavailable (strict principal: nothing ran); isDeletedIdentityError -> already_deleted; kind 'core' (any other Core refusal, sent before anything changed) or 'local' (nothing was sent) -> refused; every other kind ('network', 'server', 'unexpected': Core's masked error can come from after the commit) -> unknown_outcome.",
+      "sessionLifecycle.ts: LifecycleDeps gets optional `destroyUserData?(uid: string): Promise<void>` ('deletes everything this phone keeps for the uid: its database file and key, and its remembered collection; called once that database is closed'). Keep `createSessionLifecycle<C extends ApiClient>`. New methods on SessionLifecycle: `beginDeletion(): boolean` (only from status 'customer': dispatch leave_requested 'deletion'; keeps the client and does NOT flush swipes); `abortDeletion(): void` (dispatch leave_aborted; client untouched); `finishDeletion(): Promise<void>` (only from leaving(deletion): remember uid; replaceClient(null) (stops the old client); `await deps.signOut()` (Google then Firebase; a failure is logged, as in leave); dispatch leave_finished (unauthenticated, which makes the swipe queue host close that uid's database synchronously); `await deps.destroyUserData?.(uid)` (a failure is logged as an error and never blocks); then `void start()` WITHOUT awaiting it: finishDeletion resolves as soon as the person's data is gone, so a slow network after a done deletion never keeps the dialog spinning; Welcome copes with initializing). Replace the header's 'Not here yet' paragraph with the deletion sequence.",
+      "sessionLifecycle.ts leave: signature `leave(reason: ImmediateLeaveReason, fromUid?: string | null)`. When fromUid is given (bootstrap passes the uid of the client whose request was refused) and it is not the uid of the current state (or the state has none), log a warning with the reason only and return: a late `revoked` answer for the deleted identity's client can never sign out the fresh guest. For reason 'revoked' or 'account_deleted', after leave_finished also `await deps.destroyUserData?.(uid)` (logged, never blocking) before start(): Core only revokes on deletion, so this identity's data is never needed again (this also covers an unknown outcome whose probe failed: the next request is refused `revoked` and the data goes then). leave('revoked'|'account_deleted') arriving while leaving(deletion) stays ignored by the state machine.",
+      "sessionLifecycle.ts run(): a deleted identity at boot never ends on the error screen. In the catch, when isDeletedIdentityError(error) (Core's startSession refuses an identity whose account was deleted: the app was killed after Core committed but before finishDeletion signed out, finishDeletion's signOut failed, or the person signed in again within Core's 10-minute Firebase sweep) and this run has not done so already: log a warning (code only), replaceClient(null), `await deps.signOut()` (logged on failure), `await deps.destroyUserData?.(uid)`, remember `bootFoundDeletedIdentity = true`, dispatch no_firebase_user then restart, and go round the body once more (the next pass finds no Firebase user and signs in a fresh anonymous guest). A second failure in the same run is a normal boot_failed (no loop). `switchAccount`: after its start() resolves, if that run set bootFoundDeletedIdentity, throw new IdentityDeletedError() (the person is now a fresh guest).",
+      "signInFailure.ts: SignInFailure gains 'account_deleted'; classifySignInFailure returns it for an IdentityDeletedError (checked before the Firebase codes). SignInScreen.tsx: FAILURE_KEYS gains `account_deleted: 'signIn.errors.accountDeleted'` (shown on the form). String via `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" '<json patch>'` with {\"signIn.errors.accountDeleted\":\"This account was just deleted. You can sign up again in about 10 minutes.\"} (decision D16).",
+      "accountActions.ts: types `DeletionMethod = { kind: 'password'; email: string } | { kind: 'google' }`; `DeleteAccountFailure = 'wrong_password' | 'wrong_account' | 'too_many_attempts' | 'offline' | 'sign_in_stale' | 'rate_limited' | 'unavailable' | 'unconfirmed' | 'not_signed_in' | 'unknown'`; `DeleteAccountOutcome = { outcome: 'deleted' } | { outcome: 'cancelled' } | { outcome: 'failed'; failure: DeleteAccountFailure }`. Make the factory generic: `createAccountActions<C extends ApiClient>(lifecycle: Pick<SessionLifecycle<C>, 'switchAccount' | 'leave' | 'getSnapshot' | 'beginDeletion' | 'abortDeletion' | 'finishDeletion'>, deps: AccountActionsDeps<C>): AccountActions` (AccountActions stays non-generic). AccountActionsDeps<C> gets optional `deletion?: { signInMethods(): readonly string[]; currentEmail(): string | null; reauthenticateWithPassword(email, password): Promise<void>; getGoogleAccount(): Promise<{ idToken: string } | null>; reauthenticateWithGoogle(idToken): Promise<void>; refreshIdToken(): Promise<void>; accountDelete(client: C): Promise<void>; probeIdentity(client: C): Promise<'alive' | 'gone'> }`. AccountActions gets `deletionMethod(): DeletionMethod | null` and `deleteAccount(input): Promise<DeleteAccountOutcome>` (required members; see the two test fakes below). switchTo maps a thrown IdentityDeletedError to failed 'account_deleted' through classifySignInFailure.",
+      "AccountActions.deletionMethod(): null without deps.deletion; 'google.com' among signInMethods -> { kind: 'google' } (an account with both uses Google, decision D12); else 'password' with a currentEmail -> { kind: 'password', email }; else null (the screen then says to write to support).",
+      "AccountActions.deleteAccount(input: { kind: 'password'; password: string } | { kind: 'google' }), in this order: (1) status must be 'customer', else failed not_signed_in; (2) re-authenticate while still a customer: password -> reauthenticateWithPassword(currentEmail, password) (the password is never trimmed or logged); google -> getGoogleAccount() (null -> { outcome: 'cancelled' }, nothing else happens) then reauthenticateWithGoogle(idToken); a throw -> classifyReauthFailure: 'identity_gone' (and any re-auth failure right after an earlier attempt ended 'unconfirmed') -> probeIdentity(current client) first: 'gone' -> beginDeletion, finishDeletion, deleted; otherwise (alive, or the probe throws) failed with the re-auth failure ('identity_gone' shows as unknown); other failures -> failed as classified (state unchanged); (3) refreshIdToken() so Core sees the new auth_time (a network failure -> failed offline); (4) lifecycle.beginDeletion() (false -> failed unknown); (5) accountDelete(lifecycle.getSnapshot().client): success -> finishDeletion -> deleted; on error by classifyDeleteError: sign_in_stale -> abortDeletion, failed sign_in_stale; rate_limited -> abort, failed rate_limited; unavailable -> abort, failed unavailable; already_deleted -> finishDeletion, deleted; unknown_outcome -> probeIdentity(same client): 'gone' -> finishDeletion, deleted; 'alive' -> abort, failed offline (kind network) or unknown (server or unexpected); probe throws -> abort, failed unconfirmed (remembered for step 2 of the next attempt); refused -> abort, failed unknown. Log outcome codes only (no email, no password).",
+      "firebase.ts: `export function currentSignInMethods(): string[]` (getAuth().currentUser?.providerData.map((p) => p.providerId) ?? []) and `export function currentFirebaseEmail(): string | null`.",
+      "The two account test fakes that build an AccountActions literal (profileScreen.test.tsx actionsReturning and signInScreen.test.tsx actionsReturning) get `deletionMethod: jest.fn(() => null), deleteAccount: jest.fn()`; nothing else in those files changes except one new signInScreen case (below). Without this, tsc fails for every WP in the shared checkout."
+     ],
+     "tests": [
+      "src/session/__tests__/session.test.ts: leave_aborted returns leaving(deletion) to customer with the same uid; it is refused from leaving(sign_out) and from customer; leave_requested(revoked) during leaving(deletion) is ignored; leave_finished from leaving(deletion) goes to unauthenticated.",
+      "src/session/__tests__/sessionLifecycle.test.ts: beginDeletion from customer moves to leaving(deletion) without stopping the client or calling beforeLeave; it returns false for a guest; abortDeletion restores customer with the same client; finishDeletion stops the client, signs out, publishes unauthenticated, then calls destroyUserData with the uid, and resolves before the fresh guest's startSession has answered (pin the order with a startSession that never resolves); a destroyUserData failure is logged and the guest still starts; leave('revoked') during the deletion starts no second sequence; leave('revoked', 'old-uid') while the state is guest 'new-uid' is ignored and logged; leave('revoked', uid) for the current customer calls destroyUserData(uid) after leave_finished; a startSession that fails with unauthenticated/account_deleted at boot signs out, calls destroyUserData, signs in anonymously and ends as a guest (not error); a second such failure in the same run ends in error, not a loop; switchAccount into a deleted account throws IdentityDeletedError and leaves a fresh guest.",
+      "src/session/__tests__/accountActions.test.ts: deletionMethod for ['google.com'], ['password'] with an email, both, none, and without deps.deletion; password path re-auths with the current email and the untrimmed password, refreshes the token before accountDelete, and resolves deleted after finishDeletion; Google cancel resolves cancelled without beginDeletion; wrong password, user-mismatch, too-many-requests and offline re-auth failures leave the state customer; auth/user-not-found with the probe 'gone' finishes as deleted, with 'alive' fails unknown; sign_in_stale, rate_limited and service_unavailable abort with their failures; revoked from accountDelete finishes as deleted; a network failure, a server failure and an 'unexpected' (masked) failure each probe: 'gone' finishes, 'alive' aborts (offline for network, unknown otherwise), a throwing probe aborts as unconfirmed; a 'local' error aborts as unknown without probing; a non-customer gets not_signed_in; signing in to a deleted account fails 'account_deleted'.",
+      "src/session/__tests__/deleteAccountFailure.test.ts (new): each Firebase code and each AppError (kinds core, network, server, unexpected, local; codes sign_in_stale, rate_limited, service_unavailable, unauthenticated with revoked and account_deleted) maps as specified; isDeletedIdentityError.",
+      "src/session/__tests__/signInFailure.test.ts: an IdentityDeletedError classifies as account_deleted; existing cases pass.",
+      "src/features/account/__tests__/signInScreen.test.tsx: the fake gains the two members; a signInWithEmail resolving failed 'account_deleted' shows 'This account was just deleted. You can sign up again in about 10 minutes.'"
+     ],
+     "acceptance": [
+      "npx jest src/session src/features/account/__tests__/profileScreen.test.tsx src/features/account/__tests__/signInScreen.test.tsx passes",
+      "npm run typecheck shows no error in an owned file, and none in src/application/bootstrap.ts (unchanged: the new deps are optional and the factory is generic)",
+      "npx eslint src/session src/infrastructure/firebase passes (session imports no feature or application)"
+     ],
+     "fallbacks": [],
+     "openQuestions": [
+      "Google sign-in into an account deleted less than about 10 minutes ago goes through signUpActions (continueWithGoogle), not accountActions: the lifecycle now ends it as a fresh guest instead of an error screen, but that path shows no 'just deleted' line. Left as a known gap for the report (a device check), unless the user wants signUpActions changed too."
+     ]
+    }
+   ]
+  },
+  {
+   "wave": 1,
+   "purpose": "The Phase B screens, all in parallel on B0's documents, kit, filters store and session sequence: Discover's filter row, store mode, coins wiring and 'Change filters' (S-10/S-11/S-18/S-39 shell); the Filters page (S-16); Stores (S-38); Return items (S-37) and the Return items button on S-36; Give your feedback (S-41); closet Rename and Delete; the Delete account dialog (S-43) with its bootstrap wiring. No WP runs codegen (no document changes; if one must change, run codegen through the lock and say so). Routes get callbacks to screens; no screen uses the router. A patch whose strings hold an apostrophe (stores.openHint, closetDetail.notOwner) is written to a scratch .json file and passed as @file, because the shell patch is single-quoted. Guests stopped anywhere get the Join Shazlo sheet (only returns are gated, by RequireAccount, whose Join Shazlo opens it). A route on the root Stack that falls back to a tab (Profile, Discover, Closets) uses router.dismissTo, never router.replace or <Redirect> to a tab path, which would stack a second (tabs) (navigation.test.tsx 127-135). Acceptance inside the wave runs only the WP's own test files and checks typecheck errors in its own files; the full run is the post-wave gate.",
+   "wps": [
+    {
+     "id": "B1-deck",
+     "title": "Discover and the store deck: filter pills row, All in the header, store mode (S-39), coins sheet wiring, Change filters (S-18), hidden store tab",
+     "screens": [
+      "S-10",
+      "S-11",
+      "S-15 (wiring)",
+      "S-18",
+      "S-19 (layout with the row)",
+      "S-39"
+     ],
+     "changes": [
+      1,
+      2,
+      3
+     ],
+     "specRefs": [
+      "specs/deck.md S-10 change 2 (FILTERS ROW values), Specs TOP BAR and FILTERS ROW, WHERE THINGS GO; Verifier corrections (tab bar active colours already done in Phase A)",
+      "specs/sheets.md Group findings 7-8, S-18 (Other differences: Change filters; Specs item 5; Risks: onChangeFilters prop, reload keeps filters)",
+      "specs/deck.md S-19 Specs (banner 12 below the filters row, card 13 below the banner)",
+      "specs/orders-stores.md S-39 (all; Other differences 'No way back': the only exits are the tab bar and WOMEN -> S-10 / MEN -> S-11; FLOWS 'WOMEN / MEN -> S-10 / S-11') and Verifier corrections S-39 (change 2 lives in DiscoverHeader; the store deck must live inside (tabs); setGender key identity) and Shared facts 5, 7, 8",
+      "README Made by me (the store deck lives inside the tabs, Discover active) and decisionsNeeded D2, D5, D6, D7, D8, D9 of this plan"
+     ],
+     "ownsFiles": [
+      "src/features/feed/screens/DeckScreen.tsx",
+      "src/features/feed/components/DiscoverHeader.tsx",
+      "src/features/feed/components/SeenAll.tsx",
+      "src/features/feed/components/FilterBar.tsx (new)",
+      "src/features/feed/__tests__/DeckScreen.test.tsx",
+      "src/features/feed/__tests__/DiscoverHeader.test.tsx",
+      "src/features/feed/__tests__/FilterBar.test.tsx (new)",
+      "src/features/feed/__tests__/SeenAll.test.tsx (new)",
+      "src/app/(tabs)/index.tsx",
+      "src/app/(tabs)/store.tsx (new)",
+      "src/app/(tabs)/_layout.tsx"
+     ],
+     "i18nSections": [
+      "discover",
+      "deck"
+     ],
+     "readsOnly": [
+      "src/features/feed/screens/DeckScreen.tsx as B0-feed-core left it (the collection already comes from useFeedFilters; the Me.gender ask, askedUid, foreground and offline retries stay as they are)",
+      "src/features/feed/domain/filters.ts, hooks/useFeedFilters.ts, deck/collectionMemory.ts (B0-feed-core)",
+      "src/features/feed/components/MysteryCoinsSheet.tsx, CoinsPill.tsx (B0-coins)",
+      "src/features/feed/components/OfflineBanner.tsx",
+      "src/ui/* (typography storeTitle, labelMedium, bodyMedium; colors filterPill, dividerStrong, brandSoft)",
+      "src/features/feed/index.ts (owned by B1-filters this wave; do not edit)"
+     ],
+     "dependsOn": [
+      "B0-feed-core",
+      "B0-coins",
+      "B0-kit"
+     ],
+     "tasks": [
+      "Strings via `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" '<json patch>'` with {\"discover.filters\":\"Filters\",\"discover.brand\":\"Brand\",\"discover.price\":\"Price\",\"discover.product\":\"Product\",\"discover.color\":\"Color\",\"discover.size\":\"Size\",\"deck.changeFilters\":\"Change filters\"} (discover.size is kept for when Core has sizes; it is not shown).",
+      "DiscoverHeader: drop its own `Collection = 'woman' | 'man'` type; `collection: FeedCollection` (from domain/filters.ts) and `onCollection(collection: 'WOMEN' | 'MEN')`. 'ALL' leaves both tabs unselected (opacity 0.62, transparent underline) (decision D5). New `title?: string`: when set it replaces the logo in the logo's slot (x16, top 18): typography storeTitle (28/800, letterSpacing 1, lineHeight 34) colors.textOnWash, the text `title.toLocaleUpperCase('en-IN')`, accessibilityRole 'header' with accessibilityLabel = title as given (so it reads as a word), numberOfLines 1, adjustsFontSizeToFit with minimumFontScale 0.6, and a maxWidth that ends 8 before the WOMEN tab (long names such as MARKS & SPENCER shrink, then truncate). New `onCoins?: () => void` passed to CoinsPill onPress. Remove the 'filters row under it is Phase B' comment.",
+      "DeckScreen: remove B0's 'woman'/'man' mapping; the header gets filters.gender as is. Tapping WOMEN or MEN calls store.chooseGender(g); in store mode it then also calls the new optional prop `onCollectionPicked?: () => void`, which the store route uses to leave for Discover (S-39 FLOWS: WOMEN -> S-10, MEN -> S-11; decision D7). Keep everything B0 left: the Me.gender ask through store.seedGender (with askedUid, the foreground and offline retries), size picks per uid, notices, restart, the `active` prop.",
+      "New DeckScreen props: `store?: StoreScope | null` (S-39 store mode), `onOpenFilters: (section: FilterSection) => void`, `onCollectionPicked?: () => void`. The deck input becomes `useDeck(toFeedInput(filters, store), { active })`, so price, category, fabric and colour filters apply everywhere and a store deck swipes only that store (decision D6). feedRestart then deck.reload() keeps the current input (also in a store deck, decision D8). In store mode the Me.gender ask is skipped (Discover's deck asks it).",
+      "FilterBar (new, features/feed/components): props { active: ReadonlySet<FilterSection>; anyActive: boolean; hideBrand?: boolean; onOpen(section: FilterSection): void }. Under the header, 10 below its 54 content line (row at y64), 32 high: a horizontal ScrollView, showsHorizontalScrollIndicator false, contentContainerStyle paddingLeft 16 and no right padding (the last pill runs off the edge), gap 8. Items: the Filter button 40x32, radius 16, colors.filterPill (white 86%), Icon 'filter' 18 textPrimary centred, accessibilityLabel t('discover.filters') -> onOpen('all'); a divider 1x20 colors.dividerStrong, vertically centred; pills Brand -> 'brand', Price -> 'price', Product -> 'category', Color -> 'color' (the Size pill -> 'size' is rendered only when SIZE_FILTER_AVAILABLE is true, after Color, label discover.size), each 32 high, radius 16, colors.filterPill, no border, paddingHorizontal 14, typography labelMedium 14/500 textPrimary, hitSlop 8 top and bottom (48 target), accessibilityRole 'button', accessibilityState { selected }. Active look (decision D2): a pill whose section is in `active`, and the Filter button when anyActive, gets fill colors.brandSoft, a 1.5 colors.brand border (padding reduced by the border) and colors.textBrand label/icon. hideBrand removes the Brand pill (store mode, decision D6).",
+      "DeckScreen layout: header (54) -> FilterBar (marginTop 10, 32 high) -> OfflineBanner 12 below the row when offline -> deck area: the card 12 below the row (13 below the banner), as now. Seen all stays centred between the row and the tab bar. Pass active = activeSections(filters) (without 'brand' in store mode) and anyActive = isFiltered(filters) (ignoring brand picks in store mode). Update the styles comment.",
+      "SeenAll: new prop `onChangeFilters: () => void`; 27 below the button the 'Change filters' link: typography bodyMedium (15/500, lineHeight 18) textPrimary, underlined, centred, inside a Pressable at least 44 high (so marginTop 27 - 13 = 14 keeps the text 27 below the button), accessibilityRole 'button'. DeckScreen passes () => onOpenFilters('all'). The copy stays the design's for both 'seen everything' and 'filters match nothing' (decision D9). Remove the 'comes with the filters' comment.",
+      "Coins: DeckScreen holds `coinsOpen` state; while coinsEnabled, DiscoverHeader gets onCoins={() => setCoinsOpen(true)} and DeckScreen renders <MysteryCoinsSheet visible={coinsOpen} onClose={() => setCoinsOpen(false)} />. Guests get it too.",
+      "Store mode: DiscoverHeader title={store.name}; FilterBar hideBrand; no back or close control (decision D7); everything else (swipes, guest Join Shazlo sheet on up/down swipes, coins, profile) as on Discover.",
+      "Route (tabs)/index.tsx: keep B0's active={useIsFocused()}; add onOpenFilters={(section) => router.push({ pathname: '/filters', params: { section } })}.",
+      "Route (tabs)/store.tsx (new; a hidden tab so the tab bar stays, README decision): read `useLocalSearchParams<{ kind?: string; id?: string; name?: string }>()`; kind 'LOCAL' needs a UUID id (regex /^[0-9a-f-]{36}$/i) -> { kind: 'LOCAL', vendorId: id, name: name || '' }; kind 'LABEL' needs a trimmed id of 1-120 characters (Core's MAX_BRAND) -> { kind: 'LABEL', brand: id, name: name || id }; anything else -> navigate to Stores in an effect (router.navigate('/stores'); render null), never a Redirect that stacks a screen. Memoise the StoreScope on (kind, id, name). Render DeckScreen with `store`, `active={useIsFocused()}` and the same props as Discover (onProfile push('/profile'), onJoin useJoinSheet().open, coinsEnabled env().features.mysteryCoins, coinCount 0, renderDetails ProductDetailsBody, onAddToBag useAddToBag(), onSaveToCloset useSaveToCloset().ask plus its sheet), onOpenFilters={(section) => router.push({ pathname: '/filters', params: { section, scope: 'store' } })} (Filters then hides Brand, decision D6), and onCollectionPicked={() => router.navigate('/')}. Android back: useFocusEffect registering BackHandler 'hardwareBackPress' -> router.navigate('/stores'), returning true. No onboarding redirect here. A LOCAL store opened without a name shows the logo (title undefined).",
+      "(tabs)/_layout.tsx: `<Tabs.Screen name=\"store\" options={{ title: t('tabs.discover'), tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />` (the profile pattern; href null would stop it opening); the Discover tile shows active while the store deck is in front: `const segments = useSegments(); const inStoreDeck = segments[segments.length - 1] === 'store';` and index's tabBarIcon `({ focused }) => <DiscoverIcon focused={focused || inStoreDeck} />`. Nothing else in the tab bar changes."
+     ],
+     "tests": [
+      "src/features/feed/__tests__/DeckScreen.test.tsx (keep B0's per-test createFeedFiltersStore(fakeMemory) mock): useDeck receives { gender: 'WOMEN' } by default, { gender: 'MEN' } after tapping MEN, no gender for 'ALL', and price/categories when the store has them; with store LOCAL it gets vendorIds [id] and with LABEL brands [brand], and the person's brand picks are not sent; the store name replaces the logo as a header; the Filter button and each pill call onOpenFilters with 'all', 'brand', 'price', 'category', 'color'; no Size pill; no Brand pill in store mode; in store mode tapping MEN sets the store's collection to MEN and calls onCollectionPicked; on Discover it does not call it; Seen all's Change filters calls onOpenFilters('all'); with coins on, the pill opens the Mystery coins sheet and Got it closes it; with 'ALL' neither tab is selected; every Phase A collection case B0 kept (remembered collection, pick before the uid, Me.gender rules and retries, writes to memory) still passes; in store mode Me.gender is not asked.",
+      "src/features/feed/__tests__/DiscoverHeader.test.tsx: title replaces the logo and is a header; collection 'ALL' leaves both tabs unselected; onCollection receives 'WOMEN'/'MEN'; onCoins makes the pill a button that calls it; existing cases pass with the new values.",
+      "src/features/feed/__tests__/FilterBar.test.tsx (new): order Filters, Brand, Price, Product, Color; each calls onOpen with its section; an active pill reports selected and takes the brandSoft fill; hideBrand removes Brand; no Size.",
+      "src/features/feed/__tests__/SeenAll.test.tsx (new): Change filters is a button at least 44 high that calls onChangeFilters; Start swiping again still calls onStartAgain and shows busy."
+     ],
+     "acceptance": [
+      "npx jest src/features/feed/__tests__/DeckScreen.test.tsx src/features/feed/__tests__/DiscoverHeader.test.tsx src/features/feed/__tests__/FilterBar.test.tsx src/features/feed/__tests__/SeenAll.test.tsx passes",
+      "npm run typecheck shows no error in an owned file; npx eslint on the owned files passes",
+      "Post-wave gate: src/test/routes.test.tsx '/' and '/stores', navigation.test.tsx and onboarding.test.tsx pass"
+     ],
+     "fallbacks": [
+      "core-asks P2 #8: the Size pill is not rendered (the slot exists behind SIZE_FILTER_AVAILABLE); Brand opens Filters, whose brand chips come from stores(gender).",
+      "core-asks P3 #10: coins pill shows 0."
+     ],
+     "openQuestions": [
+      "Pushing '/store' with new params while the hidden store tab is already mounted: check that the deck shows the new store (the integration navigation case opens store A, goes back to Stores, opens store B). If Expo Router keeps the old params, the Stores route uses router.navigate with params or router.setParams instead."
+     ]
+    },
+    {
+     "id": "B1-filters",
+     "title": "S-16 Filters page: Show, Price, Category, Fabric, Color and Brand, Reset, Show results",
+     "screens": [
+      "S-16"
+     ],
+     "changes": [
+      2
+     ],
+     "specRefs": [
+      "specs/sheets.md S-16 (Specs HEADER, SHOW, PRICE, CATEGORY, FABRIC, FOOTER, STRINGS; Core API; Risks) and Verifier corrections S-16 (Reset defaults and the pinned footer are owner decisions; brand options come from Query.stores)",
+      "core-asks.md P2 #8",
+      "decisionsNeeded D1, D2, D3, D4, D6 of this plan"
+     ],
+     "ownsFiles": [
+      "src/features/feed/screens/FiltersScreen.tsx (new)",
+      "src/features/feed/components/FilterChips.tsx (new)",
+      "src/features/feed/components/PriceFilter.tsx (new)",
+      "src/features/feed/domain/filterForm.ts (new)",
+      "src/features/feed/api/filterOptions.ts (add the hook; documents unchanged)",
+      "src/features/feed/index.ts",
+      "src/app/filters.tsx (new)",
+      "src/features/feed/__tests__/FiltersScreen.test.tsx (new)",
+      "src/features/feed/__tests__/filterForm.test.ts (new)"
+     ],
+     "i18nSections": [
+      "filters"
+     ],
+     "readsOnly": [
+      "src/features/feed/domain/filters.ts, hooks/useFeedFilters.ts (B0-feed-core)",
+      "src/ui/* (SegmentedControl, RangeSlider, Chip, ScreenHeader, Button from B0-kit/Phase A)",
+      "src/lib/money.ts (formatPaise: Indian grouping)"
+     ],
+     "dependsOn": [
+      "B0-api",
+      "B0-kit",
+      "B0-feed-core"
+     ],
+     "tasks": [
+      "Strings via `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" '<json patch>'` with {\"filters.title\":\"Filters\",\"filters.reset\":\"Reset\",\"filters.close\":\"Close\",\"filters.show\":\"Show\",\"filters.women\":\"Women\",\"filters.men\":\"Men\",\"filters.all\":\"All\",\"filters.price\":\"Price\",\"filters.min\":\"Min\",\"filters.max\":\"Max\",\"filters.lowest\":\"Lowest price\",\"filters.highest\":\"Highest price\",\"filters.category\":\"Category\",\"filters.fabric\":\"Fabric\",\"filters.color\":\"Color\",\"filters.brand\":\"Brand\",\"filters.showResults\":\"Show results\",\"filters.limit\":\"You can pick up to {{max}}.\",\"filters.loading\":\"Loading the options\",\"filters.failed\":\"Could not load the filter options.\",\"filters.offline\":\"You are offline. Filter options show when you are back online.\",\"filters.tryAgain\":\"Try again\",\"filters.colors.BLACK\":\"Black\",\"filters.colors.WHITE\":\"White\",\"filters.colors.BLUE\":\"Blue\",\"filters.colors.BEIGE\":\"Beige\",\"filters.colors.GREY\":\"Grey\",\"filters.colors.GREEN\":\"Green\",\"filters.colors.PINK\":\"Pink\",\"filters.colors.MULTICOLOUR\":\"Multicolour\"}.",
+      "api/filterOptions.ts: `useFilterOptions(collection: FeedCollection)` runs FEED_FILTER_OPTIONS (variables { gender: collection === 'ALL' ? null : collection }, fetchPolicy 'cache-first': one call per collection per identity, which also keeps the feed_user rate limit safe) and FILTER_BRANDS (fetchPolicy 'no-cache'); returns { state: 'loading' | 'failed' | 'ready'; offline: boolean; options: { priceRange; categories; colors; materials; brands: { kind: 'LOCAL' | 'LABEL'; id: string; name: string }[] }; retry() }. Brand rows with a missing vendorId (LOCAL) or brand (LABEL) are skipped.",
+      "domain/filterForm.ts (pure): `PRICE_STEP_RUPEES = 100`; `priceBounds(range)` -> rupees floored and ceiled to the step (null range -> null); `priceSelection(filters, bounds)` -> { low, high } in rupees (unset bounds -> the ends); `priceFilter(low, high, bounds)` -> { minPricePaise: low > bounds.min ? low * 100 : null, maxPricePaise: high < bounds.max ? high * 100 : null } (the full range is no filter); `parseRupees(text)` digits only; `titleCase(name)` for fabrics ('cotton' -> 'Cotton'); `toggle(list, value, max = MAX_PER_LIST)` -> { list, refused: boolean } (the 21st is refused); `brandPick(filters, brand)` splits LABEL into brands and LOCAL into vendorIds.",
+      "FiltersScreen({ initialSection?: FilterSection; hideBrand?: boolean; onClose(): void; onApplied(): void }): a draft copied from useFeedFilters().filters at mount. hideBrand (opened from a store deck, decision D6) leaves the Brand section out, because a store deck ignores brand picks; the draft's brand picks are kept as they are. Page colors.card (#FFFFFF), no tab bar (root Stack), content insets 16, SafeArea top and bottom. Header: ScreenHeader dismiss 'close' (X 24, 40x40 box at x8 y16: topOffset 16), titleVariant 'title' (24/700) 'Filters' accessibilityRole header at x56 centred on the X; right: 'Reset' typography buttonSmall 15/600 textPrimary underlined, right inset 19, 44 touch target.",
+      "Sections in a ScrollView whose bottom padding clears the pinned footer: Show label y74 typography cardTitle (18/600, lineHeight 22); 8 below, SegmentedControl Women / Men / All (WOMEN / MEN / ALL). Price label 32 below the control; RangeSlider (min/max = priceBounds, step 100, lowLabel/highLabel filters.lowest/highest, formatValue formatPaise(v * 100)) with its track centred 33 below the label's top; 19 below the thumbs the labels Min (x16) and Max (x201) typography label 14/600; 1 below them two inputs 172x46 (flex, 13 apart): colors.card, 1px colors.borderControl (#C7C7CC), radius 10 (radii.field), typography body 15/400 textPrimary, inset 14, showing formatPaise(rupees * 100) ('₹500', '₹3,000'), keyboardType 'number-pad'; fields and thumbs stay in sync; on blur a field is clamped to the bounds and min <= max is kept (Core refuses min > max with validation_error field 'price'). Category label 32 below the fields; chips start right under the label (no gap), wrapping, 6 apart across and 8 down (48 row pitch): Chip kind 'selected' (brandSoft fill, 1.5 navy border, 14 tick, 15/600 navy label) or 'default' (white, 1px chipBorder, 15/400), role 'button' with selected state; label CategoryOption.name, value slug. Fabric 30 below the last category row, same chips, label titleCase(name), value the name as Core gives it. Then (decision D1) Color 30 below Fabric (options.colors in Core's order, labels filters.colors.*) and Brand 30 below Color (FilterBrands, Core's order by name; LABEL -> brands, LOCAL -> vendorIds). No Size section while SIZE_FILTER_AVAILABLE is false (the 'size' section slot exists in FilterSection; when Core has FilterOptions.sizes it goes after Brand in the same chip style). A section with no options is left out; priceRange null leaves Price out.",
+      "Footer pinned at the bottom: Button primary size regular (54, radius 12, 16/600) 'Show results', 358 wide, 24 above the bottom edge plus the safe area, on a colors.card strip so chips scroll under it.",
+      "Behaviour: changing Show refetches options for that collection, and once they arrive the draft is passed through reconcile (B0-feed-core) so picks the collection lacks drop and a price outside the range clears. Tapping a 21st chip in one list refuses it and shows filters.limit (max 20) under that section for 3 s. Reset (decision D3): draft = { ...DEFAULT_FILTERS, gender: draft.gender }; nothing changes on Discover until Show results. Show results: store.setFilters(draft) then onApplied(). Close and Android back: onClose() without writing. initialSection scrolls that section to the top: each section's View records its y from onLayout into a ref map, and once the options are ready and that section's y is known the screen calls scrollRef.current?.scrollTo({ y, animated: false }) once; 'all' stays at the top.",
+      "States: options loading -> each options section shows a small ActivityIndicator (colors.brand, accessibilityLabel filters.loading) where its chips go; Show, Reset and Show results keep working. Failed -> filters.failed (offline -> filters.offline) with a Try again button calling retry; Show results still applies the Show choice and anything already picked. rate_limited counts as failed. Guests may use every filter (Core's feed and feedFilterOptions are open to guests).",
+      "Route src/app/filters.tsx: `const { section, scope } = useLocalSearchParams<{ section?: string; scope?: string }>()`, section valid only if in FILTER_SECTIONS (so 'size' is refused while it is hidden); `const close = () => (router.canGoBack() ? router.back() : router.dismissTo('/'))` (never replace a tab path from this root-stack screen: that stacks a second (tabs)); `<FiltersScreen initialSection={valid} hideBrand={scope === 'store'} onClose={close} onApplied={close} />`. No Stack.Screen entry is needed in app/_layout.tsx (a default push).",
+      "features/feed/index.ts: export FiltersScreen (and its props type). This WP is the only editor of the feed index this wave."
+     ],
+     "tests": [
+      "src/features/feed/__tests__/FiltersScreen.test.tsx (new; MockedProvider with FeedFilterOptions for WOMEN and MEN and FilterBrands): the header 'Filters' and Reset; Show, Price, Category, Fabric (title-cased), Color and Brand render from the mocks and there is no Size; choosing Men asks for MEN's options and drops a ticked category MEN lacks; Reset clears picks and keeps Show; Show results writes the store (gender, minPricePaise only when the low thumb or field moved off the bound, category slugs, fabric names as given, colours, brands for a LABEL chip and vendorIds for a LOCAL one) and calls onApplied; Close leaves the store unchanged; hideBrand leaves the Brand section out; the price fields show '₹3,000' and a Min above Max is clamped on blur; the 21st category is refused with the note; loading spinners; the offline message and Try again; initialSection 'price' scrolls: spy with jest.spyOn(ScrollView.prototype, 'scrollTo') (or a ref spy if the jest-expo mock does not expose it), fire fireEvent(priceSectionView, 'layout', { nativeEvent: { layout: { x: 0, y: 400, width: 358, height: 100 } } }) once the mocks have answered, and expect one call with { y: 400, animated: false }.",
+      "src/features/feed/__tests__/filterForm.test.ts (new): priceBounds rounding to Rs 100, priceFilter sends nothing for the full range, parseRupees, titleCase, toggle with the 20 cap, brandPick by kind."
+     ],
+     "acceptance": [
+      "npx jest src/features/feed/__tests__/FiltersScreen.test.tsx src/features/feed/__tests__/filterForm.test.ts passes",
+      "npm run typecheck shows no error in an owned file; npx eslint on the owned files passes"
+     ],
+     "fallbacks": [
+      "core-asks P2 #8: no Size section or pill shown (the slot exists); Brand options come from stores(gender) (labels and local stores) instead of FilterOptions."
+     ],
+     "openQuestions": [
+      "Category names come from Core's category_name; check they read well as chip labels (the design's 'Tops / Co-ords' suggests Core's own names)."
+     ]
+    },
+    {
+     "id": "B1-stores",
+     "title": "S-38 Stores: search, store cards, open a store deck",
+     "screens": [
+      "S-38"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/orders-stores.md S-38 (Specs PAGE, SEARCH, CAPTION, STORE CARDS; Core API; Risks) and Shared fact 7, Verifier corrections Shared fact 7 (search up to 80 characters)",
+      "decisionsNeeded D6 of this plan (the list follows the shared collection)"
+     ],
+     "ownsFiles": [
+      "src/features/stores/screens/StoresScreen.tsx",
+      "src/features/stores/components/StoreCardRow.tsx (new)",
+      "src/features/stores/domain/storeLine.ts (new)",
+      "src/features/stores/api/stores.ts (add the hook; document unchanged)",
+      "src/features/stores/index.ts",
+      "src/app/(tabs)/stores.tsx",
+      "src/features/stores/__tests__/StoresScreen.test.tsx (new)",
+      "src/features/stores/__tests__/storeLine.test.ts (new)"
+     ],
+     "i18nSections": [
+      "stores"
+     ],
+     "readsOnly": [
+      "src/features/feed/index.ts (useFeedFilters, used by the route only)",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "B0-api",
+      "B0-feed-core"
+     ],
+     "tasks": [
+      "Strings: this patch holds an apostrophe (stores.openHint), so write it to a scratch .json file and run `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" @<file>` with {\"stores.title\":\"Stores\",\"stores.search\":\"Search stores\",\"stores.caption\":\"Swipe one store at a time\",\"stores.women\":\"Women\",\"stores.men\":\"Men\",\"stores.card\":\"{{name}}, {{genders}}\",\"stores.openHint\":\"Opens this store's deck\",\"stores.emptyTitle\":\"No stores yet\",\"stores.emptyBody\":\"Stores show here as they join Shazlo.\",\"stores.noMatch\":\"No stores match \\\"{{search}}\\\".\",\"stores.failed\":\"Could not load stores.\",\"stores.offline\":\"You are offline. Stores show when you are back online.\",\"stores.tryAgain\":\"Try again\",\"stores.loading\":\"Loading stores\"}.",
+      "api/stores.ts: `useStores(collection: FeedCollection, search: string)` -> useQuery(STORES, { variables: { gender: collection === 'ALL' ? null : collection, search }, fetchPolicy: 'cache-and-network' }) -> { state: 'loading' | 'failed' | 'ready'; offline; stores; refresh }. A failed refresh keeps showing cached stores.",
+      "domain/storeLine.ts (pure): `gendersLine(genders: readonly string[]): ('women' | 'men')[]` (WOMEN -> women, MEN -> men, UNISEX -> both, since Core counts unisex for both; deduped, always Women before Men); `storeTarget(card)` -> { kind: 'LOCAL'; id: vendorId; name } | { kind: 'LABEL'; id: brand; name } | null (a LOCAL card without vendorId or a LABEL card without brand is skipped).",
+      "StoresScreen({ collection: 'WOMEN' | 'MEN' | 'ALL' (declared in the stores feature: features never import each other's types), onOpenStore(target: { kind: 'LOCAL' | 'LABEL'; id: string; name: string }): void }) (S-38): SafeArea top; page colors.surfaceSoft (#F5F5F7); no back button. Title 'Stores' typography display (30/700, letterSpacing -0.4) at x20 y26, accessibilityRole header. Search field at x16 y70, 358x46, colors.card, radius 14 (radii.lg), no border, no shadow: Icon 'search' 22 textTertiary at left 14 top 12; a TextInput from left 46 (16/400 textPrimary, placeholder stores.search in colors.placeholder #8A8A90, returnKeyType 'search', maxLength STORE_SEARCH_MAX 80, autoCorrect off); the query uses the trimmed text 300 ms after the last keystroke. Caption stores.caption typography label (14/600) textTertiary at x20 y132. Cards in a FlatList from y154: x12, 366 wide (wider than the search field, as drawn), 104 high, colors.card, radius 16 (radii.card), no border or shadow, 8 apart; two photos 58x80 radius 8 (radii.size) at left 12 and 74, top 12, from previewImages[0..1] (expo-image, contentFit cover; a missing one is a colors.cardPlaceholder box); a text block from left 146, 170 wide, vertically centred: the name name.toLocaleUpperCase('en-IN') in 18/700 (cardTitle with fontFamily.bold, lineHeight 20.7) textPrimary, at most 2 lines; 4 below, gendersLine joined with ' · ' in bodySmall 14/400 textTertiary; Icon 'chevR' 20 textPrimary at left 330, vertically centred. The whole card is one Pressable: accessibilityRole 'button', label stores.card { name, genders }, hint stores.openHint, calling onOpenStore(storeTarget(card)). List bottom padding 16 above the tab bar.",
+      "States: loading -> four skeleton cards (colors.skeletonCard fill, colors.skeletonBlock photo boxes) with accessibilityLabel stores.loading; empty without a search -> stores.emptyTitle and stores.emptyBody centred; empty with a search -> stores.noMatch; failed -> stores.failed with a Try again button; offline (and nothing cached) -> stores.offline with Try again. Guests see everything (stores is open to guests). rate_limited counts as failed.",
+      "Route (tabs)/stores.tsx: `const { filters } = useFeedFilters();` `<StoresScreen collection={filters.gender} onOpenStore={(s) => router.push({ pathname: '/store', params: { kind: s.kind, id: s.id, name: s.name } })} />` (the shared collection, decision D6; the /store route is B1-deck's).",
+      "features/stores/index.ts: keep exporting StoresScreen (replace the PendingScreen version)."
+     ],
+     "tests": [
+      "src/features/stores/__tests__/StoresScreen.test.tsx (new; MockedProvider): the header 'Stores'; cards show upper-case names, 'Women · Men' (UNISEX counts for both) and two photos; typing 'za' sends one Stores query with search 'za' after the debounce (fake timers), not one per key; the collection prop reaches the query (gender null for 'ALL'); empty, empty-search, failed and offline states with Try again; tapping a LOCAL card calls onOpenStore({ kind: 'LOCAL', id: vendorId, name }) and a LABEL card { kind: 'LABEL', id: brand, name }; the field stops at 80 characters.",
+      "src/features/stores/__tests__/storeLine.test.ts (new): gendersLine for each combination; storeTarget skips malformed cards."
+     ],
+     "acceptance": [
+      "npx jest src/features/stores passes",
+      "npm run typecheck shows no error in an owned file; npx eslint on the owned files passes",
+      "Post-wave gate: routes.test '/stores' shows 'Stores'"
+     ],
+     "fallbacks": [
+      "logoUrl and city are not used: the design draws two photos, the name and the genders."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "B1-returns",
+     "title": "S-37 Return items, and the Return items button on S-36",
+     "screens": [
+      "S-37",
+      "S-36 (Return items button)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/orders-stores.md S-36 (Other differences: Return items button, per-piece return line; Specs FOOTER), S-37 (all), Shared facts 6a and 6d-6f, Verifier corrections S-36/S-37 (Button secondary matches the outlined button; Checkbox target overlaps the photo; never resend; earliest, not latest, date; decline reason not exposed)",
+      "core-asks.md P1 #3 (fallback: Return items on delivered orders, every piece listed, the label sent as the reason, window_closed/not_returnable shown as messages)",
+      "decisionsNeeded D10 of this plan"
+     ],
+     "ownsFiles": [
+      "src/features/orders/screens/ReturnItemsScreen.tsx (new)",
+      "src/features/orders/screens/OrderDetailScreen.tsx",
+      "src/features/orders/domain/returns.ts (new)",
+      "src/features/orders/api/returnRequest.ts (add the hook; document unchanged)",
+      "src/features/orders/index.ts",
+      "src/app/orders/[id].tsx",
+      "src/app/orders/[id]/return.tsx (new)",
+      "src/features/orders/__tests__/ReturnItemsScreen.test.tsx (new)",
+      "src/features/orders/__tests__/returns.test.ts (new)",
+      "src/features/orders/__tests__/OrderDetailScreen.test.tsx"
+     ],
+     "i18nSections": [
+      "returns",
+      "orderDetail"
+     ],
+     "readsOnly": [
+      "src/features/orders/api/order.ts (useOrder, ORDER)",
+      "src/features/orders/domain/orderCard.ts",
+      "src/application/RequireAccount.tsx",
+      "src/ui/* (CheckboxMark, Radio, Divider, Button, ScreenHeader, Icon returns)",
+      "src/lib/money.ts, src/lib/dates.ts"
+     ],
+     "dependsOn": [
+      "B0-api",
+      "B0-kit"
+     ],
+     "tasks": [
+      "Strings via `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" '<json patch>'` with {\"returns.title\":\"Return items\",\"returns.intro\":\"Choose what to send back.\",\"returns.introUntil\":\"Choose what to send back. Returns are open until {{date}}.\",\"returns.cannotReturn\":\"{{title}} cannot be returned.\",\"returns.windowClosed\":\"The return window for {{title}} has closed.\",\"returns.reasonTitle\":\"Why are you returning it?\",\"returns.reasons.DOES_NOT_FIT\":\"It does not fit\",\"returns.reasons.NOT_AS_PICTURED\":\"Not as pictured\",\"returns.reasons.DAMAGED\":\"Damaged or faulty\",\"returns.reasons.CHANGED_MIND\":\"Changed my mind\",\"returns.request\":\"Request return\",\"returns.request_one\":\"Request return · {{count}} item\",\"returns.request_other\":\"Request return · {{count}} items\",\"returns.footnote\":\"The shop will confirm and arrange a pickup.\",\"returns.piece\":\"{{title}}, {{detail}}, {{price}}\",\"returns.someRefused\":\"Some pieces cannot be returned. You can still send the others.\",\"returns.notDelivered\":\"Only a delivered order can be returned.\",\"returns.alreadyOpen\":\"A return is already open for this order.\",\"returns.noLonger\":\"This order can no longer be returned.\",\"returns.pickBoth\":\"Pick at least one piece and a reason.\",\"returns.rateLimited\":\"Too many tries. Wait a minute, then try again.\",\"returns.unknown\":\"Could not reach Shazlo. Check your connection and try again.\",\"returns.failed\":\"Could not send the return request. Try again.\",\"orderDetail.returnItems\":\"Return items\"}. (returns.request without a count is the disabled label when nothing is ticked.)",
+      "domain/returns.ts (pure): `RETURN_REASONS = [{ key: 'DOES_NOT_FIT', value: 'It does not fit' }, { key: 'NOT_AS_PICTURED', value: 'Not as pictured' }, { key: 'DAMAGED', value: 'Damaged or faulty' }, { key: 'CHANGED_MIND', value: 'Changed my mind' }] as const` (key is the ReturnReason enum value core-asks P1 #3 is amended to ask for, so the swap to the enum is mechanical; value is what Core stores today, fixed English so a translation never changes what the shop reads); `canReturn(status) = status === 'DELIVERED'`; `refusals(extra): Record<string, 'not_returnable' | 'window_closed'>` from AppError.extra.items (unknown values ignored); `returnInfo(item)`: the clean slot for Core's OrderItem.returnable/returnableUntil, returns null while the fields are absent; `returnsOpenUntil(items)`: the EARLIEST returnableUntil among returnable pieces (verifier: the latest would promise too much), null today.",
+      "api/returnRequest.ts: `useReturnRequest()` -> (orderId, itemIds, reason) => Promise<void>, rejecting with toAppError; the answer (id, status, history) updates Order:<id> in the cache, so S-36 and Your orders show Return requested. Never resent (UNSAFE_MUTATION).",
+      "ReturnItemsScreen({ orderId, onBack, onDone }) (S-37): useOrder(orderId). White page, SafeArea; ScreenHeader back (40x40 at x8 y18, chevron 24), titleVariant headlineSmall (26/700) 'Return items'. Intro at x16 y72, width 358, body 15/400 lineHeight 21 textSecondary: returns.intro (returns.introUntil with the date in fontFamily.bold only when returnsOpenUntil gives one). Piece rows from y132, 74 apart (60 photo + 14): each row one Pressable, accessibilityRole 'checkbox', accessibilityState { checked, disabled }, label returns.piece; inside, CheckboxMark 22 at x16 vertically centred; photo 44x60 radius 8 at x50 (expo-image; colors.cardPlaceholder when none); title typography strong 15/600 at x106, 12 below the photo top, 1 line; 2 below, the size × quantity (orderDetail.quantity / quantityNoSize) caption 13/400 textTertiary; the line price formatPaise(unitPricePaise * quantity) strong 15/600 right-aligned at x374, vertically centred. A one-piece order starts ticked; otherwise nothing is ticked. Divider (1px colors.border) 16 below the last row, x16 to x374. Under it, only after Core refuses pieces, one note per refused piece: Icon 'info' 14 textTertiary at x16, text caption 13/400 textTertiary at x36 (returns.cannotReturn or returns.windowClosed); hidden when none. Reasons heading returns.reasonTitle 19/700 (heading with fontFamily.bold) at x16, 26 below the divider (y318 in the design); four Radio rows with labels (48 high: the design's 44 pitch is raised to the touch minimum), none preselected. Bottom, pinned with the list scrolling above: Button primary regular 358x54 (radius 12, 16/600) labelled returns.request_one/_other with the ticked count (returns.request when none), disabled until at least one piece is ticked and a reason is picked, busy while sending; 12 below it the footnote returns.footnote caption 13/400 textTertiary centred; bottom safe area.",
+      "Request: ReturnRequest with the ticked item ids and the picked reason's value. Success -> onDone(). Errors: return_not_allowed -> untick and disable the refused pieces, show their notes, show returns.someRefused (the rest stay ticked); invalid_transition -> returns.noLonger and refresh the order; validation_error -> returns.pickBoth; not_found -> orderDetail.gone; rate_limited -> returns.rateLimited; kind network or server (unknown outcome) -> refresh the order: status RETURN_REQUESTED -> onDone(); otherwise returns.unknown; anything else returns.failed. Never resend automatically.",
+      "Screen states: loading -> a centred ActivityIndicator; failed -> orderDetail.loadFailed / orderDetail.offline with Try again; gone -> orderDetail.gone; status RETURN_REQUESTED -> returns.alreadyOpen; any other non-DELIVERED status -> returns.notDelivered (both with a Back button calling onBack).",
+      "OrderDetailScreen (S-36): new optional prop `onReturn?: () => void`. For status DELIVERED, in the footer slot where Cancel order shows for placed/confirmed orders: Button variant secondary, size medium (52, radius 12, 1px borderButton #C7C7CC, 16/600 label), icon 'returns' (18), label orderDetail.returnItems, 358 wide, calling onReturn; then 'Get help with this order' as now. Hidden for every other status (after RETURN_REQUESTED, RETURNED or REFUNDED there is no second return). The per-piece 'Returnable until' / 'No returns on this item' line uses returnInfo(item) and renders nothing today. Remove the 'Return items (S-37) waits' comments.",
+      "Routes: app/orders/[id].tsx passes onReturn={() => router.push({ pathname: '/orders/[id]/return', params: { id } })}; app/orders/[id]/return.tsx (new): `<RequireAccount area=\"orders\"><ReturnItemsScreen orderId={id} onBack={back} onDone={back} /></RequireAccount>` with back = router.canGoBack() ? router.back() : router.replace({ pathname: '/orders/[id]', params: { id } }) ('/orders/[id]' is a root-stack screen, not a tab path, so replace stacks no second tab bar). Guests get the orders join gate, whose Join Shazlo opens the S-09 sheet.",
+      "features/orders/index.ts: export ReturnItemsScreen."
+     ],
+     "tests": [
+      "src/features/orders/__tests__/ReturnItemsScreen.test.tsx (new; MockedProvider): every piece is listed with size × quantity and line price; a one-piece order starts ticked; the button reads 'Request return' disabled, then 'Request return · 1 item' / '· 2 items' and enables only with a reason; it sends ReturnRequest with the ticked ids and 'It does not fit' and calls onDone; return_not_allowed with { id2: 'window_closed' } unticks and disables that piece and shows 'The return window for … has closed.'; invalid_transition shows the message; a network failure followed by an order now RETURN_REQUESTED calls onDone, and one still DELIVERED shows returns.unknown; a RETURN_REQUESTED order shows 'A return is already open for this order.'; the screen is titled 'Return items' as a header.",
+      "src/features/orders/__tests__/returns.test.ts (new): the four reason keys are DOES_NOT_FIT, NOT_AS_PICTURED, DAMAGED, CHANGED_MIND and their values fixed English; refusals parses extra.items and ignores unknown values; canReturn only for DELIVERED; returnInfo/returnsOpenUntil are null without Core's fields and pick the earliest date when given them.",
+      "src/features/orders/__tests__/OrderDetailScreen.test.tsx: Return items shows only for DELIVERED and calls onReturn; Cancel order still shows for PLACED/CONFIRMED; existing cases pass."
+     ],
+     "acceptance": [
+      "npx jest src/features/orders passes",
+      "npm run typecheck shows no error in an owned file; npx eslint on the owned files passes",
+      "Post-wave gate: routes.test '/orders/6f3b2a10' still shows the orders join gate"
+     ],
+     "fallbacks": [
+      "core-asks P1 #3: no per-item returnable/returnableUntil/returnStatus and no reason enum: Return items on every delivered order, every piece listed, the intro without a date, the reason's English label sent as the string, and Core's not_returnable/window_closed refusals shown per piece after the request. A declined return is invisible (the order is DELIVERED again).",
+      "core-asks P1 #4: the S-36 address block stays out (Phase A)."
+     ],
+     "openQuestions": [
+      "The vendor portal reads the reason as free text: confirm it is happy with these four English labels until the enum lands (integration amends core-asks P1 #3 to DOES_NOT_FIT, NOT_AS_PICTURED, DAMAGED, CHANGED_MIND with this mapping)."
+     ]
+    },
+    {
+     "id": "B1-feedback",
+     "title": "S-41 Give your feedback, sent through a prefilled mail until Core has feedbackSubmit",
+     "screens": [
+      "S-41",
+      "S-40 (feedback row now opens S-41)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/profile.md S-41 (Specs, Not designed, Strings, Core API, Risks) and Verifier corrections S-41",
+      "core-asks.md P1 #5 (FeedbackTopic, FeedbackInput, feedbackSubmit; until then the mail app, prefilled)",
+      "README Made by me (Send feedback opens the mail app, prefilled)",
+      "decisionsNeeded D11 of this plan"
+     ],
+     "ownsFiles": [
+      "src/features/account/screens/FeedbackScreen.tsx (new)",
+      "src/features/account/domain/feedback.ts (new)",
+      "src/features/account/externalLinks.ts",
+      "src/features/account/index.ts",
+      "src/app/feedback.tsx (new)",
+      "src/app/(tabs)/profile.tsx",
+      "src/features/account/__tests__/FeedbackScreen.test.tsx (new)",
+      "src/features/account/__tests__/feedback.test.ts (new)"
+     ],
+     "i18nSections": [
+      "feedback"
+     ],
+     "readsOnly": [
+      "src/features/account/screens/ProfileScreen.tsx (onFeedback prop exists; do not edit)",
+      "src/lib/env.ts (appVersion)",
+      "src/ui/* (StarRating, Chip solid/default, ScreenHeader pageTitle, Button)"
+     ],
+     "dependsOn": [
+      "B0-kit"
+     ],
+     "tasks": [
+      "Strings via `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" '<json patch>'` with {\"feedback.title\":\"Give your feedback\",\"feedback.intro\":\"We read every message. Tell us what you love, what is broken, or what you wish Shazlo did.\",\"feedback.ratingLabel\":\"How is Shazlo so far?\",\"feedback.star_one\":\"{{count}} star\",\"feedback.star_other\":\"{{count}} stars\",\"feedback.topicLabel\":\"What is it about?\",\"feedback.topics.SWIPING\":\"Swiping\",\"feedback.topics.RECOMMENDATIONS\":\"Recommendations\",\"feedback.topics.CLOSETS\":\"Closets\",\"feedback.topics.CHECKOUT\":\"Checkout\",\"feedback.topics.OTHER\":\"Something else\",\"feedback.messageLabel\":\"Your message\",\"feedback.placeholder\":\"I would love it if...\",\"feedback.send\":\"Send feedback\",\"feedback.subject\":\"Feedback on the Shazlo app\",\"feedback.mailRating\":\"Rating: {{count}} of 5\",\"feedback.mailTopic\":\"About: {{topic}}\",\"feedback.mailVersion\":\"App version: {{version}} ({{platform}})\",\"feedback.noMailApp\":\"No mail app found. Write to us at {{email}}.\"}.",
+      "domain/feedback.ts (pure): `FEEDBACK_TOPICS = ['SWIPING', 'RECOMMENDATIONS', 'CLOSETS', 'CHECKOUT', 'OTHER'] as const` (core-asks P1 #5's enum, in the design's chip order); `MESSAGE_MAX = 2000`; `interface FeedbackDraft { rating: number /* 0 = none, 1-5 */; topic: FeedbackTopic | null; message: string }` (mirrors core-asks' FeedbackInput, so a Core sender replaces the mail one later); `canSend(draft) = draft.rating >= 1 || draft.message.trim() !== ''`; `feedbackMailBody(draft, lines: { rating(n): string; topic(t): string; version: string }): string` -> rating line (when rated), topic line (when picked), a blank line, the message trimmed, a blank line, the version line.",
+      "externalLinks.ts: add `openMail(url: string): Promise<boolean>` (Linking.openURL, false when it throws). Keep contactMailUrl and openExternal as they are.",
+      "FeedbackScreen({ onBack, onSent }) (S-41): white page, horizontal padding 20 (content 350), no tab bar, KeyboardAvoidingView (behavior 'padding') so the box and Send stay above the keyboard. ScreenHeader back with titleVariant 'pageTitle' (22/700 at x52 y22) 'Give your feedback'. Intro at y74: body 15/400 lineHeight 21.75 textSecondary. 20 below, 'How is Shazlo so far?' 14/700 (typography label with fontFamily.bold) textPrimary. StarRating at y176 (value draft.rating, starLabel feedback.star_*). 30 below, 'What is it about?' 14/700. Chips from y258: Chip kind 'solid' (navy, white 15/600) when picked else 'default' (white, 1px chipBorder, 15/400), role 'radio', single choice (tapping the picked one clears it), wrapping, 6 apart, rows 8 apart, in FEEDBACK_TOPICS order with feedback.topics.* labels; none preselected (decision D11). 22 below, 'Your message' 14/700; 7 below, the box 350x138: TextField-free TextInput multiline, textAlignVertical 'top', radius 10 (radii.field), 1px colors.borderControl, colors.card, padding 14, body 15/400 textPrimary, placeholder feedback.placeholder in colors.placeholder, maxLength MESSAGE_MAX. Flexible space. Send pinned: Button primary regular 350x54 (radius 12, 16/600) feedback.send, 28 above the bottom edge plus the safe area, disabled until canSend.",
+      "Send: url = contactMailUrl({ subject: t('feedback.subject'), body: feedbackMailBody(draft, { rating: (n) => t('feedback.mailRating', { count: n }), topic: (x) => t('feedback.mailTopic', { topic: t(`feedback.topics.${x}`) }), version: t('feedback.mailVersion', { version: env().appVersion, platform: Platform.OS }) }) }); `if (await openMail(url)) onSent(); else` show feedback.noMailApp with { email: CONTACT_EMAIL } under the box and stay. The message is personal data: never log it or put it in a breadcrumb.",
+      "Route src/app/feedback.tsx (root Stack, open to guests and customers): `<FeedbackScreen onBack={back} onSent={back} />` with back = router.canGoBack() ? router.back() : router.dismissTo('/profile') (never replace a tab path from a root-stack screen). Route (tabs)/profile.tsx: add onFeedback={() => router.push('/feedback')} (Profile's mail fallback stays for a caller that passes nothing).",
+      "features/account/index.ts: export FeedbackScreen. This WP is the only editor of the account index this wave (DeleteAccountScreen is already exported)."
+     ],
+     "tests": [
+      "src/features/account/__tests__/FeedbackScreen.test.tsx (new; mock Linking.openURL): the header 'Give your feedback'; Send disabled at first; four stars enable it; a message alone enables it; topics are single-choice radios and a second tap clears; Send opens 'mailto:connect@shazlo.store?subject=…' whose body holds 'Rating: 4 of 5', 'About: Swiping', the message and the version line, then calls onSent; when openURL rejects, the no-mail-app message with connect@shazlo.store shows and onSent is not called; Back calls onBack.",
+      "src/features/account/__tests__/feedback.test.ts (new): canSend; feedbackMailBody with and without rating and topic; FEEDBACK_TOPICS equals core-asks P1 #5 (SWIPING RECOMMENDATIONS CLOSETS CHECKOUT OTHER)."
+     ],
+     "acceptance": [
+      "npx jest src/features/account/__tests__/FeedbackScreen.test.tsx src/features/account/__tests__/feedback.test.ts src/features/account/__tests__/profileScreen.test.tsx passes",
+      "npm run typecheck shows no error in an owned file; npx eslint on the owned files passes"
+     ],
+     "fallbacks": [
+      "core-asks P1 #5: no feedbackSubmit; Send opens the mail app prefilled to connect@shazlo.store. The topic values match the proposed FeedbackTopic enum, but the draft does NOT yet match the proposed FeedbackInput (topic: FeedbackTopic! and message: String! are required there, while D11 lets someone send a rating alone with no topic): integration amends core-asks P1 #5 to topic nullable (or the app sends OTHER when none is picked), message String! = \"\", and at least one of rating or message."
+     ],
+     "openQuestions": [
+      "Android 11+ package visibility: Linking.openURL('mailto:') works without a <queries> entry (canOpenURL would not), so the screen calls openURL directly; confirm on a device with and without a mail app."
+     ]
+    },
+    {
+     "id": "B1-closets",
+     "title": "Closet More options: Rename closet and Delete closet beside Leave",
+     "screens": [
+      "S-24 (More options)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/closet.md Group findings (closetRename and closetDelete since #131), S-24 Core API, Verifier corrections S-24 (decided: add Rename and Delete under More once Core has them)",
+      "specs/liked-closets.md Group findings (closetRename/closetDelete exist), S-23 (New closet sheet look, reused for Rename)",
+      "core-asks.md P3 #13 (duplicate names checked on the phone)",
+      "README Made by me (Rename and Delete closet join Leave under More options) and decisionsNeeded D15 of this plan"
+     ],
+     "ownsFiles": [
+      "src/features/closets/screens/ClosetDetailScreen.tsx",
+      "src/features/closets/components/ClosetOptionsSheet.tsx (new)",
+      "src/features/closets/components/RenameClosetSheet.tsx (new)",
+      "src/features/closets/api/closetManage.ts (add the hooks; documents unchanged)",
+      "src/features/closets/domain/closetCard.ts",
+      "src/app/closets/[id].tsx",
+      "src/features/closets/__tests__/ClosetDetailScreen.test.tsx",
+      "src/features/closets/__tests__/RenameClosetSheet.test.tsx (new)",
+      "src/features/closets/__tests__/closetCard.test.ts"
+     ],
+     "i18nSections": [
+      "closetDetail"
+     ],
+     "readsOnly": [
+      "src/features/closets/components/NewClosetSheet.tsx (layout and error pattern to copy)",
+      "src/features/closets/api/closets.ts (CLOSETS, useClosets, CLOSET_NAME_MAX)",
+      "src/features/closets/domain/closetDetail.ts (myRole, canEdit)",
+      "en.json 'closets.sheet.*' (reused read-only: empty, tooLong, taken)",
+      "src/ui/* (BottomSheet, TextField, Button, Icon pencil/trash/signout)"
+     ],
+     "dependsOn": [
+      "B0-api"
+     ],
+     "tasks": [
+      "Strings: this patch holds an apostrophe (closetDetail.notOwner), so write it to a scratch .json file and run `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" @<file>` with {\"closetDetail.rename\":\"Rename closet\",\"closetDetail.renameName\":\"Closet name\",\"closetDetail.renameHelp\":\"Pick a name you will recognise.\",\"closetDetail.renameHelpShared\":\"Everyone in this closet sees the new name.\",\"closetDetail.renameSave\":\"Save\",\"closetDetail.renamed\":\"Closet renamed\",\"closetDetail.renameFailed\":\"Could not rename the closet. Try again.\",\"closetDetail.renameOffline\":\"You are offline. Try again when you are back online.\",\"closetDetail.deleteCloset\":\"Delete closet\",\"closetDetail.deleteTitle\":\"Delete this closet?\",\"closetDetail.deleteBody\":\"Its pieces are removed with it. This cannot be undone.\",\"closetDetail.deleteBodyShared\":\"It is deleted for everyone in it, with its pieces. This cannot be undone.\",\"closetDetail.delete\":\"Delete\",\"closetDetail.deleteFailed\":\"Could not delete the closet. Try again.\",\"closetDetail.deleteOffline\":\"You are offline. Try again when you are back online.\",\"closetDetail.notOwner\":\"Only the closet's owner can delete it.\"}.",
+      "api/closetManage.ts: `useClosetRename()` -> (closetId, name) => Promise<void> (the answer { id, name } updates Closet:<id>, so the title and My Closets change); `useClosetDelete()` -> { deleteCloset(closetId): Promise<void>; forget(closetId): void } (deleteCloset only sends the mutation; forget does cache.evict({ id: cache.identify({ __typename: 'Closet', id: closetId }) }), cache.gc() and refetches CLOSETS). The screen calls forget only AFTER onDeleted() has navigated away, so the still-mounted detail query never refetches into not_found and flashes Gone. Both reject with toAppError.",
+      "domain/closetCard.ts: `renameProblem(name, current, otherNames, max)` -> 'empty' | 'tooLong' | 'taken' | 'unchanged' | null: 'unchanged' when the trimmed name equals the current one, capitals and spaces aside; otherwise nameProblem(name, max, otherNames).",
+      "ClosetOptionsSheet({ visible, onClose, closetName, role, onRename, onDelete, onLeave }) on BottomSheet: the closet name as the title (typography heading 19/600, 1 line); rows 56 high, Icon 22 + label body 15/400, 1px colors.border between rows: 'Rename closet' (pencil) when canEdit(role) (owner or editor: Core lets editors rename), 'Delete closet' (trash, icon and label colors.danger) when role is OWNER, 'Leave closet' (signout) always; a Cancel text button (buttonSmall, 48 target). Picking a row closes the sheet, then runs its action. Replaces the Alert in moreOptions (Android alerts hold at most three buttons).",
+      "RenameClosetSheet({ visible, onClose, closetId, currentName, shared, otherNames, onRenamed }) on BottomSheet, NewClosetSheet's layout without suggestion chips: title closetDetail.rename (heading); TextField closetDetail.renameName prefilled with currentName, autoFocus, selectTextOnFocus, maxLength CLOSET_NAME_MAX + 20; help closetDetail.renameHelpShared when shared else renameHelp (bodySmall textTertiary); field errors from renameProblem after the first Save: closets.sheet.empty, closets.sheet.tooLong { max: 80 }, closets.sheet.taken { name }; Save (Button size medium) disabled while 'unchanged' and busy while sending; Cancel. Core errors: validation_error -> closets.sheet.tooLong; closet_read_only -> closetDetail.readOnly; not_found -> close and let the screen refresh (it shows Gone); network -> renameOffline (ClosetRename is resent by the link up to 3 attempts); anything else renameFailed. otherNames come from the person's closets (useClosets, cache-first) minus this closet's id (core-asks P3 #13).",
+      "ClosetDetailScreen: More opens ClosetOptionsSheet with myRole(members, me.id); Rename -> RenameClosetSheet, success notice closetDetail.renamed; Delete -> Alert.alert(closetDetail.deleteTitle, isShared(members) ? deleteBodyShared : deleteBody, [Cancel, { text: closetDetail.delete, style: 'destructive' }]) -> deleteCloset(id) -> set a `deleted` ref (from then on a not_found or missing closet is ignored, never shown as Gone) -> onDeleted() -> forget(id); errors: not_owner -> notice closetDetail.notOwner and refresh (roles may have moved); network -> deleteOffline; else deleteFailed. Leave keeps its own confirmation. New prop `onDeleted: () => void`. Update the header comment ('More options: Rename, Delete and Leave').",
+      "Route closets/[id].tsx: onDeleted={() => router.dismissTo('/closets')}."
+     ],
+     "tests": [
+      "src/features/closets/__tests__/ClosetDetailScreen.test.tsx: More options lists Rename, Delete and Leave for the owner; Rename and Leave for an editor; Leave only for a viewer; renaming sends ClosetRename with the trimmed name and the title shows Core's answer; a name another closet has is refused with no request; Delete confirms, sends ClosetDelete and calls onDeleted before the cache is evicted, and the Gone state is never shown after a successful delete (even when the closet query answers not_found afterwards); not_owner shows the message; Leave still works.",
+      "src/features/closets/__tests__/RenameClosetSheet.test.tsx (new): prefilled field; Save disabled until the name changes; empty, too long and taken errors; closet_read_only and offline messages; success calls onRenamed.",
+      "src/features/closets/__tests__/closetCard.test.ts: renameProblem returns 'unchanged' for the same name with other capitals or spaces, and the nameProblem results otherwise."
+     ],
+     "acceptance": [
+      "npx jest src/features/closets passes",
+      "npm run typecheck shows no error in an owned file; npx eslint on the owned files passes"
+     ],
+     "fallbacks": [
+      "core-asks P3 #13: Core does not refuse a duplicate name; the phone checks against the person's own closets."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "B1-delete-ui",
+     "title": "S-43 Delete account dialog with re-authentication, its route and the bootstrap wiring",
+     "screens": [
+      "S-43"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/profile.md S-43 (Specs, Behaviour to build, Strings, Risks) and Verifier corrections S-43 (guests reach the URL; routes.test row; centred fade dialog is new UI; danger button 54/r12)",
+      "specs/profile.md Group findings (dark values for Phase C; Delete link only for customers)",
+      "docs/architecture.md section 9 (deletion), section 7 (delete the uid database and key)",
+      "src/test/navigation.test.tsx 127-135 (pushing or replacing a tab path from a root-stack screen stacks a second (tabs); routes leave with router.dismissTo)",
+      "decisionsNeeded D12, D13, D14 of this plan"
+     ],
+     "ownsFiles": [
+      "src/features/account/screens/DeleteAccountScreen.tsx",
+      "src/app/settings/delete-account.tsx",
+      "src/app/_layout.tsx (the settings/delete-account Stack.Screen options only)",
+      "src/application/bootstrap.ts",
+      "src/test/routes.test.tsx (the /settings/delete-account row only)",
+      "src/features/account/__tests__/deleteAccountScreen.test.tsx (new)"
+     ],
+     "i18nSections": [
+      "deleteAccount"
+     ],
+     "readsOnly": [
+      "src/session/accountActions.ts, sessionLifecycle.ts, deleteAccountFailure.ts (B0-delete-session)",
+      "src/session/api/accountDelete.ts (B0-api)",
+      "src/infrastructure/firebase/firebase.ts (currentSignInMethods, currentFirebaseEmail)",
+      "src/infrastructure/storage/userDb.ts, userDbPlatform.ts",
+      "src/features/feed/index.ts (deviceCollectionMemory.forget, B0-feed-core)",
+      "src/features/account/externalLinks.ts (CONTACT_EMAIL)",
+      "src/ui/* (Dialog, Button danger/secondary, TextField, Icon warn/lock)"
+     ],
+     "dependsOn": [
+      "B0-api",
+      "B0-kit",
+      "B0-delete-session",
+      "B0-feed-core"
+     ],
+     "tasks": [
+      "Strings via `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" '<json patch>'` with {\"deleteAccount.title\":\"Delete your account?\",\"deleteAccount.body\":\"This removes your account, likes, closets and saved addresses. You will leave any shared closets. This cannot be undone.\",\"deleteAccount.reauthNote\":\"To keep your account safe, we will ask you to sign in again first.\",\"deleteAccount.confirm\":\"Delete my account\",\"deleteAccount.keep\":\"Keep my account\",\"deleteAccount.passwordTitle\":\"Enter your password\",\"deleteAccount.passwordBody\":\"To delete the account {{email}}, enter its password.\",\"deleteAccount.password\":\"Password\",\"deleteAccount.deleting\":\"Deleting your account\",\"deleteAccount.errors.wrong_password\":\"That password is not right.\",\"deleteAccount.errors.wrong_account\":\"That is not the Google account you use for Shazlo. Try again and pick that one.\",\"deleteAccount.errors.too_many_attempts\":\"Too many tries. Wait a few minutes, then try again.\",\"deleteAccount.errors.offline\":\"You are offline. Your account was not deleted.\",\"deleteAccount.errors.sign_in_stale\":\"Please sign in again to delete your account.\",\"deleteAccount.errors.rate_limited\":\"You have tried too many times today. Try again tomorrow.\",\"deleteAccount.errors.unavailable\":\"Shazlo could not check your sign-in just now. Your account was not deleted. Try again in a moment.\",\"deleteAccount.errors.unconfirmed\":\"We could not confirm the deletion. Check your connection, then try again.\",\"deleteAccount.errors.unknown\":\"Could not delete your account. Try again, or write to us at {{email}}.\",\"deleteAccount.noMethod\":\"This account cannot be deleted in the app. Write to us at {{email}} and we will delete it.\"}. (screens.deleteAccount and common.builtIn become unused; integration removes them.)",
+      "bootstrap.ts wiring: lifecycle deps `destroyUserData: async (uid) => { deviceCollectionMemory.forget(uid); await destroyUserDb(expoUserDbPlatform, await expoUserDbPlatform.sha256Hex(uid)); }` (the database file and key, and the remembered collection in MMKV prefs; the Apollo cache is memory-only and went with replaceClient(null)); createAccountActions(lifecycle, { signInWithEmail, sendPasswordResetEmail, deletion: { signInMethods: currentSignInMethods, currentEmail: currentFirebaseEmail, reauthenticateWithPassword, getGoogleAccount, reauthenticateWithGoogle: reauthenticateWithGoogleIdToken, refreshIdToken: refreshFirebaseIdToken, accountDelete: runAccountDelete, probeIdentity: runAccountProbe } }) (the generic factory infers ApolloClient). Each client gets its own callbacks so a refusal names its identity: in createClient(uid), pass `session: { ensureSession: () => lifecycle.ensureSession(), onSignedOut: (reason) => { if (reason === 'revoked' || reason === 'account_deleted') void lifecycle.leave(reason, uid); } }` instead of the shared `callbacks` object (no infrastructure change: SessionCallbacks keeps its shape). Nothing else in bootstrap changes.",
+      "app/_layout.tsx: `<Stack.Screen name=\"settings/delete-account\" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />` so Profile stays visible under the scrim (S-43 is drawn over S-40 with the tab bar).",
+      "Route settings/delete-account.tsx: `const status = useSessionState().status; const [allowed] = useState(() => status === 'customer')` (frozen at mount, so the session moving through leaving and a fresh guest during the deletion never sends the person away); `const leave = () => (router.canGoBack() ? router.back() : router.dismissTo('/profile'))` (never replace or Redirect to a tab path from this root-stack screen: that stacks a second (tabs)). Not allowed (guests and deep links; Profile shows the link to customers only) -> render null and run leave() once in an effect. Else <DeleteAccountScreen onKeep={leave} onDeleted={() => router.replace('/welcome')} /> (S-43 FLOW: Delete my account -> S-01 Welcome; '/welcome' is a root-stack screen, not a tab, so replace is right; deleteAccount resolves once the person's data is gone and the fresh guest boots behind Welcome).",
+      "DeleteAccountScreen({ onKeep, onDeleted }) on the kit Dialog (scrim #000 at 45%, card 342 wide at x24, radius 16, padding 26/20/20, contents left-aligned 302 wide): step 'confirm' (S-43 as drawn): a 56 circle colors.dangerSoft (#FDECE6) with Icon 'warn' 26 colors.dangerStrong centred; 16 below, deleteAccount.title typography pageTitle (22/700, lineHeight 26.4) textPrimary, accessibilityRole header; 11 below, deleteAccount.body body 15/400 lineHeight 21 textSecondary; 11 below, a row: Icon 'lock' 15 textTertiary, 9 gap, deleteAccount.reauthNote caption 13/400 lineHeight 18.2 textTertiary (278 wide); 19 below, Button variant danger size regular (302x54, radius 12, #A63A0A fill, white 16/600) deleteAccount.confirm; 14 below, Button variant secondary size medium (302x52, 1px #C7C7CC) deleteAccount.keep -> onKeep. Scrim tap and Android back -> onKeep while idle.",
+      "Delete my account: method = actions.deletionMethod() (useAccountActions). null -> show deleteAccount.noMethod with { email: CONTACT_EMAIL } and keep only Keep my account. { kind: 'google' } -> busy (Delete shows busy with accessibilityLabel deleteAccount.deleting; Keep disabled; Dialog dismissable false; a BackHandler listener returns true) -> actions.deleteAccount({ kind: 'google' }) (Google's picker opens). { kind: 'password', email } -> step 'password' in the same card (not designed, decision D12): title deleteAccount.passwordTitle (pageTitle), body deleteAccount.passwordBody { email }, TextField deleteAccount.password secureTextEntry autoFocus autoComplete 'current-password', then the same Delete (disabled while the field is empty) and Keep buttons; Delete -> busy -> actions.deleteAccount({ kind: 'password', password }).",
+      "Outcomes: deleted -> onDeleted(); cancelled (Google picker closed) -> back to idle, no message; failed wrong_password -> the TextField error deleteAccount.errors.wrong_password and the field cleared; any other failure (wrong_account, too_many_attempts, offline, sign_in_stale, rate_limited, unavailable, unconfirmed, not_signed_in shown as unknown, unknown) -> its deleteAccount.errors.<failure> line (unknown with { email: CONTACT_EMAIL }) as an accessibilityRole 'alert' caption in colors.danger above the buttons; sign_in_stale -> its message, and the next Delete runs the re-auth again (password step stays). Never retried automatically. The password never leaves component state (no logs).",
+      "src/test/routes.test.tsx: change the row to ['/settings/delete-account', 'Profile'] with a comment that a guest is sent back to Profile (the dialog is for customers; covered by deleteAccountScreen.test); the integration navigation case checks there is one tab bar."
+     ],
+     "tests": [
+      "src/features/account/__tests__/deleteAccountScreen.test.tsx (new; mock useAccountActions): the confirm step shows the title as a header, body, re-auth note, Delete my account and Keep my account; Keep and the scrim call onKeep; with method google, Delete calls deleteAccount({ kind: 'google' }) and onDeleted after 'deleted'; while it is pending the scrim does nothing and Keep is disabled; 'cancelled' returns to the confirm step without a message; with method password the password step shows the email, Delete is disabled until typed, then calls deleteAccount({ kind: 'password', password: 'secret' }); wrong_password shows the field error; offline, rate_limited, unavailable, sign_in_stale and unconfirmed show their lines; method null shows the write-to-us text with connect@shazlo.store and no Delete button.",
+      "src/test/routes.test.tsx: '/settings/delete-account' for the test app's guest lands on Profile."
+     ],
+     "acceptance": [
+      "npx jest src/features/account/__tests__/deleteAccountScreen.test.tsx src/test/routes.test.tsx passes",
+      "npm run typecheck shows no error in an owned file; npx eslint on the owned files passes (application may import session/api, features and infrastructure; the screen imports only session hooks, ui and lib)"
+     ],
+     "fallbacks": [],
+     "openQuestions": [
+      "Google Play also asks for a web page where people can request deletion without the app; confirm the website has one (a release item, not app code)."
+     ]
+    }
+   ]
+  }
+ ],
+ "integration": [
+  "Precondition: Phase A's adversarial review fixes are in the working tree before B0 starts (B0 edits DeckScreen, collectionMemory, (tabs)/index.tsx, CoinsPill, Checkbox, Icon, colors, typography, SignInScreen's failure map, two account test fakes and the session files). Each B0 builder re-reads its files first.",
+  "Post-wave gate (orchestrator, after B0 and after B1; not a WP): npm run typecheck, npm run lint, npx jest --ci (including src/test/routes.test.tsx, navigation.test.tsx and onboarding.test.tsx). A failure goes back to the WP that owns the failing file. After B0 also confirm bootstrap.ts compiles unchanged against the optional deletion deps and the generic createAccountActions, and that every Phase A DeckScreen and collectionMemory case still passes.",
+  "After B0: run codegen again through the lock (`node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/withlock.mjs\" codegen npm run codegen`) and confirm no drift; the operations added in Phase B are FeedFilterOptions, FilterBrands, Stores, ReturnRequest, ClosetRename, ClosetDelete, AccountDelete and AccountProbe; operationPolicies.test passes (ReturnRequest UNSAFE, ClosetRename/ClosetDelete SAFE, AccountDelete UNSAFE).",
+  "After B1, add routes.test rows for the new routes (one owner, the orchestrator): ['/filters', 'Filters'], ['/feedback', 'Give your feedback'], ['/orders/6f3b2a10/return', 'Your orders live in your account'], and a case that '/store?kind=LABEL&id=Zara&name=Zara' shows the header 'Zara' (the store title) with the Discover tab tile active; '/stores' still shows 'Stores'.",
+  "After B1, add navigation.test.tsx cases (one owner, the orchestrator; extend its closets mock with onDeleted): Delete closet calls onDeleted and ends on pathname /closets with rootRoutes ['(tabs)']; a guest opening /settings/delete-account ends on pathname /profile with rootRoutes ['(tabs)']; /filters closed with no history ends on '/' with rootRoutes ['(tabs)']; /feedback's Back with no history ends on /profile with one tab bar; '/store?kind=LABEL&id=Zara&name=Zara', then Stores, then another store shows that store's title with one tab bar; in a store deck, tapping MEN ends on '/' with the MEN collection.",
+  "Remove dead code (grep first): en.json common.builtIn, screens.stores and screens.deleteAccount if nothing uses them (PendingScreen stays: +not-found, diagnostics and p/[slug] use it); the leftover 'Phase B' comments in DeckScreen, DiscoverHeader, SeenAll, CoinsPill, OrderDetailScreen and sessionLifecycle; decide whether ProfileScreen's optional onFeedback and its mail fallback (profile.feedbackHint) stay now that the route always passes onFeedback (if removed, update profileScreen.test); the now-unused shared `callbacks` object in bootstrap if B1-delete-ui left it.",
+  "Grep the new and changed feature, route and ui files for raw colour literals ('#[0-9A-Fa-f]{6}', 'rgba(') outside src/ui/tokens and move any to tokens, so Phase C stays a value swap.",
+  "npm run lint with the layer rules: no feature imports another (routes compose stores + feed, account + session; StoresScreen declares its own collection type), no screen uses the router, ui imports nothing app-specific, domain files import no React/Expo/Apollo.",
+  "Amend docs/architecture.md: section 2 MVP and Deferred tables (feed filters, Stores and store decks, returns with Core's fallback, the coins sheet behind a flag, feedback through the mail app are now built); section 6 folder tree (features/stores/api, domain, components; feed domain/filters.ts, hooks/useFeedFilters.ts, screens/FiltersScreen.tsx; orders ReturnItemsScreen; account FeedbackScreen); section 7 (account deletion now deletes the uid's database file and key and its remembered collection in prefs at once; so does a revoked or account_deleted leave); section 9 'Account deletion' as built: re-authenticate while still a customer, then leaving('deletion'), accountDelete, an unknown outcome (network, server or masked error) probed with AccountProbe, a refusal (sign_in_stale, rate_limited, service_unavailable, offline) returns to customer through leave_aborted, then stop the client, Google and Firebase sign-out, delete the uid's data, a fresh guest started without waiting, Welcome; never flushes swipes; and section 9 'revoked or account_deleted': Core revokes only on account deletion (auth/session.py:55, one caller at auth/services.py:100), so the leave also deletes the uid's data; a refusal is acted on only for the client of the identity in use (onSignedOut carries the client's uid); a deleted identity at boot signs out and starts a fresh guest instead of the error screen; section 10 policy rows for ReturnRequest, ClosetRename, ClosetDelete and the corrected AccountDelete note.",
+  "Amend docs/redesign/README.md: Phase B built, with the defaults taken for this plan's decisionsNeeded (or the user's answers); 'Made by me' gains the store-deck exits (the tab bar, WOMEN/MEN to Discover as drawn, and Android Back to Stores), one shared collection remembered per person (now including All), and the closet options sheet.",
+  "Amend docs/redesign/core-asks.md: under P2 #8 that the app reads brand options from stores(gender) and keeps the Size pill and section hidden behind SIZE_FILTER_AVAILABLE (FeedFilters.sizes and the 'size' section already exist); under P1 #3 change the proposed enum to `enum ReturnReason { DOES_NOT_FIT NOT_AS_PICTURED DAMAGED CHANGED_MIND }` (OTHER optional; the design has exactly these four) and record the mapping from the English labels sent today ('It does not fit' DOES_NOT_FIT, 'Not as pictured' NOT_AS_PICTURED, 'Damaged or faulty' DAMAGED, 'Changed my mind' CHANGED_MIND), and ask for the decline reason to be exposed; under P1 #5 change FeedbackInput to `topic: FeedbackTopic` (nullable, or the app sends OTHER when none is picked) and `message: String! = \"\"`, with at least one of rating or message (decision D11); a new P2: accountDelete leaves every closet as closetLeave does (promote the earliest editor, else revoke live links if only viewers remain, else delete the closet when no one is left), because today a deleted owner's shared closet keeps live invite links and nobody can delete it or revoke them; a new P3: a per-store feedRestart (today Start swiping again in a store deck restarts the whole feed); a new P3: StoreCard has no id, so Apollo cannot normalise it.",
+  "Run the full checks from the README: npm run codegen (no drift), npm run typecheck, npm run lint, npx prettier --check --end-of-line auto ., npx jest --ci (expect more tests than Phase A ended with).",
+  "Walk the Phase B coverage list against the specs: S-15 (sheet, flag, guests), S-16 (every section, Reset, Show results, Close, options per Show, Brand hidden from a store deck), the filter pills row on S-10/S-11/S-39 (no Size), S-18 Change filters, S-37 and S-36's Return items, S-38, S-39 (store name, Discover tile active, WOMEN/MEN to Discover, Android Back), S-41, S-43 (dialog, re-auth both ways, every failure line, Welcome after), closet Rename and Delete by role; every difference is done or listed as a Core fallback or Phase C.",
+  "Device checks to list in the report (not runnable here): delete an email account and a Google account (right and wrong Google account), within and past 5 minutes of the re-auth; after deletion Welcome shows and Start swiping gives a fresh guest on WOMEN; kill the app right after tapping Delete and relaunch (it must open as a fresh guest, not an error screen); sign in again with the deleted email within 10 minutes (the 'just deleted' line) and with the deleted Google account (a fresh guest; no special line, a known gap); the Firebase user is gone within about 10 minutes (then the same email can sign up again); the remembered collection (WOMEN, MEN, All) survives a relaunch and is gone after deletion; the range slider drag; Stores -> a store deck with the Discover tile active, WOMEN/MEN returning to Discover and Android Back returning to Stores; only the focused deck reloads when filters change; the mail app opening from Give your feedback, with and without a mail app; the keyboard on Feedback and on the password step.",
+  "Report items for the user: Google Play also requires a web link to request account deletion and the data-safety form must say deletion is available in the app; the privacy policy should say orders are kept for the shop without personal details after deletion; Core's accountDelete keeps swipes and closet memberships on the anonymised row (nobody can see them) and does not leave closets (a deleted owner's shared closet keeps its live invite links and can no longer be deleted; new core-ask), so legal should confirm the dialog copy, including 'You will leave any shared closets' (decision D13).",
+  "Adversarial review of Phase B (README \"How each phase is checked\"), with S-43 reviewed first as the release blocker (including the deleted-identity boot path and the uid-scoped revoked handling).",
+  "Write the Phase B report: what was built per screen, the Core facts relied on, the defaults taken for decisionsNeeded, the Core gaps still open (including the new core-asks), the known gap for Google sign-in into a just-deleted account, and the device checks."
+ ],
+ "decisionsNeeded": [
+  "D1 Filters sections: S-16 draws Show, Price, Category and Fabric, but the top bar's Brand and Color pills also open it. Default: Filters also gets Color (Core's colour families) and Brand (from stores(gender): big labels and local stores) after Fabric, in the same chip style; each pill scrolls to its section (Product -> Category); the Size pill and section are left out until Core has a size filter (core-asks P2 #8).",
+  "D2 Active pills: the design has no 'filter on' look. Default: a pill whose filter is set, and the Filter button when any is set, take S-16's selected-chip look (pale navy fill, 1.5 navy border, navy label).",
+  "D3 Reset: Default: Reset clears price, category, fabric, colour and brand, keeps Show on the collection in use, and nothing changes on Discover until Show results.",
+  "D4 How long filters last: Default: price, category, fabric, colour and brand picks last until the app is closed or someone else signs in (not saved across launches); the collection (Women, Men or All) stays remembered per person on this phone across launches, as Phase A already does.",
+  "D5 Show 'All': Default: All shows every collection and is remembered like Women or Men; on the top bar neither WOMEN nor MEN is underlined (both dimmed); tapping one goes back to that collection.",
+  "D6 One collection everywhere: Default: Discover, the Stores list and a store's deck share one collection and one set of filters; Stores lists only stores with pieces in that collection; a store deck applies price, category, fabric and colour but not the Brand filter, hides the Brand pill, and Filters opened from it hides the Brand section (it is one store already).",
+  "D7 Leaving a store deck: the design draws no back button; its only exits are the tab bar and WOMEN -> S-10 / MEN -> S-11. Default: as drawn: WOMEN or MEN switches the collection and goes to Discover, the tab bar leaves as usual, and Android Back returns to Stores.",
+  "D8 Start swiping again in a store deck: Core's feedRestart restarts the whole feed, not one store. Default: it runs anyway, so pieces seen anywhere can come back.",
+  "D9 'You have seen it all' when filters match nothing: Default: the design's one copy for both cases, with Change filters under Start swiping again.",
+  "D10 Returns before Core says which pieces can be returned (core-asks P1 #3): Default: Return items on every delivered order; S-37 lists every piece, the intro reads 'Choose what to send back.' without a date, pieces Core refuses are marked after the request; the reason is sent as its English label (keyed by the enum names DOES_NOT_FIT, NOT_AS_PICTURED, DAMAGED, CHANGED_MIND for the later switch); no reason is preselected; a one-piece order starts ticked.",
+  "D11 Give your feedback: Default: Send works once there is a star rating or a message; the topic is optional with none preselected (the mock shows Swiping picked); Send opens the mail app prefilled to connect@shazlo.store, then goes back to Profile. core-asks P1 #5 is amended to match (topic nullable, message may be empty, at least one of rating or message).",
+  "D12 'Sign in again' before deleting has no design: Default: Google accounts go straight to Google's account picker; email accounts get a password step inside the same dialog ('Enter your password', the email shown, Delete my account / Keep my account); an account with both uses Google.",
+  "D13 Delete account copy: the dialog says your likes and closets are removed and you will leave any shared closets. Core anonymises the account, deletes addresses and sign-in links, keeps swipes and closet memberships on the anonymised row where nobody sees them, does not leave closets (a deleted owner's shared closet keeps its live invite links and nobody can delete it; a new core-ask), keeps orders for the shop with name, phone and address blanked within about 5 minutes, and removes the Firebase user within about 10 minutes. Default: ship the design's copy; have it and the privacy policy checked before release.",
+  "D14 After deleting: Default: straight to Welcome with no message, as the design flows.",
+  "D15 Closet More options: the design does not draw the menu, and Android alerts hold at most three buttons. Default: a bottom sheet with the closet's name: Rename closet (owner and editors, as Core allows), Delete closet (owner only; confirms, and says it is deleted for everyone in a shared closet), Leave closet (everyone), Cancel.",
+  "D16 Signing in to an account deleted less than about 10 minutes ago (before Core's sweep removes the Firebase user): Default: email sign-in shows 'This account was just deleted. You can sign up again in about 10 minutes.' and the person stays a fresh guest; Google sign-in quietly ends as a fresh guest (no line; a known gap in the report)."
+ ]
+}

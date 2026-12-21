@@ -1,0 +1,1527 @@
+{
+ "waves": [
+  {
+   "wave": 0,
+   "purpose": "Foundations with no dependencies: every colour, type, radius and wash token the later WPs need (light values only, but already split by role per dark.md so Phase C only adds dark values), the three per-wave ui barrels so no wave-1 WP edits src/ui/index.ts, the build-time feature flag, the FlashList 2 install, the lesson-once pref and the coin asset. No screen layout code changes here.",
+   "wps": [
+    {
+     "id": "W0-tokens",
+     "title": "Kit tokens (colours split by role, overlays, type scale, radii, washes) and the per-WP ui barrels",
+     "screens": [
+      "kit (KIT-LANG)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/kit.md KIT-LANG (all: Group findings 1-3, Other differences, Specs COLOUR/TYPE/RULES), KIT-COMP Specs (radii and sizes)",
+      "specs/kit.md Verifier corrections (KIT-LANG radii: ShareSheet already 24)",
+      "specs/dark.md Group findings (1) token split list, DARK-MAP line 70 (per-token roles) and NEW TOKENS line 71 (light values), Risks line 79 (split first); Verifier corrections (inkFixed need, soldOut light #C2413B)",
+      "specs/bag.md Verifier corrections S-28 (#E8605A is the DARK sold-out value)",
+      "specs/profile.md S-42 Other differences + Verifier corrections S-42 (lead/paragraph/subheading used only by About)"
+     ],
+     "ownsFiles": [
+      "src/ui/tokens/colors.ts",
+      "src/ui/tokens/typography.ts",
+      "src/ui/tokens/radii.ts",
+      "src/ui/tokens/washes.ts",
+      "src/ui/tokens/index.ts",
+      "src/ui/tokens/__tests__/tokens.test.ts",
+      "src/ui/index.ts",
+      "src/ui/primitives/kit.ts",
+      "src/ui/patterns/sheets.ts",
+      "src/ui/patterns/lists.ts"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "docs/redesign/README.md",
+      "src/ui/primitives/Text.tsx",
+      "src/features/feed/screens/DeckScreen.tsx (the wash stops)",
+      "src/ui/patterns/ProductCardFront.tsx (the shade and segment stops)",
+      "src/features/account/screens/WelcomeScreen.tsx (the shade stops to copy into washes.welcome)",
+      "src/features/feed/components/DeckSkeleton.tsx (skeleton greys)"
+     ],
+     "dependsOn": [],
+     "tasks": [
+      "Do NOT rename or delete any existing key in colors/typography/radii (every screen imports them; later WPs migrate, integration removes dead ones). Only change values and add keys, each with a one-line JSDoc naming its design role and, where dark.md gives one, its Phase C dark value in the comment.",
+      "colors.ts value fixes: danger '#A63A0A' (was #A33A06; now TEXT only in Phase C terms); brandSoft '#E7EFF6' (was #EEF2F6); borderControl '#C7C7CC' (was #AEAEB2); soldOut '#C2413B' (light ring/badge; comment that #E8605A is its Phase C dark value); shippedText '#2F6EA5' (was #2B5E80); border '#EFEFF2' and divider '#EFEFF2' (the screens draw every hairline and card border in #EFEFF2); cardBack '#FFFFFF' (S-12 back is pure white).",
+      "colors.ts new role tokens (dark.md split; light values equal today's look): card '#FFFFFF' (cards, sheets, fields, chips, secondary buttons; background is for screen roots only); tabBar '#FFFFFF' (tab bar fill and badge ring); tabIcon '#111111'; tabIconActive '#143A5E'; textBrand '#143A5E' (navy TEXT: links, selected-chip and pill labels, Size guide, Move to closet; brand stays for fills/borders/spinners/large icons); badgeText '#143A5E' (bag-count number on accent); onAccent '#143A5E' (label on gold/amber); textOnPhoto '#FFFFFF'; textOnWash '#FFFFFF' (text on the lilac wash and on banners: '1 of 4', Skip, WOMEN/MEN, offline banner text); dividerStrong 'rgba(17, 17, 17, 0.2)'; banner '#143A5E' (offline banner and coins pill fill); bannerBorder 'transparent'; pillBorder 'transparent'; dangerStrong '#A63A0A' (field error border, warning icon, destructive button fill); coinText '#F6C752'; coin '#C98A12'; viewerText '#7A451E'; skeletonCard '#F4F4F6'; skeletonBlock '#E6E6EA'.",
+      "colors.ts new surface/overlay tokens: shippedSoft '#E8F1FA'; chipBorder '#D1D1D6'; scrim 'rgba(0, 0, 0, 0.45)' (sheets spec; ShareSheet's 0.42 folds in); toast 'rgba(17, 17, 17, 0.86)'; photoControl 'rgba(255, 255, 255, 0.92)'; filterPill 'rgba(255, 255, 255, 0.86)' (Phase B row, defined now); hintPill 'rgba(255, 255, 255, 0.2)'; soldOutCover 'rgba(245, 245, 247, 0.7)'; inkFixed '#111111' (ink that stays ink in dark: card share/info icons, gold button label, selected size-chip text); avatar '#143A5E'; cardBase '#111111' (S-25/S-30 short-photo base); onPhotoMuted 'rgba(255, 255, 255, 0.7)' (struck MRP on the card); onPhotoFaint 'rgba(255, 255, 255, 0.55)' (the '|' in the rating row); outlineLightBorder 'rgba(255, 255, 255, 0.6)' (Welcome outline button); segmentOn 'rgba(17, 17, 17, 0.75)' and segmentOff 'rgba(17, 17, 17, 0.16)' (photo segments); lessonStamp 'rgba(255, 255, 255, 0.18)'; lessonFinger 'rgba(255, 255, 255, 0.95)'; shadowInk '#111111' and shadowBlack '#000000' (shadowColor only; opacity stays a style number).",
+      "washes.ts (new): export const washes = { deck: { colors: ['#5F5770','#9C94AC','#D8D3E0','#F4F2F7','#FFFFFF'], locations: [0, 110/844, 240/844, 360/844, 480/844] }, photoShade: { colors: ['rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0.5)','rgba(0, 0, 0, 0.84)'], locations: [0, 0.45, 1] }, photoFade: { colors: ['rgba(17, 17, 17, 0)','#111111'], locations: [0, 1] }, welcome: <copy WelcomeScreen's current shade colours and locations exactly (expected about rgba(0,0,0,0.35) → 0.55 at 0.55 → 0.92)> } as const. Export washes from tokens/index.ts (and so from ui/index via `export * from './tokens'`).",
+      "typography.ts exact values (Inter): display 30/700 lh36 ls -0.4; headline 28/700 lh34 ls -0.4; NEW headlineSmall 26/700 lh31 ls -0.4; gateTitle 26/700 lh31 ls -0.4 (was 800/-0.5); title 24/700 lh29 ls -0.4 (was 600/-0.3); pageTitle 22/700 lh27 ls -0.4 (keep); NEW heading 19/600 lh23; cardTitle 18/600 lh22; subheading 16/700 lh19 (About only); lead 16/400 lh23.2; paragraph 16/400 lh23.2 (About only); body 15/400 lh21 (was 14/19); NEW bodySmall 14/400 lh19; caption 13/400 lh18; fine 12/400 lh16; label 14/600 lh17 (was 13); strong 15/600 lh20; button 16/600 lh20 (was 15); buttonSmall 15/600 lh18 (was 14); buttonMedium 16/600 lh21 (keep); buttonLarge 17/600 lh22 (keep); overline 13/600 lh16 ls 2 (keep); NEW mono 13/400 lh16 and NEW monoSmall 12/400 lh15 using fontFamily.mono; keep ctaSmall and cta unchanged (removed at integration).",
+      "fontFamily: add mono: 'monospace' (system mono; Roboto Mono deferred to Phase C because embedding a font needs a new native build).",
+      "radii.ts: keep sm 4, md 12, lg 14, xl 22, pill 999; add size 8, field 10, card 16, tile 18, chip 20, sheet 24.",
+      "Per-WP ui barrels so wave 1 never shares src/ui/index.ts: create src/ui/primitives/kit.ts, src/ui/patterns/sheets.ts and src/ui/patterns/lists.ts, each containing only `export {};` and a one-line comment naming its wave-1 owner (A1-primitives, A1-sheets, A1-patterns). Append to src/ui/index.ts: `export * from './primitives/kit'; export * from './patterns/sheets'; export * from './patterns/lists';`. Change nothing else in ui/index.ts."
+     ],
+     "tests": [
+      "src/ui/tokens/__tests__/tokens.test.ts (new): every colors value is a #RRGGBB hex, an rgba() or 'transparent'; the fixed values (danger #A63A0A, dangerStrong #A63A0A, borderControl #C7C7CC, soldOut #C2413B, border #EFEFF2, cardBack #FFFFFF, textBrand #143A5E, textOnWash #FFFFFF, tabIconActive #143A5E); typography body 15/400, button 16/600, label 14/600, title uses fontFamily.bold; washes.deck has 5 stops with ascending locations in [0,1]; washes.welcome has matching colours/locations lengths; radii.field 10 and radii.sheet 24."
+     ],
+     "acceptance": [
+      "npx jest src/ui/tokens passes",
+      "npm run typecheck passes with no edits outside the owned files",
+      "No existing token key was removed or renamed; ui/index.ts only gained the three export lines and the three barrel files export nothing yet"
+     ],
+     "fallbacks": [
+      "Roboto Mono (S-34/35/36/40 order numbers and version) is not bundled: typography.mono uses the system 'monospace' at the design size; Phase C swaps the family."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "W0-env",
+     "title": "Feature flag, FlashList 2 install, lesson-once pref, coin asset",
+     "screens": [
+      "S-10 (coins flag)",
+      "S-02..S-05 (lesson once)",
+      "S-20/S-22/S-24 (FlashList)"
+     ],
+     "changes": [
+      1,
+      7,
+      10
+     ],
+     "specRefs": [
+      "specs/kit.md Verifier corrections KIT-COMP change 1 (no flag mechanism; app.config extra + lib/env)",
+      "specs/sheets.md Group findings 5 (extra.features.mysteryCoins) and S-15 Risks (the old app's coin.png is a different 512x512 image)",
+      "specs/closet.md Verifier corrections S-24 (FlashList 2.3 is JS only, expo install)",
+      "specs/deck.md Verifier corrections S-10 change 1 (Penpot fill is a 75x57 PNG named coin; check before reusing coin.png)",
+      "specs/profile.md Verifier corrections S-40 (prefs is an allow-list; prefs.test.ts does not exist yet)",
+      "README 'Made by me': lesson once per device; coins flag on in development and preview, off in production"
+     ],
+     "ownsFiles": [
+      "app.config.ts",
+      "src/lib/env.ts",
+      "src/lib/__tests__/env.test.ts",
+      "src/test/appConfig.test.ts",
+      "package.json",
+      "package-lock.json",
+      "src/infrastructure/storage/prefs.ts",
+      "src/infrastructure/storage/__tests__/prefs.test.ts",
+      "assets/design/coin.png"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "../app/src/assets/images/coin.png",
+      "Penpot shape b52a743b-8e21-8095-8009-1937c0a047f6 (the 'coin' image fill on S-10/S-15)",
+      "src/application/onboarding.ts",
+      "node_modules/@shopify/flash-list (after install: README, jestSetup if any)"
+     ],
+     "dependsOn": [],
+     "tasks": [
+      "app.config.ts extra: add `features: { mysteryCoins: variant !== 'production' }` (a plain boolean, never null; Expo turns null into {} which parseEnv rejects).",
+      "lib/env.ts: add `features: { mysteryCoins: boolean }` to Env. parseEnv: extra.features missing → { mysteryCoins: false }; features present but mysteryCoins not a boolean → throw new Error('Invalid features in app config'). Keep every existing rule.",
+      "Install FlashList with `npx expo install @shopify/flash-list` (SDK 58 pins ~2.3.x). Confirm it added no config plugin and no native module (v2 is JS on the New Architecture). Do not install anything else. Note in the WP report whether the package ships a jestSetup file and whether its sources need transforming (A1-patterns owns jest.config.js).",
+      "prefs.ts: add PREF_KEYS.swipeLessonDone = 'onboarding.swipeLessonDone' to the BooleanPref union (set when the four-swipe lesson is finished or skipped; device-wide, not personal data). Update the file comment.",
+      "Create src/infrastructure/storage/__tests__/prefs.test.ts: the exact allow-list of PREF_KEYS values; boolean and string round-trips through prefsOver with a fake store; getBoolean defaults to false.",
+      "Coin artwork: export the Penpot 'coin' image fill (shape b52a743b-8e21-8095-8009-1937c0a047f6, the fill image, not the frame) through the Penpot MCP (export_shape, PNG, scale 3) and compare it with repo-root app/src/assets/images/coin.png. If they are the same art, copy coin.png (512px) to app-expo/assets/design/coin.png; if they differ, save the Penpot export there instead. If Penpot cannot be reached, copy coin.png and record in the WP report that the comparison is pending for integration. Never ship a placeholder View."
+     ],
+     "tests": [
+      "src/lib/__tests__/env.test.ts: update the toEqual expectations to include features: { mysteryCoins: false }; add 'reads features.mysteryCoins' and 'refuses a non-boolean mysteryCoins'.",
+      "src/test/appConfig.test.ts: production → extra.features.mysteryCoins === false; development and preview → true; still no nulls in extra.",
+      "src/infrastructure/storage/__tests__/prefs.test.ts (new) as above."
+     ],
+     "acceptance": [
+      "npx jest src/lib src/test/appConfig.test.ts src/infrastructure/storage passes",
+      "npm run typecheck passes",
+      "package.json lists @shopify/flash-list ~2.3.x and nothing else new",
+      "app.config.ts plugins list is unchanged (no native change)",
+      "assets/design/coin.png exists and the report says which source it came from"
+     ],
+     "fallbacks": [
+      "core-asks P3 #10: no Me.coinBalance and no PublicConfig.coinsEnabled, so the flag is build-time only and the pill shows 0."
+     ],
+     "openQuestions": []
+    }
+   ]
+  },
+  {
+   "wave": 1,
+   "purpose": "Shared UI built on the tokens: kit primitives (Button 54/12 plus 46 'xsmall', danger, blocked, kit icons and hugging; TextField 46/10; Checkbox; Radio; Chip; Pill; Divider; Icon; ScreenHeader), the shared bottom-sheet chrome with ShareSheet and SizesSheet on it, the virtualised Masonry with parity placement, avatars and the tab bar. Each WP exports only through its own barrel file created in wave 0 (kit.ts, sheets.ts, lists.ts); nobody edits src/ui/index.ts in this wave.",
+   "wps": [
+    {
+     "id": "A1-primitives",
+     "title": "Kit primitives: Button, TextField, Checkbox, Radio, Chip, Pill, Divider, Icon, ScreenHeader",
+     "screens": [
+      "kit (KIT-COMP, KIT-ICONS)",
+      "every screen with a button, field or header"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/kit.md KIT-COMP Other differences (buttons, chips, status pills, text field, checkbox, radio) and Specs BUTTONS/CHIPS/FIELDS; KIT-ICONS Specs (39 glyph mapping) and Other differences",
+      "specs/kit.md Verifier corrections KIT-COMP primary button (size large exists, 54/r14) and KIT-ICONS (chat glyph in ShareSheet; the lesson hand shows a drag, not a tap)",
+      "specs/start.md Group findings 3 (shared auth form table) + Verifier corrections S-06/S-07 divider",
+      "specs/sheets.md Group findings 2 + Verifier corrections S-17 (16/600 label) and S-18 (large is used by the lesson and Help: keep r14)",
+      "specs/closet.md Group findings 'Header' pattern, S-24 Specs (More at (330,18)), S-25 Specs (back (8,16), title x46; buttons 174x46 r12 16/600), S-26 (send glyph); specs/bag.md S-30 (back (8,16), 174x46 buttons); specs/liked-closets.md S-21 (Start swiping 138x50, padding 21)",
+      "specs/orders-stores.md Shared facts 1 and 4 (header and status pill)",
+      "specs/profile.md Verifier corrections S-41/S-43 (danger variant, 54/r12)",
+      "specs/dark.md line 70-71 (Chip/Pill labels use textBrand; error border and destructive fill use dangerStrong; viewer text viewerText)"
+     ],
+     "ownsFiles": [
+      "src/ui/primitives/Button.tsx",
+      "src/ui/primitives/TextField.tsx",
+      "src/ui/primitives/Checkbox.tsx",
+      "src/ui/primitives/Radio.tsx",
+      "src/ui/primitives/Chip.tsx",
+      "src/ui/primitives/Pill.tsx",
+      "src/ui/primitives/Divider.tsx",
+      "src/ui/primitives/Icon.tsx",
+      "src/ui/primitives/kit.ts",
+      "src/ui/patterns/ScreenHeader.tsx",
+      "src/ui/primitives/__tests__/Button.test.tsx",
+      "src/ui/primitives/__tests__/TextField.test.tsx",
+      "src/ui/primitives/__tests__/controls.test.tsx",
+      "src/ui/patterns/__tests__/ScreenHeader.test.tsx"
+     ],
+     "i18nSections": [
+      "common"
+     ],
+     "readsOnly": [
+      "src/ui/tokens/*",
+      "src/ui/index.ts (do not edit)",
+      "src/features/account/components/AuthParts.tsx",
+      "src/features/orders/components/StatusPill.tsx",
+      "src/features/addresses/screens/AddressEditScreen.tsx (chip pattern)",
+      "src/features/addresses/screens/AddressPickScreen.tsx (radio pattern)"
+     ],
+     "dependsOn": [
+      "W0-tokens"
+     ],
+     "tasks": [
+      "Button sizes: 'regular' 54 high r12 label typography.button 16/600 [default: all primary/secondary/danger/blocked CTAs]; 'medium' 52 r12 16/600 (outlined CTAs: Keep swiping, Sign out, Return items, Create closet; callers may override the label with labelVariant); 'small' 50 r12 16/600 (S-07 Google, S-29 checkout bar, S-21 Start swiping); 'compact' 48 r12 15/600 buttonSmall (S-06 Google); NEW 'xsmall' 46 r12 16/600 (S-25/S-30 paired buttons); 'large' 54 r14 16/600 (lesson, S-15; Help and SeenAll may keep it). gold and outlineLight are always 54 high r14 label buttonLarge 17/600 (S-01): gold label colour onAccent... no: gold label colors.inkFixed per kit (dark.md: label on gold uses onAccent; use onAccent, whose light value equals the design's navy? check KIT-COMP S-01 label colour and use inkFixed if the design label is #111111, onAccent if navy); outlineLight border colors.outlineLightBorder, label textOnPhoto.",
+      "Button variants: add 'danger' (fill colors.dangerStrong, label textOnBrand) and 'blocked' (fill colors.blockedFill, label 15/600 textSecondary, not pressable: accessibilityState.disabled true, no 0.6 dimming). Secondary fill colors.card (not background). Keep 'accent' working but mark it @deprecated (removed at integration).",
+      "Button props: optional `labelVariant?: TypographyVariant`; `accessibilityLabel?` override; `icon?: IconName | IoniconName` rendered through ui Icon when it is a kit name (so Feather 'send', MCI glyphs work) and through Ionicons otherwise (existing callers compile unchanged), size 18 gap 8; `hug?: boolean` (width fits the label, paddingHorizontal 21 instead of 30, alignSelf 'center'); `style?: StyleProp<ViewStyle>` passthrough for fixed widths (174) and flex.",
+      "TextField: label typography.label 14/600, 5 above the field; input visual height 46 (keep a 48 touch target with hitSlop {top:1,bottom:1} or an outer Pressable), radius radii.field 10, fill colors.card, 1px colors.borderControl, text 15/400 inset 14, placeholder colors.placeholder; error: border 1.5 colors.dangerStrong, warning-outline icon 15 dangerStrong, message 14/400 colors.danger, gap 6; hint 13/400 textTertiary. Add `width?: number` (Age 120) and `multiline?`/`numberOfLines?` passthrough. Eye icon 22, 14 from the right.",
+      "Checkbox: box 22 r4; off fill colors.card with 1.5 colors.borderControl; on fill brand with a white tick (Ionicons 'checkmark' 15); keep the 48 touch target.",
+      "Radio (new): 20x20 box; on = 17 ring 2px textPrimary with a 9 dot textPrimary; off = 17 ring 1.5px borderControl; accessibilityRole 'radio' with checked state; optional label (15/400) and a 52-pitch `RadioRow`; 48 touch target.",
+      "Chip (new): kinds 'default' | 'selected' | 'solid'; 40 high, radius radii.chip 20, padding 0 14, gap 6 (callers may pass `gap`). default: colors.card, 1px chipBorder, label 15/400 textPrimary. selected: brandSoft fill, 1.5 brand border, tick 14 colors.textBrand then label 15/600 colors.textBrand. solid: brand fill, label 15/600 textOnBrand. accessibilityRole 'button' (or 'radio' when `role='radio'`), accessibilityState.selected.",
+      "Pill (new): 22 high, radius 11, padding 0 9, gap 5, optional icon (kit IconName or Ionicons) 13, label 13/600, 1px colors.pillBorder. Tones (fill / label): neutral (surface / textPrimary), shipped (shippedSoft / shippedText), brand (brandSoft / textBrand), viewer (viewerSoft / viewerText), return (returnSoft / returnText), danger (soldOutSoft / soldOutText).",
+      "Divider (new): 1px line colors.border; optional `label` (13/400 textTertiary, lines 4 from the text box) for 'or with email' / 'or'.",
+      "Icon (new): `<Icon name size color />` keyed by the kit's 39 names (KIT-ICONS Specs 1-39) with exported type IconName, mapping to Ionicons by default; MaterialCommunityIcons for hand ('hand-pointing-up' only, with a comment that it depicts the lesson's drag, S-02..S-05), chat ('message-text-outline'), wifiOff ('wifi-off'); Feather for send ('send'), pencil ('edit-2'), trash ('trash-2'). All glyph choices live in this one file. No react-native-svg.",
+      "ScreenHeader (new, ui/patterns): back (or close) button with a 24 chevron-back/close in a 40x40 visual box at x8 (48 hit via hitSlop), accessibilityLabel t('common.back') / t('common.close'); title with `titleVariant` 'title' (24/700, x56) | 'headlineSmall' (26, x56) | 'headline' (28, x56) | 'pageTitle' (22/700, x52) | 'cardTitle' (18/600, x46); `topOffset` (default 18, and 16 when titleVariant is 'cardTitle') sets the back box's y under the safe area so the title box sits at y22; optional `right` slot in a 40 box with `rightInset` default 20 (S-24 More at x330); title has accessibilityRole 'header'.",
+      "kit.ts: export Radio, RadioRow, Chip, Pill, Divider, Icon, ScreenHeader and their prop types, IconName. Button/TextField/Checkbox stay exported from ui/index.ts as today (do not edit ui/index.ts).",
+      "i18n (section common only): add common.close 'Close' if missing; keep common.back."
+     ],
+     "tests": [
+      "src/ui/primitives/__tests__/Button.test.tsx (new): default primary renders minHeight 54 radius 12; 'medium' 52, 'small' 50, 'compact' 48, 'xsmall' 46, 'large' radius 14; 'danger' fill #A63A0A; 'blocked' reports disabled and ignores presses; busy shows a spinner and blocks presses; icon 'send' renders (Feather) and an Ionicons name still renders; hug uses paddingHorizontal 21; labelVariant overrides the label size.",
+      "src/ui/primitives/__tests__/TextField.test.tsx (new): error shows the alert text and a 1.5 dangerStrong border; hint hidden while an error shows; eye toggles secure entry; width prop applies.",
+      "src/ui/primitives/__tests__/controls.test.tsx (new): Checkbox/Radio report checked state and call back; Chip selected state and tick; Pill renders its label with the tone colours; Divider label; Icon renders a mapped glyph for 'hand' and 'chat'.",
+      "src/ui/patterns/__tests__/ScreenHeader.test.tsx (new): header role with the title; back calls onBack; close variant label 'Close'; cardTitle puts the back box at top 16 and the title at x46; right slot at inset 20."
+     ],
+     "acceptance": [
+      "npx jest src/ui/primitives src/ui/patterns/__tests__/ScreenHeader.test.tsx passes",
+      "npm run typecheck passes for owned files (ignore errors in sheets.ts/lists.ts and their modules: sibling WPs)",
+      "No feature file and not src/ui/index.ts edited; existing Button callers compile unchanged (no prop removed)"
+     ],
+     "fallbacks": [
+      "Kit glyphs the icon fonts lack (hand, chat, wifiOff, filter) use the closest MaterialCommunityIcons/Feather glyph; exact SVGs need react-native-svg and a native build (not in Phase A)."
+     ],
+     "openQuestions": [
+      "S-01 gold button label: use colors.inkFixed if the kit draws #111111, colors.onAccent if navy (builder checks KIT-COMP S-01 and records which)."
+     ]
+    },
+    {
+     "id": "A1-sheets",
+     "title": "Shared BottomSheet chrome; ShareSheet and SizesSheet on it (SizesSheet moved to ui)",
+     "screens": [
+      "S-09/S-15/S-17/S-23 sheet chrome",
+      "ShareProduct sheet",
+      "Pick sizes sheet (closets, and Liked in A3)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/sheets.md Group findings 1 (scrim #000 45%, radius 24, grabber 40x5 r3 #D1D1D6 10 from top) and S-17 Risks (moving sheets changes their tests)",
+      "specs/kit.md Verifier corrections KIT-LANG radii (ShareSheet already 24) and KIT-ICONS chat glyph (ShareSheet messages)",
+      "specs/liked-closets.md Verifier corrections S-20 (SizesSheet must move to ui/patterns with its strings, liked may not import closets)",
+      "specs/closet.md Verifier corrections S-24 (SizesSheet button shows a count today; a money total needs a new prop and string)"
+     ],
+     "ownsFiles": [
+      "src/ui/patterns/BottomSheet.tsx",
+      "src/ui/patterns/ShareSheet.tsx",
+      "src/ui/patterns/SizesSheet.tsx",
+      "src/ui/patterns/sheets.ts",
+      "src/features/closets/components/SizesSheet.tsx (delete)",
+      "src/features/closets/screens/ClosetDetailScreen.tsx (import line only)",
+      "src/ui/patterns/__tests__/ShareSheet.test.tsx",
+      "src/ui/patterns/__tests__/BottomSheet.test.tsx",
+      "src/ui/patterns/__tests__/SizesSheet.test.tsx"
+     ],
+     "i18nSections": [
+      "share",
+      "sizesSheet",
+      "closetDetail.sizes"
+     ],
+     "readsOnly": [
+      "src/ui/tokens/*",
+      "src/ui/primitives/* (Icon lands from A1-primitives this wave: until then ShareSheet may import MaterialCommunityIcons directly)",
+      "src/features/closets/__tests__/ClosetDetailScreen.test.tsx (must keep passing)"
+     ],
+     "dependsOn": [
+      "W0-tokens"
+     ],
+     "tasks": [
+      "BottomSheet (new): props { visible, onClose, children, dismissable = true, accessibilityLabel?, testID? }. Modal transparent, animationType 'slide', statusBarTranslucent, onRequestClose → onClose when dismissable. Scrim full screen colors.scrim, tapping it calls onClose when dismissable (hidden from screen readers). Sheet colors.card, top corners radii.sheet 24, grabber 40x5 radius 3 colors.sheetHandle centred 10 from the top, accessibilityViewIsModal, bottom padding = safe-area bottom inset. Children lay out their own content below the grabber.",
+      "ShareSheet: render on BottomSheet (drop its own Modal/scrim); Messages glyph → MaterialCommunityIcons 'message-text-outline' (the kit chat glyph); otherwise keep behaviour and copy.",
+      "SizesSheet: move features/closets/components/SizesSheet.tsx to src/ui/patterns/SizesSheet.tsx on BottomSheet. Strings move from closetDetail.sizes.* to a new sizesSheet section (same English) read with t('sizesSheet.…'). Add optional prop `totalPaise?: (variantIds: string[]) => number | null`; when given and every piece has a size, the button reads t('sizesSheet.addWithTotal', { count, total }) 'Add {{count}} to bag · {{total}}' (_one/_other) using formatPaise. Add optional `disabledVariantIds?: ReadonlySet<string>` with a 'In your bag' note per chip (used by A3-closet-detail and A3-liked for the one-piece-per-size rule). Title typography.heading 19/600. Keep pieces/total/onCancel/onAdd unchanged.",
+      "sheets.ts: export BottomSheet, SizesSheet and their prop types (ShareSheet stays internal to ProductCardFront as today).",
+      "Delete features/closets/components/SizesSheet.tsx and change only the import in ClosetDetailScreen.tsx to `SizesSheet` from '../../../ui' (resolves through sheets.ts, which this WP owns). Remove the closetDetail.sizes keys with i18n-set after the move."
+     ],
+     "tests": [
+      "src/ui/patterns/__tests__/BottomSheet.test.tsx (new): scrim press closes; dismissable=false ignores scrim and back; children render; modal a11y.",
+      "src/ui/patterns/__tests__/SizesSheet.test.tsx (new): Add disabled until every piece has a size; onAdd gets one variant per piece; totalPaise shows 'Add 2 to bag · ₹3,549'; a disabled variant cannot be picked; Cancel clears picks.",
+      "src/ui/patterns/__tests__/ShareSheet.test.tsx: still passes; update any assertion tied to the old Modal structure."
+     ],
+     "acceptance": [
+      "npx jest src/ui/patterns/__tests__/BottomSheet.test.tsx src/ui/patterns/__tests__/SizesSheet.test.tsx src/ui/patterns/__tests__/ShareSheet.test.tsx src/features/closets/__tests__/ClosetDetailScreen.test.tsx passes",
+      "typecheck passes for owned files",
+      "No other feature imports the deleted closets SizesSheet (grep)"
+     ],
+     "fallbacks": [],
+     "openQuestions": []
+    },
+    {
+     "id": "A1-patterns",
+     "title": "Masonry (FlashList 2, parity placement by default), Avatar/AvatarStack/initials, tab bar 72 with navy active icons",
+     "screens": [
+      "S-20, S-22, S-24 (masonry)",
+      "S-17, S-22, S-24, S-26, S-27, S-40 (avatars)",
+      "tab bar on every tab screen"
+     ],
+     "changes": [
+      10
+     ],
+     "specRefs": [
+      "README 'Made by me' masonry line (amended by this plan to parity placement; see decisionsNeeded)",
+      "specs/liked-closets.md Group findings HOW THE STAGGER WORKS + SHARED BUILD (item i → column i % 2), Verifier corrections (placement is a product choice; Liked must be virtualised; heights by index)",
+      "specs/closet.md Change 10 ('items alternate left and right ... shortest column does not' match) and Verifier corrections S-24 (FlashList 2 masonry prop, JS only)",
+      "specs/kit.md KIT-COMP Specs TAB BAR and MEMBERS ROW; KIT-ICONS active tab",
+      "specs/deck.md Verifier corrections tab bar (active icon navy; Stores keeps the outline)",
+      "specs/dark.md line 120 (tab bar tokens: tabBar, tabBorder, tabIcon, tabIconActive, badgeText)"
+     ],
+     "ownsFiles": [
+      "src/ui/patterns/Masonry.tsx",
+      "src/ui/patterns/Avatar.tsx",
+      "src/ui/patterns/initials.ts",
+      "src/ui/patterns/lists.ts",
+      "src/app/(tabs)/_layout.tsx",
+      "src/test/setup.ts",
+      "jest.config.js",
+      "src/ui/patterns/__tests__/Masonry.test.tsx",
+      "src/ui/patterns/__tests__/Avatar.test.tsx"
+     ],
+     "i18nSections": [
+      "tabs"
+     ],
+     "readsOnly": [
+      "node_modules/@shopify/flash-list (v2 masonry docs/types: masonry, optimizeItemArrangement, jestSetup)",
+      "src/features/closets/domain/closetCard.ts (initial() to copy)",
+      "src/features/liked/screens/LikedScreen.tsx (current FlatList usage, testID liked-list)"
+     ],
+     "dependsOn": [
+      "W0-tokens",
+      "W0-env"
+     ],
+     "tasks": [
+      "Masonry (new): a thin wrapper over FlashList v2 with `masonry` and numColumns 2. Prop `placement: 'parity' | 'shortest'` (default 'parity'): parity → optimizeItemArrangement false (item i goes to column i % 2), shortest → true. First confirm in node_modules that optimizeItemArrangement false places by index % numColumns and note the source line in the WP report; if it does not, implement parity by feeding FlashList a layout override (e.g. overrideItemLayout / span) and report it. Props: data, keyExtractor, renderItem({ item, index, columnWidth }), columnGap = 12, rowGap, sidePadding = 16, onEndReached, onEndReachedThreshold, ListHeaderComponent, ListFooterComponent, ListEmptyComponent, contentContainerStyle, testID, refreshControl passthrough. columnWidth = (screenWidth − 2·sidePadding − columnGap) / 2 (173 at 390). Gap as item padding (columnGap/2 each side) with container padding sidePadding − columnGap/2; rowGap as item bottom padding. Items render at fixed heights the caller computes from the index.",
+      "Jest: check FlashList renders items under jest-expo. If it needs the library's jestSetup, add it to jest.config.js setupFiles; if its sources need transforming, add '@shopify/flash-list' to transformIgnorePatterns; if it renders nothing without layout, add a minimal mock in src/test/setup.ts that renders data through renderItem with index and a fixed columnWidth and forwards onEndReached as the 'endReached' event on testID.",
+      "initials.ts (new): `initials(firstName: string): string` → the first letter uppercased ('' → '?'); one letter until Core has last names (core-asks P2 #7).",
+      "Avatar.tsx (new): Avatar { name, size, ringColor?, ringWidth = 1.5, fontSize? } — circle fill colors.avatar, inner ring, initials textOnBrand 600 (default fontSize ≈ size·0.42; presets: 18→8, 22→9, 26→11, 36→15, 54→17 with ring 3, 56→18 no ring). AvatarStack { names, size, step, ringColor, max = 3 } overlapping left to right (step 13 for 18, 16 for 22, 18 for 26).",
+      "lists.ts: export Masonry, Avatar, AvatarStack, initials and their prop types.",
+      "(tabs)/_layout.tsx: tab bar height 72 + insets.bottom, paddingTop 6, paddingBottom 18 + insets.bottom, paddingHorizontal 10 (five 74-wide slots), fill colors.tabBar, 1px colors.tabBorder top line, no labels, icons 26. Focused: Closets 'bookmark', Liked 'heart', Bag 'bag' filled in colors.tabIconActive; Stores keeps 'search-outline' in tabIconActive when focused. Unfocused: outline glyphs in colors.tabIcon. Discover keeps the two PNG tiles. Badge 18, fill accent, 1.5 ring colors.tabBar, number 10/600 colors.badgeText."
+     ],
+     "tests": [
+      "src/ui/patterns/__tests__/Masonry.test.tsx (new): renders every item with its index and a numeric columnWidth; fires onEndReached via fireEvent(getByTestId(id), 'endReached'); header and empty components render; placement 'parity' passes optimizeItemArrangement false and 'shortest' true (assert on the FlashList props).",
+      "src/ui/patterns/__tests__/Avatar.test.tsx (new): initials('riya') → 'R', '' → '?'; AvatarStack shows at most 3; decorative circles are hidden from screen readers when the caller labels the group."
+     ],
+     "acceptance": [
+      "npx jest src/ui/patterns/__tests__/Masonry.test.tsx src/ui/patterns/__tests__/Avatar.test.tsx passes",
+      "typecheck passes for owned files",
+      "No raw hex in the new files; colours come from tokens",
+      "src/test/navigation.test.tsx (tab names and order) is run in the post-wave gate, not here"
+     ],
+     "fallbacks": [
+      "core-asks P3 #12: no ProductImage width/height, so tile heights come from the index pattern each screen passes, not the photo's aspect."
+     ],
+     "openQuestions": []
+    }
+   ]
+  },
+  {
+   "wave": 2,
+   "purpose": "The shared card split in two parallel units (ui faces with a backward-compatible prop alias; data fields in the four card queries), the reviews on the card back, the Join Shazlo sheet and its gate plumbing (with a new key so JOIN NOW users keep working this wave), and the sign-up fix with the S-07/S-08 forms. Callers of the card adopt the new face API in wave 3, each by its screen's owner.",
+   "wps": [
+    {
+     "id": "A2-card-ui",
+     "title": "Shared card ui: change 3 bottom, no brand line, Size guide link, face API (with flipped alias), S-13 size-guide face, S-12 back header, short-photo variant",
+     "screens": [
+      "S-10",
+      "S-11",
+      "S-12 (card back header/shape)",
+      "S-13",
+      "S-14",
+      "S-19 (card)",
+      "S-25 (card variant)",
+      "S-30 (card variant)"
+     ],
+     "changes": [
+      3
+     ],
+     "specRefs": [
+      "specs/deck.md Group findings 1-2, S-10 Change 3 + Other differences (brand line, Size guide, title width 167/lh21.25, chips→bottom 15, share top 22) + Specs CARD, S-12 Other differences + Specs CARD BACK/HEADER, S-13 (all), S-14 Other differences (hint pill) + Specs, S-19 Change 3 + Risks",
+      "specs/deck.md Verifier corrections: face prop + SwipeDeck a11y (done by callers in wave 3), cached slates (null rating/sizeChart only)",
+      "specs/closet.md S-25 Change 3 + Other differences (card photo area) and Verifier corrections S-25 (short photo on #111111 base is an opt-in variant for S-25/S-30 only; white segments/icons are NOT built)",
+      "specs/bag.md S-30 Change 3 + Specs CARD",
+      "specs/kit.md KIT-COMP Specs CARD BOTTOM; KIT-ICONS change 3 (golden star)"
+     ],
+     "ownsFiles": [
+      "src/ui/patterns/ProductCardFront.tsx",
+      "src/ui/patterns/ProductCardBack.tsx",
+      "src/ui/patterns/FlippableProductCard.tsx",
+      "src/ui/patterns/SizeGuideFace.tsx",
+      "src/ui/patterns/productDisplay.ts",
+      "src/ui/index.ts",
+      "src/ui/patterns/__tests__/ProductCardFront.test.tsx",
+      "src/ui/patterns/__tests__/FlippableProductCard.test.tsx",
+      "src/ui/patterns/__tests__/SizeGuideFace.test.tsx",
+      "src/ui/patterns/__tests__/productDisplay.test.ts"
+     ],
+     "i18nSections": [
+      "card",
+      "sizeGuide"
+     ],
+     "readsOnly": [
+      "shazlo-server/schema.graphql (Product.rating, Product.sizeChart, SizeChart)",
+      "src/ui/tokens/*",
+      "src/ui/primitives/*",
+      "src/features/feed/components/SwipeDeck.tsx, src/features/liked/screens/LikedCardScreen.tsx, src/features/cart/screens/BagCardScreen.tsx, src/features/closets/screens/ClosetPieceScreen.tsx (current flipped/onFlip callers that must keep compiling)"
+     ],
+     "dependsOn": [
+      "W0-tokens",
+      "A1-primitives"
+     ],
+     "tasks": [
+      "productDisplay.ts: CardProduct gains `rating?: { average: number; count: number } | null` and `sizeChart?: { sizeGroup: string; unit: string; columns: readonly string[]; rows: readonly { size: string; values: readonly (number | null)[] }[]; photoUrl?: string | null } | null` (readonly so generated query types assign to it). Add `compactCount(n)`: <1000 plain; <10000 one decimal with '.0' trimmed + 'k' (4000→'4k', 1100→'1.1k'); <1e6 rounded + 'k'; else one decimal + 'm'. Add `ratingLine(product)` → null when rating is null or count 0. Keep brandLine().",
+      "ProductCardFront (S-10 card): remove the brand line; title 17/500 lh21.25 textOnPhoto, max 2 lines, width 47% (167 of 358); share button top 22 (left 10), (i) top 20 right 10, both icons colors.inkFixed; segments colors.segmentOn / segmentOff. Bottom-right column right-aligned: rating row (h16, gap 5): average.toFixed(1) 13/600 textOnPhoto; Ionicons 'star' 14 colors.accent; '|' 13/400 colors.onPhotoFaint; t('card.reviews', { count, formatted: compactCount(count) }) 13/500 textOnPhoto; accessibilityLabel t('card.rating', { average, count }); hidden when ratingLine is null. 5 below: MRP row (13/400 colors.onPhotoMuted struck, gap 6, '% off' 13/700 accent). 4 below: price 30/600 lh30 ls -0.8. Gap from the chips row to the bottom row 15. Chips unchanged (30 high, r15, 12/500; sold-out 0.45 + 12/600 struck; selected white fill, 12/800 inkFixed).",
+      "ProductCardFront: 'Size guide' link 13/600 textOnPhoto underlined, right-aligned 18 from the card's right, centred on the chips row, shown only when product.sizeChart is non-null AND an `onSizeGuide` prop is given (min 44 touch height). Hint pill (S-14): 26 high, colors.hintPill, radius 13, padding 0 10 0 9, gap 6, arrow-up 13 textOnPhoto, text 13/500 textOnPhoto, 12 above the chips.",
+      "ProductCardFront: `photoLayout?: 'full' | 'short'` (default 'full'). 'short' (S-25, S-30 only): card base colors.cardBase; photo covers the top 76.1% (475 of 624); washes.photoFade 101/624 of the height starting at 60.1%; washes.photoShade from 63.6% to the bottom; segments and icons stay inkFixed (verifier: do NOT make them white).",
+      "Faces: `export type CardFace = 'front' | 'details' | 'sizeGuide'`. FlippableProductCard gains `face?: CardFace`, `onFace?: (face: CardFace) => void`, `onSizeGuide` wiring and `photoLayout` passthrough, AND keeps `flipped?`/`onFlip?` as a @deprecated alias (flipped true ≙ 'details'; onFlip(bool) called when the face moves between 'front' and 'details'), so the four current callers compile and behave as today until their wave-3 owners switch. When `face`/`onFace` are given the alias is ignored. The front's (i) opens 'details'; Size guide opens 'sizeGuide' (only offered when onFace is given); Close on either back returns to 'front'; keep the FlipInEasyY turn only after the first flip.",
+      "ProductCardBack (S-12 header): colors.cardBack card, radius 22, same shadow; max height 600 aligned to the top of the deck area; header: title 18/600 lh22 textPrimary at (20,24), subtitle = price only (formatPaise(priceLine().pricePaise)) 15/400 textSecondary at (20,52); close X 24 in a 40 box at (306,22) (44 hit); 1px divider colors.border at y84. Body children unchanged (A2-reviews restyles the body).",
+      "SizeGuideFace (new, S-13): same 600-max colors.cardBack card, no divider. Header 'Size guide' 18/600 at (20,24); subtitle t('sizeGuide.subtitle', { title, unit }) 15/400 textSecondary; close 40 box → front. Drawing box 318x192 at (20,94), 1px border, radius 14: SizeChart.photoUrl (contentFit contain) when present, otherwise omit the box. Table 36 below the box (or the header): header row 'Size' + columns through t(`sizeGuide.columns.${col}`) with a capitalised fallback, 15/400 lh18 textTertiary; rows: size 15/700, values 15/400 textPrimary, first row 34 below the header then every 36, 1px border between rows only; null → '–', one decimal max; a 48 Size column then equal columns (4 must fit in 318). Footnote 13/400 lh1.4 textTertiary by sizeGroup: sizeGuide.note.bottoms 'Lay a pair you own flat and measure it the same way.', .tops/.jackets 'Lay a top you own flat and measure it the same way.', .dresses 'Lay a dress you own flat and measure it the same way.', .other 'Measure a piece you own that fits you well, laid flat.' (never 'Sample numbers…'). Scrolls inside the card if tall.",
+      "ui/index.ts: export SizeGuideFace, CardFace, compactCount, ratingLine (add to the existing export blocks; do not touch the three wave-0 barrel lines).",
+      "i18n (card, sizeGuide only): card.sizeGuide 'Size guide'; card.reviews_one '{{formatted}} review', card.reviews_other '{{formatted}} reviews'; card.rating 'Rated {{average}} from {{count}} reviews'; card.openSizeGuide (a11y hint); sizeGuide.title, sizeGuide.subtitle '{{title}} · in {{unit}}', sizeGuide.size 'Size', sizeGuide.close 'Close', sizeGuide.columns.{waist,hip,inseam,length,chest,shoulder,sleeve,bust}, sizeGuide.note.{bottoms,tops,dresses,jackets,other}."
+     ],
+     "tests": [
+      "src/ui/patterns/__tests__/ProductCardFront.test.tsx (new): no brand text; rating row '4.6', '4k reviews' with the a11y label; hidden when rating null or count 0; '1 review' singular; Size guide link only with sizeChart and onSizeGuide; photoLayout 'short' still renders chips/prices.",
+      "src/ui/patterns/__tests__/SizeGuideFace.test.tsx (new): column labels mapped (waist→Waist, unknown→capitalised); null value → '–'; note per sizeGroup; no 'Sample numbers' text; Close calls onFace('front').",
+      "src/ui/patterns/__tests__/FlippableProductCard.test.tsx (new): with face/onFace: (i) → details, Size guide → sizeGuide, Close → front; with the legacy flipped/onFlip: (i) calls onFlip(true) and Close onFlip(false).",
+      "src/ui/patterns/__tests__/productDisplay.test.ts (new): compactCount (999, 1000→'1k', 1100→'1.1k', 4000→'4k', 12500→'13k', 1.2e6→'1.2m'); ratingLine null cases."
+     ],
+     "acceptance": [
+      "npx jest src/ui/patterns/__tests__/ProductCardFront.test.tsx src/ui/patterns/__tests__/SizeGuideFace.test.tsx src/ui/patterns/__tests__/FlippableProductCard.test.tsx src/ui/patterns/__tests__/productDisplay.test.ts passes",
+      "npm run typecheck passes for owned files and for the four existing callers (unchanged, via the alias)",
+      "No card shows a brand line; no feature file edited"
+     ],
+     "fallbacks": [
+      "Product.rating is null under 3 approved reviews and sizeChart is null for scraped items: hide the row/link (no crash).",
+      "The S-13 jeans drawing has no exported asset: show SizeChart.photoUrl when present, otherwise no drawing box."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "A2-card-data",
+     "title": "Card data: rating and sizeChart in the four card queries, mock updates, and cart's useBagVariantIds",
+     "screens": [
+      "S-10",
+      "S-13",
+      "S-25",
+      "S-30",
+      "Liked card"
+     ],
+     "changes": [
+      3
+     ],
+     "specRefs": [
+      "specs/deck.md Verifier corrections: fragment masking (add fields INLINE to each query), the four real card queries (feed, likedCard, bagCard, closet; NOT bag.ts or liked.ts), cached slates (null rating/sizeChart only)",
+      "specs/bag.md Verifier corrections S-28 (keep variants out of the BagCart fragment; a size already in the bag)",
+      "README Decisions: Bag (one piece per size; a size already in the bag says so)"
+     ],
+     "ownsFiles": [
+      "src/features/feed/api/feed.ts",
+      "src/features/liked/api/likedCard.ts",
+      "src/features/cart/api/bagCard.ts",
+      "src/features/cart/api/bagVariants.ts",
+      "src/features/cart/index.ts",
+      "src/features/closets/api/closet.ts",
+      "src/features/feed/__tests__/feedApi.test.ts",
+      "src/features/feed/__tests__/DeckScreen.test.tsx (mock data only)",
+      "src/features/liked/__tests__/LikedCardScreen.test.tsx (mock data only)",
+      "src/features/cart/__tests__/BagCardScreen.test.tsx (mock data only)",
+      "src/features/cart/__tests__/bagVariants.test.tsx",
+      "src/features/closets/__tests__/ClosetDetailScreen.test.tsx (CLOSET mocks only)",
+      "src/features/closets/__tests__/ClosetShareScreen.test.tsx (CLOSET mocks only, if it mocks CLOSET)",
+      "src/infrastructure/graphql/gql/* (codegen output)"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "shazlo-server/schema.graphql (Product.rating, Product.sizeChart, SizeChart)",
+      "src/features/cart/api/bag.ts (BAG query and BagCart fragment; do not edit)",
+      "src/ui/patterns/productDisplay.ts (CardProduct shape from A2-card-ui)"
+     ],
+     "dependsOn": [
+      "W0-tokens"
+     ],
+     "tasks": [
+      "Add `rating { average count }` and `sizeChart { sizeGroup unit columns rows { size values } photoUrl }` INLINE (no shared fragment: the client preset masks fragments) to the product selection of FEED (feed.ts), LIKED_CARD (likedCard.ts), BAG_CARD (bagCard.ts) and CLOSET (closet.ts entries.product). Do not touch bag.ts (BagCart) or liked.ts. Write each document complete in one edit, then run codegen at once: `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/withlock.mjs\" codegen npm run codegen` (retry if another WP's half-written document fails validation).",
+      "Do not edit any ui file or caller screen: the new fields travel as extra properties on the product objects already passed as CardProduct.",
+      "cart/api/bagVariants.ts (new): `useBagVariantIds(): ReadonlySet<string>` built from the existing BAG query (skip for guests, fetchPolicy 'cache-first'), the variant ids of every line. Export it from features/cart/index.ts (wave-3 routes use it to stop adding a size already in the bag).",
+      "Update every test mock of FEED/LIKED_CARD/BAG_CARD/CLOSET to include rating and sizeChart (null allowed, plus one non-null case where a test already covers the card) so MockedProvider results stay complete. Change no assertion."
+     ],
+     "tests": [
+      "Mock updates in feedApi.test.ts, DeckScreen.test.tsx, LikedCardScreen.test.tsx, BagCardScreen.test.tsx, ClosetDetailScreen.test.tsx, ClosetShareScreen.test.tsx; feedApi.test asserts rating/sizeChart pass through.",
+      "src/features/cart/__tests__/bagVariants.test.tsx (new): returns the set of line variant ids; empty for guests."
+     ],
+     "acceptance": [
+      "Codegen has no drift; npm run typecheck passes for owned files",
+      "npx jest src/features/feed/__tests__/feedApi.test.ts src/features/feed/__tests__/DeckScreen.test.tsx src/features/liked/__tests__/LikedCardScreen.test.tsx src/features/cart/__tests__/BagCardScreen.test.tsx src/features/cart/__tests__/bagVariants.test.tsx src/features/closets/__tests__/ClosetDetailScreen.test.tsx src/features/closets/__tests__/ClosetShareScreen.test.tsx passes",
+      "BagCart fragment and CART_ADD/SET_QUANTITY/REMOVE untouched"
+     ],
+     "fallbacks": [
+      "Product.rating is null under 3 approved reviews; sizeChart is null for scraped items."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "A2-reviews",
+     "title": "Card back body: S-12 section type and Reviews from Core",
+     "screens": [
+      "S-12"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/deck.md S-12 Other differences (Reviews, section type, scroll indicator, return text keep the app's) + Specs BODY + Core API + Risks",
+      "specs/deck.md Verifier corrections S-12 (no app operation for productReviews; authorFirstName nullable; flatten photoUrls; stale comments in ProductDetailsBody and architecture.md:45)"
+     ],
+     "ownsFiles": [
+      "src/features/products/components/ProductDetailsBody.tsx",
+      "src/features/products/components/ReviewPhotoViewer.tsx",
+      "src/features/products/api/productReviews.ts",
+      "src/features/products/api/productDetails.ts",
+      "src/features/products/__tests__/ProductDetailsBody.test.tsx",
+      "docs/architecture.md (the 'Core has no reviews' line only)",
+      "src/infrastructure/graphql/gql/* (codegen output)"
+     ],
+     "i18nSections": [
+      "products"
+     ],
+     "readsOnly": [
+      "shazlo-server/schema.graphql (productReviews, PublishedReview)",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "W0-tokens",
+      "A1-primitives"
+     ],
+     "tasks": [
+      "New query named `ProductReviews` (PRODUCT_REVIEWS) in products/api/productReviews.ts: productReviews(productId, limit: 20) { id body authorFirstName photoUrls approvedAt }, fetchPolicy 'cache-and-network' (photo links are signed for an hour). Hook useProductReviews(productId). Write the document in one edit and run codegen through the withlock tool immediately.",
+      "ProductDetailsBody body: padding top 20, left 20, right 26; each section heading 17/600 lh21 textPrimary, 5 gap, text 15/400 lh21.3 textSecondary; 18 between sections. Sections: Description, Material, Return and delivery (keep the app's returnWindow copy), then Reviews.",
+      "Reviews section (hidden when the list is empty or loading fails): heading t('products.reviews') 'Reviews'; 5 below caption t('products.reviewPhotos') 'Photos from customers. Tap one to see it bigger.' 14/400 textTertiary (only when any photo); 7 below a horizontal row of photos flattened from photoUrls, each 56x74 radius radii.size 8 gap 6; 14 below review cards 304 wide, colors.card, 1px border, radius radii.field 10, padding 12 top 14 sides: first name 15/600 (fallback t('products.reviewer') 'A shopper'), body 14/400 textSecondary numberOfLines 1, 4 below. No stars, no 'bought size'.",
+      "ReviewPhotoViewer (new): tapping a photo opens a full-screen Modal with the image (contentFit contain) on colors.backgroundInverse and a close button; Android back closes.",
+      "ScrollView: persistentScrollbar (Android); remove the stale 'Core has no ratings or reviews' comment and update docs/architecture.md:45 to say reviews come from productReviews."
+     ],
+     "tests": [
+      "src/features/products/__tests__/ProductDetailsBody.test.tsx: mock PRODUCT_REVIEWS; reviews show names, one-line bodies and photos; a null author shows 'A shopper'; empty list hides the heading; tapping a photo opens the viewer; existing description/material/returns cases still pass."
+     ],
+     "acceptance": [
+      "npx jest src/features/products passes; typecheck passes for owned files; codegen has no drift",
+      "No 'bought size' text anywhere"
+     ],
+     "fallbacks": [
+      "core-asks P2 #9: PublishedReview has no sizeLabel, so '· bought size M' is left out until Core adds it."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "A2-join",
+     "title": "S-09 Join Shazlo sheet, its provider, and the account gates opening it (new key; JOIN NOW users untouched this wave)",
+     "screens": [
+      "S-09",
+      "guest gates: bag, checkout, closets, orders, addresses, shared product"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/start.md S-09 (all: Specs SHEET, Risks sheet actions) and Verifier corrections S-09 (no JOIN NOW; other entry points: Profile, invite link, RequireAccount/JoinGate)",
+      "README Decisions: Guests (sheet everywhere a guest is stopped; no JOIN NOW pill)",
+      "specs/kit.md KIT-LANG Other differences (JoinGate grey wash is ruled out)",
+      "specs/dark.md Verifier corrections DARK-MAP (Button accent used by JoinGate and Profile)"
+     ],
+     "ownsFiles": [
+      "src/application/JoinSheet.tsx",
+      "src/application/RequireAccount.tsx",
+      "src/ui/patterns/JoinGate.tsx",
+      "src/app/_layout.tsx",
+      "src/app/product/[id].tsx",
+      "src/features/account/index.ts",
+      "src/application/__tests__/RequireAccount.test.tsx",
+      "src/application/__tests__/JoinSheet.test.tsx"
+     ],
+     "i18nSections": [
+      "joinSheet",
+      "joinGate.joinShazlo"
+     ],
+     "readsOnly": [
+      "src/session/SessionProvider.tsx (useSignUpActions, useSessionState)",
+      "src/session/signUpActions.ts (GoogleOutcome; A2-signup edits it this wave under the frozen contract below)",
+      "src/features/account/signUpMessages.ts (SIGN_UP_FAILURE_KEYS)",
+      "src/ui/patterns/BottomSheet.tsx"
+     ],
+     "dependsOn": [
+      "A1-primitives",
+      "A1-sheets"
+     ],
+     "tasks": [
+      "Frozen contract with A2-signup (same wave): useSignUpActions().continueWithGoogle() keeps its signature and its outcomes signed_in / needs_details / failed { failure } / cancelled; A2-signup only adds SignUpFailure kinds and their SIGN_UP_FAILURE_KEYS entries. Code JoinSheet against exactly that.",
+      "features/account/index.ts: add one line `export { SIGN_UP_FAILURE_KEYS } from './signUpMessages';` (the feature's public API). JoinSheet imports it from '../features/account'.",
+      "src/application/JoinSheet.tsx (new): `JoinSheetProvider` (visible/busy/error state, renders the sheet once) and `useJoinSheet(): { open: () => void }`. Features never import it; routes pass `open` down as onJoin.",
+      "Sheet layout on BottomSheet (S-09): icon circle 72 colors.surface with bag-outline 26 textPrimary, 23 below the grabber; title t('joinSheet.title') 'Join Shazlo to shop' pageTitle 22/700 centred; body t('joinSheet.body') 'A free account lets you add to your bag, save closets with friends and order. Your swipes so far come with you.' 15/400 lh1.4 textSecondary centred, side insets 40; 'Create account' Button primary regular (54) at 16 insets; 'Continue with Google' Button secondary size medium (52), 16 below; row 'Have an account?' 15/400 textSecondary + 'Sign in' 15/400 underlined (gap 5); 'Keep browsing' 15/600 centred (44 hit); 36 + safe-area bottom.",
+      "Actions: Create account → close, router.push('/sign-up'). Sign in → close, push('/sign-in'). Google → busy; continueWithGoogle(): signed_in → close; needs_details → close, push('/finish-sign-up'); failed → error line (14/400 danger) via SIGN_UP_FAILURE_KEYS; cancelled → stay open. Keep browsing, scrim and Android back close (not while busy).",
+      "app/_layout.tsx: wrap the Stack with <JoinSheetProvider> inside SessionProvider and SafeAreaProvider. Register no new routes.",
+      "i18n: ADD joinGate.joinShazlo 'Join Shazlo'. Do NOT change joinGate.join ('JOIN NOW'): DiscoverHeader (until A3-deck) and the Profile guest view (until A3-profile) still read it; integration deletes it.",
+      "RequireAccount: joinLabel = t('joinGate.joinShazlo'); the gate's join button calls useJoinSheet().open() instead of push('/sign-up'); 'I have an account' still pushes /sign-in.",
+      "JoinGate restyle (kit rules: no grey wash, no gold gradient): colors.background screen, icon in a 72 colors.surface circle (icon 30 textPrimary), title gateTitle (26/700 -0.4) as header, body 15/400 textSecondary centred, primary Button (regular 54, not 'accent') with the joinLabel prop, then the sign-in link 15/400 underlined. Keep every gate title string (routes.test asserts them).",
+      "product/[id].tsx: onJoin → useJoinSheet().open (A3-liked owns this route in wave 3)."
+     ],
+     "tests": [
+      "src/application/__tests__/JoinSheet.test.tsx (new): open shows the title; Create account pushes /sign-up; Sign in pushes /sign-in; Google signed_in closes, needs_details pushes /finish-sign-up, failed shows the message and stays, cancelled stays; Keep browsing closes; busy ignores scrim.",
+      "src/application/__tests__/RequireAccount.test.tsx: replace 'JOIN NOW opens Create an account' with 'Join Shazlo opens the Join sheet, whose Create account opens sign-up'; customer and waiting cases unchanged."
+     ],
+     "acceptance": [
+      "npx jest src/application passes; typecheck passes for owned files",
+      "No feature file imports application/JoinSheet (lint layer rules pass)",
+      "grep: RequireAccount and JoinGate no longer use joinGate.join; joinGate.join still reads 'JOIN NOW' in en.json",
+      "routes.test and navigation.test run in the post-wave gate (gate titles unchanged; Discover still has JOIN NOW this wave)"
+     ],
+     "fallbacks": [],
+     "openQuestions": [
+      "The guest's swipe that opened the sheet is not resumed after joining (architecture.md:618 vs p3-report); the card snaps back. Kept as today."
+     ]
+    },
+    {
+     "id": "A2-signup",
+     "title": "The sign-up fix (consent versions, birth year, gender) with S-07 Create your account, S-08 Check your inbox and Finish sign-up",
+     "screens": [
+      "S-07",
+      "S-08",
+      "Finish sign-up (no design)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "README 'A bug found on the way (fixed first)'",
+      "specs/start.md Group findings 3 (shared form table) and 4 (gender and age), S-07 (all), S-08 (all; 'Send the email again' label 15/600)",
+      "specs/start.md Verifier corrections S-07 (birthYear REQUIRED, min age 13 using the younger end; send currentYear − age − 1; check age before linking the email; Google path must collect age), S-08 (consent versions from publicConfig, new failure kinds), S-06/S-07 divider",
+      "specs/profile.md S-42 Specs header (PageHeader: back 40x40 at (8,18), title x52 y22 22/700 ls -0.4)"
+     ],
+     "ownsFiles": [
+      "src/session/consent.ts",
+      "src/session/api/publicConfig.ts",
+      "src/session/api/completeSignUp.ts",
+      "src/session/signUpActions.ts",
+      "src/session/signUpFailure.ts",
+      "src/session/__tests__/signUpActions.test.ts",
+      "src/session/__tests__/signUpFailure.test.ts",
+      "src/session/__tests__/consent.test.ts",
+      "src/application/bootstrap.ts",
+      "src/features/account/screens/SignUpScreen.tsx",
+      "src/features/account/screens/FinishSignUpScreen.tsx",
+      "src/features/account/screens/VerifyEmailScreen.tsx",
+      "src/features/account/components/AuthParts.tsx",
+      "src/features/account/signUpMessages.ts",
+      "src/features/account/__tests__/signUpScreens.test.tsx",
+      "src/features/account/__tests__/accountScreens.test.tsx (delete after the split)",
+      "src/features/account/__tests__/signInScreen.test.tsx",
+      "src/features/account/__tests__/profileScreen.test.tsx",
+      "src/infrastructure/graphql/gql/* (codegen output)"
+     ],
+     "i18nSections": [
+      "signUp",
+      "finishSignUp",
+      "verifyEmail"
+     ],
+     "readsOnly": [
+      "shazlo-server/schema.graphql (CompleteSignUpInput, UserGender, PublicConfig)",
+      "shazlo-server/shazlo/users/services.py, users/age.py (age rule)",
+      "src/session/sessionLifecycle.ts",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A1-primitives"
+     ],
+     "tasks": [
+      "Split accountScreens.test.tsx (pure move, no behaviour change) into signInScreen.test.tsx (the SignInScreen describe) and profileScreen.test.tsx (the ProfileScreen describe, still asserting JOIN NOW for guests), then delete accountScreens.test.tsx, so wave 3 gives each to a different WP.",
+      "Keep the frozen contract A2-join relies on: continueWithGoogle() signature and outcomes unchanged; only add SignUpFailure kinds and SIGN_UP_FAILURE_KEYS entries. Do not edit features/account/index.ts (A2-join owns it this wave).",
+      "session/api/publicConfig.ts (new): query named `ConsentVersions` { publicConfig { termsVersion privacyVersion } }. consent.ts: replace the hard-coded CONSENT_VERSIONS '1'/'1' with `fetchConsentVersions(client)` (network-first, cached for the app run). Write the document in one edit and run codegen via the withlock tool immediately.",
+      "completeSignUp.ts: input { firstName, termsVersion, privacyVersion, birthYear: number, gender: 'WOMEN' | 'MEN' | 'OTHER' | 'UNSPECIFIED' }.",
+      "signUpActions.ts: EmailSignUpInput gains `age: number` and `gender: SignUpGender | null` (Female→WOMEN, Male→MEN, Other→OTHER, none→UNSPECIFIED); GoogleDetailsInput gains the same. Validate age BEFORE linkEmailPassword: integer 13–120 else failed 'too_young' (under 13) or 'invalid_age'. Hold gender and birthYear with firstName across verification. birthYear = currentYear − age − 1. The versions are read from publicConfig when the person accepts the terms (sign-up form submit; Finish sign-up submit) and sent unchanged; on consent_outdated the person must accept again (the verify step shows the terms box), with no silent retry.",
+      "signUpFailure.ts: new kinds 'too_young' (Core age_below_minimum), 'invalid_age' (validation_error on birthYear), 'consent_outdated'; signUpMessages.ts maps them to signUp.errors.* ('You need to be 13 or older to join Shazlo.', 'Enter your age in years.', 'Our terms changed. Please try again.').",
+      "bootstrap.ts: wire the consent-versions fetch into createSignUpActions deps (no other bootstrap change).",
+      "AuthParts: Divider → ui Divider (lines colors.border; label 13/400); TitleHeader adopts the 40 box at (8,18) and title 24/700 -0.4 at x56; PageHeader (About, Help: S-42) adopts only the 40 back box at (8,18) and KEEPS typography.pageTitle 22/700 ls -0.4 with the title at x52; LogoHeader is NOT changed here (A3-signin owns it in wave 3). InlineLink gains `variant?: 'body' | 'bodySmall'` defaulting to 'bodySmall' (14/400).",
+      "SignUpScreen (S-07): TitleHeader (title 'Create your account' 24/700 at x56 y22); subtitle t('signUp.subtitle') 'Shop, save closets and order from Ahmedabad brands.' 15/400 lh1.35 textSecondary at y70 width 330; fields via TextField (label 14/600, 5 to field, 16 field→next label): First name; Gender: three 114x46 buttons radius 10 gap 8 'Female'/'Male'/'Other' (selected brand fill label 15/600 textOnBrand; others colors.card 1px borderControl label 15/400), no preselection, accessibilityRole radio; helper 'Sets which collection you see first. You can switch any time.' 13/400 lh1.35 textTertiary 8 below; Age TextField width 120 numeric (required); Email; Password with eye and hint 'At least 8 characters.'; consent row (Checkbox, 12 gap) 'I agree to the Terms of use and Privacy policy.' 14/400 textSecondary with the two tappable links (InlineLink bodySmall); 'Create account' Button regular 54, 28 below; Divider label 'or'; 'Continue with Google' Button secondary size small (50); footer 'Already have an account?' 14/400 + 'Sign in' InlineLink bodySmall underlined. Remove the stale 'Core does not take them' comment.",
+      "FinishSignUpScreen (Google path, no design): add Age (required) and the same Gender buttons, same validation and copy; keep the title 'Finish creating your account' (routes.test).",
+      "VerifyEmailScreen (S-08): mail icon 32 in the 96 surface circle; title 'Check your inbox!' headlineSmall 26/700 -0.4, 22 below the circle; body 15/400 lh1.45 textSecondary width 310 with the email in 700 in the same colour; spam row info 15 + 13/400 textTertiary gap 6; 'I have verified my email' Button regular 54; 'Send the email again' Button secondary size medium 52 with labelVariant 'buttonSmall' (15/600) and refresh icon 18; 'Use a different email' 15/600 text button (44 hit). Keep the 'interrupted' state."
+     ],
+     "tests": [
+      "src/session/__tests__/signUpActions.test.ts: completeSignUp gets birthYear = currentYear − age − 1 and the mapped gender; versions come from publicConfig (not '1'); age 12 is refused before linkEmailPassword is called; Google finish sends age/gender; consent_outdated refetches once; continueWithGoogle outcomes unchanged.",
+      "src/session/__tests__/signUpFailure.test.ts: age_below_minimum → too_young, validation_error(birthYear) → invalid_age, consent_outdated → consent_outdated.",
+      "src/session/__tests__/consent.test.ts (new): fetchConsentVersions reads publicConfig.",
+      "src/features/account/__tests__/signUpScreens.test.tsx: gender buttons select (radio state), age required and numeric, subtitle shown, Create account sends age and gender, Finish sign-up asks for age; VerifyEmail copy unchanged.",
+      "signInScreen.test.tsx / profileScreen.test.tsx: moved tests still pass unchanged."
+     ],
+     "acceptance": [
+      "npx jest src/session src/features/account passes; typecheck passes for owned files; codegen has no drift",
+      "No '1'/'1' consent constant remains (grep CONSENT_VERSIONS)",
+      "An email sign-up under 13 never calls linkEmailPassword",
+      "About/Help header stays 22/700 at x52"
+     ],
+     "fallbacks": [
+      "core-asks P2 #7: no last name; sign-up keeps first name only."
+     ],
+     "openQuestions": []
+    }
+   ]
+  },
+  {
+   "wave": 3,
+   "purpose": "Screen groups, each owning its feature files, route files and tests, and each switching its own card caller to the face API: Discover deck and top bar (with SwipeDeck), the four-swipe lesson (new useSwipeCard hook, lesson only), sign-in and Welcome, Liked, closets list and sheets, one closet and its piece, closet share and join, bag, checkout and addresses, orders, profile and About. No WP edits src/ui (report any needed ui change to integration). Whole-app tests (routes, navigation, onboarding) run in the post-wave gate, not in WP acceptance.",
+   "wps": [
+    {
+     "id": "A3-deck",
+     "title": "Discover: top bar (changes 1 and 2, no filter row), coins pill behind the flag, guest profile, offline banner, Seen all, collection from Me.gender, deck card faces",
+     "screens": [
+      "S-10",
+      "S-11",
+      "S-13 (on the deck)",
+      "S-14 (screen)",
+      "S-18",
+      "S-19"
+     ],
+     "changes": [
+      1,
+      2,
+      3
+     ],
+     "specRefs": [
+      "specs/deck.md S-10 Change 1, Change 2 (a)(b) only (filter row is Phase B), Other differences (header layout, labels) + Specs TOP BAR; S-11 Change 2; S-19 (banner, spacing) + Specs OFFLINE BANNER",
+      "specs/deck.md Verifier corrections S-10 change 1 (pill starts 25 past MEN's text), S-10/S-11/S-19 copy changes (findDiscover, DiscoverHeader.test, DeckScreen.test), face prop + SwipeDeck a11y (SwipeDeck.tsx:94,133,178,200-219)",
+      "specs/sheets.md S-15 COIN PILL spec + Risks (header width on 360dp), S-18 (all except the 'Change filters' link)",
+      "specs/kit.md Verifier corrections KIT-COMP change 2 (no JOIN NOW; guests get coins and profile)",
+      "specs/start.md Group findings 4 + Verifier corrections S-07 (Me.gender has no app operation; DeckScreen stays mounted under the modal, so seed on session change)",
+      "specs/dark.md line 51/53 (WOMEN/MEN textOnWash; coins pill and offline banner fill banner, text textOnWash)"
+     ],
+     "ownsFiles": [
+      "src/features/feed/components/DiscoverHeader.tsx",
+      "src/features/feed/components/CoinsPill.tsx",
+      "src/features/feed/components/OfflineBanner.tsx",
+      "src/features/feed/components/SeenAll.tsx",
+      "src/features/feed/components/DeckSkeleton.tsx",
+      "src/features/feed/components/DeckMessage.tsx",
+      "src/features/feed/components/SwipeDeck.tsx",
+      "src/features/feed/screens/DeckScreen.tsx",
+      "src/features/feed/api/viewerGender.ts",
+      "src/app/(tabs)/index.tsx",
+      "src/test/discover.ts",
+      "src/test/navigation.test.tsx",
+      "src/features/feed/__tests__/DiscoverHeader.test.tsx",
+      "src/features/feed/__tests__/DeckScreen.test.tsx",
+      "src/features/feed/__tests__/CoinsPill.test.tsx",
+      "src/infrastructure/graphql/gql/* (codegen output)"
+     ],
+     "i18nSections": [
+      "discover",
+      "deck"
+     ],
+     "readsOnly": [
+      "src/lib/env.ts (features.mysteryCoins)",
+      "src/application/JoinSheet.tsx (useJoinSheet)",
+      "assets/design/coin.png",
+      "assets/design/welcome/01.jpg, 02.jpg",
+      "src/features/feed/hooks/useSwipeCard.ts (A3-lesson creates it; SwipeDeck adopts it in wave 4, not now)",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A2-card-ui",
+      "A2-card-data",
+      "A2-join",
+      "A2-signup",
+      "W0-env"
+     ],
+     "tasks": [
+      "FIRST step: src/test/discover.ts findDiscover → `screen.findByRole('tab', { name: /^WOM[AE]N$/ })` so routes/onboarding tests (owned by A3-lesson) pass before and after the label change; integration tightens it to 'WOMEN'.",
+      "DiscoverHeader: props { collection, onCollection, onProfile, coinsEnabled, coinCount }. Remove isCustomer/onJoin, the JOIN NOW gradient (and every t('joinGate.join') use), joinShadow and the ctaSmall/goldStart/goldEnd use. Layout (390 frame, y under the safe area): logo 103.8x30 at (16,19); WOMEN tab hit 70x36 at x128 y16, MEN 46x36 at x202 (labels overline 13/600 ls2 lh16 colors.textOnWash, underline 2px accent 2 below the text, 60 wide under WOMEN / 36 under MEN; unselected opacity 0.62, transparent underline); coins pill at x267 y19 (25 past MEN's text, 6 before the profile box); profile box 40 visual (44 touch) at x336 y14 with person-outline 28 textPrimary, 14 from the right edge. Profile shows for guests too. On phones narrower than 390 shrink the logo height to 26 and the switch gap before anything clips; the pill never wraps.",
+      "CoinsPill (new): View 32 high, min width 63, radius 16, fill colors.banner, 1px colors.bannerBorder; coin image (assets/design/coin.png, contentFit contain) 32x24 at (3,4); count 15/700 lh18 colors.coinText at x41, right padding 11, grows with digits; accessibilityLabel t('discover.coins', { count }) 'Mystery coins, {{count}}'; NOT pressable in Phase A; rendered only when coinsEnabled.",
+      "(tabs)/index.tsx: read env().features.mysteryCoins and pass coinsEnabled + coinCount 0; onJoin → useJoinSheet().open (swipe gates); onProfile → push('/profile').",
+      "i18n: discover.woman 'WOMEN', discover.man 'MEN', discover.coins; deck.offline 'You are offline. Keep swiping: we save your swipes and send them when you are back.'; SeenAll strings stay in deck.*.",
+      "SwipeDeck (face plumbing, from A2-card-ui's API): TopCard holds `face: CardFace` state and passes face/onFace (drop flipped/onFlip) and onSizeGuide so the deck card shows the Size guide link; any face other than 'front' disables the pan gesture, removes the screen-reader swipe actions and swaps the accessibility hint (SwipeDeck.tsx:94,133,178,200-210,218-219). Do not extract the gesture into a hook here (wave 4 does that).",
+      "DeckScreen: background from washes.deck (no hex literals); deck area padded 16, card 12 below the header row; toast colors.toast; pass coins props; drop the header's onJoin. Collection from Me.gender: feed/api/viewerGender.ts with a query named `ViewerGender` { me { gender } } (write in one edit, codegen via the withlock tool at once); when the session uid becomes a customer for the first time in this mount, read it once (cache-first) and set collection MEN→'man', else 'woman', unless the person already switched the collection in this session.",
+      "OfflineBanner (S-19): 358 wide, min height 54, radius 10, fill colors.banner with 1px colors.bannerBorder, padding 8 top/bottom 14 left, Icon 'wifiOff' 17 colors.textOnWash, gap 11, text 14/400 lh18.9 colors.textOnWash, 2 lines; 12 below the header; the card 13 below the banner (remove the extra paddingTop 8).",
+      "SeenAll (S-18, minus 'Change filters'): photo group 132x140, back photo 80x110 at (0,26) opacity 0.6 radius 12 (assets/design/welcome/02.jpg), front 108x140 at (24,0) radius 12 (01.jpg), no rotation or shadow; 42 below: title headlineSmall 26/700 lh32 centred; 10 below: body 15/400 lh21.75 textSecondary width 310; 25 below: 'Start swiping again' Button regular 54 r12, 318 wide. Vertically centred between header and tab bar. Keep props onStartAgain/busy.",
+      "DeckSkeleton/DeckMessage: replace '#E6E6EA'/'#F4F4F6' and other literals with colors.skeletonBlock / skeletonCard / surface; match the card radius 22."
+     ],
+     "tests": [
+      "src/features/feed/__tests__/DiscoverHeader.test.tsx: WOMEN/MEN tabs and selected state; no JOIN NOW for guests; profile button for guests and customers; coins pill 'Mystery coins, 0' present only when coinsEnabled.",
+      "src/features/feed/__tests__/CoinsPill.test.tsx (new): label and count; not a button.",
+      "src/features/feed/__tests__/DeckScreen.test.tsx: new offline sentence; guest up/down swipe calls onJoin; header JOIN NOW cases removed; flipping to details pauses swiping and so does the size-guide face (gesture and a11y actions); Me.gender MEN opens the MEN collection once after sign-in; a manual switch is not overridden.",
+      "src/test/navigation.test.tsx: replace 'a guest gets JOIN NOW…' with 'a guest sees the profile icon in the Discover header, which opens Profile'; other cases unchanged (runs in the post-wave gate)."
+     ],
+     "acceptance": [
+      "npx jest src/features/feed/__tests__/DiscoverHeader.test.tsx src/features/feed/__tests__/DeckScreen.test.tsx src/features/feed/__tests__/CoinsPill.test.tsx passes",
+      "typecheck and lint pass for owned files; codegen has no drift",
+      "No hex literal left in DeckScreen, DeckSkeleton, DiscoverHeader, OfflineBanner or SeenAll; no t('joinGate.join') in feed"
+     ],
+     "fallbacks": [
+      "core-asks P3 #10: no coin balance; the pill shows 0 and is build-time flagged off in production.",
+      "S-15 sheet, S-16 Filters, the filter pills row and SeenAll's 'Change filters' link are Phase B: the pill opens nothing."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "A3-lesson",
+     "title": "Change 7: the four-swipe lesson S-02..S-05 with Skip, once per device",
+     "screens": [
+      "S-02",
+      "S-03",
+      "S-04",
+      "S-05",
+      "S-01 (Start swiping routing only)"
+     ],
+     "changes": [
+      7
+     ],
+     "specRefs": [
+      "specs/start.md Group findings 1-2, S-02 Change 7 build 1-10 + Specs (lesson layout), S-03, S-04, S-05 Specs",
+      "specs/start.md Verifier corrections S-02 (photo = assets/design/welcome/01.jpg; the design's 8° pose needs its own rotation, the deck ties tilt at 1/20° per dp)",
+      "specs/kit.md Verifier corrections KIT-ICONS change 7 (only the hand glyph, showing a drag; no pinch)",
+      "specs/profile.md Verifier corrections S-40 (Welcome Start after sign-out)",
+      "README 'Made by me': the lesson runs once per device; after signing out, Start swiping goes straight to Discover"
+     ],
+     "ownsFiles": [
+      "src/features/feed/hooks/useSwipeCard.ts",
+      "src/features/feed/components/LessonCard.tsx",
+      "src/features/feed/screens/SwipeLessonScreen.tsx",
+      "src/features/feed/index.ts",
+      "src/features/feed/__tests__/SwipeLessonScreen.test.tsx",
+      "src/features/feed/__tests__/useSwipeCard.test.tsx",
+      "src/features/account/screens/HowItWorksScreen.tsx (delete)",
+      "src/features/account/index.ts",
+      "src/app/(onboarding)/how-it-works.tsx",
+      "src/app/(onboarding)/welcome.tsx",
+      "src/application/onboarding.ts",
+      "src/test/onboarding.test.tsx",
+      "src/test/routes.test.tsx"
+     ],
+     "i18nSections": [
+      "lesson",
+      "howItWorks"
+     ],
+     "readsOnly": [
+      "src/features/feed/components/SwipeDeck.tsx (copy the timings and tilt rule; owned by A3-deck, do not edit)",
+      "src/features/feed/domain/classifySwipe.ts",
+      "src/infrastructure/storage/prefs.ts (swipeLessonDone)",
+      "assets/design/welcome/01.jpg",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A2-card-ui",
+      "W0-env"
+     ],
+     "tasks": [
+      "useSwipeCard.ts (NEW file, used only by the lesson in this wave): the pan, fly-off (220 ms, 700 dp) and spring-back, with the same 1/20° per dp tilt as SwipeDeck's TopCard (copy the constants). API designed so SwipeDeck can adopt it in wave 4: `useSwipeCard({ enabled, onRelease: (direction: SwipeDirection | null) => 'fly' | 'spring', onFlown: (direction) => void, tiltPerDp = 1/20 })` → { gesture, animatedStyle, flyOff(direction), springBack(), translate shared values }. Do NOT edit SwipeDeck.tsx.",
+      "SwipeLessonScreen({ onDone }) in features/feed/screens, exported from features/feed/index.ts. No useDeck, no swipe queue, no Core call, no join sheet. STEPS: LIKE (arrow-forward, filled heart, 'LIKE'), DISLIKE (arrow-back, close, 'PASS'), CART (arrow-up, bag-outline, 'BAG'), SAVE (arrow-down, filled bookmark, 'CLOSET').",
+      "Layout (S-02 Specs): background washes.deck; top row '{{n}} of 4' 13/600 lh1.2 ls0.4 colors.textOnWash at (20,30) and 'Skip' 16/600 colors.textOnWash right-aligned to x366 y28 (48 hit) → onDone. LessonCard 240x340 radius 22 cardPlaceholder, shadow colors.shadowInk opacity 0.16 offset 0 10 radius 28, photo 01.jpg cover, bottom shade last 120 (washes.photoShade), title t('lesson.demo.title') 'Mid Rise Barrel Jeans' 14/500 lh1.25 textOnPhoto 120 wide at left 14 bottom 9; right column (inset 14): '4.6' 11/600 + star 11 accent (gap 3) top 284, price '₹2,999' 20/600 lh1.2 ls -0.5 top 302; stamp 92 circle colors.lessonStamp with 3px textOnPhoto ring top 96, icon 44 textOnPhoto, label 15/700 ls2.4 top 196; finger 56 circle colors.lessonFinger shadow colors.shadowBlack 0.25 offset 0 6 radius 18 top 226 with Icon 'hand' 28 textPrimary. Rest position centre (195,256).",
+      "Bottom panel (static, not a modal): from y470 to the bottom, colors.card, top corners radii.sheet 24, shadow shadowInk 0.08 offset 0 -8 radius 24; step pills at y498 x24: 6 high radius 3 gap 6, current 22 wide brand, others 6 wide sheetHandle; icon circle 46 surface at (24,524) with the step arrow 22; title 24/700 lh1.15 ls -0.5 at x84 centred on the circle (accessibilityRole header); body 15/400 lh1.45 textSecondary at (24,588) width 342; hint 13/400 lh1.4 textTertiary at (24,622); Button primary size 'large' (54, r14, 16/600) at (24,756) 342 wide, 34 from the bottom: 'Next', or 'Start swiping' on step 4 → onDone.",
+      "Card behaviour: draggable through useSwipeCard; a release that classifies as the step's action flies off and advances (step 4 finishes via onDone); any other release springs back. Idle hint: a looped nudge toward the step's pose (S-02 +58 px and +8°; S-03 −58 px and −8°; S-04 up 36; S-05 down 36) with its own rotation, off when reduce-motion is on. accessibilityActions limited to the step's action; Skip ≥48 dp. Android back: previous step; on step 1 default back.",
+      "Strings: reuse howItWorks.tips.{like,pass,bag,save}.{title,body} as the step titles/bodies; delete howItWorks.title/skip/start and the tap/pinch/info tips; new lesson.counter '{{n}} of 4', lesson.next 'Next', lesson.start 'Start swiping', lesson.skip 'Skip', lesson.tryIt.{like 'Try it: drag the card to the right, or tap Next.', pass 'Try it: drag the card to the left, or tap Next.', bag 'Try it: drag the card up, or tap Next.', save 'Try it: drag the card down, or tap Start swiping.'}, lesson.stamp.{like 'LIKE', pass 'PASS', bag 'BAG', save 'CLOSET'}, lesson.demo.{title, price}. S-04 body ships the design copy unless the user decides otherwise (decisionsNeeded).",
+      "onboarding.ts: `useFinishOnboarding()` gains `start()` for Welcome's Start swiping: if prefs swipeLessonDone → mark onboardingDone and replace('/'); else push('/how-it-works'). startSwiping (lesson done or skipped) sets swipeLessonDone and onboardingDone, then replace('/'). welcome.tsx uses start(). how-it-works.tsx renders <SwipeLessonScreen onDone={startSwiping} />.",
+      "Delete HowItWorksScreen and its export from features/account/index.ts (A2-join's SIGN_UP_FAILURE_KEYS export stays)."
+     ],
+     "tests": [
+      "src/features/feed/__tests__/SwipeLessonScreen.test.tsx (new): counter and title per step; Next advances; step 4 button reads 'Start swiping' and calls onDone; Skip calls onDone on every step; the a11y action for the step advances; no Apollo/queue provider is needed (proves no Core call).",
+      "src/features/feed/__tests__/useSwipeCard.test.tsx (new): a release classified 'fly' calls onFlown with the direction; 'spring' does not; disabled ignores gestures (createGestureController).",
+      "src/test/onboarding.test.tsx: Start swiping → lesson (header 'Swipe right to like') → Skip or four Nexts → Discover, setting onboardingDone and swipeLessonDone; with swipeLessonDone already set, Welcome's Start swiping goes straight to Discover.",
+      "src/test/routes.test.tsx: '/how-it-works' expects header 'Swipe right to like'. This WP owns routes.test in this wave: keep every other row as is."
+     ],
+     "acceptance": [
+      "npx jest src/features/feed/__tests__/SwipeLessonScreen.test.tsx src/features/feed/__tests__/useSwipeCard.test.tsx passes; typecheck and lint pass for owned files (no feature imports another)",
+      "grep: no HowItWorksScreen, no howItWorks.title in src",
+      "The lesson records no swipe (no SwipeQueue/Apollo use in SwipeLessonScreen)",
+      "onboarding.test and routes.test pass in the post-wave gate"
+     ],
+     "fallbacks": [],
+     "openQuestions": []
+    },
+    {
+     "id": "A3-signin",
+     "title": "S-06 Sign in with Forgot password and the LogoHeader, and S-01 Welcome alignment",
+     "screens": [
+      "S-06",
+      "S-01"
+     ],
+     "changes": [
+      5
+     ],
+     "specRefs": [
+      "specs/start.md S-06 (all: Other differences, Specs incl. back (8,24) 40x40 and logo 100x29 at (145,32), Core API Forgot password) and Verifier corrections S-06 (Firebase auth lives in infrastructure/firebase/authPort.ts and firebase.ts)",
+      "specs/start.md S-01 Other differences (button height 54, gap 14, 24 + inset below, logo 262x103) + Risks; Verifier corrections S-01 (photos differ; README keeps app-expo's wall)",
+      "README 'Made by me' (Welcome keeps the current wall of photos)"
+     ],
+     "ownsFiles": [
+      "src/features/account/screens/SignInScreen.tsx",
+      "src/features/account/screens/WelcomeScreen.tsx",
+      "src/features/account/components/AuthParts.tsx",
+      "src/features/account/__tests__/signInScreen.test.tsx",
+      "src/session/accountActions.ts",
+      "src/session/__tests__/accountActions.test.ts",
+      "src/infrastructure/firebase/authPort.ts",
+      "src/infrastructure/firebase/firebase.ts",
+      "src/infrastructure/firebase/__tests__/authPort.test.ts",
+      "src/application/bootstrap.ts",
+      "src/test/setup.ts",
+      "src/app/(auth)/sign-in.tsx"
+     ],
+     "i18nSections": [
+      "signIn",
+      "welcome"
+     ],
+     "readsOnly": [
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A2-signup"
+     ],
+     "tasks": [
+      "AuthParts: LogoHeader to the S-06 spec: back button in a 40x40 box at (8,24) with the 24 chevron at x16, logo 100x29 at (145,32) centred. Do not change TitleHeader, PageHeader, Divider or InlineLink's default (A2-signup's work; About/Help depend on PageHeader).",
+      "Forgot password: authPort/firebase.ts gain sendPasswordResetEmail(email) (Firebase Auth modular API); accountActions gains `sendPasswordReset(email): Promise<'sent' | 'invalid_email' | 'offline' | 'too_many_attempts' | 'failed'>` (no lifecycle change; user-not-found → 'sent' so accounts cannot be probed); bootstrap wires it; test/setup.ts adds sendPasswordResetEmail to the @react-native-firebase/auth mock.",
+      "SignInScreen (S-06): LogoHeader; title 'Sign in to Shazlo' headline 28/700 -0.4 at (16,96) (keep the header role and text); subtitle 15/400 textSecondary 6 below; 'Continue with Google' Button secondary size compact (48, label 15/600, no logo) at y180; Divider label 'or with email' at y260; Email and Password TextFields; error copy signIn.errors.wrongCredentials 'That password doesn't match this email.' under the password field (TextField error look); 'Forgot password?' InlineLink variant 'body' (15/400) underlined, 15 below the error line (44 hit): empty/invalid email → email field error 'Enter your email first, then tap Forgot password.'; otherwise sendPasswordReset, then an inline note 14/400 textSecondary 'We sent a reset link to {{email}}.' or the error text; 'Sign in' Button regular 54 at y726; footer 'New to Shazlo?' 15/400 textSecondary + 'Create an account' InlineLink variant 'body' underlined, gap 5, 26 from the bottom.",
+      "WelcomeScreen (S-01): keep the wall and logo art; shade from washes.welcome; buttons via Button gold and outlineLight (54 high r14 17/600) at 24 side insets, 14 apart; 24 + bottom safe-area inset below the last button; logo 262x103 centred with its centre at 356.5/844 of the screen height. No new strings."
+     ],
+     "tests": [
+      "src/features/account/__tests__/signInScreen.test.tsx: Forgot password with an empty email shows the field error and sends nothing; with an email calls sendPasswordReset and shows the sent note; offline shows its message; wrong credentials shows the new copy under the password field; back button still calls onBack.",
+      "src/session/__tests__/accountActions.test.ts: sendPasswordReset maps Firebase codes (user-not-found → sent, invalid-email, network-request-failed → offline, too-many-requests).",
+      "src/infrastructure/firebase/__tests__/authPort.test.ts: the port forwards sendPasswordResetEmail."
+     ],
+     "acceptance": [
+      "npx jest src/features/account/__tests__/signInScreen.test.tsx src/session/__tests__/accountActions.test.ts src/infrastructure/firebase passes; typecheck passes for owned files",
+      "Header texts 'Sign in to Shazlo' and 'Shazlo' unchanged; no raw rgba left in WelcomeScreen"
+     ],
+     "fallbacks": [
+      "The design has no 'email sent' screen: an inline note under the link stands in."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "A3-liked",
+     "title": "Liked: change 10 masonry tiles with Add to closet and Add to bag (S-20), empty state (S-21), Liked card faces, shared product page",
+     "screens": [
+      "S-20",
+      "S-21",
+      "Liked card /liked/[id]",
+      "/product/[id]"
+     ],
+     "changes": [
+      10,
+      3
+     ],
+     "specRefs": [
+      "specs/liked-closets.md S-20 (Change 10 build 1-4, Other differences, Specs, Risks), S-21 (all)",
+      "specs/liked-closets.md Verifier corrections (heights by index are a build choice; Liked must be virtualised; SizesSheet now in ui; tile tests that break: lines 83, 85, 91, 127)",
+      "specs/kit.md Verifier corrections KIT-LANG Surface (Liked page is #F5F5F7)",
+      "README Guests (Liked buttons open the Join sheet); Bag decision (one piece per size)"
+     ],
+     "ownsFiles": [
+      "src/features/liked/screens/LikedScreen.tsx",
+      "src/features/liked/components/LikedItem.tsx",
+      "src/features/liked/screens/LikedCardScreen.tsx",
+      "src/features/liked/api/liked.ts",
+      "src/features/liked/index.ts",
+      "src/app/(tabs)/liked.tsx",
+      "src/app/liked/[id].tsx",
+      "src/app/product/[id].tsx",
+      "src/features/liked/__tests__/LikedScreen.test.tsx",
+      "src/features/liked/__tests__/LikedCardScreen.test.tsx"
+     ],
+     "i18nSections": [
+      "liked",
+      "product"
+     ],
+     "readsOnly": [
+      "src/ui/patterns/Masonry.tsx",
+      "src/ui/patterns/SizesSheet.tsx",
+      "src/application/JoinSheet.tsx",
+      "src/features/liked/api/likedCard.ts (A2-card-data edited it)",
+      "src/features/cart (useAddToBag, useBagVariantIds; public API)",
+      "src/features/closets (useSaveToCloset, public API)",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A1-patterns",
+      "A1-sheets",
+      "A2-card-ui",
+      "A2-card-data",
+      "A2-join"
+     ],
+     "tasks": [
+      "LikedScreen (S-20): page colors.surfaceSoft; header fixed: 'Liked Stuff' display 30/700 ls -0.4 at x20 y26 (header role); count '{{n}} items' 14/400 textTertiary right-aligned at x370 y40; grid Masonry placement 'parity' (testID 'liked-list', onEndReached → loadMore), sidePadding 16, columnGap 12, rowGap 12, starting 22 below the title; keep the 'Saving N likes…' row, notices, loading/failed/offline states.",
+      "LikedItem: colors.card radius radii.card 16, overflow hidden, no border/shadow; photo full width, height columnWidth × [1.133, 1.445, 1.329][index % 3], cover; body padded 12: brand (brandLine) 15/600 lh18 one line at photo+10; remove X: 36 box (hitSlop to 48) at the top right of the body (right inset 2, top photo+2), close 18 textPrimary, keeps likeRemove and the dimmed 'removing' state; title 14/400 lh18.9 textTertiary 2 lines, 3 below the brand; price only 16/600 lh20, 4 below; action row 10 below the price: two 36 circles (radius 18, transparent, 1px borderButton, 8 apart, hitSlop 6): bookmark-outline 18 = Add to closet, bag-outline 18 = Add to bag; 12 bottom padding. Photo tap still opens /liked/[id].",
+      "LikedScreen props add onAddToCloset(product) and onAddToBag(product). Route (tabs)/liked.tsx: guests → useJoinSheet().open for both; closet → useSaveToCloset().ask(product) (render its sheet); bag → bagActionFor(product, null): 'add' → useAddToBag(variantId) (A3-bag makes it refuse a size already in the bag with a message), on ok router.navigate('/cart'), else notice; 'pick_size' → ui SizesSheet with this one piece and disabledVariantIds = useBagVariantIds(), then add and navigate to /cart; 'sold_out' → notice liked.soldOut; 'external' → Linking.openURL.",
+      "S-21 empty state (page colors.background): 'Liked Stuff' at x20 y26 (no count); 88 circle surface with an outline heart 32 textPrimary; 'Nothing liked yet!' 24/700 lh28.8 centred, 18 below; body 15/400 lh21 textSecondary width 270, 9 below; 'Start swiping' Button primary size small (50), hug, labelVariant buttonSmall, 20 below; block centred.",
+      "LikedCardScreen: switch FlippableProductCard to face/onFace (drop flipped/onFlip) and pass onSizeGuide; header via ScreenHeader (keep 'Liked Stuff'); action buttons to kit sizes; fix its stale 'Size guide comes later' / 'Share left out' comments. /product/[id] (route and screen props): ScreenHeader ('Product'), onJoin from the join sheet in both routes.",
+      "Replace LikedItem/LikedScreen literals with colors.toast / colors.photoControl."
+     ],
+     "tests": [
+      "src/features/liked/__tests__/LikedScreen.test.tsx: replace tile chips/% off assertions (≈83, 85) with brand/title/price; 'Add {title} to bag' calls onAddToBag (not onOpen); 'Add {title} to a closet' calls onAddToCloset; endReached on 'liked-list' still loads page 2 (51 items); empty state copy and Start swiping.",
+      "src/features/liked/__tests__/LikedCardScreen.test.tsx: header/buttons still work; Size guide opens the size-guide face and Close returns; guest join calls onJoin."
+     ],
+     "acceptance": [
+      "npx jest src/features/liked passes; typecheck and lint pass for owned files",
+      "Liked list is virtualised (Masonry/FlashList), not a ScrollView of every tile",
+      "No flipped/onFlip left in liked; routes.test rows '/liked' and '/liked/9a1b2c3d' pass in the post-wave gate"
+     ],
+     "fallbacks": [],
+     "openQuestions": []
+    },
+    {
+     "id": "A3-closets-list",
+     "title": "My Closets with change 10 covers (S-22), New closet sheet (S-23), Save to closet sheet (S-17)",
+     "screens": [
+      "S-22",
+      "S-23",
+      "S-17"
+     ],
+     "changes": [
+      10
+     ],
+     "specRefs": [
+      "specs/liked-closets.md S-22 (all), S-23 (all incl. Risks chip gap) and Verifier corrections (placement, cycles)",
+      "specs/sheets.md S-17 (Other differences, Specs, Risks) and Verifier corrections S-17 (mosaic 4 from the row top; New closet 7 below the divider; 16/600 label; initials/coverPhotos are shared)",
+      "specs/kit.md KIT-COMP New closet button, Chips"
+     ],
+     "ownsFiles": [
+      "src/features/closets/screens/ClosetsScreen.tsx",
+      "src/features/closets/components/NewClosetSheet.tsx",
+      "src/features/closets/components/SaveToClosetSheet.tsx",
+      "src/features/closets/hooks/useSaveToCloset.tsx",
+      "src/features/closets/domain/closetCard.ts",
+      "src/features/closets/api/closets.ts",
+      "src/features/closets/index.ts",
+      "src/app/(tabs)/closets.tsx",
+      "src/features/closets/__tests__/ClosetsScreen.test.tsx",
+      "src/features/closets/__tests__/SaveToClosetSheet.test.tsx",
+      "src/features/closets/__tests__/closetCard.test.ts"
+     ],
+     "i18nSections": [
+      "closets",
+      "saveToCloset"
+     ],
+     "readsOnly": [
+      "src/ui/patterns/Masonry.tsx",
+      "src/ui/patterns/BottomSheet.tsx",
+      "src/ui/patterns/Avatar.tsx",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A1-patterns",
+      "A1-sheets",
+      "A1-primitives"
+     ],
+     "tasks": [
+      "Keep useSaveToCloset's public API ({ ask, sheet }) and closetCard.coverPhotos/initial signatures unchanged (other WPs' routes and screens use them this wave).",
+      "ClosetsScreen (S-22): header row 1 'My Closets' display 30/700 ls -0.4 at x16 y26; row 2: '{{n}} closets' 14/400 textTertiary at x16 centred with the 'New closet' button on the right (118x40 at x256 y74: colors.card, 1px borderButton, radius 12, plus 16 at +10, label 14/600 at +32, 10 right padding); keep the 50-closet limit line and hide New closet at the limit; grid Masonry placement 'parity', 14 below the button, sidePadding 16, columnGap 12, rowGap 20.",
+      "Cover (closetCard.ts pure helper `coverLayout(index, columnWidth)` → { height, topRow, bottomRow }): H = columnWidth × [1.364, 1.0, 1.133, 1.387][i % 4], radius 12, colors.card, overflow hidden; 2x2 tiles (columnWidth − 3)/2 wide with 3 gaps; top-row height (H − 3) × [0.565, 0.5, 0.5, 0.435][i % 4], bottom row the rest; coverPhotos() order; keep grey tiles with an image icon for missing photos. Name 16/600 lh20 one line, 10 below the cover; meta row 2 below (22 high): shared → AvatarStack size 22 step 16 ring colors.card, max 3, 6 gap, '{{n}} items · Shared' 14/400 textTertiary; owner-only → lock 14 textTertiary, 6 gap, '{{n}} items · Only you'.",
+      "NewClosetSheet (S-23) on BottomSheet: title 'New closet' 20/700 lh1.2, 15 below the grabber; TextField 'Closet name'; help 'You can invite friends after you create it.' 14/400 textTertiary 9 below; suggestion Chips (default kind) 11 below, gap 6 (design draws 3: see decisionsNeeded); 'Create closet' Button primary size medium (52) 19 below; 'Cancel' 15/600 centred text button (44 hit), 36 above the sheet bottom. Keep the app's validation messages.",
+      "SaveToClosetSheet (S-17) on BottomSheet: head 11 below the grabber: photo 44x58 radius 6, 12 gap, title 'Save to closet' heading 19/600, 3 below '{{title}} · {{price}}' 14/400 textSecondary one line; close: 40 box flush with the right inset, close glyph 24. Rows 24 below the photo: 52 high, 9 apart; mosaic 44 radius 6 colors.card (4 from the row top) with 21x21 photos 2 apart; 16 gap; name 16/600; meta 3 below: shared → AvatarStack size 18 step 13 ring colors.card, 7 gap, '{{n}} items' 14/400 textTertiary; private → lock 14 textTertiary, 6 gap; Checkbox vertically centred. Divider 11 below the last row; 'New closet' row 7 below: 48 tile radius 8 dashed 1.2 borderControl with plus 22, 15 gap, label 16/500; 'Save to {{n}} closets' Button regular (54) 16 below, 24 bottom inset. Keep 'Already saved here' and hidden viewer-only closets.",
+      "Replace scrim/toast literals with tokens."
+     ],
+     "tests": [
+      "src/features/closets/__tests__/ClosetsScreen.test.tsx: list renders through Masonry (update FlatList-specific queries), header count, New closet opens the sheet, limit line.",
+      "src/features/closets/__tests__/SaveToClosetSheet.test.tsx: subtitle title · price only; ticking and Save still call closetAddItem; already-saved rows fixed; scrim closes.",
+      "src/features/closets/__tests__/closetCard.test.ts: coverLayout at width 173 → heights 236/173/196/240 and row splits per index."
+     ],
+     "acceptance": [
+      "npx jest src/features/closets/__tests__/ClosetsScreen.test.tsx src/features/closets/__tests__/SaveToClosetSheet.test.tsx src/features/closets/__tests__/closetCard.test.ts passes; typecheck passes for owned files",
+      "routes.test '/closets' (gate title) passes in the post-wave gate"
+     ],
+     "fallbacks": [
+      "core-asks P2 #7: one initial per avatar.",
+      "core-asks P3 #11: no Closet.previews; covers still load items { images }.",
+      "core-asks P3 #13: duplicate names still checked on the phone (sameNameAs)."
+     ],
+     "openQuestions": [
+      "A closet with fewer than 4 photos: the design always shows 4; the app keeps grey tiles with an icon."
+     ]
+    },
+    {
+     "id": "A3-closet-detail",
+     "title": "One closet: change 9 and change 10 (S-24) and the piece (S-25), with the one-piece-per-size rule on Add to bag",
+     "screens": [
+      "S-24",
+      "S-25"
+     ],
+     "changes": [
+      9,
+      10,
+      3
+     ],
+     "specRefs": [
+      "specs/closet.md Group findings (header pattern, change 9 and 10 summaries), S-24 (all), S-25 (Other differences except the tab bar, Specs HEADER/BUTTONS)",
+      "specs/closet.md Verifier corrections: S-25 card base/white icons opt-in/not built; onAddedToBag callback (toast assertions ≈149/172/189); SizesSheet total; FlashList JS-only; Rename/Delete Phase B",
+      "README Phase A table (closets: Select all, a total in the button, straight to the bag) and Decisions: Bag (one piece per size)"
+     ],
+     "ownsFiles": [
+      "src/features/closets/screens/ClosetDetailScreen.tsx",
+      "src/features/closets/screens/ClosetPieceScreen.tsx",
+      "src/features/closets/domain/closetDetail.ts",
+      "src/features/closets/api/closet.ts",
+      "src/app/closets/[id].tsx",
+      "src/app/closets/[id]/piece/[productId].tsx",
+      "src/features/closets/__tests__/ClosetDetailScreen.test.tsx",
+      "src/features/closets/__tests__/closetDetail.test.ts"
+     ],
+     "i18nSections": [
+      "closetDetail",
+      "closetPiece"
+     ],
+     "readsOnly": [
+      "src/features/closets/domain/closetCard.ts (coverPhotos, owned by A3-closets-list)",
+      "src/ui/patterns/Masonry.tsx",
+      "src/ui/patterns/SizesSheet.tsx",
+      "src/ui/patterns/Avatar.tsx",
+      "src/features/cart (useBagVariantIds, public API)",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A1-patterns",
+      "A1-sheets",
+      "A2-card-ui",
+      "A2-card-data"
+     ],
+     "tasks": [
+      "ClosetDetailScreen header: ScreenHeader title 24/700 at x56 y22 with More (ellipsis-horizontal 24 in the right slot, rightInset 20 → x330); More still offers Leave only (Rename/Delete are Phase B).",
+      "Members row (→ share): 44 high, radius 12, colors.surface, at x16 y72 358 wide; AvatarStack size 26 step 18 ring colors.surface; people text 15/400 at row-x 98; Invite: plus 16 + 'Invite' 14/600 colors.textBrand, gap 4, padding 0 6, right-aligned.",
+      "Count row 20 below: '{{count}} items · {{selected}} selected' 14/400 textSecondary; right: 'Select all' 14/600 shown while not every addable piece is ticked, 'Clear' only when all are ticked (closetDetail.ts rule + test; see decisionsNeeded).",
+      "Grid: Masonry placement 'parity' 11 below the count row (members and count rows as ListHeaderComponent), sidePadding 16, columnGap 12, rowGap 16; photo height = columnWidth × ([200, 186, 180, 214, 190, 180][i % 6] / 173), cover, radius 8; brand 12/600 textTertiary at photo+8, name 14/600 one line at +25, price only 15/600 at +47, 'Added by …' 13/400 textTertiary at +69 (box = photo + 90). Remove: 36 circle colors.photoControl at (6,6) with close 16 (owners/editors). Tick: 32 circle photoControl at top 8 right 8 holding a Checkbox-look 22 r4 box, 40 touch target. Selected: 2px brand ring 2 OUTSIDE the photo (photo + 4 at −2, radius 10).",
+      "Footer: colors.card, no top border, 12 above and 24 below a Button regular 54 'Add {{count}} to bag · {{total}}'; the grid scrolls under it. New props onAddedToBag() and bagVariantIds: ReadonlySet<string>. One piece per size: ticked one-size pieces whose variant is already in bagVariantIds are left out of closetAddToCart and named in a notice t('closetDetail.alreadyInBag', { title, size }) 'Size {{size}} of {{title}} is already in your bag.'; SizesSheet gets disabledVariantIds = bagVariantIds and totalPaise from the picked variants' pricePaise. After any piece was added (closetAddToCart and/or cartAdd after the SizesSheet) call onAddedToBag instead of the toast (still show the reason on partial failure). Route closets/[id].tsx: bagVariantIds = useBagVariantIds(); onAddedToBag → router.dismissTo('/cart') (the closet is dismissed).",
+      "ClosetPieceScreen (S-25): switch to face/onFace with onSizeGuide and photoLayout 'short' (fix the stale comments); ScreenHeader titleVariant 'cardTitle' (closet name 18/600 at x46 y22, back 40 at (8,16)); card 358 wide, 624 high at y72 (shrink proportionally on short screens); buttons 15 below: two Button size 'xsmall' (174x46 via style width or flex, gap 10, icon 18): Remove (secondary, close icon) and Add to bag (primary, bag-outline) → refuses a size in the bag with the same notice, else onAddedToBag → route calls router.dismissTo('/cart').",
+      "Move avatars to ui Avatar/AvatarStack; replace raw literals (toast, photo control, shadows) with tokens."
+     ],
+     "tests": [
+      "src/features/closets/__tests__/ClosetDetailScreen.test.tsx: replace 'Added N to your bag' toast assertions (≈149, 172, 189) with onAddedToBag being called (partial-failure reason still shown); Select all stays with 2 of 8 ticked and becomes 'Clear' when all addable are ticked; the SizesSheet button shows the money total; a ticked one-size piece already in the bag is left out of closetAddToCart and named in the notice; grid renders via Masonry.",
+      "src/features/closets/__tests__/closetDetail.test.ts: the select-all/clear rule; the in-bag split helper."
+     ],
+     "acceptance": [
+      "npx jest src/features/closets/__tests__/ClosetDetailScreen.test.tsx src/features/closets/__tests__/closetDetail.test.ts passes; typecheck passes for owned files",
+      "No feature screen imports expo-router; no flipped/onFlip left in ClosetPieceScreen",
+      "routes.test rows for /closets/… pass in the post-wave gate"
+     ],
+     "fallbacks": [
+      "core-asks P2 #7: one-letter initials ('R', not 'RS')."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "A3-closet-share-join",
+     "title": "Closet share (S-26) and join (S-27)",
+     "screens": [
+      "S-26",
+      "S-27"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/closet.md S-26 (all), S-27 (all) and Verifier corrections (members' faces off-canvas)",
+      "README Phase A table (share Edit / View; join)"
+     ],
+     "ownsFiles": [
+      "src/features/closets/screens/ClosetShareScreen.tsx",
+      "src/features/closets/screens/ClosetJoinScreen.tsx",
+      "src/features/closets/api/join.ts",
+      "src/app/closets/[id]/share.tsx",
+      "src/app/c/[token].tsx",
+      "src/features/closets/__tests__/ClosetShareScreen.test.tsx",
+      "src/features/closets/__tests__/ClosetJoinScreen.test.tsx"
+     ],
+     "i18nSections": [
+      "closetShare",
+      "closetJoin"
+     ],
+     "readsOnly": [
+      "src/features/closets/api/closet.ts (CLOSET; owned by A3-closet-detail)",
+      "src/features/closets/domain/closetCard.ts",
+      "src/ui/patterns/Avatar.tsx",
+      "src/application/JoinSheet.tsx",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A1-primitives",
+      "A1-patterns",
+      "A2-join"
+     ],
+     "tasks": [
+      "ClosetShareScreen (S-26): ScreenHeader 'Share closet'; mosaic 120 radius 14, 58.5 tiles gap 3, at y80 centred; 'Shop together!' 24/700 16 below; body 9 below, 15/400 lh1.4 textSecondary width 320 centred, closet name in 700, copy true to the chosen role: Edit 'Anyone with this link can join <b>{{name}}</b>, see its items and add their own. They see your first name.'; keep the Edit / View choice styled with RadioRow (label 14/600 'People who join can'); 'Share invite link' Button regular 54 with icon 'send' 18, 13 below; help 13/400 lh1.4 textTertiary 340 wide, 8 below; '{{n}} people' 18/700 at 11 below; rows 57 pitch: Avatar 36 ring 1.5 colors.card (15/600), name 16/400 at x62, '(you)' a separate 16/400 textTertiary text ~9 after the name, Pill right-aligned (Owner tone brand, Editor neutral, Viewer viewer + eye icon), 1px divider 12 below each avatar including the last; 'Turn off invite links' 15/600 danger centred 21 below.",
+      "ClosetJoinScreen (S-27): close X 24 in a 40 box at (8,18); mosaic 200 radius 18, 98.5 tiles gap 3, top y168; inviter Avatar 54 with a 3px colors.card ring overhanging the mosaic's bottom-right by 9 right and 12 down (17/600); 'Priya invited you!' 24/700 30 below; name 28/700 -0.4 9 below; meta '{{items}} · {{people}}' 15/400 textSecondary centred, 14 below (no faces row); body 15/400 lh1.4 width 310, 16 below; Join closet Button regular 54 at the bottom, 'Not now' 15/600 24 below it (44 min). Route c/[token].tsx: Close and Not now → '/closets' for customers, '/' for guests; a guest's Join opens useJoinSheet().",
+      "Replace raw literals with tokens; use ui Avatar."
+     ],
+     "tests": [
+      "src/features/closets/__tests__/ClosetShareScreen.test.tsx: body with bold name, '(you)' separate, pills by role, Edit/View still makes EDITOR/VIEWER invites.",
+      "src/features/closets/__tests__/ClosetJoinScreen.test.tsx: Not now/Close call onClose; guest Join calls onJoin; meta line without faces."
+     ],
+     "acceptance": [
+      "npx jest src/features/closets/__tests__/ClosetShareScreen.test.tsx src/features/closets/__tests__/ClosetJoinScreen.test.tsx passes; typecheck passes for owned files",
+      "routes.test rows for /closets/…/share and /c/… pass in the post-wave gate"
+     ],
+     "fallbacks": [
+      "S-27 members' faces: no member list in ClosetInvitePreview and the design draws them off-canvas; left out on purpose."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "A3-bag",
+     "title": "My Bag (change 8, S-28/S-29) with size chips and no stepper, and the piece in the bag (S-30)",
+     "screens": [
+      "S-28",
+      "S-29",
+      "S-30"
+     ],
+     "changes": [
+      8,
+      3
+     ],
+     "specRefs": [
+      "specs/bag.md Group findings 1-8, S-28 (all), S-29 (all), S-30 (Other differences, Specs ACTIONS/header)",
+      "specs/bag.md Verifier corrections: #E8605A is the dark colour; in-stock chips, Size guide and Move to closet sit UNDER the 70% cover (greyed but tappable); cartAdd raises quantity_limit and moves a changed line to the bottom with a new id; 5 chips fit, wrap from 6; quantity > 1 lines still appear; BagCart is spread into CART_ADD/SET_QUANTITY/REMOVE (keep variants out of it: separate query); inStock null is not sold out; size guide needs S-13",
+      "specs/kit.md KIT-COMP change 8 + Verifier corrections",
+      "README Decisions: Bag; core-asks P1 #1 and #2 fallbacks"
+     ],
+     "ownsFiles": [
+      "src/features/cart/screens/CartScreen.tsx",
+      "src/features/cart/components/BagItem.tsx",
+      "src/features/cart/components/BagSizeChip.tsx",
+      "src/features/cart/api/bag.ts",
+      "src/features/cart/api/bagSizes.ts",
+      "src/features/cart/api/changeSize.ts",
+      "src/features/cart/api/addToBag.ts",
+      "src/features/cart/domain/bagLines.ts",
+      "src/features/cart/hooks/useAddToBag.ts",
+      "src/features/cart/screens/BagCardScreen.tsx",
+      "src/features/cart/index.ts",
+      "src/app/(tabs)/cart.tsx",
+      "src/app/bag/[lineId].tsx",
+      "src/features/cart/__tests__/CartScreen.test.tsx",
+      "src/features/cart/__tests__/BagCardScreen.test.tsx",
+      "src/features/cart/__tests__/useAddToBag.test.tsx",
+      "src/features/cart/__tests__/useBagCount.test.tsx",
+      "src/features/cart/__tests__/bagLines.test.ts",
+      "src/infrastructure/graphql/gql/* (codegen output)"
+     ],
+     "i18nSections": [
+      "bag",
+      "bagCard",
+      "cart"
+     ],
+     "readsOnly": [
+      "shazlo-server/schema.graphql (Cart, CartLine, cartAdd/cartRemove)",
+      "src/features/cart/api/bagCard.ts, src/features/cart/api/bagVariants.ts (A2-card-data)",
+      "src/infrastructure/graphql/operationPolicies.ts (cartAdd/cartRemove already registered; no new mutation)",
+      "src/ui/*",
+      "src/features/closets (useSaveToCloset public API)"
+     ],
+     "dependsOn": [
+      "A1-primitives",
+      "A2-card-ui",
+      "A2-card-data"
+     ],
+     "tasks": [
+      "Data: leave the BAG query, the BagCart fragment and useBagCount unchanged. New query named `BagSizes` in api/bagSizes.ts: cart { lines { id product { id variants { id size inStock pricePaise mrpPaise } sizeChart { sizeGroup } } } }, fetchPolicy 'cache-and-network', read only by CartScreen and joined to BAG's lines by line id (a line with no sizes yet renders its card without chips until BagSizes answers; the bag never drops to 'loading' because of it). Write the document in one edit; codegen via the withlock tool at once.",
+      "domain/bagLines.ts (pure): buyableSubtotalPaise(lines) = Σ unitPrice × quantity over lines whose variant.inStock !== false (null = buyable); soldOutLines(lines); otherSizesInBag(line, lines) → variant ids held by other lines of the same product.",
+      "api/changeSize.ts: changeLineSize(client, line, variantId) = cartRemove(line.id) then cartAdd(variantId, line.quantity) (README order); if the add fails, cartAdd(oldVariant, line.quantity) to restore and return the add's failure; returns { ok, message }; the line comes back as a new line at the bottom (accepted until core-asks #1).",
+      "useAddToBag: before cartAdd, read the bag (cache-first BAG; fetch if not cached); if the variant is already a line, do not call Core and return { ok: false, message: t('cart.alreadyInBag', { size }) } 'Size {{size}} is already in your bag.'.",
+      "BagItem (S-28): card x12 (366 wide) colors.card radius 16 padding 10, 10 apart, min height 178; photo 96x143 radius 12 (tap opens the bag card); text column at x120: brand 16/600, title 15/400 textTertiary, price 17/600 (unit price only; no MRP, % off, 'each' or stepper; if quantity > 1 add 'Qty {{count}}' 14/400 textSecondary after the size line), 'Size: M' 14/400 textSecondary at 80; chips at 98: BagSizeChip 38x32 radius 8, 6 apart, wrapping from 6 sizes — normal colors.card 1px chipBorder 14/400; chosen brandSoft fill 2px brand 14/700 colors.textBrand; sold-out 1px dashed chipBorder 14/400 placeholder struck; tapping an in-stock other size → changeLineSize; a size held by another line → notice 'Size {{size}} is already in your bag.'; bottom row at 138: 'Size guide' 14/500 colors.textBrand underlined (only when sizeChart) then 8 gap the Move to closet pill (32 high radius 16 brandSoft, bookmark 15 textBrand, gap 6, 14/500 textBrand); remove X 20 in a 36 box at (326,8) with a 44 hit.",
+      "Sold-out line: the normal card, then a full cover colors.soldOutCover radius 16 (chips, Size guide and Move to closet under it, greyed, in-stock chips still tappable), then a 2px colors.soldOut border radius 16; above the cover: SOLD OUT pill 72x20 radius 10 soldOut fill, 10/700 textOnBrand ls0.8, centred on the photo; 'Size: {{size}} · not available' 14/600 soldOutText; the X. Price not struck. Remove the 'Not included' pill. A piece with no size left keeps 'This piece just sold out.'.",
+      "CartScreen: page surfaceSoft; header 'My Bag' display 30/700 ls -0.4 at x20 y26, count 14/400 textTertiary right-aligned at x370 y40; remove the sold-out banner (keep an accessibilityLiveRegion announcement); footer: 'Subtotal' 16/400 textSecondary + buyableSubtotal 16/600 right-aligned, 2 above the bar; bar 358x50 radius 12 at 16 side margins, 16 above the tab bar: with sold-out lines Button variant blocked size small labelVariant buttonSmall 'Pick a size for {{count}} item(s)' (bag.pickSize_one/_other); otherwise Button primary size small 'Checkout · {{total}}' (bag.checkoutTotal); both dim while a change is in flight.",
+      "BagCardScreen (S-30): switch to face/onFace with onSizeGuide and photoLayout 'short' (fix stale comments); new prop initialFace?: CardFace; ScreenHeader titleVariant 'cardTitle' 'My Bag'; card 358x624 at y72; size chips show no chosen size, keep 'Add size X' / 'Size S is in your bag' for picking another size; actions 15 below: two secondary Buttons size 'xsmall' (174x46, gap 10, icon 18): Move to closet (bookmark-outline) and Remove. Route bag/[lineId].tsx reads ?face=sizeGuide; (tabs)/cart.tsx passes onSizeGuide(lineId) → push /bag/[lineId]?face=sizeGuide.",
+      "i18n: bag.sizeNotAvailable, bag.pickSize_one/_other, bag.checkoutTotal, bag.sizeGuide, bag.sizeInBag, bag.changeSize (a11y), bag.qty; cart.alreadyInBag; delete bag.notIncluded, soldOutTitle/Body, blockedSoldOut, quantityOf/oneLess/oneMore/each once unused."
+     ],
+     "tests": [
+      "src/features/cart/__tests__/bagLines.test.ts (new): subtotal leaves out inStock false lines, keeps null; otherSizesInBag.",
+      "src/features/cart/__tests__/CartScreen.test.tsx: remove banner/'Not included'/stepper tests; sold-out line shows 'Size: S · not available' and the blocked 'Pick a size for 1 item'; tapping an in-stock chip calls cartRemove then cartAdd and the bar becomes 'Checkout · ₹7,348'; a Qty 2 line keeps quantity 2 after a size change and after a failed add's restore; a failed add restores the old size and shows the reason; a size held by another line shows the notice and calls nothing; subtotal excludes sold-out lines; the bag does not flash 'loading' after a cartAdd answer.",
+      "src/features/cart/__tests__/useAddToBag.test.tsx: a size already in the bag is refused without cartAdd.",
+      "src/features/cart/__tests__/useBagCount.test.tsx: still passes (BAG unchanged); update fixtures only if the line shape changed.",
+      "src/features/cart/__tests__/BagCardScreen.test.tsx: header, Move to closet and Remove; initialFace 'sizeGuide' opens the size guide."
+     ],
+     "acceptance": [
+      "npx jest src/features/cart passes; typecheck passes for owned files; codegen has no drift",
+      "CART_ADD/CART_SET_QUANTITY/CART_REMOVE payloads and the BAG query unchanged; no flipped/onFlip in cart",
+      "routes.test rows '/cart' and '/bag/…' pass in the post-wave gate"
+     ],
+     "fallbacks": [
+      "core-asks P1 #1: no cartSetVariant; size change = cartRemove then cartAdd (two calls, the line moves to the bottom, restore attempted on failure).",
+      "core-asks P1 #2: no buyableSubtotalPaise; the app sums in-stock lines itself."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "A3-checkout",
+     "title": "Review your order (S-31), Addresses with a pick mode (S-32), New address (S-33), Order placed (S-34)",
+     "screens": [
+      "S-31",
+      "S-32",
+      "S-33",
+      "S-34"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/bag.md Group findings 7-8, S-31 (all), S-32 (all), S-33 (all), S-34 (all)",
+      "README Phase A table (addresses with Home / Work / Other) and Decisions (fidelity: Change opens Addresses)",
+      "specs/orders-stores.md Shared facts 3-4 (mono and status pill)"
+     ],
+     "ownsFiles": [
+      "src/features/checkout/screens/CheckoutReviewScreen.tsx",
+      "src/features/checkout/screens/CheckoutResultScreen.tsx",
+      "src/features/addresses/screens/AddressListScreen.tsx",
+      "src/features/addresses/screens/AddressEditScreen.tsx",
+      "src/features/addresses/screens/AddressPickScreen.tsx (delete)",
+      "src/features/addresses/index.ts",
+      "src/app/checkout/review.tsx",
+      "src/app/checkout/address.tsx",
+      "src/app/checkout/result.tsx",
+      "src/app/addresses/index.tsx",
+      "src/app/addresses/edit.tsx",
+      "src/features/checkout/__tests__/CheckoutReviewScreen.test.tsx",
+      "src/features/checkout/__tests__/CheckoutResultScreen.test.tsx",
+      "src/features/addresses/__tests__/AddressListScreen.test.tsx",
+      "src/features/addresses/__tests__/AddressEditScreen.test.tsx",
+      "src/features/addresses/__tests__/AddressPickScreen.test.tsx (delete after porting)"
+     ],
+     "i18nSections": [
+      "checkout",
+      "checkoutResult",
+      "addresses",
+      "addressForm",
+      "addressPick"
+     ],
+     "readsOnly": [
+      "src/features/checkout/CheckoutContext.tsx",
+      "src/features/checkout/checkoutEngine.ts",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A1-primitives"
+     ],
+     "tasks": [
+      "CheckoutReviewScreen (S-31): ScreenHeader titleVariant 'headline' 'Review your order'; 'Deliver to' heading 19/600 at y84 with 'Change' (Icon 'pencil' 15 + 5 + 14/600 textPrimary, 81x26 hit → onChangeAddress); address card 358 wide, min 96, 2px brand ring radius 12 padding 16: name 16/600, line 15/400 textSecondary, detail 14/400 textTertiary; 'Pay on delivery' heading 19/600; methods as RadioRow (52 pitch); order box 1px border radius 12 padding 16: head 12/600 textTertiary, rows 15/400 with prices 15/600 right-aligned, Divider, Delivery/Free 14/400 textSecondary, 'Total' 16/700 and amount 24/700 bottom-aligned; note: clock 16 textTertiary + 14/400 lh1.4 textTertiary width 320; footer with no divider: 'Place order · {{total}}' Button regular (checkout.placeWithTotal), 24 from the bottom. Keep every engine state.",
+      "Change → Addresses (S-32): AddressListScreen gains optional `pick?: { selectedId: string | null; onPick: (id) => void }`; in pick mode tapping a card picks it (2px brand ring on the chosen one) and the route goes back; Edit/Delete/Make default stay; deleting the address under review is handled by the engine's addressGone re-quote. app/checkout/address.tsx renders AddressListScreen in pick mode. Port AddressPickScreen's behaviour and tests, then delete AddressPickScreen, its test and its export.",
+      "AddressListScreen (S-32): ScreenHeader 'headlineSmall' 'Addresses'; cards 358 wide 14 apart, colors.card radius 12 padding 16; default card 2px brand ring, others 1px border; top row: label 12/600 textTertiary + Pill tone brand 'Default' 5 after; Edit (Icon 'pencil' 20) and Delete (Icon 'trash' 20) in 36 boxes (48 hit) 10 apart at the top right; name 16/600 at +50; two lines 15/400 lh1.2 textSecondary; phone 14/400 textTertiary; non-default 'Make default' 15/400 underlined; info row 20 below the last card: info 14 textTertiary + 13/400 lh1.4 textTertiary width 330; footer: Button regular with '+' icon 18 'Add a new address'.",
+      "AddressEditScreen (S-33): ScreenHeader 'headlineSmall' ('New address' / edit title); TextFields with 16 from a field to the next label, paired fields 13 apart; 'We deliver here': tick 14 brand + 4 + 14/400 textBrand, 8 below the pincode; default Checkbox row at x16 (keep the 48 hit), 12 gap, label 15/400; keep the 'Save as' Home/Work/Other choice with Chip kind 'selected' for the choice; keep the default-explanation line; footer 'Save address' Button regular.",
+      "CheckoutResultScreen (S-34): done mark 88 circle surface with a checkmark 40 brand; title headlineSmall centred; body 15/400 lh1.4 textSecondary width 290; order card 1px border radius 12 padding 16 (20 top): number typography.mono 13 textTertiary, Pill neutral 'Placed' with time-outline 13; timeline rail 2px border colour, dots 12 (done brand, pending card with 1.5 borderControl), step labels 15/600 (done textPrimary, later textSecondary), hints 13/400 textTertiary; buttons: 'View my orders' regular 54, 'Keep swiping' secondary size medium 52, 12 apart, 30 from the bottom.",
+      "Replace literals (toast, shadows) with tokens; adopt ui Divider and Pill."
+     ],
+     "tests": [
+      "src/features/checkout/__tests__/CheckoutReviewScreen.test.tsx: Change calls onChangeAddress; 'Place order · ₹3,549' label; payment radios report checked; engine states unchanged.",
+      "src/features/addresses/__tests__/AddressListScreen.test.tsx: pick mode picks and calls onPick; the chosen ring; normal mode unchanged; ported AddressPickScreen cases (empty list → add address, chooses default first).",
+      "src/features/addresses/__tests__/AddressEditScreen.test.tsx: Save as chips still set the label; default checkbox; delivery line.",
+      "src/features/checkout/__tests__/CheckoutResultScreen.test.tsx: placed pill and buttons still navigate."
+     ],
+     "acceptance": [
+      "npx jest src/features/checkout src/features/addresses passes; typecheck passes for owned files",
+      "grep: no AddressPickScreen left",
+      "routes.test rows '/checkout/address', '/addresses', '/addresses/edit' pass in the post-wave gate"
+     ],
+     "fallbacks": [],
+     "openQuestions": []
+    },
+    {
+     "id": "A3-orders",
+     "title": "Your orders (S-35) and Order details (S-36)",
+     "screens": [
+      "S-35",
+      "S-36"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/orders-stores.md Shared facts 1-4, S-35 (Other differences, Specs; not the tab bar), S-36 (Other differences except Return items/return lines/address, Specs NUMBER ROW/TIMELINE/ITEMS/FOOTER) and Verifier corrections (Core gaps, orders entry points)"
+     ],
+     "ownsFiles": [
+      "src/features/orders/screens/OrderListScreen.tsx",
+      "src/features/orders/screens/OrderDetailScreen.tsx",
+      "src/features/orders/components/StatusPill.tsx",
+      "src/features/orders/domain/orderCard.ts",
+      "src/app/orders/index.tsx",
+      "src/app/orders/[id].tsx",
+      "src/features/orders/__tests__/OrderListScreen.test.tsx",
+      "src/features/orders/__tests__/OrderDetailScreen.test.tsx",
+      "src/features/orders/__tests__/orderCard.test.ts"
+     ],
+     "i18nSections": [
+      "orders",
+      "orderDetail"
+     ],
+     "readsOnly": [
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A1-primitives"
+     ],
+     "tasks": [
+      "StatusPill → render ui Pill: Placed neutral with time-outline, Confirmed neutral with checkmark, on the way/Shipped tone shipped with cube-outline, Delivered tone brand with checkmark, Cancelled neutral with close, Return requested/Returned/Refunded tone return.",
+      "OrderListScreen (S-35): ScreenHeader 'headline' 'Your orders' (keep the header text); cards 358 wide 14 apart, colors.card, radius 12, 1px border, 126 min high, padding 16 (20 above the pill row, 18 below the photo); row 1: number typography.mono 13 textTertiary + StatusPill right-aligned; row 2: photo 48x56 radius 8, text column 12 gap: shop 12/600 textTertiary (no letter-spacing), summary 17/600, date line 14/400 textTertiary; chevron-forward 20 textPrimary right inset 16.",
+      "OrderDetailScreen (S-36): ScreenHeader 'headlineSmall' 'Order details'; number row (mono 13 textTertiary, pill right-aligned); timeline card 1px border radius 12: dots 12 at x+18, rows 37 apart, labels 15/600, dates 14/400 textTertiary right-aligned at inset 16, a 2px brand line from the first dot to the last done dot; items card: header 12/600 textTertiary, photos 48x64 radius 8, rows 72 apart, title 15/600, size × qty 13/400 textTertiary, price 15/600 right-aligned; pay row with no divider: 'Paid by …' 15/400 textSecondary + total 20/700, 22 bottom padding; footer: keep Cancel order (secondary) for placed/confirmed; 'Get help with this order' 15/600 centred (44 hit).",
+      "Replace literals with tokens."
+     ],
+     "tests": [
+      "src/features/orders/__tests__/OrderListScreen.test.tsx and OrderDetailScreen.test.tsx: pills by status, cancel still available for placed orders, help link; existing behaviour tests pass.",
+      "src/features/orders/__tests__/orderCard.test.ts: still passes (update only if the line copy changed)."
+     ],
+     "acceptance": [
+      "npx jest src/features/orders passes; typecheck passes for owned files",
+      "routes.test '/orders', '/orders/…' pass in the post-wave gate"
+     ],
+     "fallbacks": [
+      "core-asks P1 #3/#4: no per-item return fields and no order address, so 'Returnable until', 'No returns on this item', the address block and Return items (S-37) wait for Phase B/Core.",
+      "core-asks P2 #6: 'Cancelled by you' shows 'Cancelled'."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "A3-profile",
+     "title": "Profile (S-40) with feedback/terms rows, guest Join Shazlo and sign out to Welcome; About us (S-42)",
+     "screens": [
+      "S-40",
+      "S-42",
+      "Profile guest view (no design)"
+     ],
+     "changes": [],
+     "specRefs": [
+      "specs/profile.md S-40 (Change 5 flow, Other differences, Specs), S-42 (all) and Verifier corrections S-40 (sign out waits for the fresh guest; Welcome Start after sign-out; Delete link is 44 high) and S-42 (variants used only by About)",
+      "specs/dark.md Verifier corrections DARK-MAP (Button accent used by Profile's guest JOIN NOW; no gold gradient in the design)",
+      "README Phase A table (Profile rows: feedback, terms, privacy; sign out to Welcome), Decisions Guests (no JOIN NOW) and 'Made by me' (feedback opens the mail app; initials one letter)"
+     ],
+     "ownsFiles": [
+      "src/features/account/screens/ProfileScreen.tsx",
+      "src/features/account/screens/AboutScreen.tsx",
+      "src/features/account/externalLinks.ts",
+      "src/app/(tabs)/profile.tsx",
+      "src/app/about.tsx",
+      "src/features/account/__tests__/profileScreen.test.tsx",
+      "src/features/account/__tests__/aboutHelp.test.tsx"
+     ],
+     "i18nSections": [
+      "profile",
+      "about",
+      "help"
+     ],
+     "readsOnly": [
+      "src/application/JoinSheet.tsx",
+      "src/session/SessionProvider.tsx",
+      "src/features/account/components/AuthParts.tsx (PageHeader; owned by A3-signin, do not edit)",
+      "src/ui/*"
+     ],
+     "dependsOn": [
+      "A1-primitives",
+      "A1-sheets",
+      "A1-patterns",
+      "A2-join",
+      "A2-signup"
+     ],
+     "tasks": [
+      "ProfileScreen (S-40) customer view: no visible title, but keep an accessibility header named 'Profile' (routes.test and navigation.test assert it); identity row at y24: Avatar 56 (no ring, initials() one letter 18/600), 14 gap, first name 24/700 lh1.2, email 14/400 textTertiary 3 below; card at y100: colors.card radius 12 1px border, rows 56 high with 1px border dividers (none after the last), icon 22 textPrimary at x32, label 15/400 at x68, optional detail 14/400 textTertiary 10 before the chevron, chevron-forward 20 textPrimary, right inset 18. Rows: Your orders (cube-outline), Addresses (location-outline, '{{n}} saved'), Give your feedback (Icon 'chat'), About us (information-circle-outline), Help and support (help-circle-outline), Terms and privacy (document-text-outline). Sign out: Button secondary size medium (52) icon log-out-outline 18 'Sign out', 18 below the card, busy while signing out. Bottom: 'Delete my account' 15/600 danger underlined (44 hit; still opens the placeholder route), 20 below it 'Shazlo {{version}}' typography.monoSmall textTertiary, 15 above the tab bar.",
+      "Guest view (no design): replace the gold 'accent' JOIN NOW with a Button primary regular (54) labelled t('joinGate.joinShazlo') 'Join Shazlo' calling onJoin (route → useJoinSheet().open()); 'I have an account' stays a secondary Button → /sign-in. No t('joinGate.join') left in account.",
+      "Profile behaviours: new props onFeedback, onSignedOut. Feedback row → mail app prefilled (mailto CONTACT_EMAIL, subject t('profile.feedbackSubject'), an app-version line) via externalLinks; S-41 is Phase B. Terms and privacy row → a BottomSheet with 'Terms of Service' and 'Privacy Policy' opening TERMS_URL and PRIVACY_URL. Sign out: await actions.signOut() (flushes swipes and boots a fresh guest, up to ~3 s), then onSignedOut(); route (tabs)/profile.tsx does router.replace('/welcome').",
+      "AboutScreen (S-42): keep PageHeader (A2-signup made it 22/700 at x52 with the 40 box); logo 204x59 centred at y98; 1px border line at y188; story paragraph lead 16/400 lh23.2 textPrimary; 21 gap; paragraph 16/400 lh23.2 textSecondary; 24 gap 'Made in Ahmedabad' subheading 16/700; 18 gap team line paragraph; links block: rows 52 pitch with 1px border lines above and below each, label 15/400 at x20, chevron-forward 18 textTertiary at x350; company line caption textTertiary, 22 below the last line. Keep the app copy and the hidden Instagram row."
+     ],
+     "tests": [
+      "src/features/account/__tests__/profileScreen.test.tsx: the six rows in order; feedback opens a mailto URL; Terms and privacy opens the sheet and each link opens its URL; Sign out calls actions.signOut then onSignedOut (after it resolves); replace 'a guest gets JOIN NOW…' with 'a guest gets Join Shazlo (calls onJoin) and I have an account, not Sign out or Delete'; customer view has no Join Shazlo; one-letter initial.",
+      "src/features/account/__tests__/aboutHelp.test.tsx: About links and copy; Help unchanged."
+     ],
+     "acceptance": [
+      "npx jest src/features/account/__tests__/profileScreen.test.tsx src/features/account/__tests__/aboutHelp.test.tsx passes; typecheck passes for owned files",
+      "No Button variant 'accent' and no 'JOIN NOW' in ProfileScreen",
+      "routes.test '/profile', '/about' rows and navigation.test 'Profile still opens' pass in the post-wave gate"
+     ],
+     "fallbacks": [
+      "core-asks P1 #5: no feedbackSubmit; the Profile row opens the mail app prefilled (S-41 screen is Phase B).",
+      "core-asks P2 #7: first name only and one initial."
+     ],
+     "openQuestions": []
+    }
+   ]
+  },
+  {
+   "wave": 4,
+   "purpose": "One small follow-up that could not run in parallel with wave 3: the deck's SwipeDeck adopts the lesson's useSwipeCard hook so both share one gesture implementation, checked against the deck and lesson tests.",
+   "wps": [
+    {
+     "id": "A4-swipe-hook",
+     "title": "SwipeDeck adopts useSwipeCard (no behaviour change)",
+     "screens": [
+      "S-10",
+      "S-02..S-05"
+     ],
+     "changes": [
+      7
+     ],
+     "specRefs": [
+      "specs/start.md Verifier corrections S-02 (deck tilt 1/20° per dp; lesson has its own idle pose)",
+      "specs/deck.md Verifier corrections (face pauses the pan and a11y actions)"
+     ],
+     "ownsFiles": [
+      "src/features/feed/components/SwipeDeck.tsx",
+      "src/features/feed/hooks/useSwipeCard.ts",
+      "src/features/feed/__tests__/useSwipeCard.test.tsx"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/features/feed/__tests__/DeckScreen.test.tsx",
+      "src/features/feed/__tests__/SwipeLessonScreen.test.tsx",
+      "src/features/feed/screens/SwipeLessonScreen.tsx"
+     ],
+     "dependsOn": [
+      "A3-deck",
+      "A3-lesson"
+     ],
+     "tasks": [
+      "Replace TopCard's own pan/fly-off/spring-back in SwipeDeck with useSwipeCard (enabled = face === 'front' and not busy), keeping 220 ms, 700 dp and 1/20° per dp, the face handling and a11y actions from A3-deck. Adjust useSwipeCard's API only in backward-compatible ways (the lesson must not need edits)."
+     ],
+     "tests": [
+      "src/features/feed/__tests__/useSwipeCard.test.tsx: add any case the deck needs (e.g. enabled toggling mid-gesture springs back)."
+     ],
+     "acceptance": [
+      "npx jest src/features/feed passes unchanged (DeckScreen.test, SwipeLessonScreen.test, useSwipeCard.test); typecheck and lint pass",
+      "SwipeDeck has no gesture code of its own beyond calling the hook"
+     ],
+     "fallbacks": [],
+     "openQuestions": []
+    }
+   ]
+  }
+ ],
+ "integration": [
+  "Post-wave gate (orchestrator, after EVERY wave before the next starts; not a WP): npm run typecheck, npm run lint, npx jest --ci (including src/test/routes.test.tsx, navigation.test.tsx and onboarding.test.tsx, which mount the whole app). A failure goes back to the WP that owns the failing file. Wave 1's gate also confirms the three ui barrels (kit.ts, sheets.ts, lists.ts) export everything and navigation.test still passes with the new tab bar.",
+  "Run codegen once more through the lock (`node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/withlock.mjs\" codegen npm run codegen`) and confirm no drift; operation names added in Phase A are ConsentVersions, ProductReviews, ViewerGender and BagSizes, and no new mutation document (operationPolicies.test passes).",
+  "Tighten src/test/discover.ts findDiscover from /^WOM[AE]N$/ to 'WOMEN'.",
+  "Remove the FlippableProductCard flipped/onFlip deprecated alias once grep shows no caller uses it (all four callers switched in wave 3), and update FlippableProductCard.test.",
+  "Remove dead code left by the waves (grep before each): Button variant 'accent'; tokens goldStart/goldEnd; typography ctaSmall/cta; closetCard.initial if every caller uses ui initials; colors.brandDeep/closetPill/sizeSoldOutBorder/discountText/success if unused; en.json keys with the i18n-set tool: joinGate.join (no user left after A3-deck and A3-profile), howItWorks.title/skip/start and the old tips, bag.notIncluded/soldOutTitle/soldOutBody/blockedSoldOut/quantityOf/oneLess/oneMore/each, closetDetail.sizes, old signIn copy.",
+  "Grep feature, route and ui pattern files for raw colour literals (`'#[0-9A-Fa-f]{6}'`, `rgba(`) outside src/ui/tokens; W0-tokens defined overlay, shadow and wash tokens for every known case, so anything left moves to a token (Phase C stays a value swap). Also grep for colors.brand used as TEXT colour and colors.background used for cards/sheets, and switch them to textBrand / card.",
+  "Confirm src/ui/index.ts plus the three barrels export every new primitive/pattern, and that no feature imports another feature or application (npm run lint with the layer rules).",
+  "If W0-env could not reach Penpot, compare assets/design/coin.png with the Penpot 'coin' fill now and replace it if it differs.",
+  "Amend docs/redesign/README.md 'Made by me' masonry line: parity placement (item i → column i % 2) with the design's fixed tile heights, because S-24 matches only parity and S-22 matches parity with the spec's height cycle (unless the user answers the decision otherwise).",
+  "Run the full checks from the README: npm run codegen (no drift), npm run typecheck, npm run lint, npx prettier --check --end-of-line auto ., npx jest --ci (baseline 753 tests; expect more).",
+  "Walk the Phase A coverage list against the specs: changes 1 (pill, flag), 2 (top bar minus filters), 3 (card on deck, Liked, bag, closet piece), 5 (Welcome kept, buttons aligned), 7 (lesson), 8 (bag sold-out), 9 (closet select), 10 (masonry in Liked, My Closets, one closet); every S-01..S-14, S-17..S-36, S-40, S-42 difference is either done or listed as a Core/Phase B/C fallback.",
+  "Report line for the user: the privacy policy and the Play data-safety form must disclose that sign-up now collects gender and age (ADR 0007 consequences, start.md S-07 Risks) before a production release.",
+  "Record the deferred items for the report: S-15 sheet, S-16 Filters and the filter pills row, S-18 'Change filters', S-37, S-38/S-39, S-41, S-43, closet Rename/Delete (Phase B); dark mode, the Appearance row, Roboto Mono (Phase C, needs a native build); and the Core-blocked details from core-asks.md.",
+  "Adversarial review of Phase A (README 'How each phase is checked')."
+ ],
+ "decisionsNeeded": [
+  "S-04 lesson copy: the design's 'Swipe up to add to bag. It goes straight to My Bag. Pick the size there.' contradicts the deck, where a size is picked on the card before swiping up. Default: ship the design copy unless the user approves e.g. 'Pick a size on the card, then swipe up.'",
+  "Masonry placement (amends README 'Made by me'): S-24 matches only parity (item 2 'Bandhani' is on the left at y470, where shortest-column puts it on the right), and S-22 matches parity with the spec's height cycle. Default: parity on S-20, S-22 and S-24 (Masonry keeps a 'shortest' option). Say if shortest-column should stay.",
+  "Tab bar under S-25 (closet piece), S-30 (bag piece) and S-35 (Your orders): the design draws it, the app keeps these as stack screens without it (moving them into tabs touches deep links, RequireAccount and checkout/help navigation). Default: no tab bar on those screens.",
+  "S-24 'Clear' when every addable piece is ticked is not in the design (it shows only 'Select all'). Default: 'Select all' until all are ticked, then 'Clear'.",
+  "S-32 Addresses in pick mode (from checkout) is not drawn. Default: the chosen card gets the default card's 2px navy ring and tapping picks and goes back.",
+  "S-23 suggestion chips: the design draws a 3dp gap, which the spec calls a likely slip. Default: 6dp.",
+  "Bag lines with quantity above 1 (legacy, no stepper any more): Default: show 'Qty N' under the size and keep the quantity on a size change; the design has no such line.",
+  "S-25 draws white segments and icons on the short-photo card; the verifier reads this as for that photo's contrast. Default: keep ink segments/icons (not built).",
+  "Sign-up gender: optional with no preselection (Core defaults UNSPECIFIED); the design's sample shows Female selected. Default: no preselection.",
+  "S-26 Edit / View choice has no design: kept (README) with the design's body copy for Edit, the app's copy for View, and Radio rows labelled 'People who join can'."
+ ]
+}

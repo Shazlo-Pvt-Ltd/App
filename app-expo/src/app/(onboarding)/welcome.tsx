@@ -1,10 +1,14 @@
-import { useRouter } from 'expo-router';
-
 import { useFinishOnboarding } from '../../application/onboarding';
+import { StatusBarOverride } from '../../application/ThemedNavigation';
 import { WelcomeScreen } from '../../features/account';
 
+/** S-01 is black in both themes, so its status bar is light in both (dark.md, Risks). */
 export default function WelcomeRoute() {
-  const router = useRouter();
-  const { signIn } = useFinishOnboarding();
-  return <WelcomeScreen onStart={() => router.push('/how-it-works')} onSignIn={signIn} />;
+  const { start, signIn } = useFinishOnboarding();
+  return (
+    <>
+      <StatusBarOverride style="light" />
+      <WelcomeScreen onStart={start} onSignIn={signIn} />
+    </>
+  );
 }

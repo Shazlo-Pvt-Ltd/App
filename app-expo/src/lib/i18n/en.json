@@ -1,8 +1,8 @@
 {
   "common": {
-    "builtIn": "This screen is built in {{phase}}.",
     "retry": "Try again",
-    "back": "Back"
+    "back": "Back",
+    "close": "Close"
   },
   "tabs": {
     "discover": "Discover",
@@ -18,10 +18,8 @@
     "signUp": "Join Shazlo",
     "verifyEmail": "Check your email",
     "profile": "Profile",
-    "deleteAccount": "Delete account",
     "about": "About us",
     "help": "Help and support",
-    "stores": "Stores",
     "deck": "Discover",
     "product": "Product",
     "liked": "Liked",
@@ -40,14 +38,20 @@
     "newHere": "New to Shazlo?",
     "createAccount": "Create an account",
     "errors": {
-      "wrongCredentials": "That email and password don't match.",
+      "wrongCredentials": "That password doesn't match this email.",
       "invalidEmail": "Enter a valid email address.",
       "accountDisabled": "This account has been disabled. Contact support.",
       "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
       "offline": "No internet connection. Check it and try again.",
       "unknown": "Sign-in did not work. Try again.",
-      "noAccount": "There is no Shazlo account for this sign-in yet. Create an account to continue."
-    }
+      "noAccount": "There is no Shazlo account for this sign-in yet. Create an account to continue.",
+      "emailFirst": "Enter your email first, then tap Forgot password.",
+      "resetFailed": "We could not send a reset link. Try again.",
+      "accountDeleted": "This account was just deleted. You can sign up again in about 10 minutes."
+    },
+    "forgotPassword": "Forgot password?",
+    "forgotPasswordHint": "Emails you a link to set a new password",
+    "resetSent": "We sent a reset link to {{email}}."
   },
   "signUp": {
     "title": "Create your account",
@@ -57,10 +61,10 @@
     "passwordHint": "At least 8 characters.",
     "showPassword": "Show password",
     "agreePrefix": "I agree to the ",
-    "terms": "Terms",
+    "terms": "Terms of use",
     "and": " and ",
-    "privacy": "Privacy Policy",
-    "agreeLabel": "I agree to the Terms and Privacy Policy",
+    "privacy": "Privacy policy",
+    "agreeLabel": "I agree to the Terms of use and Privacy policy",
     "submit": "Create account",
     "or": "or",
     "google": "Continue with Google",
@@ -73,13 +77,23 @@
       "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
       "offline": "No internet connection. Check it and try again.",
       "accountExists": "An account with these details already exists. Sign in instead.",
-      "consentRequired": "Accept the Terms and Privacy Policy to continue.",
-      "unknown": "Sign-up did not work. Try again."
-    }
+      "consentRequired": "Accept the Terms of use and Privacy policy to continue.",
+      "unknown": "Sign-up did not work. Try again.",
+      "tooYoung": "You need to be 13 or older to join Shazlo.",
+      "invalidAge": "Enter your age in years.",
+      "consentOutdated": "Our Terms of use or Privacy policy changed. Read them, then tick the box to agree again."
+    },
+    "subtitle": "Shop, save closets and order from Ahmedabad brands.",
+    "gender": "Gender",
+    "genderFemale": "Female",
+    "genderMale": "Male",
+    "genderOther": "Other",
+    "genderHelp": "Sets which collection you see first. You can switch any time.",
+    "age": "Age"
   },
   "finishSignUp": {
     "title": "Finish creating your account",
-    "body": "You're signed in with Google. Add your first name and accept the terms to create your Shazlo account.",
+    "body": "You're signed in with Google. Add your first name and age, and accept the terms, to create your Shazlo account.",
     "submit": "Create account",
     "interrupted": "This sign-up was interrupted. Start again with Continue with Google.",
     "startAgain": "Start again"
@@ -104,9 +118,6 @@
     "haveAccount": "I have an account"
   },
   "howItWorks": {
-    "title": "How it works",
-    "skip": "Skip",
-    "start": "Start swiping",
     "tips": {
       "like": {
         "title": "Swipe right to like",
@@ -123,26 +134,21 @@
       "save": {
         "title": "Swipe down to save",
         "body": "Keep it in a closet to decide later."
-      },
-      "tap": {
-        "title": "Tap left or right",
-        "body": "See the previous or next photo."
-      },
-      "pinch": {
-        "title": "Pinch with two fingers",
-        "body": "Zoom in on the fabric and details."
-      },
-      "info": {
-        "title": "Tap the i",
-        "body": "Flip the card for description, material, returns and delivery, and reviews."
       }
     }
   },
   "discover": {
     "collection": "Collection",
-    "woman": "WOMAN",
-    "man": "MAN",
-    "profile": "Profile"
+    "woman": "WOMEN",
+    "man": "MEN",
+    "profile": "Profile",
+    "coins": "Mystery coins, {{count}}",
+    "filters": "Filters",
+    "brand": "Shops",
+    "price": "Price",
+    "product": "Product",
+    "color": "Colour",
+    "size": "Size"
   },
   "about": {
     "title": "About us",
@@ -166,7 +172,6 @@
     "emailUs": "Email us"
   },
   "joinGate": {
-    "join": "JOIN NOW",
     "haveAccount": "I have an account",
     "loading": "Loading",
     "bag": {
@@ -188,10 +193,10 @@
     "checkout": {
       "title": "Checking out needs an account",
       "body": "Create an account to place your order."
-    }
+    },
+    "joinShazlo": "Join Shazlo"
   },
   "profile": {
-    "signIn": "Sign in",
     "signOut": "Sign out",
     "accountMenu": "Account",
     "orders": "Your orders",
@@ -203,7 +208,12 @@
     "terms": "Terms of Service",
     "privacy": "Privacy Policy",
     "deleteAccount": "Delete my account",
-    "version": "Shazlo {{version}}"
+    "version": "Shazlo {{version}}",
+    "feedback": "Give your feedback",
+    "termsAndPrivacy": "Terms and privacy",
+    "opensInBrowser": "Opens in your browser",
+    "appearance": "Appearance",
+    "appearanceHint": "Choose light, dark, or your phone's setting"
   },
   "notFound": {
     "title": "Page not found",
@@ -255,7 +265,13 @@
     "addToBag": "Add to bag",
     "flipBack": "Flip back to photo",
     "share": "Share",
-    "save": "Save to closet"
+    "save": "Save to closet",
+    "sizeGuide": "Size guide",
+    "openSizeGuide": "Shows the measurements of each size",
+    "reviews_one": "{{formatted}} review",
+    "reviews_other": "{{formatted}} reviews",
+    "rating_one": "Rated {{average}} from {{count}} review",
+    "rating_other": "Rated {{average}} from {{count}} reviews"
   },
   "cart": {
     "added": "Added to your bag",
@@ -263,7 +279,9 @@
     "addBagFull": "Your bag is full.",
     "addNotBuyable": "This piece cannot be added to the bag.",
     "addOffline": "You are offline. Try again when you are back online.",
-    "addFailed": "Could not add to bag. Try again."
+    "addFailed": "Could not add to bag. Try again.",
+    "alreadyInBag": "Size {{size}} is already in your bag.",
+    "pieceAlreadyInBag": "This piece is already in your bag."
   },
   "liked": {
     "title": "Liked Stuff",
@@ -273,7 +291,6 @@
     "countMore_other": "{{count}}+ items",
     "remove": "Remove {{title}} from liked",
     "removeFailed": "Could not remove it. Try again.",
-    "sizes": "Sizes",
     "loadFailed": "Could not load your liked pieces.",
     "offline": "You are offline. Your liked pieces show when you are back online.",
     "tryAgain": "Try again",
@@ -281,8 +298,6 @@
     "emptyBody": "Swipe right on anything you love and it will wait for you here.",
     "startSwiping": "Start swiping",
     "open": "Open {{title}} card",
-    "openToBuy": "Add {{title}} to bag",
-    "backTo": "Back to Liked Stuff",
     "buyOnSite": "Buy on the label's site",
     "pickSize": "Pick a size first.",
     "soldOut": "This piece is sold out.",
@@ -292,7 +307,10 @@
     "saving_other": "Saving {{count}} likes… They show here once they are sent.",
     "notKept_one": "One item is no longer available.",
     "notKept_other": "{{count}} items are no longer available.",
-    "addToCloset": "Add to closet"
+    "addToCloset": "Add to closet",
+    "addPieceToBag": "Add {{title}} to bag",
+    "addPieceToCloset": "Add {{title}} to a closet",
+    "buyPieceOnSite": "Buy {{title}} on the label's site"
   },
   "products": {
     "loading": "Loading the details",
@@ -304,11 +322,18 @@
     "returns": "Return and delivery",
     "returnWindow_one": "Easy {{count}}-day return policy.",
     "returnWindow_other": "Easy {{count}}-day return policy.",
-    "notReturnable": "This piece cannot be returned."
+    "notReturnable": "This piece cannot be returned.",
+    "reviews": "Reviews",
+    "reviewPhotos": "Photos from customers. Tap one to see it bigger.",
+    "reviewer": "A shopper",
+    "reviewPhoto": "Customer photo {{index}} of {{total}}",
+    "reviewPhotoHint": "Shows it bigger",
+    "customerPhoto": "Customer photo",
+    "closePhoto": "Close the photo"
   },
   "deck": {
     "waiting": "Waiting for new pieces",
-    "offline": "You are offline. You are swiping pieces already saved on your phone.",
+    "offline": "You are offline. Keep swiping: we save your swipes and send them when you are back.",
     "seenAllTitle": "You have seen it all",
     "seenAllBody": "New pieces come in every day. Go through everything again, or change your filters.",
     "startAgain": "Start swiping again",
@@ -321,7 +346,10 @@
     "queueFull": "Your swipes are still being saved. Try again in a moment.",
     "notReady": "Just a moment, getting things ready.",
     "pickSize": "Pick a size first, then swipe up.",
-    "soldOut": "This piece is sold out."
+    "soldOut": "This piece is sold out.",
+    "offlineEmptyTitle": "You are offline",
+    "offlineEmptyBody": "New pieces load when you are back online. Check your connection, then try again.",
+    "changeFilters": "Change filters"
   },
   "bag": {
     "title": "My Bag",
@@ -329,25 +357,12 @@
     "count_other": "{{count}} items",
     "tab_one": "Bag, {{count}} item",
     "tab_other": "Bag, {{count}} items",
-    "each": "{{price}} each",
     "size": "Size: {{size}}",
-    "quantityOf": "Quantity of {{title}}",
-    "oneLess": "One less",
-    "oneMore": "One more",
     "remove": "Remove {{title}} from bag",
     "soldOutBadge": "SOLD OUT",
     "soldOutLine": "Sold out: {{title}}, size {{size}}",
-    "notIncluded": "Not included",
-    "sizeSoldOut": "Size {{size}} just sold out.",
     "pieceSoldOut": "This piece just sold out.",
-    "soldOutTitle_one": "1 item sold out while it was in your bag",
-    "soldOutTitle_other": "{{count}} items sold out while they were in your bag",
-    "soldOutBody_one": "Tap ✕ to remove it, then check out.",
-    "soldOutBody_other": "Tap ✕ to remove them, then check out.",
-    "blockedSoldOut_one": "Sort out 1 sold-out item to check out",
-    "blockedSoldOut_other": "Sort out {{count}} sold-out items to check out",
     "subtotal": "Subtotal",
-    "checkout": "Checkout",
     "changeFailed": "Could not update your bag. Try again.",
     "changeOffline": "You are offline. Try again when you are back online.",
     "loadFailed": "Could not load your bag.",
@@ -360,10 +375,20 @@
     "move": "Move to closet",
     "moveLabel": "Move {{title}} to a closet",
     "moved_one": "Moved to {{name}}",
-    "moved_other": "Moved to {{count}} closets"
+    "moved_other": "Moved to {{count}} closets",
+    "sizeNotAvailable": "Size: {{size}} · not available",
+    "pickSize_one": "Pick a size for {{count}} item",
+    "pickSize_other": "Pick a size for {{count}} items",
+    "checkoutTotal": "Checkout · {{total}}",
+    "sizeGuide": "Size guide",
+    "sizeInBag": "{{size}}, already in your bag",
+    "changeSize": "Change size to {{size}}",
+    "qty": "Qty {{count}}",
+    "changeLost": "The size could not change, and {{title}} left your bag.",
+    "removeSoldOut_one": "Remove {{count}} sold-out item to check out",
+    "removeSoldOut_other": "Remove {{count}} sold-out items to check out"
   },
   "bagCard": {
-    "back": "Back to bag",
     "remove": "Remove",
     "notInBag": "This piece is no longer in your bag.",
     "backToBag": "Back to bag",
@@ -376,7 +401,6 @@
   },
   "addresses": {
     "title": "Addresses",
-    "back": "Back to profile",
     "label": {
       "HOME": "Home",
       "WORK": "Work",
@@ -459,7 +483,6 @@
   },
   "checkout": {
     "title": "Review your order",
-    "back": "Back to bag",
     "deliverTo": "Deliver to",
     "change": "Change",
     "changeLabel": "Change the delivery address",
@@ -477,7 +500,6 @@
     "free": "Free",
     "total": "Total",
     "held": "Prices and delivery are confirmed by Shazlo and held for 30 minutes.",
-    "place": "Place order · {{total}}",
     "quoting": "Getting your total from Shazlo…",
     "checking": "Checking your order with Shazlo…",
     "noAddressTitle": "Add an address to continue",
@@ -510,11 +532,10 @@
       "other": "Could not get your total. Try again."
     },
     "editAddress": "Edit this address",
-    "chooseAnother": "Choose another address"
+    "chooseAnother": "Choose another address",
+    "placeWithTotal": "Place order · {{total}}"
   },
   "addressPick": {
-    "title": "Delivery address",
-    "back": "Back to review",
     "choose": "Deliver to {{name}}, {{street}}"
   },
   "checkoutResult": {
@@ -570,7 +591,6 @@
   },
   "orders": {
     "title": "Your orders",
-    "back": "Back to profile",
     "pieces_one": "{{count}} item · {{total}}",
     "pieces_other": "{{count}} items · {{total}}",
     "today": "Today",
@@ -606,7 +626,6 @@
   },
   "orderDetail": {
     "title": "Order details",
-    "back": "Back to orders",
     "items_one": "{{shop}} · {{count}} item",
     "items_other": "{{shop}} · {{count}} items",
     "quantity": "{{size}} × {{quantity}}",
@@ -636,7 +655,10 @@
     "gone": "This order could not be found.",
     "loadFailed": "Could not load this order.",
     "offline": "You are offline. The order shows when you are back online.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "returnItems": "Return items",
+    "returnableUntil": "Returnable until {{date}}",
+    "noReturns": "No returns on this item"
   },
   "closets": {
     "title": "My Closets",
@@ -673,7 +695,6 @@
   },
   "closetDetail": {
     "title": "Closet",
-    "back": "Back to closets",
     "people": {
       "onlyYou": "Only you",
       "two": "You and {{a}}",
@@ -699,7 +720,6 @@
     "add_other": "Add {{count}} to bag · {{total}}",
     "added_one": "Added {{count}} to your bag",
     "added_other": "Added {{count}} to your bag",
-    "addPartly": "Added {{added}} to your bag. {{failed}} could not be added: {{reason}}",
     "addFailed": "Could not add to your bag. Try again.",
     "addOffline": "You are offline. Try again when you are back online.",
     "removeFailed": "Could not remove it. Try again.",
@@ -713,14 +733,6 @@
     "loadFailed": "Could not load this closet.",
     "offline": "You are offline. The closet shows when you are back online.",
     "tryAgain": "Try again",
-    "sizes": {
-      "title": "Pick sizes",
-      "body": "These come in more than one size.",
-      "add_one": "Add {{count}} to bag",
-      "add_other": "Add {{count}} to bag",
-      "cancel": "Cancel",
-      "for": "Size for {{title}}"
-    },
     "more": "More options",
     "leave": "Leave closet",
     "cancel": "Cancel",
@@ -729,10 +741,32 @@
     "leaveLastTitle": "Leave and delete this closet?",
     "leaveLastBody": "You are the last one in it, so it is deleted with its pieces.",
     "leaveFailed": "Could not leave the closet. Try again.",
-    "leaveOffline": "You are offline. Try again when you are back online."
+    "leaveOffline": "You are offline. Try again when you are back online.",
+    "alreadyInBag": "Size {{size}} of {{title}} is already in your bag.",
+    "alreadyInBagOneSize": "{{title}} is already in your bag.",
+    "alreadyInBagMore_one": "{{title}} and {{count}} more are already in your bag.",
+    "alreadyInBagMore_other": "{{title}} and {{count}} more are already in your bag.",
+    "notAdded_one": "{{count}} could not be added: {{reason}}",
+    "notAdded_other": "{{count}} could not be added: {{reason}}",
+    "rename": "Rename closet",
+    "renameName": "Closet name",
+    "renameHelp": "Pick a name you will recognise.",
+    "renameHelpShared": "Everyone in this closet sees the new name.",
+    "renameSave": "Save",
+    "renamed": "Closet renamed",
+    "renameFailed": "Could not rename the closet. Try again.",
+    "renameOffline": "You are offline. Try again when you are back online.",
+    "deleteCloset": "Delete closet",
+    "deleteTitle": "Delete this closet?",
+    "deleteBody": "Its pieces are removed with it. This cannot be undone.",
+    "deleteBodyShared": "It is deleted for everyone in it, with its pieces. This cannot be undone.",
+    "delete": "Delete",
+    "deleteFailed": "Could not delete the closet. Try again.",
+    "deleteOffline": "You are offline. Try again when you are back online.",
+    "notOwner": "Only the closet's owner can delete it.",
+    "deleting": "Deleting the closet…"
   },
   "closetPiece": {
-    "back": "Back to {{name}}",
     "remove": "Remove",
     "addToBag": "Add to bag",
     "pickSize": "Pick a size first.",
@@ -758,14 +792,14 @@
     "failed": "Could not save it. Try again.",
     "offline": "You are offline. Try again when you are back online.",
     "loadFailed": "Could not load your closets.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "piece": "{{title}} · {{price}}"
   },
   "closetShare": {
     "title": "Share closet",
-    "back": "Back to closet",
     "heading": "Shop together!",
-    "bodyEdit": "Anyone with this link can join {{name}} and add and delete items. They see your first name.",
-    "bodyView": "Anyone with this link can join {{name}} and see its items, but not add or delete anything. They see your first name.",
+    "bodyEdit": "Anyone with this link can join <b>{{name}}</b>, see its items and add their own. They see your first name.",
+    "bodyView": "Anyone with this link can join <b>{{name}}</b> and see its items, but not add or delete anything. They see your first name.",
     "accessLabel": "Access for people who join",
     "peopleCan": "People who join can",
     "edit": "Edit",
@@ -791,7 +825,9 @@
     "tooMany": "This closet already has {{max}} live links. The owner can turn them off to make a new one.",
     "failed": "Could not make a link. Try again.",
     "lost": "Could not reach Shazlo. Try again when you are back online.",
-    "turnOffFailed": "Could not turn off the links. Try again."
+    "turnOffFailed": "Could not turn off the links. Try again.",
+    "youTag": "(you)",
+    "member": "{{name}}, {{role}}"
   },
   "closetJoin": {
     "close": "Close",
@@ -817,7 +853,226 @@
     "lost": "Could not reach Shazlo. Try again when you are back online.",
     "failed": "Could not join the closet. Try again."
   },
-  "product": {
-    "backTo": "Back"
+  "sizesSheet": {
+    "title": "Pick sizes",
+    "body": "These come in more than one size.",
+    "add_one": "Add {{count}} to bag",
+    "add_other": "Add {{count}} to bag",
+    "addWithTotal_one": "Add {{count}} to bag · {{total}}",
+    "addWithTotal_other": "Add {{count}} to bag · {{total}}",
+    "cancel": "Cancel",
+    "for": "Size for {{title}}",
+    "inBag": "In your bag",
+    "sizeInBag": "{{size}}, in your bag"
+  },
+  "joinSheet": {
+    "title": "Join Shazlo to shop",
+    "body": "A free account lets you add to your bag, save closets with friends and order. Your swipes so far come with you.",
+    "createAccount": "Create account",
+    "google": "Continue with Google",
+    "haveAccount": "Have an account?",
+    "signIn": "Sign in",
+    "keepBrowsing": "Keep browsing"
+  },
+  "sizeGuide": {
+    "title": "Size guide",
+    "subtitle": "{{title}} · in {{unit}}",
+    "size": "Size",
+    "close": "Close",
+    "columns": {
+      "waist": "Waist",
+      "hip": "Hip",
+      "inseam": "Inseam",
+      "length": "Length",
+      "chest": "Chest",
+      "shoulder": "Shoulder",
+      "sleeve": "Sleeve",
+      "bust": "Bust"
+    },
+    "note": {
+      "bottoms": "Lay a pair you own flat and measure it the same way.",
+      "tops": "Lay a top you own flat and measure it the same way.",
+      "jackets": "Lay a top you own flat and measure it the same way.",
+      "dresses": "Lay a dress you own flat and measure it the same way.",
+      "other": "Measure a piece you own that fits you well, laid flat."
+    },
+    "row": "Size {{size}}: {{measurements}}",
+    "measurement": "{{column}} {{value}} {{unit}}",
+    "notGiven": "{{column}} not given"
+  },
+  "lesson": {
+    "counter": "{{n}} of 4",
+    "next": "Next",
+    "start": "Start swiping",
+    "skip": "Skip",
+    "tryIt": {
+      "like": "Try it: drag the card to the right, or tap Next.",
+      "pass": "Try it: drag the card to the left, or tap Next.",
+      "bag": "Try it: drag the card up, or tap Next.",
+      "save": "Try it: drag the card down, or tap Start swiping."
+    },
+    "stamp": {
+      "like": "LIKE",
+      "pass": "PASS",
+      "bag": "BAG",
+      "save": "CLOSET"
+    },
+    "demo": {
+      "title": "Mid Rise Barrel Jeans",
+      "price": "₹2,999",
+      "rating": "4.6"
+    },
+    "card": "Practice card: {{title}}",
+    "action": {
+      "like": "Like",
+      "pass": "Pass",
+      "bag": "Add to bag",
+      "save": "Save to closet"
+    }
+  },
+  "coins": {
+    "title": "Mystery coins",
+    "comingSoon": "COMING SOON",
+    "body": "You receive coins on the swipes you do and how well you make closets.",
+    "swipeTitle": "Swipe",
+    "swipeBody": "Every swipe counts",
+    "closetsTitle": "Build closets",
+    "closetsBody": "Better closets, more coins",
+    "gotIt": "Got it",
+    "openHint": "Opens Mystery coins"
+  },
+  "stores": {
+    "title": "Stores",
+    "search": "Search stores",
+    "caption": "Swipe one store at a time",
+    "women": "Women",
+    "men": "Men",
+    "card": "{{name}}, {{genders}}",
+    "openHint": "Opens this store's deck",
+    "emptyTitle": "No stores yet",
+    "emptyBody": "Stores show here as they join Shazlo.",
+    "noMatch": "No stores match \"{{search}}\".",
+    "failed": "Could not load stores.",
+    "offline": "You are offline. Stores show when you are back online.",
+    "tryAgain": "Try again",
+    "loading": "Loading stores"
+  },
+  "feedback": {
+    "title": "Give your feedback",
+    "intro": "We read every message. Tell us what you love, what is broken, or what you wish Shazlo did.",
+    "ratingLabel": "How is Shazlo so far?",
+    "star_one": "{{count}} star",
+    "star_other": "{{count}} stars",
+    "topicLabel": "What is it about?",
+    "topics": {
+      "SWIPING": "Swiping",
+      "RECOMMENDATIONS": "Recommendations",
+      "CLOSETS": "Closets",
+      "CHECKOUT": "Checkout",
+      "OTHER": "Something else"
+    },
+    "messageLabel": "Your message",
+    "placeholder": "I would love it if...",
+    "send": "Send feedback",
+    "subject": "Feedback on the Shazlo app",
+    "mailRating": "Rating: {{count}} of 5",
+    "mailTopic": "About: {{topic}}",
+    "mailVersion": "App version: {{version}} ({{platform}})",
+    "noMailApp": "No mail app found. Write to us at {{email}}."
+  },
+  "returns": {
+    "title": "Return items",
+    "intro": "Choose what to send back.",
+    "introUntil": "Choose what to send back. Returns are open until {{date}}.",
+    "cannotReturn": "{{title}} cannot be returned.",
+    "windowClosed": "The return window for {{title}} has closed.",
+    "reasonTitle": "Why are you returning it?",
+    "reasons": {
+      "DOES_NOT_FIT": "It does not fit",
+      "NOT_AS_PICTURED": "Not as pictured",
+      "DAMAGED": "Damaged or faulty",
+      "CHANGED_MIND": "Changed my mind"
+    },
+    "request": "Request return",
+    "request_one": "Request return · {{count}} item",
+    "request_other": "Request return · {{count}} items",
+    "footnote": "The shop will confirm and arrange a pickup.",
+    "piece": "{{title}}, {{detail}}, {{price}}",
+    "someRefused": "Some pieces cannot be returned. You can still send the others.",
+    "notDelivered": "Only a delivered order can be returned.",
+    "alreadyOpen": "A return is already open for this order.",
+    "noLonger": "This order can no longer be returned.",
+    "pickBoth": "Pick at least one piece and a reason.",
+    "rateLimited": "Too many tries. Wait a minute, then try again.",
+    "unknown": "Could not reach Shazlo. Check your connection and try again.",
+    "failed": "Could not send the return request. Try again.",
+    "loading": "Loading the order",
+    "today": "today"
+  },
+  "deleteAccount": {
+    "title": "Delete your account?",
+    "body": "This removes your account, likes, closets and saved addresses. You will leave any shared closets. This cannot be undone.",
+    "reauthNote": "To keep your account safe, we will ask you to sign in again first.",
+    "confirm": "Delete my account",
+    "keep": "Keep my account",
+    "passwordTitle": "Enter your password",
+    "passwordBody": "To delete the account {{email}}, enter its password.",
+    "password": "Password",
+    "deleting": "Deleting your account",
+    "errors": {
+      "wrong_password": "That password is not right.",
+      "wrong_account": "That is not the Google account you use for Shazlo. Try again and pick that one.",
+      "too_many_attempts": "Too many tries. Wait a few minutes, then try again.",
+      "offline": "You are offline. Your account was not deleted.",
+      "sign_in_stale": "Please sign in again to delete your account.",
+      "rate_limited": "You have tried too many times today. Try again tomorrow.",
+      "unavailable": "Shazlo could not check your sign-in just now. Your account was not deleted. Try again in a moment.",
+      "unconfirmed": "We could not confirm the deletion. Check your connection, then try again.",
+      "unknown": "Could not delete your account. Try again, or write to us at {{email}}."
+    },
+    "noMethod": "This account cannot be deleted in the app. Write to us at {{email}} and we will delete it."
+  },
+  "filters": {
+    "title": "Filters",
+    "close": "Close",
+    "price": "Price",
+    "min": "Min",
+    "max": "Max",
+    "lowest": "Lowest price",
+    "highest": "Highest price",
+    "category": "Category",
+    "fabric": "Fabric",
+    "color": "Colour",
+    "showResults": "Show results",
+    "limit": "You can pick up to {{max}}.",
+    "loading": "Loading the options",
+    "failed": "Could not load the filter options.",
+    "offline": "You are offline. Filter options show when you are back online.",
+    "tryAgain": "Try again",
+    "colors": {
+      "BLACK": "Black",
+      "WHITE": "White",
+      "BLUE": "Blue",
+      "BEIGE": "Beige",
+      "GREY": "Grey",
+      "GREEN": "Green",
+      "PINK": "Pink",
+      "MULTICOLOUR": "Multicolour"
+    },
+    "shops": "Shops",
+    "size": "Size",
+    "clearAll": "Clear all",
+    "searchShops": "Search {{count}} shops",
+    "bigLabels": "Big labels",
+    "bigLabel": "Big label",
+    "noShops": "No shops match \"{{search}}\".",
+    "typePicked": "{{name}}, {{count}} picked",
+    "types": "Filter types"
+  },
+  "appearance": {
+    "title": "Appearance",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
   }
 }

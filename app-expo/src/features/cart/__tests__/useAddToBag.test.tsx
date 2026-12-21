@@ -3,12 +3,39 @@ import { MockedProvider } from '@apollo/client/testing/react';
 import { renderHook } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
+import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
 import { CART_ADD } from '../api/addToBag';
+import { BAG } from '../api/bag';
 import { useAddToBag } from '../hooks/useAddToBag';
 
 beforeAll(() => {
   initI18n();
+});
+
+function line(variantId: string, size: string | null) {
+  return {
+    __typename: 'CartLine',
+    id: `line-${variantId}`,
+    quantity: 1,
+    variant: { __typename: 'Variant', id: variantId, size, pricePaise: 100, mrpPaise: 100, inStock: true },
+    product: {
+      __typename: 'Product',
+      id: 'p1',
+      title: 'Kurta',
+      brandName: null,
+      vendor: null,
+      images: [],
+      minPricePaise: 100,
+      buyable: true,
+      externalUrl: null,
+    },
+  };
+}
+const cart = (lines: ReturnType<typeof line>[]) => ({ __typename: 'Cart', subtotalPaise: 0, lines });
+const bag = (lines: ReturnType<typeof line>[]): MockedResponse => ({
+  request: { query: BAG },
+  result: { data: { cart: cart(lines) } },
 });
 
 const request = { query: CART_ADD, variables: { variantId: 'v1', quantity: 1 } };
@@ -17,18 +44,43 @@ const refused = (code: string): MockedResponse => ({
   result: { errors: [{ message: 'refused', extensions: { code } }] },
 });
 
-async function add(mock: MockedResponse) {
-  const wrapper = ({ children }: { children: ReactNode }) => <MockedProvider mocks={[mock]}>{children}</MockedProvider>;
+async function add(mocks: MockedResponse[]) {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <MockedProvider mocks={mocks} cache={createCache()}>
+      {children}
+    </MockedProvider>
+  );
   const { result } = await renderHook(() => useAddToBag(), { wrapper });
   return result.current('v1');
 }
 
 describe('adding to the bag', () => {
   it('says it was added, after one of the size went into the bag', async () => {
-    const answer = await add({
-      request,
-      result: { data: { cartAdd: { __typename: 'Cart', subtotalPaise: 0, lines: [] } } },
+    const answer = await add([bag([]), { request, result: { data: { cartAdd: cart([line('v1', 'M')]) } } }]);
+    expect(answer).toEqual({ ok: true, message: 'Added to your bag' });
+  });
+
+  it('refuses a size the bag already holds without asking Core to add it', async () => {
+    const added = jest.fn(() => ({ data: { cartAdd: cart([line('v1', 'M')]) } }));
+    const answer = await add([bag([line('v2', 'S'), line('v1', 'M')]), { request, result: added }]);
+    expect(answer).toEqual({ ok: false, message: 'Size M is already in your bag.' });
+    expect(added).not.toHaveBeenCalled();
+  });
+
+  it('says the piece is in the bag when it has no size', async () => {
+    const added = jest.fn(() => ({ data: { cartAdd: cart([line('v1', null)]) } }));
+    expect(await add([bag([line('v1', null)]), { request, result: added }])).toEqual({
+      ok: false,
+      message: 'This piece is already in your bag.',
     });
+    expect(added).not.toHaveBeenCalled();
+  });
+
+  it('still adds when the bag cannot be read: Core decides', async () => {
+    const answer = await add([
+      { request: { query: BAG }, error: new Error('down') },
+      { request, result: { data: { cartAdd: cart([line('v1', 'M')]) } } },
+    ]);
     expect(answer).toEqual({ ok: true, message: 'Added to your bag' });
   });
 
@@ -40,11 +92,11 @@ describe('adding to the bag', () => {
     ['cannot_add_to_cart', 'This piece cannot be added to the bag.'],
     ['something_new', 'Could not add to bag. Try again.'],
   ])('says why when Core refuses with %s, and never rejects', async (code, message) => {
-    expect(await add(refused(code))).toEqual({ ok: false, message });
+    expect(await add([bag([]), refused(code)])).toEqual({ ok: false, message });
   });
 
   it('says the phone is offline when the request never reached Core', async () => {
-    expect(await add({ request, error: new Error('Network request failed') })).toEqual({
+    expect(await add([bag([]), { request, error: new Error('Network request failed') }])).toEqual({
       ok: false,
       message: 'You are offline. Try again when you are back online.',
     });

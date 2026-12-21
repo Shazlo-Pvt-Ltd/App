@@ -27,6 +27,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   prefs.remove(PREF_KEYS.onboardingDone);
+  prefs.remove(PREF_KEYS.swipeLessonDone);
 });
 
 describe('first launch', () => {
@@ -36,21 +37,53 @@ describe('first launch', () => {
     expect(screen).toHavePathname('/welcome');
   });
 
-  it('Start swiping shows How it works, then Start swiping opens Discover and never shows onboarding again', async () => {
+  it('Start swiping opens the swipe lesson; Skip opens Discover and never shows onboarding again', async () => {
     await renderRouter(APP_DIR, { initialUrl: '/' });
     await fireEvent.press(await screen.findByRole('button', { name: 'Start swiping' }));
-    expect(await screen.findByRole('header', { name: 'How it works' })).toBeTruthy();
+    expect(await screen.findByRole('header', { name: 'Swipe right to like' })).toBeTruthy();
+    expect(screen).toHavePathname('/how-it-works');
 
+    await fireEvent.press(screen.getByRole('button', { name: 'Skip' }));
+
+    expect(await findDiscover()).toBeTruthy();
+    expect(prefs.getBoolean(PREF_KEYS.onboardingDone)).toBe(true);
+    expect(prefs.getBoolean(PREF_KEYS.swipeLessonDone)).toBe(true);
+  });
+
+  it("the lesson's four steps end on Start swiping, which opens Discover", async () => {
+    await renderRouter(APP_DIR, { initialUrl: '/' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Start swiping' }));
+    expect(await screen.findByRole('header', { name: 'Swipe right to like' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('header', { name: 'Swipe left to pass' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('header', { name: 'Swipe up to add to bag' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('header', { name: 'Swipe down to save' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Start swiping' }));
 
     expect(await findDiscover()).toBeTruthy();
     expect(prefs.getBoolean(PREF_KEYS.onboardingDone)).toBe(true);
+    expect(prefs.getBoolean(PREF_KEYS.swipeLessonDone)).toBe(true);
   });
 
-  it('Skip also opens Discover and marks onboarding done', async () => {
+  it('Skip on a deep link to the lesson also opens Discover and marks both done', async () => {
     await renderRouter(APP_DIR, { initialUrl: '/how-it-works' });
     await fireEvent.press(await screen.findByRole('button', { name: 'Skip' }));
     expect(await findDiscover()).toBeTruthy();
+    expect(prefs.getBoolean(PREF_KEYS.onboardingDone)).toBe(true);
+    expect(prefs.getBoolean(PREF_KEYS.swipeLessonDone)).toBe(true);
+  });
+
+  it("runs the lesson once per device: once done, Welcome's Start swiping goes straight to Discover", async () => {
+    // As after signing out: Welcome shows again, but this device has already had the lesson.
+    prefs.setBoolean(PREF_KEYS.swipeLessonDone, true);
+    await renderRouter(APP_DIR, { initialUrl: '/' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Start swiping' }));
+
+    expect(await findDiscover()).toBeTruthy();
+    expect(screen.queryByRole('header', { name: 'Swipe right to like' })).toBeNull();
     expect(prefs.getBoolean(PREF_KEYS.onboardingDone)).toBe(true);
   });
 
@@ -59,6 +92,8 @@ describe('first launch', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'I have an account' }));
     expect(await screen.findByRole('header', { name: 'Sign in to Shazlo' })).toBeTruthy();
     expect(prefs.getBoolean(PREF_KEYS.onboardingDone)).toBe(true);
+    // The lesson was not seen, so a later Start swiping on Welcome still shows it.
+    expect(prefs.getBoolean(PREF_KEYS.swipeLessonDone)).toBe(false);
   });
 
   it('opens Discover straight away once onboarding is done', async () => {
