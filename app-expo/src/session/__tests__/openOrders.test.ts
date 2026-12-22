@@ -30,7 +30,7 @@ describe('runHasOpenOrders', () => {
     ['RETURN_REQUESTED', true],
     ['DELIVERED', false],
     ['CANCELLED', false],
-    ['RETURNED', false],
+    ['RETURNED', true],
     ['REFUNDED', false],
   ])('an order that is %s is open: %s', async (status, open) => {
     const { client } = clientWith([...orders(1, 'DELIVERED'), ...orders(1, status, 1)]);

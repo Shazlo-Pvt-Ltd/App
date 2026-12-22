@@ -80,12 +80,14 @@ feedbackSubmit(input: FeedbackInput!): Boolean!
 
 ### 18. Deleting an account must not strand an open order (S-43)
 
-`deleted_customers_erase` (`shazlo/orders/erasure.py`) blanks the name, phone, address and note on every order of a deleted account, whatever its status, within about 5 minutes. An order that is placed, confirmed or shipped can then no longer be delivered, and a requested return cannot be collected. Either would do:
+`deleted_customers_erase` (`shazlo/orders/erasure.py`) blanks the name, phone, address and note on every order of a deleted account, whatever its status, within about 5 minutes. An order that is placed, confirmed or shipped can then no longer be delivered, and a requested return cannot be collected. A returned order is still open too: cash and UPI refunds are paid by hand after the return, so the name and phone must last until the order is `refunded`. Either would do:
 
-- `accountDelete` refuses with `open_orders` while the person has an order in `placed`, `confirmed`, `shipped` or `return_requested`; or
+- `accountDelete` refuses with `open_orders` while the person has an order in `placed`, `confirmed`, `shipped`, `return_requested` or `returned`; or
 - the sweep leaves those orders until they are finished, and erases them then.
 
 The second also covers an order placed while the account is being deleted, and never keeps anyone from deleting.
+
+Core also needs to expose `order_close_returned` (`shazlo/orders/refunds.py`). It closes a returned order with no money to send back, such as a cash order returned before its cash was recorded. Nothing calls it yet, so such an order can stay `returned` and keep its owner from deleting in the app.
 
 **Until then:** the app asks for the orders before deleting and stops when one is open, saying why. Older app versions, and an order placed at the same moment on another phone, are not covered.
 

@@ -22,8 +22,8 @@ export interface DeleteAccountScreenProps {
  * - `password`: an email account signs in again with its password before deleting (not designed,
  *   decision D12). A Google account goes straight to Google's account picker instead.
  * - `noMethod`: the app cannot sign this account in again, so it says where to write instead.
- * - `openOrders`: an order is on its way or a return is being decided. Deleting would blank the name,
- *   phone and address the shop needs for it, so the dialog says so and leads to the orders.
+ * - `openOrders`: an order is on its way, or a return is being decided or refunded. Deleting would
+ *   blank the name, phone and address needed for it, so the dialog says so and leads to the orders.
  */
 type Step = { kind: 'confirm' } | { kind: 'password'; email: string } | { kind: 'noMethod' } | { kind: 'openOrders' };
 

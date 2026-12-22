@@ -1040,7 +1040,7 @@
     },
     "noMethod": "This account cannot be deleted in the app. Write to us at {{email}} and we will delete it.",
     "openOrdersTitle": "You have an open order",
-    "openOrdersBody": "Deleting your account removes the name, phone and address the shop needs to deliver your order or collect a return. You can delete it once every order is delivered or cancelled and no return is waiting. Need help? Write to us at {{email}}.",
+    "openOrdersBody": "Deleting your account removes the name, phone and address the shop needs to deliver your order, collect a return or send your refund. You can delete it once every order is delivered or cancelled and every return is settled. Need help? Write to us at {{email}}.",
     "seeOrders": "See your orders"
   },
   "filters": {

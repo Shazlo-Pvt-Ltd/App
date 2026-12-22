@@ -18,11 +18,18 @@ export const OPEN_ORDERS = graphql(`
 `);
 
 /**
- * Orders the shop still needs the person for: on their way, or with a return being decided. Core
- * blanks the name, phone and address on every order of a deleted account (shazlo/orders/erasure.py),
- * these included, so nobody could deliver to them or collect the return.
+ * Orders the person is still needed for: on their way, with a return being decided, or returned and
+ * waiting for the refund. Core blanks the name, phone and address on every order of a deleted account
+ * (shazlo/orders/erasure.py), these included, so nobody could deliver to them, collect the return or
+ * pay them back: cash and UPI refunds are paid by hand. A finished refund moves RETURNED to REFUNDED.
  */
-const OPEN: ReadonlySet<OrderStatus> = new Set<OrderStatus>(['PLACED', 'CONFIRMED', 'SHIPPED', 'RETURN_REQUESTED']);
+const OPEN: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
+  'PLACED',
+  'CONFIRMED',
+  'SHIPPED',
+  'RETURN_REQUESTED',
+  'RETURNED',
+]);
 
 /**
  * Whether the person has such an order. Every page is read, since an old order can still be open,
