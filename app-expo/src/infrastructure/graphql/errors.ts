@@ -188,6 +188,15 @@ export function networkError(cause: unknown): AppError {
   return new AppError({ kind: 'network', code: 'network', message });
 }
 
+/** The document has no id, so Core's list cannot hold it: written without codegen's `graphql()`. */
+export function documentNotListedError(operationName: string): AppError {
+  return new AppError({
+    kind: 'local',
+    code: 'document_not_listed',
+    message: `${operationName} is not a persisted document; the request was not sent`,
+  });
+}
+
 /** The signed-in Firebase user is not the one this client was created for (section 9). */
 export function identityChangedError(): AppError {
   return new AppError({

@@ -18,6 +18,11 @@ export interface Env {
   sentryDsn: string | null;
   /** Google OAuth web client id for Google sign-in, or null when this build has none. */
   googleWebClientId: string | null;
+  /**
+   * Whether requests carry a document's id instead of its text (ADR 0011). Preview and production
+   * talk to a Core that runs only listed ids. A development Core runs text and has no list.
+   */
+  persistedQueries: boolean;
 }
 
 const VARIANTS: readonly Variant[] = ['development', 'preview', 'production'];
@@ -79,6 +84,7 @@ export function parseEnv(extra: unknown, appVersion: string | undefined, hostUri
     appVersion: appVersion ?? '0.0.0',
     sentryDsn: typeof sentryDsn === 'string' ? sentryDsn : null,
     googleWebClientId: typeof googleWebClientId === 'string' ? googleWebClientId : null,
+    persistedQueries: variant !== 'development',
   };
 }
 

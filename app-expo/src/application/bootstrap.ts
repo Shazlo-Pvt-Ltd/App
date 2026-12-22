@@ -105,6 +105,7 @@ export function createAppServices(): AppServices {
         auth,
         session: callbacks,
         newRequestId: newId,
+        persistedQueries: settings.persistedQueries,
       }),
     startSession: runStartSession,
     classifyFailure: classifyBootFailure,
