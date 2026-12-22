@@ -88,6 +88,7 @@ function setup({
     }),
     reauthenticateWithGoogle: jest.fn(async () => void calls.push('reauth')),
     refreshIdToken: jest.fn(async () => void calls.push('refresh')),
+    hasOpenOrders: jest.fn(async () => false),
     accountDelete: jest.fn(async () => void calls.push('accountDelete')),
     probeIdentity: jest.fn(async () => {
       calls.push('probe');
@@ -390,6 +391,50 @@ describe('deleting the account', () => {
         outcome: 'failed',
         failure: 'unknown',
       });
+    });
+  });
+
+  describe('with an order open', () => {
+    it.each(['password', 'google'] as const)('deletes nothing and asks for no sign-in (%s)', async (kind) => {
+      const { actions, deletion, calls, client, state } = setup({
+        deletion: { hasOpenOrders: jest.fn(async () => true) },
+      });
+      const input = kind === 'google' ? { kind } : { kind, password: PASSWORD };
+      expect(await actions.deleteAccount(input)).toEqual({ outcome: 'failed', failure: 'open_orders' });
+      expect(deletion.hasOpenOrders).toHaveBeenCalledWith(client);
+      expect(calls).toEqual([]);
+      expect(state()).toEqual({ status: 'customer', uid: 'u1' });
+      expect(await actions.deletionBlock()).toBe('open_orders');
+    });
+
+    it.each<[string, AppError, DeleteAccountFailure]>([
+      ['offline', ofKind('network', 'network'), 'offline'],
+      ['refused', ofKind('server', 'http_502'), 'unknown'],
+    ])('deletes nothing when Core cannot say whether there is one (%s)', async (_name, error, failure) => {
+      const { actions, calls } = setup({ deletion: { hasOpenOrders: rejectsWith(error) } });
+      expect(await actions.deletionBlock()).toBe(failure);
+      expect(await actions.deleteAccount({ kind: 'password', password: PASSWORD })).toEqual({
+        outcome: 'failed',
+        failure,
+      });
+      expect(calls).toEqual([]);
+    });
+
+    it('stands in the way of nothing when there is none', async () => {
+      expect(await setup().actions.deletionBlock()).toBeNull();
+    });
+
+    it('does not ask again after an attempt whose answer was lost: that one may have deleted the account', async () => {
+      const { actions, deletion } = setup({
+        deletion: {
+          accountDelete: rejectsWith(ofKind('network', 'network')),
+          probeIdentity: rejectsWith(ofKind('network', 'network')),
+        },
+      });
+      await actions.deleteAccount({ kind: 'password', password: PASSWORD });
+      expect(await actions.deletionBlock()).toBeNull();
+      await actions.deleteAccount({ kind: 'password', password: PASSWORD });
+      expect(deletion.hasOpenOrders).toHaveBeenCalledTimes(1);
     });
   });
 

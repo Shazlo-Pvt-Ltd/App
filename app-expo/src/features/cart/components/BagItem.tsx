@@ -28,6 +28,8 @@ export interface BagItemProps {
   /** A size another line holds was tapped. */
   onSizeHeld: (size: string) => void;
   onRemove: () => void;
+  /** Takes one piece off a line of more than one; the line offers it only then. */
+  onReduce?: () => void;
   /** Opens the piece's own card. */
   onOpen: () => void;
   /** Opens the card on its size guide; only for a piece with a size chart. */
@@ -51,7 +53,8 @@ const ROW_HIT_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
  * One line of My Bag (S-28, S-29): photo, brand, name and the unit price, the line's size with a
  * chip for every size of the piece, Size guide and Move to closet, and the cross that removes it.
  * Tapping another size changes the line to it. There is no quantity stepper: the bag holds one
- * piece of each size (decided 2026-12-21), and a line Core still holds more of says how many.
+ * piece of each size (decided 2026-12-21). A line Core still holds more of says how many, with
+ * Remove one beside it, so it can come down to one without leaving the bag.
  *
  * A size sold out since it went into the bag (change 8): the whole card sits under a grey cover in
  * a red ring, with SOLD OUT on the photo and the size line in red above the cover. The chips, Size
@@ -66,6 +69,7 @@ export function BagItem({
   onChangeSize,
   onSizeHeld,
   onRemove,
+  onReduce,
   onOpen,
   onSizeGuide,
   onMove,
@@ -144,23 +148,37 @@ export function BagItem({
         </NativeText>
         <NativeText style={styles.price}>{formatPaise(variant.pricePaise)}</NativeText>
 
-        {sizeLine || line.quantity > 1 ? (
+        {sizeLine ? (
           <View style={styles.sizeRow} onLayout={onSizeRowLayout}>
-            {sizeLine ? (
-              // On a sold-out line the red copy above the cover is the one seen and read.
-              <NativeText
-                style={[styles.size, soldOut ? [styles.soldOutSize, styles.underCover] : null]}
-                numberOfLines={1}
-                accessibilityElementsHidden={soldOut}
-                importantForAccessibility={soldOut ? 'no-hide-descendants' : 'auto'}
+            {/* On a sold-out line the red copy above the cover is the one seen and read. */}
+            <NativeText
+              style={[styles.size, soldOut ? [styles.soldOutSize, styles.underCover] : null]}
+              numberOfLines={1}
+              accessibilityElementsHidden={soldOut}
+              importantForAccessibility={soldOut ? 'no-hide-descendants' : 'auto'}
+            >
+              {sizeLine}
+            </NativeText>
+          </View>
+        ) : null}
+
+        {line.quantity > 1 ? (
+          <View style={styles.actions} testID="bag-quantity">
+            <NativeText style={styles.size} numberOfLines={1}>
+              {t('bag.qty', { count: line.quantity })}
+            </NativeText>
+            {onReduce ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('bag.removeOneLabel', { title: product.title, count: line.quantity })}
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
+                onPress={onReduce}
+                hitSlop={ROW_HIT_SLOP}
+                style={({ pressed }) => [styles.move, pressed ? styles.pressed : null]}
               >
-                {sizeLine}
-              </NativeText>
-            ) : null}
-            {line.quantity > 1 ? (
-              <NativeText style={styles.size} numberOfLines={1}>
-                {t('bag.qty', { count: line.quantity })}
-              </NativeText>
+                <NativeText style={styles.moveText}>{t('bag.removeOne')}</NativeText>
+              </Pressable>
             ) : null}
           </View>
         ) : null}

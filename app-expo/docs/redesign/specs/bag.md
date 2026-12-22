@@ -23,7 +23,7 @@ All seven screens exist in app-expo. S-28, S-29 and S-30 need real work. S-31 to
    - Doing it on the app side takes two calls that are not atomic, and the order of the calls matters:
      - cartAdd merges into a line that already exists and caps the quantity at 20 (services.py:67-84).
      - cartAdd refuses a new line with cart_full when the cart already has MAX_LINES lines.
-     - Removing first can lose the piece if the add then fails. (Handled in the app: a lost piece is announced with bag.changeLost and the bag is refetched.)
+     - Removing first can lose the piece if the add then fails. (Solved in the app: it adds first and removes after, so at worst the bag holds both sizes and says so with bag.changeBoth.)
    - Recommendation: a Core mutation cartSetVariant(lineId, variantId): Cart!.
 
 3. Core's Cart.subtotalPaise includes sold-out lines (shazlo/orders/selectors.py:54). The design's ₹6,149 leaves them out. The app's rule is that every figure comes from Core, so either Core adds an in-stock subtotal or the user accepts an app-side sum.
@@ -137,7 +137,7 @@ COPY: My Bag; 3 items; Bonkers Corner / Grey Muse Casual Shirt / ₹1,799; Zara 
 - Without a Core mutation, a size change takes two calls that are not atomic:
 - cartAdd merges into an existing line and caps the quantity at 20 (services.py:67-84).
 - cartAdd fails with cart_full when the cart already has MAX_LINES lines.
-- Removing first can lose the piece if the add then fails. Handled: the loss is announced with bag.changeLost ('The size could not change, and {{title}} left your bag.') and the bag is refetched.
+- Removing first can lose the piece if the add then fails. Solved: the app adds first and removes after, so at worst the bag holds both sizes and says so with bag.changeBoth ('Both sizes of {{title}} are in your bag. Remove the one you do not want.').
 - A subtotal without sold-out lines either breaks the rule that every figure comes from Core or needs a Core change.
 - Dropping the quantity stepper takes away the only way to change quantity (Core allows up to 20). Confirm with the user.
 - Pieces with more than 4 sizes: four 38px chips fill the column (182 of about 226 dp), so chips must wrap and the card grows past 178.

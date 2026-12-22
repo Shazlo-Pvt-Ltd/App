@@ -47,6 +47,7 @@ import { env } from '../lib/env';
 import { newId } from '../lib/uuid';
 import { createAccountActions, type AccountActions } from '../session/accountActions';
 import { runAccountDelete, runAccountProbe } from '../session/api/accountDelete';
+import { runHasOpenOrders } from '../session/api/openOrders';
 import { runCompleteSignUp } from '../session/api/completeSignUp';
 import { runStartSession } from '../session/api/startSession';
 import { classifyBootFailure } from '../session/bootFailure';
@@ -175,6 +176,7 @@ export function createAppServices(): AppServices {
       getGoogleAccount,
       reauthenticateWithGoogle: reauthenticateWithGoogleIdToken,
       refreshIdToken: refreshFirebaseIdToken,
+      hasOpenOrders: runHasOpenOrders,
       accountDelete: runAccountDelete,
       probeIdentity: runAccountProbe,
       log: logger,

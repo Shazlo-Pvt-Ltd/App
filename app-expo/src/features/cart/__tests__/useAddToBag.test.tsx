@@ -54,6 +54,20 @@ async function add(mocks: MockedResponse[]) {
   return result.current('v1');
 }
 
+/** The same phone adding the size again and again: one client, so what it learned carries over. */
+async function addTwice(mocks: MockedResponse[]) {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <MockedProvider mocks={mocks} cache={createCache()}>
+      {children}
+    </MockedProvider>
+  );
+  const { result } = await renderHook(() => useAddToBag(), { wrapper });
+  return [await result.current('v1'), await result.current('v1')];
+}
+
+const lost: MockedResponse = { request, error: new Error('Network request failed') };
+const noBag: MockedResponse = { request: { query: BAG }, error: new Error('Network request failed') };
+
 describe('adding to the bag', () => {
   it('says it was added, after one of the size went into the bag', async () => {
     const answer = await add([bag([]), { request, result: { data: { cartAdd: cart([line('v1', 'M')]) } } }]);
@@ -95,8 +109,44 @@ describe('adding to the bag', () => {
     expect(await add([bag([]), refused(code)])).toEqual({ ok: false, message });
   });
 
+  it("says it was added when only the answer was lost: Core's bag holds it", async () => {
+    expect(await add([bag([]), lost, bag([line('v1', 'M')])])).toEqual({ ok: true, message: 'Added to your bag' });
+  });
+
+  it('does not make it two when the person tries again after a lost answer', async () => {
+    const again = jest.fn(() => ({ data: { cartAdd: cart([line('v1', 'M')]) } }));
+    // The bag cannot be read right after the lost answer; by the second tap it can.
+    const answers = await addTwice([bag([]), lost, noBag, bag([line('v1', 'M')]), { request, result: again }]);
+    expect(answers).toEqual([
+      { ok: false, message: 'We could not check your bag. Look at your bag before you add it again.' },
+      { ok: false, message: 'Size M is already in your bag.' },
+    ]);
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it('adds nothing more while the bag still cannot be read', async () => {
+    const again = jest.fn(() => ({ data: { cartAdd: cart([line('v1', 'M')]) } }));
+    const answers = await addTwice([bag([]), lost, noBag, noBag, { request, result: again }]);
+    expect(answers[1]).toEqual({
+      ok: false,
+      message: 'We could not check your bag. Look at your bag before you add it again.',
+    });
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it("adds it on the second try when Core's bag says the first never went in", async () => {
+    const answers = await addTwice([
+      bag([]),
+      lost,
+      noBag,
+      bag([]),
+      { request, result: { data: { cartAdd: cart([line('v1', 'M')]) } } },
+    ]);
+    expect(answers[1]).toEqual({ ok: true, message: 'Added to your bag' });
+  });
+
   it('says the phone is offline when the request never reached Core', async () => {
-    expect(await add([bag([]), { request, error: new Error('Network request failed') }])).toEqual({
+    expect(await add([bag([]), lost, bag([])])).toEqual({
       ok: false,
       message: 'You are offline. Try again when you are back online.',
     });

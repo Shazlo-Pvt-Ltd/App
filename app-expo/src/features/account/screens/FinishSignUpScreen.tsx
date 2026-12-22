@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 
 import { useTranslation } from '../../../lib/i18n';
 import { useSignUpActions } from '../../../session/SessionProvider';
@@ -33,6 +33,9 @@ function messageFor(outcome: SignUpOutcome): Message | null {
  * in with Google already, and adds the first name and the age (and a gender, if they like) and accepts
  * the terms. Core needs the age as it does for an email sign-up. There is no design screen for it; it
  * is made of S-07's parts, with the same rules and copy, so it looks the same.
+ *
+ * While the account is being created neither the back arrow nor Android's Back leaves: Core may
+ * make the customer all the same, and leaving would drop its answer and show a guest.
  */
 export function FinishSignUpScreen({ onDone, onStartAgain, onBack }: FinishSignUpScreenProps) {
   const { t } = useTranslation();
@@ -48,6 +51,12 @@ export function FinishSignUpScreen({ onDone, onStartAgain, onBack }: FinishSignU
   // Leaving the screen without finishing (Back) drops the waiting sign-up. After finishing, this does nothing.
   useEffect(() => () => signUp.abandonGoogleSignUp(), [signUp]);
 
+  useEffect(() => {
+    if (!busy) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [busy]);
+
   async function finish() {
     setBusy(true);
     setMessage(null);
@@ -59,7 +68,9 @@ export function FinishSignUpScreen({ onDone, onStartAgain, onBack }: FinishSignU
     setMessage(messageFor(outcome));
   }
 
-  const header = <TitleHeader title={t('finishSignUp.title')} backLabel={t('common.back')} onBack={onBack} />;
+  const header = (
+    <TitleHeader title={t('finishSignUp.title')} backLabel={t('common.back')} onBack={onBack} backDisabled={busy} />
+  );
 
   if (suggested === null) {
     return (

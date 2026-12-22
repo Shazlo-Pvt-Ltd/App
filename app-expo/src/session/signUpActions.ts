@@ -223,6 +223,17 @@ export function createSignUpActions(lifecycle: Lifecycle, deps: SignUpDeps): Sig
   let pending: { details: Details; email: string; password: string; consent: ConsentVersions | null } | null = null;
   /** The Google sign-up waiting for its details. In memory only; the token is used to sign in again. */
   let pendingGoogle: { token: string; firstName: string } | null = null;
+  /**
+   * The Google sign-up's request is on its way. Leaving meanwhile (a link opened another screen, say)
+   * waits for the answer: Core may have made the customer, and the session must follow it.
+   */
+  let finishingGoogle: { left: boolean } | null = null;
+
+  function abandonGoogle(): void {
+    if (!pendingGoogle) return;
+    pendingGoogle = null;
+    if (lifecycle.getSnapshot().state.status === 'upgrading') lifecycle.abandonUpgrade();
+  }
 
   /** A guest can sign up; someone already `upgrading` (back from the verify step) can start again. */
   function canSignUp(): boolean {
@@ -405,23 +416,30 @@ export function createSignUpActions(lifecycle: Lifecycle, deps: SignUpDeps): Sig
       if (ageRefusal) return ageRefusal;
       if (!pendingGoogle) return refuse('finish_google_sign_up');
       const { token } = pendingGoogle;
-      // The terms the person accepts on this step, read as they submit it and before signing in again.
-      // If Core says they changed, the screen unticks the box: a new submit is a new acceptance.
-      const consent = await readAcceptedVersions();
-      if ('outcome' in consent) return consent;
+      const request = { left: false };
+      finishingGoogle = request;
       try {
-        // Core wants a sign-in from the last few minutes; the details step may have taken longer.
-        await deps.reauthenticateWithGoogle(token);
-      } catch (error) {
-        return fail('reauth_google', error);
+        // The terms the person accepts on this step, read as they submit it and before signing in again.
+        // If Core says they changed, the screen unticks the box: a new submit is a new acceptance.
+        const consent = await readAcceptedVersions();
+        if ('outcome' in consent) return consent;
+        try {
+          // Core wants a sign-in from the last few minutes; the details step may have taken longer.
+          await deps.reauthenticateWithGoogle(token);
+        } catch (error) {
+          return fail('reauth_google', error);
+        }
+        return await complete(detailsFrom(firstName, age, gender), consent);
+      } finally {
+        finishingGoogle = null;
+        // Left before the answer: a sign-up that did not go through is dropped now.
+        if (request.left) abandonGoogle();
       }
-      return complete(detailsFrom(firstName, age, gender), consent);
     },
 
     abandonGoogleSignUp() {
-      if (!pendingGoogle) return;
-      pendingGoogle = null;
-      if (lifecycle.getSnapshot().state.status === 'upgrading') lifecycle.abandonUpgrade();
+      if (finishingGoogle) finishingGoogle.left = true;
+      else abandonGoogle();
     },
   };
 }

@@ -37,6 +37,7 @@ function actionsReturning(outcome: SignInOutcome, reset: PasswordResetOutcome = 
     sendPasswordReset: jest.fn(async () => reset),
     signOut: jest.fn(async () => undefined),
     deletionMethod: jest.fn(() => null),
+    deletionBlock: jest.fn(async () => null),
     deleteAccount: jest.fn(),
   };
 }

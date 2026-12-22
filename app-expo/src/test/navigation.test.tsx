@@ -1,6 +1,6 @@
 /** The app's navigation as in the design screens, through the real Expo Router tree. */
 import { router } from 'expo-router';
-import { act, fireEvent, renderRouter, screen, type RenderRouterResult } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, within, type RenderRouterResult } from 'expo-router/testing-library';
 import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import type { ComponentProps } from 'react';
@@ -23,6 +23,8 @@ const APP_DIR = join(__dirname, '..', 'app');
 let mockSession: SessionState | null = null;
 /** Null: the app's own sign-out. A case that needs to hold it sets one. */
 let mockSignOut: (() => Promise<void>) | null = null;
+/** An order is open: Delete my account says so instead of deleting. */
+let mockOpenOrder = false;
 jest.mock('../session/SessionProvider', () => {
   const actual = jest.requireActual<typeof SessionProviderModule>('../session/SessionProvider');
   return {
@@ -33,6 +35,13 @@ jest.mock('../session/SessionProvider', () => {
     },
     useAccountActions: () => {
       const real = actual.useAccountActions();
+      if (mockOpenOrder) {
+        return {
+          ...real,
+          deletionMethod: () => ({ kind: 'password' as const, email: 'riya@example.com' }),
+          deletionBlock: async () => 'open_orders' as const,
+        };
+      }
       return mockSignOut ? { ...real, signOut: mockSignOut } : real;
     },
   };
@@ -160,6 +169,7 @@ describe('leaving a screen for a tab keeps one tab bar', () => {
   afterEach(() => {
     mockSession = null;
     mockSignOut = null;
+    mockOpenOrder = false;
   });
 
   async function openCloset(): Promise<RenderRouterResult> {
@@ -210,6 +220,20 @@ describe('leaving a screen for a tab keeps one tab bar', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Keep my account' }));
     expect(screen).toHavePathname('/profile');
     expect(rootRoutes(app)).toEqual(['(tabs)']);
+  });
+
+  it('See your orders, from the delete dialog, takes its place, and Back lands on Profile', async () => {
+    mockSession = CUSTOMER;
+    mockOpenOrder = true;
+    const app = await renderRouter(APP_DIR, { initialUrl: '/profile' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Delete my account' }));
+    const dialog = within(await screen.findByTestId('delete-account'));
+    await fireEvent.press(dialog.getByRole('button', { name: 'Delete my account' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'See your orders' }));
+    expect(screen).toHavePathname('/orders');
+    expect(rootRoutes(app)).toEqual(['(tabs)', 'orders/index']);
+    await act(async () => router.back());
+    expect(screen).toHavePathname('/profile');
   });
 
   it.each<[string, SessionState | null, string]>([

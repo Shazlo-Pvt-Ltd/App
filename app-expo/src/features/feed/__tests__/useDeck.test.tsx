@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react-native';
 import { createContext, type ReactNode } from 'react';
 
+import { deckSwipes } from '../deck/deckSwipes';
 import type { FeedInputValue } from '../domain/filters';
 import { useDeck } from '../hooks/useDeck';
 
@@ -69,6 +70,19 @@ describe('useDeck', () => {
     expect(mockCreate).toHaveBeenCalledTimes(1);
     expect(mockCreate.mock.calls[0]![1]).toBe(first);
     expect(controller().start).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells Discover's deck and a store's about each other's swipes: both share one signal", async () => {
+    await render(
+      <>
+        <Deck input={{ gender: 'WOMEN' }} active={false} />
+        <Deck input={{ gender: 'WOMEN', brands: ['Zara'] }} />
+      </>,
+    );
+    const [discover, store] = mockCreate.mock.calls.map(([deps]) => (deps as { swipes: unknown }).swipes);
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    expect(discover).toBe(deckSwipes);
+    expect(store).toBe(deckSwipes);
   });
 
   it('keeps the deck when a render brings an equal input in a new object', async () => {

@@ -182,6 +182,17 @@ describe('Return items', () => {
     });
   });
 
+  it('says an order takes one return, when it has pieces to choose between', async () => {
+    const once =
+      'Tick everything you want to send back now. Once the shop accepts a return, the other pieces in this order cannot be returned.';
+    const several = await open([answer(order())]);
+    expect(await screen.findByText(once)).toBeTruthy();
+    await several.unmount();
+    await open([answer(order({ items: [SHORTS] }))]);
+    await screen.findByRole('checkbox', { name: SHORTS_ROW });
+    expect(screen.queryByText(once)).toBeNull();
+  });
+
   it('starts a one-piece order ticked', async () => {
     await open([answer(order({ items: [SHORTS] }))]);
     await screen.findByText('Denim Boyfriend Shorts');

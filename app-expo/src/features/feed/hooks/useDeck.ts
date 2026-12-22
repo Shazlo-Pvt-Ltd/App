@@ -5,6 +5,7 @@ import { logger } from '../../../infrastructure/monitoring/logger';
 import { newId } from '../../../lib/uuid';
 import { fetchSlate, type FeedProduct } from '../api/feed';
 import { createDeckController, type DeckController } from '../deck/deckController';
+import { deckSwipes } from '../deck/deckSwipes';
 import { feedRestarts } from '../deck/feedRestarts';
 import { feedInputKey, type FeedInputValue } from '../domain/filters';
 import { useSwipeQueue } from '../swipe-events/SwipeQueueContext';
@@ -46,7 +47,14 @@ export function useDeck(input: FeedInputValue, options: UseDeckOptions = {}) {
   const created = useMemo<Given>(
     () => ({
       deck: createDeckController<FeedProduct, FeedInputValue>(
-        { fetchSlate: (chosen) => fetchSlate(client, chosen), queue, now: Date.now, newId, log: logger },
+        {
+          fetchSlate: (chosen) => fetchSlate(client, chosen),
+          queue,
+          swipes: deckSwipes,
+          now: Date.now,
+          newId,
+          log: logger,
+        },
         stable,
         active,
       ),

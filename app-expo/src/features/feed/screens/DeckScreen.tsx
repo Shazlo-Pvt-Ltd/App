@@ -24,7 +24,7 @@ import { activeSections, toFeedInput, type FilterSection, type StoreScope } from
 import type { SwipeOutcome } from '../deck/deckController';
 import { useDeck } from '../hooks/useDeck';
 import { useFeedFilters } from '../hooks/useFeedFilters';
-import { usePickCollection } from '../hooks/usePickCollection';
+import { dropPicksNotOffered, usePickCollection } from '../hooks/usePickCollection';
 
 export interface DeckScreenProps {
   onProfile: () => void;
@@ -146,7 +146,12 @@ export function DeckScreen({
     void fetchViewerGender(client).then(
       // The store sets it only over nothing settled and only for this person, so neither a pick made
       // meanwhile nor someone who has since left is overridden.
-      (gender) => filtersStore.seedGender(customerUid, gender === 'MEN' ? 'MEN' : 'WOMEN'),
+      (gender) => {
+        const before = filtersStore.getSnapshot();
+        filtersStore.seedGender(customerUid, gender === 'MEN' ? 'MEN' : 'WOMEN');
+        // Picks a guest made in WOMEN would leave MEN empty after signing up, as in the top bar.
+        dropPicksNotOffered(client, filtersStore, before);
+      },
       (error: unknown) => {
         // The collection stays as it is; nothing to tell the person. Asked again later.
         if (askedUid.current === customerUid) askedUid.current = null;

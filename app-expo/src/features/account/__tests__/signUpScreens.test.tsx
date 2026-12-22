@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { BackHandler, Linking } from 'react-native';
 
 import { initI18n } from '../../../lib/i18n';
 import type { SessionState } from '../../../session/domain/session';
@@ -484,6 +484,38 @@ describe('FinishSignUpScreen', () => {
     const message = await screen.findByText('You need to be 13 or older to join Shazlo.');
     expect(message).toBe(screen.getByTestId('error-Age'));
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('does not let Back leave while the account is being created', async () => {
+    let settle: (outcome: SignUpOutcome) => void = () => undefined;
+    mockSignUp = signUpReturning({ outcome: 'completed' });
+    jest
+      .mocked(mockSignUp.finishGoogleSignUp)
+      .mockReturnValueOnce(new Promise<SignUpOutcome>((resolve) => (settle = resolve)));
+    const listeners: (() => boolean | null | undefined)[] = [];
+    const spy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
+      const heard = () => listener({ type: 'hardwareBackPress', timeStamp: Date.now() });
+      listeners.push(heard);
+      return { remove: () => listeners.splice(listeners.indexOf(heard), 1) };
+    });
+    await open();
+    await agree();
+    await fireEvent.changeText(screen.getByLabelText('Age'), '27');
+    expect(listeners).toHaveLength(0);
+    await fireEvent.press(createButton());
+
+    const back = screen.getByRole('button', { name: 'Back' });
+    expect(back).toBeDisabled();
+    await fireEvent.press(back);
+    expect(onLeave).not.toHaveBeenCalled();
+    // Android's Back is taken, and goes nowhere.
+    expect(listeners.at(-1)?.()).toBe(true);
+
+    await act(async () => settle({ outcome: 'failed', failure: 'offline' }));
+    expect(listeners).toHaveLength(0);
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
   });
 
   it('says what went wrong and stays', async () => {

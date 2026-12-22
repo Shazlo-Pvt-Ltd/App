@@ -10,6 +10,8 @@
  *   1 + EXTRA_FEED_CALLS_MAX calls in a row, and never while the queue is too long.
  * - Changing the collection, the filters, the store or the identity drops the deck and loads
  *   again; an answer to an older request is ignored.
+ * - A piece swiped in one deck leaves the others (deckSwipes), so a later swipe on another deck's
+ *   copy of the card cannot undo the first.
  * - A deck out of focus (a store's deck under Discover, or Discover under it) fetches nothing:
  *   no one would see the cards, and Core's feed_user limit is shared with Filters. Whatever it
  *   would have loaded, it loads once it is in front again.
@@ -25,6 +27,7 @@ import {
 } from '../domain/deck';
 import { newSwipeEvent, type SwipeAction } from '../swipe-events/domain/queue';
 import type { SwipeQueue } from '../swipe-events/SwipeQueueContext';
+import type { DeckSwipes } from './deckSwipes';
 
 export interface DeckSnapshot<P> {
   cards: readonly DeckCard<P>[];
@@ -41,13 +44,15 @@ export type SwipeOutcome = 'swiped' | 'full' | 'unavailable' | 'empty';
 export interface HeldSwipe {
   /** Queues the swipe with the position and dwell it had when the card left. */
   commit(): SwipeOutcome;
-  /** Puts the card back on top, unless the deck was dropped since. */
+  /** Puts the card back on top, unless the deck was dropped or another deck swiped the piece since. */
   restore(): void;
 }
 
 export interface DeckDeps<P, F> {
   fetchSlate(filter: F): Promise<Slate<P>>;
   queue: SwipeQueue;
+  /** Shared by every deck of the app. */
+  swipes: DeckSwipes;
   now(): number;
   newId(): string;
   log: { warn(message: string, data?: Record<string, unknown>): void };
@@ -98,6 +103,8 @@ export function createDeckController<P extends { id: string }, F>(
   let identity = 0;
   /** Products swiped from this deck since the identity started, in case the queue forgot them. */
   const seen = new Set<string>();
+  /** Products whose swipe was queued by any deck: a card held here must not come back. */
+  const settledSwipes = new Set<string>();
   let active = initiallyActive;
   /** A load was skipped while out of focus: it happens once the deck is in front. */
   let skipped = false;
@@ -168,6 +175,19 @@ export function createDeckController<P extends { id: string }, F>(
     void refill();
   }
 
+  /** Swiped for good, here or in another deck: it leaves this one too. */
+  function onSwiped(productId: string): void {
+    seen.add(productId);
+    settledSwipes.add(productId);
+    const index = cards.findIndex((card) => card.product.id === productId);
+    if (index === -1) return;
+    cards = cards.filter((card) => card.product.id !== productId);
+    if (index === 0) topShownAt = deps.now();
+    if (cards.length === 0) status = 'loading';
+    publish();
+    void refill();
+  }
+
   function onQueueChange(): void {
     const ready = queue.isReady();
     if (ready !== wasReady) {
@@ -176,6 +196,7 @@ export function createDeckController<P extends { id: string }, F>(
       identity += 1;
       drop();
       seen.clear();
+      settledSwipes.clear();
     }
     publish();
     void refill();
@@ -208,6 +229,7 @@ export function createDeckController<P extends { id: string }, F>(
         return recorded;
       }
       advance(top, now);
+      deps.swipes.swiped(top.product.id);
       return 'swiped';
     },
 
@@ -238,14 +260,15 @@ export function createDeckController<P extends { id: string }, F>(
               now: heldAt,
             }),
           );
-          if (recorded !== 'queued') deps.log.warn('A held swipe could not be queued', { outcome: recorded });
+          if (recorded === 'queued') deps.swipes.swiped(top.product.id);
+          else deps.log.warn('A held swipe could not be queued', { outcome: recorded });
           publish();
           return recorded === 'queued' ? 'swiped' : recorded;
         },
         restore() {
           if (settled) return;
           settled = true;
-          if (heldGeneration !== generation) return;
+          if (heldGeneration !== generation || settledSwipes.has(top.product.id)) return;
           if (cards.some((card) => card.product.id === top.product.id)) return;
           cards = [top, ...cards];
           topShownAt = deps.now();
@@ -273,6 +296,7 @@ export function createDeckController<P extends { id: string }, F>(
     reload() {
       drop();
       seen.clear();
+      settledSwipes.clear();
       publish();
       void refill();
     },
@@ -287,9 +311,11 @@ export function createDeckController<P extends { id: string }, F>(
 
     start() {
       const unsubscribe = queue.subscribe(onQueueChange);
+      const stopSwipes = deps.swipes.subscribe(onSwiped);
       onQueueChange();
       return () => {
         unsubscribe();
+        stopSwipes();
         // A slate still on its way, or a held swipe, belongs to a stopped deck.
         generation += 1;
         identity += 1;

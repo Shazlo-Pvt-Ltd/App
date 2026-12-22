@@ -50,6 +50,7 @@ function actionsWith(method: DeletionMethod | null, ...outcomes: DeleteAccountOu
     sendPasswordReset: jest.fn(),
     signOut: jest.fn(),
     deletionMethod: jest.fn(() => method),
+    deletionBlock: jest.fn(async () => null),
     deleteAccount,
   };
 }
@@ -64,6 +65,7 @@ const CUSTOMER: SessionState = { status: 'customer', uid: 'u1' };
 
 const onKeep = jest.fn();
 const onDeleted = jest.fn();
+const onOpenOrders = jest.fn();
 
 type BackListener = Parameters<typeof BackHandler.addEventListener>[1];
 let backListeners: BackListener[];
@@ -79,7 +81,7 @@ beforeEach(() => {
   });
 });
 
-const open = () => render(<DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} />);
+const open = () => render(<DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} onOpenOrders={onOpenOrders} />);
 const deleteButton = () => screen.getByRole('button', { name: 'Delete my account' });
 const keepButton = () => screen.getByRole('button', { name: 'Keep my account' });
 const scrim = () => screen.getByTestId('delete-account-scrim', { includeHiddenElements: true });
@@ -357,9 +359,9 @@ describe('DeleteAccountScreen', () => {
 
       // The connection is back, a background request is refused `revoked`, and a fresh guest starts.
       mockState = { status: 'leaving', uid: 'u1', reason: 'revoked' };
-      await rerender(<DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} />);
+      await rerender(<DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} onOpenOrders={onOpenOrders} />);
       mockState = { status: 'guest', uid: 'g2' };
-      await rerender(<DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} />);
+      await rerender(<DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} onOpenOrders={onOpenOrders} />);
 
       expect(onDeleted).toHaveBeenCalledTimes(1);
       expect(onKeep).not.toHaveBeenCalled();
@@ -389,13 +391,58 @@ describe('DeleteAccountScreen', () => {
       await fireEvent.press(deleteButton());
 
       mockState = { status: 'leaving', uid: 'u1', reason: 'deletion' };
-      await rerender(<DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} />);
+      await rerender(<DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} onOpenOrders={onOpenOrders} />);
       expect(onDeleted).not.toHaveBeenCalled();
 
       // Core changed nothing: the same customer again.
       mockState = CUSTOMER;
       await act(async () => attempt.settle(failed('rate_limited')));
       expect(onDeleted).not.toHaveBeenCalled();
+      expect(deleteButton()).toBeEnabled();
+    });
+  });
+
+  describe('with an order on its way or a return waiting', () => {
+    const title = () => screen.getByRole('header', { name: 'You have an open order' });
+
+    it.each<[string, DeletionMethod]>([
+      ['Google', GOOGLE],
+      ['email', PASSWORD],
+    ])('says why it must wait and leads to the orders, asking for no sign-in (%s)', async (_name, method) => {
+      mockActions = actionsWith(method, failed('open_orders'));
+      jest.mocked(mockActions.deletionBlock).mockResolvedValue('open_orders');
+      await open();
+      await fireEvent.press(deleteButton());
+
+      expect(title()).toBeTruthy();
+      expect(screen.getByText(/removes the name, phone and address the shop needs to deliver your order/)).toBeTruthy();
+      expect(screen.getByText(/Write to us at connect@shazlo\.store\./)).toBeTruthy();
+      expect(screen.queryByLabelText('Password')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Delete my account' })).toBeNull();
+      expect(onDeleted).not.toHaveBeenCalled();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'See your orders' }));
+      expect(onOpenOrders).toHaveBeenCalledTimes(1);
+      await fireEvent.press(keepButton());
+      expect(onKeep).toHaveBeenCalledTimes(1);
+    });
+
+    it('says so too when the order was placed while the password was being typed', async () => {
+      mockActions = actionsWith(PASSWORD, failed('open_orders'));
+      await open();
+      await typePassword('secret-1');
+      await fireEvent.press(deleteButton());
+      expect(title()).toBeTruthy();
+      expect(screen.queryByLabelText('Password')).toBeNull();
+    });
+
+    it('stays on the first step, and says why, when the orders cannot be checked', async () => {
+      mockActions = actionsWith(PASSWORD);
+      jest.mocked(mockActions.deletionBlock).mockResolvedValueOnce('offline');
+      await open();
+      await fireEvent.press(deleteButton());
+      expect(failureLine()).toHaveTextContent('You are offline. Your account was not deleted.');
+      expect(screen.queryByLabelText('Password')).toBeNull();
       expect(deleteButton()).toBeEnabled();
     });
   });
@@ -420,7 +467,7 @@ describe('DeleteAccountScreen', () => {
 });
 
 describe('DeleteAccountScreen in dark (S-43)', () => {
-  const ui = <DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} />;
+  const ui = <DeleteAccountScreen onKeep={onKeep} onDeleted={onDeleted} onOpenOrders={onOpenOrders} />;
 
   /** Every host node under a node, parents first. */
   function hostNodes(node: HostNode): HostNode[] {

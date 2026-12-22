@@ -68,6 +68,8 @@ export function CartScreen({
   const changes = useBagChanges();
   const changeLineSize = useChangeLineSize();
   const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
+  /** The lines one piece is being taken off, until Core answers. */
+  const [reducing, setReducing] = useState<ReadonlySet<string>>(new Set());
   const [sizeChange, setSizeChange] = useState<SizeChangeInFlight | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -99,6 +101,24 @@ export function CartScreen({
     });
   }
 
+  /** One piece fewer on a line Core holds more than one of. The number changes with Core's answer. */
+  function onReduce(line: BagLine): void {
+    if (reducing.has(line.id)) return;
+    setReducing((current) => new Set(current).add(line.id));
+    const settle = () =>
+      setReducing((current) => {
+        const next = new Set(current);
+        next.delete(line.id);
+        return next;
+      });
+    changes.setQuantity(line.id, line.quantity - 1).then(settle, (error: unknown) => {
+      settle();
+      const offline = (error as Partial<AppError> | null)?.kind === 'network';
+      setNotice(t(offline ? 'bag.changeOffline' : 'bag.changeFailed'));
+      refresh();
+    });
+  }
+
   /** Saved to a closet first; only then out of the bag (a removal Core refuses is put back). */
   function onMove(line: BagLine): void {
     void onMoveToCloset?.(line).then((result) => {
@@ -118,7 +138,7 @@ export function CartScreen({
       setSizeChange(null);
       if (result.ok) return;
       setNotice(result.message);
-      // An add whose answer was lost may have gone in, and a size that failed may have sold out.
+      // The bag may hold both sizes, and a size that failed may have sold out.
       refresh();
       refreshSizes();
     });
@@ -154,7 +174,7 @@ export function CartScreen({
   const soldOut = soldOutLines(lines).length;
   const unfixable = unfixableSoldOutLines(lines, (line) => sizesOf(line)?.variants).length;
   const subtotal = formatPaise(buyableSubtotalPaise(lines));
-  const updating = removing.size > 0 || sizeChange !== null;
+  const updating = removing.size > 0 || reducing.size > 0 || sizeChange !== null;
 
   if (lines.length === 0) {
     return (
@@ -194,11 +214,12 @@ export function CartScreen({
               line={item}
               sizes={lineSizes?.variants ?? null}
               heldElsewhere={otherSizesInBag(item, lines)}
-              busy={changing}
+              busy={changing || reducing.has(item.id)}
               sizesLocked={sizeChange !== null}
               onChangeSize={(variant) => lineSizes && onChangeSize(item, index, lineSizes, variant)}
               onSizeHeld={(size) => setNotice(t('cart.alreadyInBag', { size }))}
               onRemove={() => onRemove(item)}
+              onReduce={() => onReduce(item)}
               onOpen={() => onOpen(item.id)}
               onSizeGuide={onSizeGuide && lineSizes?.hasSizeChart ? () => onSizeGuide(item.id) : undefined}
               onMove={onMoveToCloset ? () => onMove(item) : undefined}
@@ -248,7 +269,7 @@ export function CartScreen({
 /**
  * The lines on screen: Core's, less those being removed, with a size change shown at once. While
  * a change is on its way the line stays where it was with its new size, whatever Core holds in
- * between (the line taken out, then the new size, or the old one put back, added at the bottom).
+ * between (the new size added at the bottom, then the old line taken out).
  */
 function shownLines(
   core: readonly BagLine[],
@@ -257,9 +278,10 @@ function shownLines(
 ): BagLine[] {
   if (!change) return core.filter((line) => !removing.has(line.id));
   const own = change.line.id;
-  // The size asked for, or the old one added back, as a line of its own: shown once the change is over.
-  const added = new Set([change.variant.id, change.line.variant.id]);
-  const shown = core.filter((line) => !removing.has(line.id) && (line.id === own || !added.has(line.variant.id)));
+  // The size asked for, as a line of its own beside the old one: shown once the change is over.
+  const shown = core.filter(
+    (line) => !removing.has(line.id) && (line.id === own || line.variant.id !== change.variant.id),
+  );
   if (!shown.some((line) => line.id === own)) shown.splice(Math.min(change.index, shown.length), 0, change.line);
   return shown.map((line) => (line.id === own ? { ...line, variant: change.variant } : line));
 }

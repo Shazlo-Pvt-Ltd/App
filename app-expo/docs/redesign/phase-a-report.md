@@ -72,7 +72,7 @@ Made with you (2026-12-21):
 - **Fidelity:** match the design fully.
 - **Coins:** behind a flag.
 - **Dark mode:** follows the phone, plus a Profile toggle.
-- **Bag:** follows the design (size chips, one piece per size, remove then add until `cartSetVariant`).
+- **Bag:** follows the design (size chips, one piece per size, two calls until `cartSetVariant`: add then remove since the PR review).
 - **Core:** a separate Core session.
 - **Guests:** the Join Shazlo sheet everywhere a guest is stopped.
 
@@ -112,7 +112,7 @@ Made by me (the README's list, plus these from the build):
   - `www.shazlo.store/.well-known/assetlinks.json` for the App Links.
   - The website's blank `/p/…` page.
 - **Core gaps, each shipping its fallback** ([core-asks.md](core-asks.md)):
-  - `cartSetVariant`: remove then add.
+  - `cartSetVariant`: add then remove (it was remove then add until the PR review).
   - The subtotal of what can be bought.
   - Return details and `Order.deliveryAddress`: no return line or address block on an order.
   - `feedbackSubmit`: mail.

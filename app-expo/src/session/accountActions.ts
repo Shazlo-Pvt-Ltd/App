@@ -6,7 +6,9 @@
  * Google is not here: "Continue with Google" signs in or signs up in one flow (signUpActions).
  *
  * Deleting the account (S-43, architecture section 9) runs in this order:
- * 1. Only a customer can delete.
+ * 1. Only a customer can delete, and only with no order open: Core blanks the name, phone and
+ *    address on every order of a deleted account, so one on its way could not be delivered. Core does
+ *    not refuse this itself yet (core-asks P1 #18), so the app asks for the orders first.
  * 2. Sign in again (password, or the Google account picker) while still a customer, so a cancel or a
  *    wrong password changes nothing.
  * 3. Refresh the ID token, so Core sees the new sign-in time (it wants one under 5 minutes old).
@@ -47,6 +49,7 @@ export type DeleteAccountInput = { kind: 'password'; password: string } | { kind
  * Why the account was not deleted. In every case the person is still the same customer.
  * - `unconfirmed`: the answer was lost and Core could not be asked afterwards; the next attempt checks first.
  * - `not_signed_in`: only a customer has an account to delete.
+ * - `open_orders`: an order is on its way, or a return is being decided. Nothing was asked of Firebase.
  */
 export type DeleteAccountFailure =
   | 'wrong_password'
@@ -58,6 +61,7 @@ export type DeleteAccountFailure =
   | 'unavailable'
   | 'unconfirmed'
   | 'not_signed_in'
+  | 'open_orders'
   | 'unknown';
 
 export type DeleteAccountOutcome =
@@ -74,6 +78,11 @@ export interface AccountActions {
   signOut(): Promise<void>;
   /** How the person signs in again before deleting, or null when the app cannot (the screen says to write to support). */
   deletionMethod(): DeletionMethod | null;
+  /**
+   * What stands in the way of deleting now, before the person is asked to sign in again: an open
+   * order, or Core not saying whether there is one. Null when nothing does. deleteAccount checks too.
+   */
+  deletionBlock(): Promise<DeleteAccountFailure | null>;
   /** S-43 "Delete my account": sign in again, then delete. Never sent twice for one press. */
   deleteAccount(input: DeleteAccountInput): Promise<DeleteAccountOutcome>;
 }
@@ -89,6 +98,8 @@ export interface AccountDeletionDeps<C extends ApiClient> {
   reauthenticateWithGoogle(idToken: string): Promise<void>;
   /** Forces a new ID token, so Core sees the fresh sign-in. */
   refreshIdToken(): Promise<void>;
+  /** Whether an order is on its way or a return is being decided. Rejects when Core cannot say. */
+  hasOpenOrders(client: C): Promise<boolean>;
   /** Core's `accountDelete` through this client. Never retried (operation policies). */
   accountDelete(client: C): Promise<void>;
   /** Asks Core who this is: `gone` when it refuses the identity as deleted (`revoked` or `account_deleted`). */
@@ -193,6 +204,16 @@ export function createAccountActions<C extends ApiClient>(
     }
   }
 
+  /** Why deleting must wait, or null. Fails closed: orders that cannot be read count as in the way. */
+  async function blockedBy(deletion: AccountDeletionDeps<C>): Promise<DeleteAccountFailure | null> {
+    try {
+      return (await deletion.hasOpenOrders(lifecycle.getSnapshot().client)) ? 'open_orders' : null;
+    } catch (error) {
+      deletion.log.warn('Open orders could not be checked', { code: codeOf(error) });
+      return toAppError(error).kind === 'network' ? 'offline' : 'unknown';
+    }
+  }
+
   async function deleteWith(
     deletion: AccountDeletionDeps<C>,
     input: DeleteAccountInput,
@@ -234,6 +255,12 @@ export function createAccountActions<C extends ApiClient>(
     const { uid } = state;
     // A question left over from someone who has since left belongs to nobody here.
     if (unconfirmedUid !== uid) unconfirmedUid = null;
+
+    // An attempt whose answer was lost passed this already, and may have deleted the account.
+    if (unconfirmedUid === null) {
+      const block = await blockedBy(deletion);
+      if (block !== null) return failed(block, 'open_orders');
+    }
 
     // 2. Sign in again while still a customer. The password is used exactly as typed.
     try {
@@ -348,6 +375,12 @@ export function createAccountActions<C extends ApiClient>(
       const email = deps.deletion.currentEmail();
       if (methods.includes(PASSWORD_PROVIDER) && email) return { kind: 'password', email };
       return null;
+    },
+
+    deletionBlock: async () => {
+      // After an unconfirmed attempt the account may be gone already: the next attempt settles that.
+      if (!deps.deletion || unconfirmedUid !== null) return null;
+      return blockedBy(deps.deletion);
     },
 
     deleteAccount: async (input) => {

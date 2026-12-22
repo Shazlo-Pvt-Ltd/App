@@ -76,6 +76,8 @@ interface HeaderProps {
   title: string;
   backLabel: string;
   onBack: () => void;
+  /** A request that must be answered before leaving is on its way. */
+  backDisabled?: boolean;
 }
 
 /**
@@ -86,6 +88,7 @@ function PushedHeader({
   title,
   backLabel,
   onBack,
+  backDisabled = false,
   variant,
   titleX,
 }: HeaderProps & { variant: 'title' | 'pageTitle'; titleX: number }) {
@@ -95,9 +98,11 @@ function PushedHeader({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={backLabel}
+        accessibilityState={{ disabled: backDisabled }}
+        disabled={backDisabled}
         onPress={onBack}
         hitSlop={BACK_BOX_SLOP}
-        style={styles.backBox}
+        style={[styles.backBox, backDisabled ? styles.backDisabled : null]}
       >
         <Icon name="back" size={BACK_ICON_DP} />
       </Pressable>
@@ -311,6 +316,7 @@ const useStyles = makeStyles((c) => ({
   logoBack: { top: LOGO_BACK_TOP_DP },
   logo: { alignSelf: 'center', marginTop: LOGO_TOP_DP, width: LOGO_WIDTH_DP, height: LOGO_HEIGHT_DP },
   header: { minHeight: BACK_BOX_TOP_DP + BACK_BOX_DP },
+  backDisabled: { opacity: 0.4 },
   backBox: {
     position: 'absolute',
     top: BACK_BOX_TOP_DP,

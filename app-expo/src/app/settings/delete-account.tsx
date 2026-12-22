@@ -40,6 +40,8 @@ export default function DeleteAccountRoute() {
         router.dismissAll();
         router.replace('/welcome');
       }}
+      // In the dialog's place, so Back from the orders lands on Profile.
+      onOpenOrders={() => router.replace('/orders')}
     />
   );
 }

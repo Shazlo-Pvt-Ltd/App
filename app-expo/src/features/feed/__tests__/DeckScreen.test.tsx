@@ -969,6 +969,25 @@ describe('a collection picked in the top bar', () => {
     expect(selected('Product')).toBe(true);
   });
 
+  it('drops them too when signing up opens MEN from Me.gender, so Discover is not empty', async () => {
+    mockOffered.mockImplementation(() => Promise.resolve(menOffers));
+    mockSession = { status: 'guest', uid: 'g1' };
+    const view = await open();
+    await applyFilters(womenPicks);
+    mockViewerGender.mockImplementation(() => Promise.resolve('MEN'));
+
+    mockSession = { status: 'customer', uid: 'g1' };
+    await view.rerender(deckScreen());
+    await act(async () => undefined);
+
+    expect(isSelected('MEN')).toBe(true);
+    expect(mockOffered).toHaveBeenCalledTimes(1);
+    expect(mockUseDeck).toHaveBeenLastCalledWith(
+      { gender: 'MEN', categories: ['kurtas'], fabric: ['Cotton'], brands: ['Zara'] },
+      { active: true },
+    );
+  });
+
   it('switches the collection at once, before the options arrive', async () => {
     await open();
     await applyFilters({ categories: ['sarees'] });

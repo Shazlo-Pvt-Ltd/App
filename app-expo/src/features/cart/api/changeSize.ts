@@ -13,49 +13,40 @@ export interface LineToChange {
   id: string;
   quantity: number;
   variant: { id: string };
-  /** Named when a failed change leaves the piece out of the bag. */
+  /** Named when a failed change leaves both sizes in the bag. */
   product: { title: string };
 }
 
 export type SizeChange =
   | { ok: true }
-  /** Core did not take the line out (or never heard): nothing changed. */
-  | { ok: false; step: 'remove'; error: AppError }
-  /**
-   * The line came out but the new size did not go in. `restored` says whether the old size went
-   * back, as a new line at the bottom of the bag.
-   */
-  | { ok: false; step: 'add'; error: AppError; restored: boolean };
+  /** The new size did not go in: the bag is as it was. */
+  | { ok: false; step: 'add'; error: AppError }
+  /** The add's answer was lost and Core's bag could not be read. The old size is still there. */
+  | { ok: false; step: 'unknown'; error: AppError }
+  /** The new size went in but the old one was not taken out: the bag holds both. */
+  | { ok: false; step: 'remove'; error: AppError };
 
 /**
  * Changes a bag line to another size of the same piece. Core has no cartSetVariant yet (core-asks
- * P1 #1), so this takes the line out, then adds the new size with the line's quantity: two calls
+ * P1 #1), so this adds the new size with the line's quantity, then takes the old line out: two calls
  * that are not atomic. The new size comes back as a new line, with a new id, at the bottom of the
  * bag (Core orders lines by when they were added).
  *
- * Taken out first, as decided in the README: an add first would merge into a line that already
- * holds the size, or be refused when the bag is full. If the add then fails, the old size is added
- * back with the same quantity. Core's cartAdd does not check stock, so a sold-out size can go back
- * too; the put-back fails when Core cannot be reached or errs, or refuses the piece itself (no
- * longer buyable, its store blocked), and the line has then left the bag.
+ * Added first, so that whatever fails, the piece is never lost: at worst the bag holds both sizes
+ * and the person is told. The old line comes out only once Core's bag is known to hold the new size.
+ * A bag at Core's 50 lines has no room for the second one, so the change is refused as a full bag.
  *
  * The caller must not pick a size another line holds: Core would add to that line instead.
  */
 export async function changeLineSize(client: ApolloClient, line: LineToChange, variantId: string): Promise<SizeChange> {
+  const added = await addToBag(client, variantId, line.quantity);
+  if (added.kind === 'notAdded') return { ok: false, step: 'add', error: added.error };
+  if (added.kind === 'unknown') return { ok: false, step: 'unknown', error: added.error };
   try {
     await client.mutate({ mutation: CART_REMOVE, variables: { lineId: line.id } });
-  } catch (error) {
-    return { ok: false, step: 'remove', error: toAppError(error) };
-  }
-  try {
-    await addToBag(client, variantId, line.quantity);
     return { ok: true };
   } catch (error) {
-    const restored = await addToBag(client, line.variant.id, line.quantity).then(
-      () => true,
-      () => false,
-    );
-    return { ok: false, step: 'add', error: error as AppError, restored };
+    return { ok: false, step: 'remove', error: toAppError(error) };
   }
 }
 
@@ -65,10 +56,7 @@ export interface SizeChangeResult {
   message: string | null;
 }
 
-/**
- * changeLineSize for screens: never rejects. A failure is worded as an add to bag would be, unless
- * the old size could not go back: the person is then told plainly that the piece left the bag.
- */
+/** changeLineSize for screens: never rejects, and says plainly when both sizes are in the bag. */
 export function useChangeLineSize(): (line: LineToChange, variantId: string) => Promise<SizeChangeResult> {
   const client = useApolloClient();
   const { t } = useTranslation();
@@ -76,13 +64,14 @@ export function useChangeLineSize(): (line: LineToChange, variantId: string) => 
     async (line: LineToChange, variantId: string) => {
       const change = await changeLineSize(client, line, variantId);
       if (change.ok) return { ok: true, message: null };
-      if (change.step === 'add') {
-        const message = change.restored
-          ? t(addFailureKey(change.error))
-          : t('bag.changeLost', { title: line.product.title });
-        return { ok: false, message };
+      switch (change.step) {
+        case 'add':
+          return { ok: false, message: t(addFailureKey(change.error)) };
+        case 'unknown':
+          return { ok: false, message: t('bag.changeUnsure') };
+        case 'remove':
+          return { ok: false, message: t('bag.changeBoth', { title: line.product.title }) };
       }
-      return { ok: false, message: t(change.error.kind === 'network' ? 'bag.changeOffline' : 'bag.changeFailed') };
     },
     [client, t],
   );

@@ -64,7 +64,9 @@ const DATE_MARK = '\u0000';
  * the order is read again, and if the return went through the screen closes as if it had answered.
  * When that read fails too and the person taps again, Core refuses the second request because the
  * first one opened the return (invalid_transition from return_requested): that closes it the same way.
- * Not in the design: the loading, failed and closed states, and the line above the button.
+ * Core takes one return an order: once the shop accepts it the order is closed to another, so an order
+ * of several pieces says to tick everything now.
+ * Not in the design: that line, the loading, failed and closed states, and the line above the button.
  */
 export function ReturnItemsScreen({ orderId, onBack, onDone }: ReturnItemsScreenProps) {
   const { t } = useTranslation();
@@ -220,6 +222,11 @@ export function ReturnItemsScreen({ orderId, onBack, onDone }: ReturnItemsScreen
     return (
       <ScrollView contentContainerStyle={styles.content}>
         <Intro until={returnsOpenUntil(current.items)} />
+        {current.items.length > 1 ? (
+          <Text variant="caption" color="textTertiary" style={styles.once}>
+            {t('returns.once')}
+          </Text>
+        ) : null}
         <View style={styles.pieces}>
           {current.items.map((item) => (
             <PieceRow
@@ -410,6 +417,7 @@ const useStyles = makeStyles((c) => ({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { paddingTop: 14, paddingBottom: 16 },
   intro: { marginHorizontal: 16 },
+  once: { marginHorizontal: 16, marginTop: 6 },
   bold: { fontFamily: fontFamily.bold },
   pieces: { marginTop: 18 - PIECE_PAD_DP },
   piece: {

@@ -725,6 +725,34 @@ describe('finishing a Google sign-up', () => {
     expect(status()).toBe('guest');
   });
 
+  it('leaving while the account is being created still follows the answer: the customer Core made', async () => {
+    let answer: () => void = () => undefined;
+    const { actions, status } = await waitingForDetails({
+      completeSignUp: () => new Promise<void>((resolve) => (answer = resolve)),
+    });
+    const finishing = actions.finishGoogleSignUp(DETAILS);
+    await new Promise((resolve) => setImmediate(resolve));
+    actions.abandonGoogleSignUp();
+    expect(status()).toBe('upgrading');
+    answer();
+    expect(await finishing).toEqual({ outcome: 'completed' });
+    expect(status()).toBe('customer');
+  });
+
+  it('leaving while the account is being created drops a sign-up that then fails', async () => {
+    let refuse: (error: Error) => void = () => undefined;
+    const { actions, status } = await waitingForDetails({
+      completeSignUp: () => new Promise<void>((_resolve, reject) => (refuse = reject)),
+    });
+    const finishing = actions.finishGoogleSignUp(DETAILS);
+    await new Promise((resolve) => setImmediate(resolve));
+    actions.abandonGoogleSignUp();
+    refuse(new Error('Network request failed'));
+    expect(await finishing).toMatchObject({ outcome: 'failed' });
+    expect(status()).toBe('guest');
+    expect(actions.pendingGoogleFirstName()).toBeNull();
+  });
+
   it('going back after finishing changes nothing', async () => {
     const { actions, status } = await waitingForDetails();
     await actions.finishGoogleSignUp(DETAILS);

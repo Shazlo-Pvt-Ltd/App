@@ -31,7 +31,7 @@ Made by the user on 2026-12-21:
 - **Fidelity:** every built screen is brought in line with the design. The Penpot file is now the source of truth. Anything Core lacks goes to [core-asks.md](core-asks.md).
 - **Mystery coins:** built now, behind a feature flag. Core has no coins.
 - **Dark mode:** follows the phone, with a Light / Dark / System choice in Profile.
-- **Bag:** follows the design. Size chips on each piece, no quantity stepper, one piece per size. A size already in the bag says so. Until Core has an atomic `cartSetVariant`, a size change is a remove then an add.
+- **Bag:** follows the design. Size chips on each piece, no quantity stepper, one piece per size. A size already in the bag says so. Until Core has an atomic `cartSetVariant`, a size change is an add then a remove (changed 2026-12-22 in the review of PR #132: removing first could lose the piece).
 - **Core work:** a separate Core session builds [core-asks.md](core-asks.md). The app builds against what Core has today and uses the fallbacks described there.
 - **Guests:** the Join Shazlo sheet (S-09) opens everywhere a guest is stopped: Discover swipes, Liked buttons, bag, checkout, closets and orders. There is no JOIN NOW pill.
 

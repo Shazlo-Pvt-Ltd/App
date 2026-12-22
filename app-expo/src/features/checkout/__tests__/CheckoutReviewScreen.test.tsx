@@ -308,6 +308,32 @@ describe('Review your order', () => {
     expect(count('CheckoutStart')).toBe(0);
   });
 
+  it('cannot be placed once the only address is deleted, though the quote is still open', async () => {
+    await open({ saved: [home] });
+    await placeButton('₹999');
+    // Deleted on Addresses, opened from Change; then back to the review.
+    await act(async () => {
+      cache.writeQuery({ query: CHECKOUT_ADDRESSES, data: { addresses: [] } });
+    });
+    await revisit(2);
+    expect(await screen.findByText('Add an address to continue')).toBeTruthy();
+    expect(engine.getState().phase).toBe('open');
+    expect(screen.queryByRole('button', { name: /^Place order/ })).toBeNull();
+    expect(count('CheckoutConfirm')).toBe(0);
+  });
+
+  it('asks for a new quote, for the address left, when the one on review is deleted', async () => {
+    await open({ picked: 'address-2' });
+    await placeButton('₹999');
+    await act(async () => {
+      cache.writeQuery({ query: CHECKOUT_ADDRESSES, data: { addresses: [home] } });
+    });
+    await revisit(2, null);
+    await waitFor(() => expect(engine.getState().requested?.addressId).toBe('address-1'));
+    expect(await placeButton('₹999')).toBeEnabled();
+    expect(count('CheckoutStart')).toBe(2);
+  });
+
   it('goes back to the bag without touching the review', async () => {
     await open();
     await placeButton('₹999');

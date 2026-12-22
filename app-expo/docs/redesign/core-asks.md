@@ -14,12 +14,12 @@ The bag now has size chips on each piece, and the person can switch to another s
 cartSetVariant(lineId: UUID!, variantId: UUID!): Cart!
 ```
 
-- Atomic: the line keeps its id and its place in the bag (cart_get orders by created_at, so remove-then-add moves it to the bottom).
+- Atomic: the line keeps its id and its place in the bag (cart_get orders by created_at, so two calls move it to the bottom).
 - If another line already holds `variantId`, merge into it or refuse with `already_in_bag`. Say which.
 - Same errors as `cartAdd` for a sold-out or unbuyable variant.
 - Registered for the app as an unsafe mutation (never resent after a lost answer).
 
-**Until then:** the app calls `cartRemove` then `cartAdd`. These are two calls that aren't atomic, and the line moves to the bottom.
+**Until then:** the app calls `cartAdd` then `cartRemove`, so a lost connection never loses the piece; at worst the bag holds both sizes and the person is told. The two calls aren't atomic, the line moves to the bottom, and a bag at 50 lines cannot change a size (`cart_full`).
 
 ### 2. Subtotal of what can be bought (S-28)
 
@@ -77,6 +77,17 @@ feedbackSubmit(input: FeedbackInput!): Boolean!
 - Topic values must match the design's chips. The app will send whatever Core settles on.
 
 **Until then:** Send feedback opens the mail app, prefilled to the support address.
+
+### 18. Deleting an account must not strand an open order (S-43)
+
+`deleted_customers_erase` (`shazlo/orders/erasure.py`) blanks the name, phone, address and note on every order of a deleted account, whatever its status, within about 5 minutes. An order that is placed, confirmed or shipped can then no longer be delivered, and a requested return cannot be collected. Either would do:
+
+- `accountDelete` refuses with `open_orders` while the person has an order in `placed`, `confirmed`, `shipped` or `return_requested`; or
+- the sweep leaves those orders until they are finished, and erases them then.
+
+The second also covers an order placed while the account is being deleted, and never keeps anyone from deleting.
+
+**Until then:** the app asks for the orders before deleting and stops when one is open, saying why. Older app versions, and an order placed at the same moment on another phone, are not covered.
 
 ## P2
 

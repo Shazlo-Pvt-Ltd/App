@@ -281,7 +281,8 @@
     "addOffline": "You are offline. Try again when you are back online.",
     "addFailed": "Could not add to bag. Try again.",
     "alreadyInBag": "Size {{size}} is already in your bag.",
-    "pieceAlreadyInBag": "This piece is already in your bag."
+    "pieceAlreadyInBag": "This piece is already in your bag.",
+    "addUnsure": "We could not check your bag. Look at your bag before you add it again."
   },
   "liked": {
     "title": "Liked Stuff",
@@ -384,9 +385,12 @@
     "sizeInBag": "{{size}}, already in your bag",
     "changeSize": "Change size to {{size}}",
     "qty": "Qty {{count}}",
-    "changeLost": "The size could not change, and {{title}} left your bag.",
     "removeSoldOut_one": "Remove {{count}} sold-out item to check out",
-    "removeSoldOut_other": "Remove {{count}} sold-out items to check out"
+    "removeSoldOut_other": "Remove {{count}} sold-out items to check out",
+    "changeBoth": "Both sizes of {{title}} are in your bag. Remove the one you do not want.",
+    "changeUnsure": "We could not confirm the new size. Your old size is still in your bag.",
+    "removeOne": "Remove one",
+    "removeOneLabel": "Remove one {{title}}, {{count}} in your bag"
   },
   "bagCard": {
     "remove": "Remove",
@@ -1007,7 +1011,8 @@
     "unknown": "Could not reach Shazlo. Check your connection and try again.",
     "failed": "Could not send the return request. Try again.",
     "loading": "Loading the order",
-    "today": "today"
+    "today": "today",
+    "once": "Tick everything you want to send back now. Once the shop accepts a return, the other pieces in this order cannot be returned."
   },
   "deleteAccount": {
     "title": "Delete your account?",
@@ -1030,7 +1035,10 @@
       "unconfirmed": "We could not confirm the deletion. Check your connection, then try again.",
       "unknown": "Could not delete your account. Try again, or write to us at {{email}}."
     },
-    "noMethod": "This account cannot be deleted in the app. Write to us at {{email}} and we will delete it."
+    "noMethod": "This account cannot be deleted in the app. Write to us at {{email}} and we will delete it.",
+    "openOrdersTitle": "You have an open order",
+    "openOrdersBody": "Deleting your account removes the name, phone and address the shop needs to deliver your order or collect a return. You can delete it once every order is delivered or cancelled and no return is waiting. Need help? Write to us at {{email}}.",
+    "seeOrders": "See your orders"
   },
   "filters": {
     "title": "Filters",

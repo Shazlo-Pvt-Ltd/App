@@ -10,7 +10,7 @@ import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
 import { MIN_TOUCH_TARGET_DP } from '../../../ui';
 import { CART_ADD } from '../api/addToBag';
-import { BAG, CART_REMOVE } from '../api/bag';
+import { BAG, CART_REMOVE, CART_SET_QUANTITY } from '../api/bag';
 import { BAG_SIZES } from '../api/bagSizes';
 import { CartScreen } from '../screens/CartScreen';
 import { answersFrom, heldAnswers, type HeldAnswers } from '../../../test/heldAnswers';
@@ -320,12 +320,12 @@ describe('My Bag', () => {
     expect(card.getByRole('button', { name: 'Change size to M' })).toBeEnabled();
   });
 
-  it('changes a sold-out line to a size in stock: out of the bag, then the new size in, and checkout opens (S-29)', async () => {
+  it('changes a sold-out line to a size in stock: the new size in, then the old line out, and checkout opens (S-29)', async () => {
     await open([
       bag([shirt, blazer, cardigan], 734_800),
       sizes([shirtSpec, blazerSpec, cardiganSpec]),
-      removal('l3', cart([shirt, blazer], 614_900)),
-      addition('l3-p-m', 1, cart([shirt, blazer, cardiganM], 734_800), 200),
+      addition('l3-p-m', 1, cart([shirt, blazer, cardigan, cardiganM], 854_700), 200),
+      removal('l3', cart([shirt, blazer, cardiganM], 734_800)),
     ]);
     await screen.findByText('Harper Supersoft Cardigan');
     const card = cardOf('Harper Supersoft Cardigan');
@@ -337,7 +337,7 @@ describe('My Bag', () => {
     expect(screen.queryByText('Size: S · not available')).toBeNull();
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Checkout · ₹7,348' })).toBeEnabled());
-    expect(calls).toEqual(['remove l3', 'add l3-p-m × 1']);
+    expect(calls).toEqual(['add l3-p-m × 1', 'remove l3']);
     expect(screen.queryByText('SOLD OUT')).toBeNull();
     expect(screen.getAllByText('Size: M')).toHaveLength(2);
     // Its old size stays dashed and struck; the new one is chosen.
@@ -354,33 +354,30 @@ describe('My Bag', () => {
     await open([
       bag([line(twoSpec)], 359_800),
       sizes([twoSpec]),
-      removal('l1', cart([])),
-      addition('l1-p-l', 2, cart([twoL], 359_800)),
+      addition('l1-p-l', 2, cart([line(twoSpec), twoL], 719_600)),
+      removal('l1', cart([twoL], 359_800)),
     ]);
     expect(await screen.findByText('Qty 2')).toBeTruthy();
     await fireEvent.press(await screen.findByRole('button', { name: 'Change size to L' }));
-    await waitFor(() => expect(calls).toEqual(['remove l1', 'add l1-p-l × 2']));
+    await waitFor(() => expect(calls).toEqual(['add l1-p-l × 2', 'remove l1']));
     expect(await screen.findByText('Size: L')).toBeTruthy();
     expect(screen.getByText('Qty 2')).toBeTruthy();
     expect(screen.getByText('2 items')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Checkout · ₹3,598' })).toBeEnabled();
   });
 
-  it('puts the old size back, quantity and all, and says why when the new size is refused', async () => {
+  it('leaves the line as it was, quantity and all, and says why when the new size is refused', async () => {
     const twoSpec: LineSpec = { ...shirtSpec, quantity: 2 };
-    const backMSpec: LineSpec = { ...twoSpec, id: 'l6', product: 'l1-p', size: 'M' };
-    const backM = line(backMSpec);
     await open([
       bag([line(twoSpec)], 359_800),
       sizes([twoSpec]),
-      removal('l1', cart([])),
       addition('l1-p-l', 2, 'stock_unavailable'),
-      addition('l1-p-m', 2, cart([backM], 359_800)),
-      ...bagAgain([backM], 359_800, [backMSpec]),
+      ...bagAgain([line(twoSpec)], 359_800, [twoSpec]),
     ]);
     await fireEvent.press(await screen.findByRole('button', { name: 'Change size to L' }));
     expect(await screen.findByText('That size just sold out.')).toBeTruthy();
-    expect(calls.slice(0, 3)).toEqual(['remove l1', 'add l1-p-l × 2', 'add l1-p-m × 2']);
+    // The old size was never taken out.
+    await waitFor(() => askedAgainAfter(['add l1-p-l × 2']));
     expect(screen.getByText('Size: M')).toBeTruthy();
     expect(screen.getByText('Qty 2')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'M, selected' })).toBeTruthy();
@@ -388,74 +385,123 @@ describe('My Bag', () => {
   });
 
   it('asks Core for the sizes again after a failed change, so the size that failed no longer offers itself', async () => {
-    const backMSpec: LineSpec = { ...shirtSpec, id: 'l6', product: 'l1-p' };
-    const backM = line(backMSpec);
-    const lSoldOut: LineSpec = { ...backMSpec, sizes: [{ size: 'S' }, { size: 'M' }, { size: 'L', inStock: false }] };
+    const lSoldOut: LineSpec = { ...shirtSpec, sizes: [{ size: 'S' }, { size: 'M' }, { size: 'L', inStock: false }] };
     await open([
       bag([shirt], 179_900),
       sizes([shirtSpec]),
-      removal('l1', cart([])),
       addition('l1-p-l', 1, 'stock_unavailable'),
-      addition('l1-p-m', 1, cart([backM], 179_900)),
-      ...bagAgain([backM], 179_900, [lSoldOut]),
+      ...bagAgain([shirt], 179_900, [lSoldOut]),
     ]);
     await fireEvent.press(await screen.findByRole('button', { name: 'Change size to L' }));
     expect(await screen.findByText('That size just sold out.')).toBeTruthy();
-    await waitFor(() => askedAgainAfter(['remove l1', 'add l1-p-l × 1', 'add l1-p-m × 1']));
+    await waitFor(() => askedAgainAfter(['add l1-p-l × 1']));
     expect(await screen.findByRole('button', { name: 'L, sold out' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Change size to L' })).toBeNull();
   });
 
-  it('says plainly that the piece left the bag when the old size cannot go back either', async () => {
+  it('never loses the piece when the connection drops: the old size stays, and nothing is taken out', async () => {
+    const down = (query: typeof BAG | typeof BAG_SIZES): MockedResponse => ({
+      request: { query },
+      error: new Error('offline'),
+    });
     await open([
       bag([shirt, blazer], 614_900),
       sizes([shirtSpec, blazerSpec]),
-      removal('l1', cart([blazer], 435_000)),
       additionLost('l1-p-l', 1),
-      additionLost('l1-p-m', 1),
-      ...bagAgain([blazer], 435_000, [blazerSpec]),
+      // Neither the check after the lost answer nor the refresh finds Core.
+      down(BAG),
+      down(BAG),
+      down(BAG_SIZES),
     ]);
     await screen.findByText('Grey Muse Casual Shirt');
     await fireEvent.press(await cardOf('Grey Muse Casual Shirt').findByRole('button', { name: 'Change size to L' }));
     expect(
-      await screen.findByText('The size could not change, and Grey Muse Casual Shirt left your bag.'),
+      await screen.findByText('We could not confirm the new size. Your old size is still in your bag.'),
     ).toBeTruthy();
-    // Not the add's own "try again": there is nothing left to try again.
-    expect(screen.queryByText('You are offline. Try again when you are back online.')).toBeNull();
-    await waitFor(() => askedAgainAfter(['remove l1']));
-    expect(screen.queryByText('Grey Muse Casual Shirt')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Checkout · ₹4,350' })).toBeEnabled();
+    expect(calls).toEqual([]);
+    expect(cardOf('Grey Muse Casual Shirt').getByText('Size: M')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Checkout · ₹6,149' })).toBeEnabled();
   });
 
-  it('shows what Core holds when the answer to an add was lost: it asks for the bag again', async () => {
+  it("finishes the change when Core added the new size but its answer was lost: Core's bag says so", async () => {
     const shirtLSpec: LineSpec = { ...shirtSpec, id: 'l8', product: 'l1-p', size: 'L' };
     const shirtL = line(shirtLSpec);
     await open([
       bag([shirt], 179_900),
       sizes([shirtSpec]),
-      removal('l1', cart([])),
-      // Core took the L in, but its answer never came; the M could not go back.
       additionLost('l1-p-l', 1),
-      addition('l1-p-m', 1, 'not_buyable'),
-      ...bagAgain([shirtL], 179_900, [shirtLSpec]),
+      bag([shirt, shirtL], 359_800),
+      removal('l1', cart([shirtL], 179_900)),
+      sizes([shirtLSpec]),
     ]);
     await fireEvent.press(await screen.findByRole('button', { name: 'Change size to L' }));
-    await waitFor(() => askedAgainAfter(['remove l1', 'add l1-p-m × 1']));
+    // Not both sizes, and not added a second time.
+    await waitFor(() => expect(calls).toEqual(['remove l1']));
     expect(await screen.findByText('Size: L')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'L, selected' })).toBeTruthy();
+    expect(screen.queryByText('Size: M')).toBeNull();
+    expect(screen.getByText('1 item')).toBeTruthy();
   });
 
-  it('changes nothing, and says why, when Core does not take the line out', async () => {
+  it('says both sizes are in the bag when the old one could not be taken out', async () => {
+    const shirtLSpec: LineSpec = { ...shirtSpec, id: 'l8', product: 'l1-p', size: 'L' };
+    const both = [shirt, line(shirtLSpec)];
     await open([
       bag([shirt], 179_900),
       sizes([shirtSpec]),
+      addition('l1-p-l', 1, cart(both, 359_800)),
       removal('l1', new Error('offline')),
-      ...bagAgain([shirt], 179_900, [shirtSpec]),
+      ...bagAgain(both, 359_800, [shirtSpec, shirtLSpec]),
     ]);
     await fireEvent.press(await screen.findByRole('button', { name: 'Change size to L' }));
-    expect(await screen.findByText('You are offline. Try again when you are back online.')).toBeTruthy();
-    await waitFor(() => askedAgainAfter([]));
+    expect(
+      await screen.findByText('Both sizes of Grey Muse Casual Shirt are in your bag. Remove the one you do not want.'),
+    ).toBeTruthy();
+    await waitFor(() => askedAgainAfter(['add l1-p-l × 1']));
     expect(screen.getByText('Size: M')).toBeTruthy();
+    expect(screen.getByText('Size: L')).toBeTruthy();
+    expect(screen.getByText('2 items')).toBeTruthy();
+  });
+
+  describe('a line of more than one', () => {
+    const threeSpec: LineSpec = { ...shirtSpec, quantity: 3 };
+    const reduced = (quantity: number, answer: ReturnType<typeof cart> | Error): MockedResponse => ({
+      request: { query: CART_SET_QUANTITY, variables: { lineId: 'l1', quantity } },
+      ...(answer instanceof Error ? { error: answer } : { result: { data: { cartSetQuantity: answer } } }),
+    });
+    const removeOne = (count: number) =>
+      screen.getByRole('button', { name: `Remove one Grey Muse Casual Shirt, ${count} in your bag` });
+
+    it('comes down one piece at a time, to one, without leaving the bag', async () => {
+      await open([
+        bag([line(threeSpec)], 539_700),
+        sizes([threeSpec]),
+        reduced(2, cart([line({ ...threeSpec, quantity: 2 })], 359_800)),
+        reduced(1, cart([shirt], 179_900)),
+      ]);
+      expect(await screen.findByText('Qty 3')).toBeTruthy();
+      expect(touchHeight(removeOne(3))).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_DP);
+      await fireEvent.press(removeOne(3));
+      expect(await screen.findByText('Qty 2')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Checkout · ₹3,598' })).toBeEnabled();
+      await fireEvent.press(removeOne(2));
+      expect(await screen.findByText('1 item')).toBeTruthy();
+      // One of a size, as the bag now keeps it: nothing left to reduce.
+      expect(screen.queryByText(/^Qty/)).toBeNull();
+      expect(screen.queryByText('Remove one')).toBeNull();
+    });
+
+    it('keeps the number and says why when Core cannot be reached', async () => {
+      await open([
+        bag([line(threeSpec)], 539_700),
+        sizes([threeSpec]),
+        reduced(2, new Error('offline')),
+        bag([line(threeSpec)], 539_700),
+      ]);
+      await screen.findByText('Qty 3');
+      await fireEvent.press(removeOne(3));
+      expect(await screen.findByText('You are offline. Try again when you are back online.')).toBeTruthy();
+      expect(screen.getByText('Qty 3')).toBeTruthy();
+    });
   });
 
   it("disables every line's size chips while a size change is on its way", async () => {
@@ -463,8 +509,8 @@ describe('My Bag', () => {
     await open([
       bag([shirt, blazer], 614_900),
       sizes([shirtSpec, blazerSpec]),
-      removal('l1', cart([blazer], 435_000)),
-      addition('l1-p-l', 1, cart([blazer, line(shirtLSpec)], 614_900), 200),
+      addition('l1-p-l', 1, cart([shirt, blazer, line(shirtLSpec)], 794_800), 200),
+      removal('l1', cart([blazer, line(shirtLSpec)], 614_900)),
     ]);
     await screen.findByText('Black Long Blazer');
     const blazerChip = await cardOf('Black Long Blazer').findByRole('button', { name: 'Change size to M' });
@@ -483,7 +529,7 @@ describe('My Bag', () => {
     const again = cardOf('Black Long Blazer').getByRole('button', { name: 'Change size to M' });
     expect(again).toBeEnabled();
     expect(again).not.toHaveStyle({ opacity: 0.6 });
-    expect(calls).toEqual(['remove l1', 'add l1-p-l × 1']);
+    expect(calls).toEqual(['add l1-p-l × 1', 'remove l1']);
   });
 
   it('says a size another line holds is already in the bag, and asks Core nothing', async () => {

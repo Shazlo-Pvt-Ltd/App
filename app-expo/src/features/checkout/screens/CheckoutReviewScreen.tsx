@@ -132,6 +132,8 @@ export function CheckoutReviewScreen({
   }, [state, onResult]);
 
   function place(): void {
+    // The quote must be the one for what is chosen now, not one about to be asked for again.
+    if (!reviewMatches) return;
     void engine?.confirm();
   }
 
@@ -178,7 +180,11 @@ export function CheckoutReviewScreen({
     );
   }
 
-  const showFooter = attempt !== null && (phase === 'open' || phase === 'confirming' || phase === 'reconciling');
+  // Core delivers to the address copied into the quote, so an open quote can be placed only while a
+  // saved address is chosen for it: with every address deleted, nothing is left to deliver to. An
+  // order already on its way keeps the footer.
+  const showFooter =
+    attempt !== null && ((phase === 'open' && wanted !== null) || phase === 'confirming' || phase === 'reconciling');
   const failure = phase === 'open' && state?.failure ? t('checkout.placeFailed') : null;
 
   return (
@@ -207,7 +213,7 @@ export function CheckoutReviewScreen({
           <Button
             label={t('checkout.placeWithTotal', { total: formatPaise(attempt.totalPaise) })}
             busy={phase === 'confirming'}
-            disabled={phase !== 'open'}
+            disabled={phase !== 'open' || !reviewMatches}
             onPress={place}
           />
         </View>

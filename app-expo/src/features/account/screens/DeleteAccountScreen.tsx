@@ -12,6 +12,8 @@ export interface DeleteAccountScreenProps {
   onKeep: () => void;
   /** The account is gone and this phone has forgotten it; a fresh guest is starting behind. */
   onDeleted: () => void;
+  /** Your orders, for someone whose open order stands in the way of deleting. */
+  onOpenOrders: () => void;
 }
 
 /**
@@ -20,11 +22,13 @@ export interface DeleteAccountScreenProps {
  * - `password`: an email account signs in again with its password before deleting (not designed,
  *   decision D12). A Google account goes straight to Google's account picker instead.
  * - `noMethod`: the app cannot sign this account in again, so it says where to write instead.
+ * - `openOrders`: an order is on its way or a return is being decided. Deleting would blank the name,
+ *   phone and address the shop needs for it, so the dialog says so and leads to the orders.
  */
-type Step = { kind: 'confirm' } | { kind: 'password'; email: string } | { kind: 'noMethod' };
+type Step = { kind: 'confirm' } | { kind: 'password'; email: string } | { kind: 'noMethod' } | { kind: 'openOrders' };
 
 /** A failure shown as a line above the buttons. A wrong password shows on the field instead. */
-type FailureLine = Exclude<DeleteAccountFailure, 'wrong_password' | 'not_signed_in'>;
+type FailureLine = Exclude<DeleteAccountFailure, 'wrong_password' | 'not_signed_in' | 'open_orders'>;
 
 const CIRCLE_DP = 56;
 const WARN_DP = 26;
@@ -36,7 +40,7 @@ const LOCK_DP = 15;
  * that is in flight nothing closes the dialog: not Keep, not the scrim, not Back. Each failure is
  * said in the dialog and nothing is retried by itself. The password stays in this component's state.
  */
-export function DeleteAccountScreen({ onKeep, onDeleted }: DeleteAccountScreenProps) {
+export function DeleteAccountScreen({ onKeep, onDeleted, onOpenOrders }: DeleteAccountScreenProps) {
   const { t } = useTranslation();
   const styles = useStyles();
   const actions = useAccountActions();
@@ -98,13 +102,34 @@ export function DeleteAccountScreen({ onKeep, onDeleted }: DeleteAccountScreenPr
     inFlight.current = false;
     setBusy(false);
     if (result.outcome === 'cancelled') return;
-    if (result.failure === 'wrong_password') {
+    fail(result.failure);
+  }
+
+  function fail(reason: DeleteAccountFailure): void {
+    if (reason === 'open_orders') {
+      setPassword('');
+      setStep({ kind: 'openOrders' });
+      return;
+    }
+    if (reason === 'wrong_password') {
       setPassword('');
       setWrongPassword(true);
       return;
     }
     // Only a customer reaches this dialog, so "not signed in" is something unexpected.
-    setFailure(result.failure === 'not_signed_in' ? 'unknown' : result.failure);
+    setFailure(reason === 'not_signed_in' ? 'unknown' : reason);
+  }
+
+  /** The password step, once no order stands in the way: nobody types a password to be told to wait. */
+  async function askPassword(email: string): Promise<void> {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    const block = await actions.deletionBlock();
+    inFlight.current = false;
+    setBusy(false);
+    if (block === null) setStep({ kind: 'password', email });
+    else fail(block);
   }
 
   function onDelete(): void {
@@ -116,10 +141,16 @@ export function DeleteAccountScreen({ onKeep, onDeleted }: DeleteAccountScreenPr
     setFailure(null);
     if (method === null) setStep({ kind: 'noMethod' });
     else if (method.kind === 'google') void run({ kind: 'google' });
-    else setStep({ kind: 'password', email: method.email });
+    else void askPassword(method.email);
   }
 
-  const title = step.kind === 'password' ? t('deleteAccount.passwordTitle') : t('deleteAccount.title');
+  const title = t(
+    step.kind === 'password'
+      ? 'deleteAccount.passwordTitle'
+      : step.kind === 'openOrders'
+        ? 'deleteAccount.openOrdersTitle'
+        : 'deleteAccount.title',
+  );
 
   return (
     <Dialog onDismiss={onKeep} dismissable={!busy} accessibilityLabel={title} testID="delete-account">
@@ -157,9 +188,11 @@ export function DeleteAccountScreen({ onKeep, onDeleted }: DeleteAccountScreenPr
             {title}
           </Text>
           <Text variant="body" color="textSecondary" style={styles.body}>
-            {t('deleteAccount.body')}
+            {step.kind === 'openOrders'
+              ? t('deleteAccount.openOrdersBody', { email: CONTACT_EMAIL })
+              : t('deleteAccount.body')}
           </Text>
-          {step.kind === 'noMethod' ? (
+          {step.kind === 'openOrders' ? null : step.kind === 'noMethod' ? (
             <Text
               variant="body"
               color="textPrimary"
@@ -197,7 +230,9 @@ export function DeleteAccountScreen({ onKeep, onDeleted }: DeleteAccountScreenPr
         </Text>
       ) : null}
 
-      {step.kind === 'noMethod' ? null : (
+      {step.kind === 'openOrders' ? (
+        <Button label={t('deleteAccount.seeOrders')} size="regular" onPress={onOpenOrders} style={styles.delete} />
+      ) : step.kind === 'noMethod' ? null : (
         <Button
           label={t('deleteAccount.confirm')}
           variant="danger"

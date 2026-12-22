@@ -1,5 +1,6 @@
 import { AppError } from '../../../infrastructure/graphql/errors';
 import { createDeckController, type DeckController } from '../deck/deckController';
+import { createDeckSwipes, type DeckSwipes } from '../deck/deckSwipes';
 import { EXTRA_FEED_CALLS_MAX, REFILL_BELOW_CARDS, slateFilter, type Slate } from '../domain/deck';
 import type { Capacity, SwipeEvent } from '../swipe-events/domain/queue';
 import type { SwipeQueue } from '../swipe-events/SwipeQueueContext';
@@ -53,6 +54,7 @@ let now: number;
 let fetches: Gender[];
 let answers: (() => Promise<Slate<Product>>)[];
 let q: ReturnType<typeof fakeQueue>;
+let swipes: DeckSwipes;
 let deck: DeckController<Product, Gender>;
 let stop: () => void;
 
@@ -66,6 +68,7 @@ function build(gender: Gender = 'WOMEN', active = true) {
         return answer ? answer() : Promise.resolve(slate('empty'));
       },
       queue: q.queue,
+      swipes,
       now: () => now,
       newId: () => `event-${(id += 1)}`,
       log: { warn: jest.fn() },
@@ -83,6 +86,7 @@ beforeEach(() => {
   fetches = [];
   answers = [];
   q = fakeQueue();
+  swipes = createDeckSwipes();
 });
 
 afterEach(() => stop?.());
@@ -98,6 +102,79 @@ describe('slateFilter', () => {
       { product: { id: 'd' }, slateId: 's', position: 3 },
       { product: { id: 'e' }, slateId: 's', position: 5 },
     ]);
+  });
+});
+
+describe('a piece held by two decks (Discover and a store)', () => {
+  let discover: DeckController<Product, Gender>;
+  let store: DeckController<Product, Gender>;
+  let stopBoth: () => void;
+
+  beforeEach(async () => {
+    answers.push(async () => slate('s1', 'a', 'b', 'c', 'd', 'e'));
+    build();
+    [discover, stopBoth] = [deck, stop];
+    await flush();
+    answers.push(async () => slate('s2', 'b', 'a', 'x', 'y', 'z'));
+    build();
+    store = deck;
+    const stopStore = stop;
+    const stopDiscover = stopBoth;
+    stopBoth = () => {
+      stopDiscover();
+      stopStore();
+    };
+    await flush();
+    discover.setActive(false);
+  });
+  afterEach(() => stopBoth());
+
+  const idsOf = (of: DeckController<Product, Gender>) => of.getSnapshot().cards.map((card) => card.product.id);
+
+  it('leaves Discover once liked in the store, so passing there cannot take the like back', () => {
+    expect(store.swipe('LIKE')).toBe('swiped');
+    expect(idsOf(discover)).toEqual(['a', 'c', 'd', 'e']);
+    discover.setActive(true);
+    discover.swipe('DISLIKE');
+    discover.swipe('DISLIKE');
+    expect(q.state.recorded.map((event) => [event.productId, event.action])).toEqual([
+      ['b', 'LIKE'],
+      ['a', 'DISLIKE'],
+      ['c', 'DISLIKE'],
+    ]);
+  });
+
+  it('takes the top card too, and times the next one from then', () => {
+    store.swipe('LIKE');
+    now += 5_000;
+    store.swipe('LIKE'); // 'a', on top in Discover
+    expect(idsOf(discover)).toEqual(['c', 'd', 'e']);
+    now += 700;
+    discover.swipe('LIKE');
+    expect(q.state.recorded.at(-1)).toMatchObject({ productId: 'c', dwellMs: 700 });
+  });
+
+  it('leaves the other deck when a held add to bag goes through, not while it is held', () => {
+    const held = store.hold('CART');
+    if (typeof held === 'string') throw new Error(held);
+    expect(idsOf(discover)).toContain('b');
+    held.commit();
+    expect(idsOf(discover)).not.toContain('b');
+  });
+
+  it('does not bring a held card back once the other deck swiped the piece', () => {
+    const held = store.hold('SAVE');
+    if (typeof held === 'string') throw new Error(held);
+    discover.swipe('LIKE'); // 'a'
+    discover.swipe('LIKE'); // 'b', held in the store
+    held.restore();
+    expect(idsOf(store)).toEqual(['x', 'y', 'z']);
+  });
+
+  it('keeps the card when the queue refused the swipe', () => {
+    q.state.refuse = 'full';
+    expect(store.swipe('LIKE')).toBe('full');
+    expect(idsOf(discover)).toContain('b');
   });
 });
 
