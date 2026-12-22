@@ -1,6 +1,7 @@
 /** Public API of the feed feature. Other layers import only from here. */
 export { DeckScreen } from './screens/DeckScreen';
 export { feedFilters } from './filters/feedFilterStore';
+export { showStore, type StoreToShow } from './filters/showStore';
 export { FiltersScreen } from './screens/FiltersScreen';
 export { FILTER_TABS, type FilterTab } from './domain/filterEditing';
 export type { FeedGender } from './api/feed';

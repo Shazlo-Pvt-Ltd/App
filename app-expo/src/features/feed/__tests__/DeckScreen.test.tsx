@@ -8,6 +8,7 @@ import { initI18n } from '../../../lib/i18n';
 import type { DeckQuery } from '../api/feed';
 import type { DeckCard, DeckStatus } from '../domain/deck';
 import { NO_FILTERS } from '../domain/filters';
+import { discoverCollection } from '../filters/discoverCollection';
 import { feedFilters } from '../filters/feedFilterStore';
 import type { CardProduct } from '../../../ui';
 import { DeckScreen } from '../screens/DeckScreen';
@@ -109,6 +110,7 @@ beforeEach(() => {
   mockDeck.swipe.mockReturnValue('swiped');
   mockDeck.hold.mockReturnValue(mockHeld);
   feedFilters.clearAll();
+  discoverCollection.set('WOMEN');
 });
 
 describe('Discover deck', () => {
@@ -125,6 +127,15 @@ describe('Discover deck', () => {
 
     await act(async () => feedFilters.clearAll());
     expect(mockDeckQuery).toEqual({ gender: 'MEN', filters: NO_FILTERS });
+  });
+
+  it('shows the collection chosen elsewhere, as a store opened from the Stores tab does (P5)', async () => {
+    await open();
+    await act(async () => discoverCollection.set('MEN'));
+    expect(mockDeckQuery).toEqual({ gender: 'MEN', filters: NO_FILTERS });
+    expect(screen.getByRole('tab', { name: 'MAN', selected: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'WOMAN' }));
+    expect(discoverCollection.get()).toBe('WOMEN');
   });
 
   it('opens Filters for the collection on screen, saying how many filters are on (P5)', async () => {

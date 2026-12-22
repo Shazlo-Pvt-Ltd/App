@@ -824,6 +824,22 @@
   "product": {
     "backTo": "Back"
   },
+  "stores": {
+    "title": "Stores",
+    "search": "Search stores",
+    "swipeOne": "Swipe one store at a time",
+    "women": "Women",
+    "men": "Men",
+    "womenMen": "Women · Men",
+    "womenAndMen": "Women and Men",
+    "card": "{{name}}, {{collections}}",
+    "cardHint": "Opens Discover with only this store's pieces",
+    "empty": "No stores to swipe yet. Stores show here once they have pieces in Shazlo.",
+    "noMatch": "No store matches \"{{search}}\".",
+    "offline": "You are offline. Try again when you are back online.",
+    "loadFailed": "Could not load the stores.",
+    "tryAgain": "Try again"
+  },
   "filters": {
     "title": "Filters",
     "close": "Close filters",

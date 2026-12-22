@@ -1,6 +1,6 @@
 import { useApolloClient } from '@apollo/client/react';
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -21,6 +21,7 @@ import { MOUNTED_CARDS } from '../domain/deck';
 import { clearTab, filterRowChips, type FilterTab } from '../domain/filterEditing';
 import { NO_FILTERS } from '../domain/filters';
 import type { SwipeOutcome } from '../deck/deckController';
+import { discoverCollection } from '../filters/discoverCollection';
 import { feedFilters } from '../filters/feedFilterStore';
 import { useDeck } from '../hooks/useDeck';
 import { useFeedFilters } from '../hooks/useFeedFilters';
@@ -66,8 +67,9 @@ export function DeckScreen({
   const session = useSessionState();
   const client = useApolloClient();
   const isCustomer = session.status === 'customer';
-  const [collection, setCollection] = useState<Collection>('woman');
-  const gender = GENDER_OF[collection];
+  // Kept outside the screen: a store opened from the Stores tab may switch it (P5 decision D2).
+  const gender = useSyncExternalStore(discoverCollection.subscribe, discoverCollection.get);
+  const collection: Collection = gender === 'MEN' ? 'man' : 'woman';
   // Each collection keeps its own filters (P5 decisions D1 and D3).
   const filters = useFeedFilters(gender);
   const query = useMemo(() => ({ gender, filters }), [gender, filters]);
@@ -250,7 +252,7 @@ export function DeckScreen({
         <DiscoverHeader
           isCustomer={isCustomer}
           collection={collection}
-          onCollection={setCollection}
+          onCollection={(chosen) => discoverCollection.set(GENDER_OF[chosen])}
           onProfile={onProfile}
           onJoin={onJoin}
         />

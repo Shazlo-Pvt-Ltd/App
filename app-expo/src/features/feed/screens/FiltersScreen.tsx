@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { ColorFamily } from '../../../infrastructure/graphql/gql/graphql';
 import { useTranslation } from '../../../lib/i18n';
+import { initials } from '../../../lib/initials';
 import { colors, fontFamily, Text } from '../../../ui';
 import type { FeedGender } from '../api/feed';
 import { STORE_SEARCH_MAX, useFilterOptions, useFilterStores, type FilterStore } from '../api/filterOptions';
@@ -51,17 +52,6 @@ const SWATCH: Record<ColorFamily, string> = {
 };
 const MULTICOLOUR = [colors.swatchPink, colors.accent, colors.swatchGreen, colors.swatchBlue] as const;
 const AVATAR_BACKGROUNDS = [colors.brand, colors.storeSand, colors.storeMist, colors.storeCream] as const;
-
-/** "Marks & Spencer" → "MS": the first letters of the first two words that start with a letter. */
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter((word) => /^[A-Za-z]/.test(word))
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase();
-}
 
 function storeOf(store: FilterStore): StorePick | null {
   if (store.kind === 'LOCAL' && store.vendorId) return { kind: 'LOCAL', vendorId: store.vendorId, name: store.name };

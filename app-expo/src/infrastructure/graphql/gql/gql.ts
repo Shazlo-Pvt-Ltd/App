@@ -60,6 +60,7 @@ type Documents = {
     "\n  mutation OrderCancel($id: UUID!) {\n    orderCancel(id: $id) {\n      id\n      status\n      history {\n        status\n        at\n      }\n    }\n  }\n": typeof types.OrderCancelDocument,
     "\n  query Orders($cursor: String, $limit: Int) {\n    orders(cursor: $cursor, limit: $limit) {\n      id\n      number\n      status\n      paymentMethod\n      totalPaise\n      placedAt\n      cursor\n      vendor {\n        id\n        name\n      }\n      items {\n        id\n        imageUrl\n        quantity\n      }\n      history {\n        status\n        at\n      }\n    }\n  }\n": typeof types.OrdersDocument,
     "\n  query ProductDetails($id: UUID!) {\n    product(id: $id) {\n      id\n      description\n      fabric\n      returnable\n      returnWindowDays\n    }\n  }\n": typeof types.ProductDetailsDocument,
+    "\n  query StoresList($search: String!) {\n    stores(search: $search) {\n      kind\n      vendorId\n      brand\n      name\n      city\n      logoUrl\n      genders\n      previewImages\n    }\n  }\n": typeof types.StoresListDocument,
     "\n  mutation CompleteSignUp($input: CompleteSignUpInput!) {\n    completeSignUp(input: $input) {\n      id\n      role\n    }\n  }\n": typeof types.CompleteSignUpDocument,
     "\n  mutation StartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.StartSessionDocument,
 };
@@ -110,6 +111,7 @@ const documents: Documents = {
     "\n  mutation OrderCancel($id: UUID!) {\n    orderCancel(id: $id) {\n      id\n      status\n      history {\n        status\n        at\n      }\n    }\n  }\n": types.OrderCancelDocument,
     "\n  query Orders($cursor: String, $limit: Int) {\n    orders(cursor: $cursor, limit: $limit) {\n      id\n      number\n      status\n      paymentMethod\n      totalPaise\n      placedAt\n      cursor\n      vendor {\n        id\n        name\n      }\n      items {\n        id\n        imageUrl\n        quantity\n      }\n      history {\n        status\n        at\n      }\n    }\n  }\n": types.OrdersDocument,
     "\n  query ProductDetails($id: UUID!) {\n    product(id: $id) {\n      id\n      description\n      fabric\n      returnable\n      returnWindowDays\n    }\n  }\n": types.ProductDetailsDocument,
+    "\n  query StoresList($search: String!) {\n    stores(search: $search) {\n      kind\n      vendorId\n      brand\n      name\n      city\n      logoUrl\n      genders\n      previewImages\n    }\n  }\n": types.StoresListDocument,
     "\n  mutation CompleteSignUp($input: CompleteSignUpInput!) {\n    completeSignUp(input: $input) {\n      id\n      role\n    }\n  }\n": types.CompleteSignUpDocument,
     "\n  mutation StartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.StartSessionDocument,
 };
@@ -312,6 +314,10 @@ export function graphql(source: "\n  query Orders($cursor: String, $limit: Int) 
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query ProductDetails($id: UUID!) {\n    product(id: $id) {\n      id\n      description\n      fabric\n      returnable\n      returnWindowDays\n    }\n  }\n"): (typeof documents)["\n  query ProductDetails($id: UUID!) {\n    product(id: $id) {\n      id\n      description\n      fabric\n      returnable\n      returnWindowDays\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query StoresList($search: String!) {\n    stores(search: $search) {\n      kind\n      vendorId\n      brand\n      name\n      city\n      logoUrl\n      genders\n      previewImages\n    }\n  }\n"): (typeof documents)["\n  query StoresList($search: String!) {\n    stores(search: $search) {\n      kind\n      vendorId\n      brand\n      name\n      city\n      logoUrl\n      genders\n      previewImages\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
