@@ -26,7 +26,7 @@ export interface ClosetPieceScreenProps {
   addVariant: (variantId: string) => Promise<{ ok: boolean; message: string }>;
   /** It went in the bag: the route goes to it (S-28). */
   onAddedToBag: () => void;
-  /** The sizes already in the person's bag (the cart feature's, given by the route). One piece per size. */
+  /** The sizes already in the person's bag (the cart feature's, given by the route). One line per size. */
   bagVariantIds: ReadonlySet<string>;
   /** The sections on the back of the card (the products feature's, given by the route). */
   renderDetails: (productId: string) => ReactNode;
@@ -42,7 +42,7 @@ const BOTTOM_DP = 15;
 /**
  * A piece in a closet on its own card (S-25): the card with its short photo over a dark base, which
  * turns over for its details (S-12) or its size guide (S-13), with its sizes to pick, Share, Remove
- * (owners and editors) and Add to bag, which goes on to the bag. The bag holds one piece per size, so
+ * (owners and editors) and Add to bag, which goes on to the bag. The bag holds one line per size, so
  * a size already in it is refused. A piece sold on the label's own site gets "Buy on the label's
  * site", as on Liked.
  *

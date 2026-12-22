@@ -50,7 +50,7 @@ export interface ClosetDetailScreenProps {
   addVariant: (variantId: string) => Promise<{ ok: boolean; message: string }>;
   /** Something went in the bag: the route goes to it (S-28). */
   onAddedToBag: () => void;
-  /** The sizes already in the person's bag (the cart feature's, given by the route). One piece per size. */
+  /** The sizes already in the person's bag (the cart feature's, given by the route). One line per size. */
   bagVariantIds: ReadonlySet<string>;
 }
 
@@ -67,7 +67,7 @@ type Product = ClosetPiece['product'];
  * (change 9). Sizes are asked first where a piece has several; anything added goes straight to the
  * bag. More options: Rename, Delete and Leave.
  *
- * The bag holds one piece per size: a piece whose every size still in stock is in it already cannot
+ * The bag holds one line per size: a piece whose every size still in stock is in it already cannot
  * be ticked (or counted, or picked a size for), and a size in it cannot be picked. A piece ticked
  * before it went in the bag is left out of the add, and the person told. Viewers see no remove and
  * no Invite; they can still add pieces to their own bag.

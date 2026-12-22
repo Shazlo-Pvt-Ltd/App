@@ -31,7 +31,7 @@ Made by the user on 2026-12-21:
 - **Fidelity:** every built screen is brought in line with the design. The Penpot file is now the source of truth. Anything Core lacks goes to [core-asks.md](core-asks.md).
 - **Mystery coins:** built now, behind a feature flag. Core has no coins.
 - **Dark mode:** follows the phone, with a Light / Dark / System choice in Profile.
-- **Bag:** follows the design. Size chips on each piece, no quantity stepper, one piece per size. A size already in the bag says so. Until Core has an atomic `cartSetVariant`, a size change is an add then a remove (changed 2026-12-22 in the review of PR #132: removing first could lose the piece).
+- **Bag:** follows the design, except for quantity. Size chips on each piece and one line per size. Changed by the user on 2026-12-22, after the review of PR #132: people can buy two or more of the same size, so a stepper on each line sets how many of the size, from 1 to 5 (the design has none; 5 was agreed on 2026-12-16, Core allows 20). Adding a size that is already in the bag from another screen does not add another: it says the size is there and that the number can be changed there. Until Core has an atomic `cartSetVariant`, a size change is an add then a remove (changed 2026-12-22 in the review of PR #132: removing first could lose the piece).
 - **Core work:** a separate Core session builds [core-asks.md](core-asks.md). The app builds against what Core has today and uses the fallbacks described there.
 - **Guests:** the Join Shazlo sheet (S-09) opens everywhere a guest is stopped: Discover swipes, Liked buttons, bag, checkout, closets and orders. There is no JOIN NOW pill.
 
@@ -76,7 +76,7 @@ Made by the user on 2026-12-22:
 | Start and account | S-01–S-08 | Change 7, the four-swipe lesson; sign-in, sign-up with gender and age, Forgot password, the sign-up fix |
 | Liked | S-20, S-21 | Change 10 masonry; Add to closet and Add to bag on tiles |
 | Closets | S-22–S-27 | Change 10 covers; change 9: Select all, a total in the button, straight to the bag; share Edit / View; join |
-| Bag and checkout | S-28–S-34 | Change 8; size chips with no stepper; review, addresses with Home / Work / Other, order placed |
+| Bag and checkout | S-28–S-34 | Change 8; size chips, and since 2026-12-22 a quantity stepper; review, addresses with Home / Work / Other, order placed |
 | Orders and profile | S-35, S-36, S-40, S-42 | Alignment; Profile rows (feedback, terms, privacy); sign out to Welcome |
 
 ### Phase B: the screens app-expo does not have

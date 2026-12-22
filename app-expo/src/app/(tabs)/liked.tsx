@@ -24,7 +24,7 @@ interface Sizing {
  *
  * Each tile offers Add to closet and Add to bag (S-20). For a guest both open the Join sheet. Add to
  * bag puts one of the piece in the bag and opens it; a piece with several sizes gets Pick sizes
- * first, where a size already in the bag cannot be picked (one piece per size).
+ * first, where a size already in the bag cannot be picked (one line per size).
  */
 export default function LikedRoute() {
   const router = useRouter();

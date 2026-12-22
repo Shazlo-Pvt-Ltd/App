@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, Text as NativeText, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -52,6 +52,10 @@ const EMPTY_ICON_DP = 38;
  * not be what the cache last heard. The subtotal and the checkout total count only what can be
  * bought, summed here until Core has its own figure (core-asks P1 #2); while a change is on its
  * way both are dimmed, because they are not up to date yet.
+ *
+ * Each line has a stepper for how many of the size (decided 2026-12-22). The number changes at once.
+ * One change of a line is sent at a time, and then the latest number asked for, so quick taps can
+ * never reach Core in the wrong order.
  */
 export function CartScreen({
   visit,
@@ -68,8 +72,10 @@ export function CartScreen({
   const changes = useBagChanges();
   const changeLineSize = useChangeLineSize();
   const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
-  /** The lines one piece is being taken off, until Core answers. */
-  const [reducing, setReducing] = useState<ReadonlySet<string>>(new Set());
+  /** How many the person wants of a line, by line id, until Core has the latest number. */
+  const [quantities, setQuantities] = useState<ReadonlyMap<string, number>>(new Map());
+  /** The same numbers, for the request on its way to read the latest from. */
+  const wanted = useRef(new Map<string, number>());
   const [sizeChange, setSizeChange] = useState<SizeChangeInFlight | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -101,22 +107,29 @@ export function CartScreen({
     });
   }
 
-  /** One piece fewer on a line Core holds more than one of. The number changes with Core's answer. */
-  function onReduce(line: BagLine): void {
-    if (reducing.has(line.id)) return;
-    setReducing((current) => new Set(current).add(line.id));
-    const settle = () =>
-      setReducing((current) => {
-        const next = new Set(current);
-        next.delete(line.id);
-        return next;
-      });
-    changes.setQuantity(line.id, line.quantity - 1).then(settle, (error: unknown) => {
-      settle();
+  /** Sends the number wanted of a line, and again while it changed meanwhile; then lets go of it. */
+  async function sendQuantity(lineId: string): Promise<void> {
+    let sent: number | undefined;
+    try {
+      while (sent !== wanted.current.get(lineId)) {
+        sent = wanted.current.get(lineId);
+        if (sent !== undefined) await changes.setQuantity(lineId, sent);
+      }
+    } catch (error) {
       const offline = (error as Partial<AppError> | null)?.kind === 'network';
       setNotice(t(offline ? 'bag.changeOffline' : 'bag.changeFailed'));
+      // Core may have taken a number whose answer was lost: show what it holds.
       refresh();
-    });
+    }
+    wanted.current.delete(lineId);
+    setQuantities(new Map(wanted.current));
+  }
+
+  function onQuantity(line: BagLine, quantity: number): void {
+    const sending = wanted.current.has(line.id);
+    wanted.current.set(line.id, quantity);
+    setQuantities(new Map(wanted.current));
+    if (!sending) void sendQuantity(line.id);
   }
 
   /** Saved to a closet first; only then out of the bag (a removal Core refuses is put back). */
@@ -169,12 +182,15 @@ export function CartScreen({
     );
   }
 
-  const lines = shownLines(state.bag.lines, removing, sizeChange);
+  const lines = shownLines(state.bag.lines, removing, sizeChange).map((line) => {
+    const quantity = quantities.get(line.id);
+    return quantity === undefined ? line : { ...line, quantity };
+  });
   const count = lines.reduce((total, line) => total + line.quantity, 0);
   const soldOut = soldOutLines(lines).length;
   const unfixable = unfixableSoldOutLines(lines, (line) => sizesOf(line)?.variants).length;
   const subtotal = formatPaise(buyableSubtotalPaise(lines));
-  const updating = removing.size > 0 || reducing.size > 0 || sizeChange !== null;
+  const updating = removing.size > 0 || quantities.size > 0 || sizeChange !== null;
 
   if (lines.length === 0) {
     return (
@@ -214,12 +230,13 @@ export function CartScreen({
               line={item}
               sizes={lineSizes?.variants ?? null}
               heldElsewhere={otherSizesInBag(item, lines)}
-              busy={changing || reducing.has(item.id)}
+              busy={changing || quantities.has(item.id)}
+              quantityLocked={changing}
               sizesLocked={sizeChange !== null}
               onChangeSize={(variant) => lineSizes && onChangeSize(item, index, lineSizes, variant)}
               onSizeHeld={(size) => setNotice(t('cart.alreadyInBag', { size }))}
               onRemove={() => onRemove(item)}
-              onReduce={() => onReduce(item)}
+              onQuantity={(quantity) => onQuantity(item, quantity)}
               onOpen={() => onOpen(item.id)}
               onSizeGuide={onSizeGuide && lineSizes?.hasSizeChart ? () => onSizeGuide(item.id) : undefined}
               onMove={onMoveToCloset ? () => onMove(item) : undefined}

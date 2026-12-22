@@ -25,7 +25,7 @@ export interface SizesSheetProps {
    */
   totalPaise?: (variantIds: string[]) => number | null;
   /**
-   * Sizes already in the bag. The bag holds one piece per size, so these say "In your bag" and
+   * Sizes already in the bag. The bag holds one line per size, so these say "In your bag" and
    * cannot be picked.
    */
   disabledVariantIds?: ReadonlySet<string>;

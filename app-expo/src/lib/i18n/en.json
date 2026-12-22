@@ -281,8 +281,9 @@
     "addOffline": "You are offline. Try again when you are back online.",
     "addFailed": "Could not add to bag. Try again.",
     "alreadyInBag": "Size {{size}} is already in your bag.",
-    "pieceAlreadyInBag": "This piece is already in your bag.",
-    "addUnsure": "We could not check your bag. Look at your bag before you add it again."
+    "addUnsure": "We could not check your bag. Look at your bag before you add it again.",
+    "sizeHeld": "Size {{size}} is already in your bag. You can change how many there.",
+    "pieceHeld": "This piece is already in your bag. You can change how many there."
   },
   "liked": {
     "title": "Liked Stuff",
@@ -389,8 +390,10 @@
     "removeSoldOut_other": "Remove {{count}} sold-out items to check out",
     "changeBoth": "Both sizes of {{title}} are in your bag. Remove the one you do not want.",
     "changeUnsure": "We could not confirm the new size. Your old size is still in your bag.",
-    "removeOne": "Remove one",
-    "removeOneLabel": "Remove one {{title}}, {{count}} in your bag"
+    "each": "{{price}} each",
+    "oneLess": "One less {{title}}",
+    "oneMore": "One more {{title}}",
+    "quantity": "Quantity {{count}}"
   },
   "bagCard": {
     "remove": "Remove",
@@ -516,7 +519,7 @@
     "ended": {
       "cartChanged": "Your bag changed after you reviewed it. Here is the new total.",
       "priceChanged": "A price changed. Here is the new total.",
-      "soldOut": "Something in your bag just sold out. Check the new total.",
+      "soldOut": "Something in your bag just sold out, or there are fewer left than you want. Check the new total.",
       "notServiceable": "We no longer deliver to this address. Choose another.",
       "shopUnavailable": "A shop in your bag cannot take orders right now.",
       "paymentUnavailable": "That way to pay is not available now. Choose another.",
@@ -531,7 +534,7 @@
       "notServiceable": "We don't deliver to this address yet. Edit it, or choose another.",
       "paymentUnavailable": "That way to pay is not available now.",
       "tooLarge": "This order is too large to place at once. Remove something from your bag.",
-      "soldOut": "Something in your bag is sold out. Check your bag.",
+      "soldOut": "Something in your bag is sold out, or there are fewer left than you want. Check your bag.",
       "shopUnavailable": "A shop in your bag cannot take orders right now.",
       "other": "Could not get your total. Try again."
     },

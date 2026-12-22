@@ -77,7 +77,7 @@ describe('adding to the bag', () => {
   it('refuses a size the bag already holds without asking Core to add it', async () => {
     const added = jest.fn(() => ({ data: { cartAdd: cart([line('v1', 'M')]) } }));
     const answer = await add([bag([line('v2', 'S'), line('v1', 'M')]), { request, result: added }]);
-    expect(answer).toEqual({ ok: false, message: 'Size M is already in your bag.' });
+    expect(answer).toEqual({ ok: false, message: 'Size M is already in your bag. You can change how many there.' });
     expect(added).not.toHaveBeenCalled();
   });
 
@@ -85,7 +85,7 @@ describe('adding to the bag', () => {
     const added = jest.fn(() => ({ data: { cartAdd: cart([line('v1', null)]) } }));
     expect(await add([bag([line('v1', null)]), { request, result: added }])).toEqual({
       ok: false,
-      message: 'This piece is already in your bag.',
+      message: 'This piece is already in your bag. You can change how many there.',
     });
     expect(added).not.toHaveBeenCalled();
   });
@@ -119,7 +119,7 @@ describe('adding to the bag', () => {
     const answers = await addTwice([bag([]), lost, noBag, bag([line('v1', 'M')]), { request, result: again }]);
     expect(answers).toEqual([
       { ok: false, message: 'We could not check your bag. Look at your bag before you add it again.' },
-      { ok: false, message: 'Size M is already in your bag.' },
+      { ok: false, message: 'Size M is already in your bag. You can change how many there.' },
     ]);
     expect(again).not.toHaveBeenCalled();
   });

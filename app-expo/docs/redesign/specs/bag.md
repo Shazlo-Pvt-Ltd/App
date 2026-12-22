@@ -101,7 +101,7 @@ CARDS: x12, w366, h178, 10 apart (first at y68). White, radius 16, padding 10.
 - Text column at card x120 (14 gap after the photo):
   - Brand 16/600 #111111, 14 from the top.
   - Title 15/400 #6B6B72, at +20.
-  - Price 17/600 #111111, at +40. Price only: no stepper, no MRP.
+  - Price 17/600 #111111, at +40. Price only: no stepper, no MRP. (The app adds a stepper beside the price by the user's decision of 2026-12-22: 30 circles, 1 to 5.)
   - 'Size: M' 14/400 #4A4A50, 80 from the card top.
 - Chips 98 from the card top: 38x32, radius 8, 6 apart.
   - Normal: white, 1px #D1D1D6, label 14/400 #111111.

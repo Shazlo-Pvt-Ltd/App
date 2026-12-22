@@ -4,10 +4,10 @@ import { Pressable, StyleSheet, Text as NativeText, View, type LayoutChangeEvent
 
 import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
-import { brandLine, fontFamily, Icon, makeStyles, photoUrls, radii } from '../../../ui';
+import { brandLine, fontFamily, Icon, makeStyles, MIN_TOUCH_TARGET_DP, photoUrls, radii } from '../../../ui';
 import type { BagLine } from '../api/bag';
 import type { BagSizeVariant } from '../api/bagSizes';
-import { isSoldOut } from '../domain/bagLines';
+import { BAG_QUANTITY_MAX, isSoldOut } from '../domain/bagLines';
 import { BagSizeChip, type BagSizeChipState } from './BagSizeChip';
 
 export interface BagItemProps {
@@ -28,8 +28,10 @@ export interface BagItemProps {
   /** A size another line holds was tapped. */
   onSizeHeld: (size: string) => void;
   onRemove: () => void;
-  /** Takes one piece off a line of more than one; the line offers it only then. */
-  onReduce?: () => void;
+  /** The stepper asked for this many of the size. */
+  onQuantity: (quantity: number) => void;
+  /** The line's size is being changed: the stepper waits too. It never waits for its own change. */
+  quantityLocked?: boolean;
   /** Opens the piece's own card. */
   onOpen: () => void;
   /** Opens the card on its size guide; only for a piece with a size chart. */
@@ -47,14 +49,17 @@ const MOVE_ICON_DP = 15;
 const REMOVE_HIT_SLOP = 4;
 /** Size guide and Move to closet are 32 high: 8 more above and below keeps a 48 touch target. */
 const ROW_HEIGHT_DP = 32;
+const STEP_DP = 44;
+const STEP_SLOP = (MIN_TOUCH_TARGET_DP - STEP_DP) / 2;
+const STEP_ICON_DP = 18;
 const ROW_HIT_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /**
  * One line of My Bag (S-28, S-29): photo, brand, name and the unit price, the line's size with a
  * chip for every size of the piece, Size guide and Move to closet, and the cross that removes it.
- * Tapping another size changes the line to it. There is no quantity stepper: the bag holds one
- * piece of each size (decided 2026-12-21). A line Core still holds more of says how many, with
- * Remove one beside it, so it can come down to one without leaving the bag.
+ * Tapping another size changes the line to it. Beside the price a stepper sets how many of the size,
+ * from 1 to 5 (decided 2026-12-22; it is not in the design); the cross is what takes the line out. A
+ * line Core holds more than 5 of can only come down. With more than one, the price says "each".
  *
  * A size sold out since it went into the bag (change 8): the whole card sits under a grey cover in
  * a red ring, with SOLD OUT on the photo and the size line in red above the cover. The chips, Size
@@ -69,7 +74,8 @@ export function BagItem({
   onChangeSize,
   onSizeHeld,
   onRemove,
-  onReduce,
+  onQuantity,
+  quantityLocked = false,
   onOpen,
   onSizeGuide,
   onMove,
@@ -79,7 +85,11 @@ export function BagItem({
   const { product, variant } = line;
   const photo = photoUrls(product)[0];
   const soldOut = isSoldOut(line);
-  const [sizeTop, setSizeTop] = useState(SIZE_ROW_TOP_DP);
+  // The size line sits in the block beside the stepper: its place in the card is the two tops together.
+  const [blockTop, setBlockTop] = useState<number | null>(null);
+  const [rowTop, setRowTop] = useState<number | null>(null);
+  const sizeTop = blockTop === null || rowTop === null ? SIZE_ROW_TOP_DP : CARD_PADDING_DP + blockTop + rowTop;
+  const price = formatPaise(variant.pricePaise);
   const sized = (sizes ?? []).filter((option) => option.size);
   // No size of the piece left to change to (or a piece without sizes): the line cannot be fixed.
   const noSizeLeft = !variant.size || (sizes !== null && !sized.some((option) => option.inStock !== false));
@@ -108,10 +118,6 @@ export function BagItem({
       case 'normal':
         return t('bag.changeSize', { size });
     }
-  }
-
-  function onSizeRowLayout(event: LayoutChangeEvent): void {
-    setSizeTop(CARD_PADDING_DP + event.nativeEvent.layout.y);
   }
 
   return (
@@ -146,42 +152,62 @@ export function BagItem({
         <NativeText style={styles.name} numberOfLines={1}>
           {product.title}
         </NativeText>
-        <NativeText style={styles.price}>{formatPaise(variant.pricePaise)}</NativeText>
-
-        {sizeLine ? (
-          <View style={styles.sizeRow} onLayout={onSizeRowLayout}>
-            {/* On a sold-out line the red copy above the cover is the one seen and read. */}
-            <NativeText
-              style={[styles.size, soldOut ? [styles.soldOutSize, styles.underCover] : null]}
-              numberOfLines={1}
-              accessibilityElementsHidden={soldOut}
-              importantForAccessibility={soldOut ? 'no-hide-descendants' : 'auto'}
-            >
-              {sizeLine}
+        <View
+          style={styles.priceBlock}
+          onLayout={(event: LayoutChangeEvent) => setBlockTop(event.nativeEvent.layout.y)}
+          testID="bag-price-block"
+        >
+          <View style={styles.priceText}>
+            <NativeText style={styles.price} numberOfLines={1}>
+              {line.quantity > 1 ? t('bag.each', { price }) : price}
             </NativeText>
-          </View>
-        ) : null}
-
-        {line.quantity > 1 ? (
-          <View style={styles.actions} testID="bag-quantity">
-            <NativeText style={styles.size} numberOfLines={1}>
-              {t('bag.qty', { count: line.quantity })}
-            </NativeText>
-            {onReduce ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('bag.removeOneLabel', { title: product.title, count: line.quantity })}
-                accessibilityState={{ disabled: busy }}
-                disabled={busy}
-                onPress={onReduce}
-                hitSlop={ROW_HIT_SLOP}
-                style={({ pressed }) => [styles.move, pressed ? styles.pressed : null]}
+            {sizeLine ? (
+              <View
+                style={styles.sizeRow}
+                onLayout={(event: LayoutChangeEvent) => setRowTop(event.nativeEvent.layout.y)}
+                testID="bag-size-row"
               >
-                <NativeText style={styles.moveText}>{t('bag.removeOne')}</NativeText>
-              </Pressable>
+                {/* On a sold-out line the red copy above the cover is the one seen and read. */}
+                <NativeText
+                  style={[styles.size, soldOut ? [styles.soldOutSize, styles.underCover] : null]}
+                  numberOfLines={1}
+                  accessibilityElementsHidden={soldOut}
+                  importantForAccessibility={soldOut ? 'no-hide-descendants' : 'auto'}
+                >
+                  {sizeLine}
+                </NativeText>
+              </View>
             ) : null}
           </View>
-        ) : null}
+          {/* A sold-out size cannot be bought, so there is nothing to step: only how many it was. */}
+          {!soldOut ? (
+            <View style={styles.stepper}>
+              <Step
+                icon="minus"
+                label={t('bag.oneLess', { title: product.title })}
+                disabled={quantityLocked || line.quantity <= 1}
+                onPress={() => onQuantity(line.quantity - 1)}
+              />
+              <NativeText
+                style={styles.quantity}
+                accessibilityLabel={t('bag.quantity', { count: line.quantity })}
+                accessibilityLiveRegion="polite"
+              >
+                {line.quantity}
+              </NativeText>
+              <Step
+                icon="plus"
+                label={t('bag.oneMore', { title: product.title })}
+                disabled={quantityLocked || line.quantity >= BAG_QUANTITY_MAX}
+                onPress={() => onQuantity(line.quantity + 1)}
+              />
+            </View>
+          ) : line.quantity > 1 ? (
+            <NativeText style={[styles.size, styles.soldOutQuantity]}>
+              {t('bag.qty', { count: line.quantity })}
+            </NativeText>
+          ) : null}
+        </View>
 
         {sized.length > 0 ? (
           <View style={styles.chips}>
@@ -275,6 +301,36 @@ export function BagItem({
   );
 }
 
+/** One end of the stepper: a 30 circle in a 44 box, whose slop makes the touch area 48. */
+function Step({
+  icon,
+  label,
+  disabled,
+  onPress,
+}: {
+  icon: 'minus' | 'plus';
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={STEP_SLOP}
+      style={({ pressed }) => [styles.step, disabled ? styles.stepOff : pressed ? styles.pressed : null]}
+    >
+      <View style={styles.stepCircle}>
+        <Icon name={icon} size={STEP_ICON_DP} />
+      </View>
+    </Pressable>
+  );
+}
+
 /** Over the whole card. */
 const FILL = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const;
 
@@ -306,6 +362,31 @@ const useStyles = makeStyles((c) => ({
   brand: { color: c.textPrimary, fontFamily: fontFamily.semibold, fontSize: 16, lineHeight: 20, paddingRight: 34 },
   name: { color: c.textTertiary, fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 20, paddingRight: 34 },
   price: { color: c.textPrimary, fontFamily: fontFamily.semibold, fontSize: 17, lineHeight: 21 },
+  // The price over the size, and the stepper beside them, its + ending 7 inside the card's padding.
+  priceBlock: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  priceText: { flex: 1, minWidth: 0 },
+  stepper: { flexDirection: 'row', alignItems: 'center', marginRight: -(STEP_DP - 30) / 2 },
+  step: { width: STEP_DP, height: STEP_DP, alignItems: 'center', justifyContent: 'center' },
+  stepOff: { opacity: 0.35 },
+  stepCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quantity: {
+    minWidth: 18,
+    color: c.textPrimary,
+    fontFamily: fontFamily.semibold,
+    fontSize: 15,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  soldOutQuantity: { marginTop: 26 },
   sizeRow: { flexDirection: 'row', gap: 10, marginTop: 5 },
   size: {
     flexShrink: 1,

@@ -8,7 +8,7 @@ import { BAG, BAG_CART } from './bag';
 const NONE: ReadonlySet<string> = new Set();
 
 /**
- * The sizes in the bag of the person signed in now, as variant ids. The bag holds one piece per
+ * The sizes in the bag of the person signed in now, as variant ids. The bag holds one line per
  * size, so screens use it to stop adding a size that is already there. `cache-first`: the bag the
  * badge already read, which every cart operation replaces. Empty for a guest, who has no bag and
  * is not asked for one, and until the bag loads.

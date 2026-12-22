@@ -7,6 +7,9 @@
  * out.
  */
 
+/** How many of one size a person can ask for in the bag (decided 2026-12-16). Core allows 20 a line. */
+export const BAG_QUANTITY_MAX = 5;
+
 export interface LineAmount {
   quantity: number;
   variant: { pricePaise: number; inStock?: boolean | null };

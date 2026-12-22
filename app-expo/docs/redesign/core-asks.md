@@ -8,7 +8,7 @@ Priority: **P1** blocks a designed flow; **P2** fills in a detail the design sho
 
 ### 1. Change a bag line's size: `cartSetVariant` (S-28, S-29)
 
-The bag now has size chips on each piece, and the person can switch to another size there (the user decided on 2026-12-21: one piece per size, no quantity stepper).
+The bag now has size chips on each piece, and the person can switch to another size there (the user decided on 2026-12-21: one line per size; since 2026-12-22 a stepper sets how many of it).
 
 ```graphql
 cartSetVariant(lineId: UUID!, variantId: UUID!): Cart!

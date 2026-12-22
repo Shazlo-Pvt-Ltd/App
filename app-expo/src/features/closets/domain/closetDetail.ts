@@ -52,7 +52,7 @@ const NOTHING_IN_BAG: ReadonlySet<string> = new Set();
 
 /**
  * A piece can go in the bag from here now: sold on Shazlo, with some variant still in stock that is
- * not in the bag already (the bag holds one piece per size). For a piece that needs a size picked,
+ * not in the bag already (the bag holds one line per size). For a piece that needs a size picked,
  * only a variant with a size counts, since only those can be picked. Anything else cannot be ticked:
  * a piece whose every size left is in the bag would leave Pick sizes with nothing to pick.
  */
@@ -99,7 +99,7 @@ export function selectionLink(
 }
 
 /**
- * The bag holds one piece per size. Splits the ticked pieces into those that can go in now
+ * The bag holds one line per size. Splits the ticked pieces into those that can go in now
  * (addableNow) and those left out only because every size of them still to be had is in the bag
  * already, which the person is told about. A ticked piece that cannot be added at all any more
  * (sold out since) is in neither.

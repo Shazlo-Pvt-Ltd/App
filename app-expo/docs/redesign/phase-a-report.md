@@ -13,7 +13,7 @@ Nothing is committed: the commit is yours.
 | Top bar and joining (changes 1 and 2) | WOMEN / MEN with the profile icon for guests too. No JOIN NOW. The coins pill behind the flag, showing 0. The Join Shazlo sheet (S-09) at every place a guest is stopped |
 | Start and account (changes 5 and 7) | Welcome kept as it is. The four-swipe lesson (S-02 to S-05) with Skip, once per device, on the same swipe gesture as Discover. Sign in, sign up with gender and age, Forgot password, Check your inbox |
 | Liked and closets (changes 9 and 10) | Pinterest-style boxes in Liked, My Closets and a closet (parity placement). A closet: Select all, the total in the button, straight to the bag. Share with Edit / View. Join |
-| Bag and checkout (change 8) | Size chips on each line, no quantity stepper, one piece per size. A sold-out size greyed with a red border. Review, addresses with Home / Work / Other and pick mode, order placed |
+| Bag and checkout (change 8) | Size chips on each line, no quantity stepper, one piece per size (a stepper from 1 to 5 was added on 2026-12-22, after the PR review). A sold-out size greyed with a red border. Review, addresses with Home / Work / Other and pick mode, order placed |
 | Orders and profile | Aligned to S-35, S-36, S-40 and S-42. Profile rows for feedback (opens a prefilled mail), terms and privacy. Sign out goes to Welcome |
 
 **The sign-up fix:** new sign-ups failed against today's Core. Core requires a plausible `birthYear` and the consent versions it publishes, but the app sent `'1'/'1'` and no birth year. Fixed:

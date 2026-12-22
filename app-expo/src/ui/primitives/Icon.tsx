@@ -32,6 +32,8 @@ const GLYPHS = {
   bag: { family: 'ionicons', name: 'bag-outline', filled: 'bag' },
   x: { family: 'ionicons', name: 'close' },
   plus: { family: 'ionicons', name: 'add' },
+  // Not one of the kit's 39: the bag's quantity stepper.
+  minus: { family: 'ionicons', name: 'remove' },
   back: { family: 'ionicons', name: 'chevron-back' },
   chevR: { family: 'ionicons', name: 'chevron-forward' },
   arrowR: { family: 'ionicons', name: 'arrow-forward' },
