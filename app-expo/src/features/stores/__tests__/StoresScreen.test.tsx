@@ -10,6 +10,7 @@ import type { ReactElement } from 'react';
 import { fontFamily, type ColorScheme } from '../../../ui';
 import { STORE_SEARCH_MAX, STORES, type StoreCollection } from '../api/stores';
 import { STORE_SEARCH_DEBOUNCE_MS, StoresScreen } from '../screens/StoresScreen';
+import { answersFrom, heldAnswers, type HeldAnswers } from '../../../test/heldAnswers';
 import {
   diffColours,
   findLightOnlyColours,
@@ -78,13 +79,13 @@ const onOpenStore = jest.fn();
 beforeEach(() => jest.clearAllMocks());
 
 async function open(
-  mocks: readonly MockedResponse[],
+  mocks: readonly MockedResponse[] | HeldAnswers,
   collection: StoreCollection = 'WOMEN',
   cache = createCache(),
   scheme?: ColorScheme,
 ) {
   const tree = (current: StoreCollection) => (
-    <MockedProvider mocks={mocks} cache={cache}>
+    <MockedProvider {...answersFrom(mocks)} cache={cache}>
       <StoresScreen collection={current} onOpenStore={onOpenStore} />
     </MockedProvider>
   );
@@ -220,13 +221,15 @@ describe('Stores', () => {
   });
 
   it('shows four grey cards while the stores load', async () => {
-    await open([{ ...answer([zara]), delay: 200 }]);
+    const answers = heldAnswers([answer([zara])]);
+    await open(answers);
     const loading = screen.getByLabelText('Loading stores');
     expect(loading.props.accessibilityState).toEqual({ busy: true });
     expect(screen.getByTestId('stores-loading').children).toHaveLength(4);
     const skeleton = screen.getByTestId('stores-loading').children[0] as { children: unknown[] };
     expect(skeleton).toHaveStyle({ backgroundColor: lightColors.skeletonCard });
     expect(skeleton.children[0]).toHaveStyle({ backgroundColor: lightColors.skeletonBlock });
+    await act(async () => answers.release());
     expect(await screen.findByText('ZARA')).toBeTruthy();
     expect(screen.queryByLabelText('Loading stores')).toBeNull();
   });
@@ -402,11 +405,13 @@ describe('Stores in dark (S-38)', () => {
   });
 
   it('draws the loading cards in the dark skeleton colours', async () => {
-    const { view } = await open([{ ...answer([zara]), delay: 200 }], 'WOMEN', createCache(), 'dark');
+    const answers = heldAnswers([answer([zara])]);
+    const { view } = await open(answers, 'WOMEN', createCache(), 'dark');
     const skeleton = screen.getByTestId('stores-loading').children[0] as { children: unknown[] };
     expect(skeleton).toHaveStyle({ backgroundColor: '#1A1512' });
     expect(skeleton.children[0]).toHaveStyle({ backgroundColor: '#241D19' });
     expect(findLightOnlyColours(view.toJSON() as HostTree)).toEqual([]);
+    await act(async () => answers.release());
     expect(await screen.findByText('ZARA')).toBeTruthy();
   });
 });

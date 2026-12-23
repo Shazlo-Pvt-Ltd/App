@@ -17,6 +17,7 @@ import {
 import type { ColorScheme } from '../../../ui';
 import { ADDRESS_CREATE, ADDRESS_UPDATE, ADDRESSES, SERVICEABILITY } from '../api/addresses';
 import { AddressEditScreen } from '../screens/AddressEditScreen';
+import { answersFrom, heldAnswers, type HeldAnswers } from '../../../test/heldAnswers';
 
 beforeAll(() => {
   initI18n();
@@ -74,8 +75,8 @@ const refused = (code: string, extra: Record<string, unknown> = {}) => ({
 });
 
 const handlers = { onBack: jest.fn(), onSaved: jest.fn() };
-const screenUi = (addressId: string | null, mocks: MockedResponse[]) => (
-  <MockedProvider mocks={mocks} cache={createCache()}>
+const screenUi = (addressId: string | null, mocks: MockedResponse[] | HeldAnswers) => (
+  <MockedProvider {...answersFrom(mocks)} cache={createCache()}>
     <AddressEditScreen addressId={addressId} {...handlers} />
   </MockedProvider>
 );
@@ -379,9 +380,11 @@ describe('New address and Edit address in dark (S-33)', () => {
   });
 
   it('leaves no light colour on the loading placeholder', async () => {
-    // Drawn at once, before the addresses arrive: the one state findUnchangedColours can capture.
-    expect(await findUnchangedColours(screenUi(null, [list([home])]))).toEqual([]);
-    const result = await renderInScheme(screenUi(null, [list([home])]), 'dark');
+    // The addresses never arrive: every look at the screen here is at the placeholder, the one state
+    // findUnchangedColours can capture.
+    const loading = () => screenUi(null, heldAnswers([list([home])]));
+    expect(await findUnchangedColours(loading())).toEqual([]);
+    const result = await renderInScheme(loading(), 'dark');
     expect(screen.getByTestId('address-loading')).toHaveStyle({ backgroundColor: '#241D19' });
     expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
   });

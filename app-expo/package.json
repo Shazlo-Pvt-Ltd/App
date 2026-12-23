@@ -71,5 +71,17 @@
     "codegen": "graphql-codegen --config codegen.ts",
     "doctor": "expo-doctor"
   },
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "~1.13.6"
+    },
+    "glob@^10": "^14.0.6",
+    "glob@^13": "^14.0.6",
+    "minimatch@^10": "^11.0.10",
+    "parse5": "^8.1.1",
+    "simple-plist": {
+      "plist": "^5.0.1"
+    }
+  },
   "private": true
 }
