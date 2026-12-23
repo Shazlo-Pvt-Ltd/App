@@ -1,7 +1,7 @@
 /**
  * The GraphQL link chain (architecture section 10). Requests flow top to bottom:
  *
- *   requestId → authRecovery → retry → errorsAsFailures → headers → http
+ *   requestId → authRecovery → retry → errorsAsFailures → headers → persistedQuery → http
  *
  * Why this order (verified in Apollo Client 4's source):
  * - An ErrorLink retry re-runs only the links after it, and RetryLink re-subscribes the links
@@ -14,12 +14,14 @@ import { ApolloLink, type FetchResult } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { SetContextLink } from '@apollo/client/link/context';
 import { ErrorLink } from '@apollo/client/link/error';
+import { PersistedQueryLink } from '@apollo/client/link/persisted-queries';
 import { RetryLink } from '@apollo/client/link/retry';
+import { Kind, type DocumentNode } from 'graphql';
 import { from, map, switchMap } from 'rxjs';
 
 import { fullJitterDelayMs, retryAfterDelayMs } from '../../lib/backoff';
 import { toAppError } from './apolloErrors';
-import { type AuthReason, decodeGraphQLErrors, identityChangedError } from './errors';
+import { type AuthReason, decodeGraphQLErrors, documentNotListedError, identityChangedError } from './errors';
 import { policyFor, type OperationType } from './operationPolicies';
 
 const RETRY_BASE_MS = 500;
@@ -133,4 +135,21 @@ export function headersLink(auth: AuthPort, expectedUid: string | null, appVersi
     if (appCheck) headers['X-Firebase-AppCheck'] = appCheck;
     return { headers };
   });
+}
+
+/** The id codegen gave the document: the sha256 of the text in `gql/persisted-documents.json`. */
+function documentId(document: DocumentNode): string {
+  const id = (document as { __meta__?: { hash?: string } }).__meta__?.hash;
+  if (id) return id;
+  const operation = document.definitions.find((part) => part.kind === Kind.OPERATION_DEFINITION);
+  throw documentNotListedError(operation?.name?.value ?? 'An unnamed operation');
+}
+
+/**
+ * Sends each document's id instead of its text (ADR 0011). Apollo's link would by default send the
+ * text after a miss, or give up on ids; Core refuses text in production, so neither can help here
+ * and both are off. A miss means this release's list was not deployed to Core first.
+ */
+export function persistedQueryLink(): ApolloLink {
+  return new PersistedQueryLink({ generateHash: documentId, disable: () => false, retry: () => false });
 }

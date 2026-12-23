@@ -41,6 +41,7 @@ function engineFor(simulator: B21Simulator): CheckoutEngine {
     },
     session: { ensureSession: async () => undefined, onSignedOut: () => undefined },
     newRequestId: () => `req-${++requests}`,
+    persistedQueries: false,
     fetch: simulator.fetch,
     random: () => 0,
   });

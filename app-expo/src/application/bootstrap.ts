@@ -112,6 +112,7 @@ export function createAppServices(): AppServices {
           },
         },
         newRequestId: newId,
+        persistedQueries: settings.persistedQueries,
       }),
     startSession: runStartSession,
     classifyFailure: classifyBootFailure,
