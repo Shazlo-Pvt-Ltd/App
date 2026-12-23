@@ -200,7 +200,7 @@ useEffect(() => {
         return <ProfileScreen/>;
       
       case 'Liked':
-          return <LikedScreen/>;
+          return <LikedScreen closets={closets} setclosets={setclosets}/>;
       default:
         return <Text style={styles.text}>🏠 Home Screen</Text>;
     }

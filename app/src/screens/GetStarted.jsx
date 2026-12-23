@@ -141,14 +141,11 @@ if (!response.ok) {
 }
       console.log(userdata)
        dispatch(setlogin({ user: userdata.user }));
-       if(mode==='login')
-        { const cartItems = await fetchCart(userdata.user.user_id); // fetch cart items from API
-            
-             dispatch(setCartCount(cartItems.length));}
-       else
-       {
-        dispatch(setCartCount(0));
-       }
+       // Both ways keep the guest's bag: signup upgrades the guest itself and
+       // login merges the guest (its user_id is sent above) into the account.
+       // A failed bag count must not keep the user on this screen.
+       const cartItems = await fetchCart(userdata.user.user_id).catch(() => []);
+       dispatch(setCartCount(cartItems.length));
       navigation.dispatch(
                 CommonActions.reset({
                   index: 0,

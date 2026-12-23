@@ -1,0 +1,17 @@
+# Maestro device tests for the Shazlo app. How to run them: app/docs/device-testing.md.
+#
+# Every flow starts from a fresh install state and reseeds the test API first
+# (scripts/reseed.js), so the flows can run in any order and be re-run. They need a debug
+# build pointed at the device-test API (backend/backend/devicetest), never production.
+flows:
+  - "*.yaml"
+executionOrder:
+  # Keep going after a failure: one broken screen should not hide the state of the others.
+  continueOnFailure: true
+  flowsOrder:
+    - guest-swipes
+    - liked-actions
+    - filters
+    - buy-cash-on-delivery
+    - guest-sign-in-keeps-data
+    - end-of-feed

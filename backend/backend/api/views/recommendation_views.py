@@ -25,6 +25,7 @@ from ..models.action_model import Action
 from ..models.action_model import User
 from ..models.closets_model import Closet
 from ..models.cart_model import Cart
+from ..services.interactions import action_type
 from drf_spectacular.utils import extend_schema
 from decouple import config
 import logging
@@ -37,6 +38,9 @@ SUPABASE_KEY=config("SUPABASE_KEY")
 SUPABASE_BUCKET = config("SUPABASE_BUCKET")
 
 model = joblib.load(MODEL_PATH)
+
+# Items per feed request. The app asks for more when 4 cards are left.
+FEED_BATCH_SIZE = 15
 ITEM_SCHEMA = {
     "type": "object",
     "properties": {
@@ -115,8 +119,10 @@ def get_recommendations(request):
     brands = request.data.get('brands')  # array of strings
     gender=request.data.get('gender')
     products = request.data.get('products') 
-    exclude_ids = set(str(i) for i in (request.data.get('exclude_ids') or []))
-    print(max_price)
+    exclude_ids = set(str(i) for i in (request.data.get('exclude_ids') or []) if i)
+    # "Start swiping again" after the user has seen everything: serve items
+    # they have already swiped, still skipping the ones in their deck now.
+    include_seen = bool(request.data.get('include_seen'))
     min_price = float(min_price) if min_price else None
     max_price = float(max_price) if max_price else None
 
@@ -125,8 +131,12 @@ def get_recommendations(request):
         all_items = get_all_items_cached()
         print("Fetch items:", time.time() - start)
         t1 = time.time()
-        seen_ids = User.objects.filter(user_id=user_id).values_list("seen_items", flat=True).first()
-        print(seen_ids)
+        if include_seen:
+            seen_ids = set()
+        else:
+            # An unknown user has no seen list; .first() is None then.
+            stored_seen = User.objects.filter(user_id=user_id).values_list("seen_items", flat=True).first()
+            seen_ids = set(str(i) for i in (stored_seen or []))
         # seen_ids = set(user.seen_items or [])
         # print("seen="+seen_ids)
         
@@ -184,6 +194,10 @@ def get_recommendations(request):
 
         all_items = filtered_items
         print("Filtering:", time.time() - t1)
+        if not all_items:
+            # Nothing left for these filters: an empty list (not a 500 from
+            # scoring zero items) lets the app show "You have seen it all".
+            return Response([], status=200)
         t2 = time.time()
         use_model = False
         # model_path=download_model_from_url(SUPABASE_MODEL, save_to_path=MODEL_PATH)
@@ -221,7 +235,7 @@ def get_recommendations(request):
             # Prepare combined input: [user_vec + item_embedding]
             X = [np.concatenate([user_vec, np.array(item.embedding)]) for item in all_items]
             scores = model.predict(X)
-            top_indices = np.argsort(scores)[::-1][:15]
+            top_indices = np.argsort(scores)[::-1][:FEED_BATCH_SIZE]
             selected_items = [all_items[i] for i in top_indices]
             # print(selected_items)
             print("Used Model")
@@ -231,7 +245,9 @@ def get_recommendations(request):
             user_vec = np.array(preference_vector).reshape(1, -1)
             item_matrix = np.array(vectors)
             sims = cosine_similarity(user_vec, item_matrix)[0]
-            top_indices = sims.argsort()[::-1][:3]
+            # Same batch size as the model path: a batch of 3 made the app
+            # think the feed had run out.
+            top_indices = sims.argsort()[::-1][:FEED_BATCH_SIZE]
             selected_items = [all_items[i] for i in top_indices]
             print("Used Cosine")
 
@@ -289,11 +305,15 @@ ACTION_BASE_WEIGHTS = {
     "add_to_cart": 4.0,
     "purchase": 8.0,
     "dislike": -2.0,
+    # Taking a like back from the Liked screen cancels the swipe-right.
+    "unlike": -1.0,
 }
 
 
-def time_decay_weight(action_type, action_time):
-    base = ACTION_BASE_WEIGHTS.get(action_type, 0.0)
+def time_decay_weight(like_status, action_time):
+    # like_status is the raw stored value ("True", "2", "1.5", ...); the
+    # weights are keyed by readable names, so translate first.
+    base = ACTION_BASE_WEIGHTS.get(action_type(like_status), 0.0)
 
     days_ago = (timezone.now() - action_time).total_seconds() / 86400
 

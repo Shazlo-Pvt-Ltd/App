@@ -45,8 +45,11 @@ class Queue {
   getIds() {
     const ids = [];
     for (let i = this.head; i < this.tail; i++) {
-      if (this.items[i]) {
-        ids.push(this.items[i].item_id);
+      const entry = this.items[i];
+      // Ids restored from storage are plain strings; served items are objects.
+      const id = typeof entry === 'string' ? entry : entry?.item_id;
+      if (id) {
+        ids.push(id);
       }
     }
     return ids;

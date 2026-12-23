@@ -8,7 +8,8 @@ from rest_framework import status
 from django.contrib.auth.hashers import make_password, check_password
 from django.db import transaction
 from ..models.items_model import Item
-from ..models.user_model import User 
+from ..models.user_model import User
+from ..services.guests import is_guest, merge_guest_into
 from google.oauth2 import id_token
 from google.auth.transport import requests
 from rest_framework.decorators import api_view
@@ -18,22 +19,6 @@ from decouple import config
 from drf_spectacular.utils import extend_schema
 GOOGLE_CLIENT_ID=config('GOOGLE_CLIENT_ID')
 
-
-SHADOW_NAME_PREFIX = "shadow_user_"
-
-
-def is_guest(user):
-    """True for a user that never signed up, the only kind that may be claimed.
-
-    Requests are not authenticated yet, so anyone who knows a user_id can send it. A registered
-    account must never be overwritten or merged into by /auth/signup or /auth/google-login
-    (AUTH-FINDINGS.md A1 and A2). A guest has no email, phone number or Google id, and still has
-    the generated name. The name matters because /auth/complete-google-profile (A4, still open)
-    can clear the phone number of a phone-only account.
-    """
-    if user.email or user.phone_number or user.google_id:
-        return False
-    return not user.name or user.name.startswith(SHADOW_NAME_PREFIX)
 
 USER_RESPONSE_SCHEMA = {
     "type": "object",
@@ -118,6 +103,9 @@ def google_login(request):
     try:
         user = User.objects.get(google_id=google_id)
         print("Existing Google user login")
+        # Bring the guest's swipes, bag and closets into the existing account.
+        if merge_guest_into(shadow_user_id, user):
+            user.refresh_from_db()
 
     except User.DoesNotExist:
         user = link_google_account(shadow_user_id, google_id, email, name)
@@ -330,12 +318,14 @@ def complete_signup(request):
             {'error': 'This account is already registered. Please log in.'},
             status=status.HTTP_409_CONFLICT,
         )
+    if phone_number and User.objects.filter(phone_number=phone_number).exclude(user_id=user.user_id).exists():
+        return Response({'error': 'An account with this phone number already exists. Sign in instead.'}, status=status.HTTP_409_CONFLICT)
 
     # Parse date of birth
     dob_parsed = None
     if date_of_birth:
         try:
-            dob_parsed = datetime.strptime(date_of_birth, '%Y-%m-%d').date()
+            dob_parsed = datetime.datetime.strptime(date_of_birth, '%Y-%m-%d').date()
         except ValueError:
             return Response({'error': 'Invalid date_of_birth format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -348,8 +338,10 @@ def complete_signup(request):
 
     # Update user fields
     user.name = name
-    user.email = phone_number
+    # The app signs up with a phone number and no email; login matches either.
+    user.email = email or phone_number
     user.phone_number = phone_number
+    user.is_shadow = False
     if password:
         user.password = make_password(password)
     user.gender = gender
@@ -451,6 +443,8 @@ def login(request):
     data = request.data
     identifier = data.get('identifier')  # can be email or phone number
     password = data.get('password')
+    # The guest this phone was using before sign-in; its data moves to the account.
+    guest_user_id = data.get('user_id')
     if not identifier or not password:
         return Response({'error': 'Identifier and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -462,6 +456,9 @@ def login(request):
 
     if not check_password(password, user.password):
         return Response({'error': 'Invalid password.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+    if merge_guest_into(guest_user_id, user):
+        user.refresh_from_db()
 
     return Response({
         'message': 'Login successful',
