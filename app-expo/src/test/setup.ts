@@ -56,6 +56,7 @@ jest.mock('@react-native-firebase/auth', () => ({
   reauthenticateWithCredential: async () => ({ user: { uid: 'test-uid' } }),
   reload: async () => undefined,
   sendEmailVerification: async () => undefined,
+  sendPasswordResetEmail: async () => undefined,
   unlink: async () => ({ uid: 'test-uid' }),
   signInAnonymously: async () => ({ user: { uid: 'test-uid' } }),
   signInWithCredential: async () => ({ user: { uid: 'test-uid' } }),

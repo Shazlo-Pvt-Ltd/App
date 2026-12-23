@@ -59,3 +59,13 @@ describe('logger', () => {
     expect(() => logger.error('x', { token: 't' })).not.toThrow();
   });
 });
+
+describe('scrub keeps closet invite tokens out of logs (P4b)', () => {
+  it('blanks the token of an invite link in any text, a URL included', () => {
+    expect(scrub({ url: 'https://www.shazlo.store/c/AbC_12-xyz', note: 'opened /c/tok123 from WhatsApp' })).toEqual({
+      url: 'https://www.shazlo.store/c/[redacted]',
+      note: 'opened /c/[redacted] from WhatsApp',
+    });
+    expect(scrub({ path: '/closets/c1/share' })).toEqual({ path: '/closets/c1/share' });
+  });
+});

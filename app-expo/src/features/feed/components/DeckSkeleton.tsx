@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { useTranslation } from '../../../lib/i18n';
+import { makeStyles, radii } from '../../../ui';
 
 const PULSE_MS = 700;
 const SIZE_CHIPS = 5;
@@ -13,6 +14,7 @@ const SIZE_CHIPS = 5;
  */
 export function DeckSkeleton() {
   const { t } = useTranslation();
+  const styles = useStyles();
   const opacity = useSharedValue(1);
   useEffect(() => {
     opacity.value = withRepeat(withTiming(0.55, { duration: PULSE_MS }), -1, true);
@@ -42,18 +44,16 @@ export function DeckSkeleton() {
   );
 }
 
-const BLOCK = '#E6E6EA';
-
-// As in the screen: the card #F4F4F6 with 22 corners, padded 18 with 12 between rows.
-const styles = StyleSheet.create({
-  card: { flex: 1, borderRadius: 22, backgroundColor: '#F4F4F6', padding: 18, gap: 12 },
-  photo: { flex: 1, borderRadius: 14, backgroundColor: BLOCK },
+// As in the screen: the card with the swipe card's 22 corners, padded 18 with 12 between rows.
+const useStyles = makeStyles((c) => ({
+  card: { flex: 1, borderRadius: radii.xl, backgroundColor: c.skeletonCard, padding: 18, gap: 12 },
+  photo: { flex: 1, borderRadius: radii.lg, backgroundColor: c.skeletonBlock },
   chips: { flexDirection: 'row', gap: 6 },
-  chip: { width: 38, height: 28, borderRadius: 999, backgroundColor: BLOCK },
+  chip: { width: 38, height: 28, borderRadius: radii.pill, backgroundColor: c.skeletonBlock },
   bottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   lines: { gap: 8 },
-  line: { borderRadius: 6, backgroundColor: BLOCK },
+  line: { borderRadius: 6, backgroundColor: c.skeletonBlock },
   lineLong: { width: 160, height: 16 },
   lineShort: { width: 110, height: 14 },
-  price: { width: 96, height: 30, borderRadius: 8, backgroundColor: BLOCK },
-});
+  price: { width: 96, height: 30, borderRadius: radii.size, backgroundColor: c.skeletonBlock },
+}));

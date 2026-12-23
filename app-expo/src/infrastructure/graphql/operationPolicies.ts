@@ -41,7 +41,10 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   DiagnosticsStartSession: SAFE_MUTATION,
   // completeSignUp answers already_signed_up on a repeat, which the client treats as success.
   CompleteSignUp: SAFE_MUTATION,
-  // accountDelete is not repeatable: a second call fails with account_deleted.
+  // accountDelete is not repeatable: a repeat with the same token is normally refused
+  // unauthenticated `revoked` (Core's revocation floor, set as a best effort after the commit), one
+  // with a newer token `account_deleted`; the app treats both as deleted. A lost answer is settled
+  // by AccountProbe, never by a resend.
   AccountDelete: UNSAFE_MUTATION,
   // cartAdd adds to the quantity (shazlo/orders/services.py), so a resend after an unknown
   // outcome could add twice; a rate-limit refusal ran nothing and may be resent.
@@ -61,6 +64,42 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   AddressUpdate: SAFE_MUTATION,
   AddressDelete: SAFE_MUTATION,
   AddressCreate: UNSAFE_MUTATION,
+  // B21 checkout (section 11): a start resent with the same key and request returns the same
+  // attempt (a changed request is idempotency_conflict, which the engine resolves); a confirm of
+  // a committed attempt returns the same orders and otherwise can only place that attempt's quote;
+  // a cancel of an ended attempt returns it unchanged. All three are safe to resend.
+  CheckoutStart: SAFE_MUTATION,
+  CheckoutConfirm: SAFE_MUTATION,
+  CheckoutCancel: SAFE_MUTATION,
+  // orderCancel moves the order to cancelled once; a resend after a lost answer is refused as
+  // not_cancellable, which would mislead. Sent once; the screen reads the order again instead.
+  OrderCancel: UNSAFE_MUTATION,
+  // returnRequest moves the order to return_requested once; a resend after a lost answer is refused
+  // invalid_transition, which would mislead. Sent once; the screen reads the order again, as for
+  // OrderCancel.
+  ReturnRequest: UNSAFE_MUTATION,
+  // closetCreate makes a new closet each time: a resend after a lost answer could make two.
+  ClosetCreate: UNSAFE_MUTATION,
+  // closetAddItem: adding a piece that is already in a closet is fine (shazlo/closets/services.py).
+  ClosetAddItem: SAFE_MUTATION,
+  // closetRemoveItem: removing a piece that is not there is fine (shazlo/closets/services.py).
+  ClosetRemoveItem: SAFE_MUTATION,
+  // closetAddToCart adds to the bag's quantities like cartAdd: resent only after a refusal that
+  // ran nothing.
+  ClosetAddToCart: REFUSAL_RETRY_ONLY,
+  // closetLeave: leaving a closet you are not in does nothing, so a resend is safe.
+  ClosetLeave: SAFE_MUTATION,
+  // closetInvite makes a new link each time (at most 10 live): never resent after a lost answer.
+  ClosetInvite: UNSAFE_MUTATION,
+  // closetInviteRevoke switches off the live links; doing it again changes nothing.
+  ClosetInviteRevoke: SAFE_MUTATION,
+  // closetJoin gives an existing member the closet back without using a place: safe to resend.
+  ClosetJoin: SAFE_MUTATION,
+  // closetRename sets the name absolutely (shazlo/closets/services.py), so a repeat changes nothing.
+  ClosetRename: SAFE_MUTATION,
+  // closetDelete: deleting a closet that is already gone, or one you are not in, does nothing and
+  // answers true (shazlo/closets/services.py).
+  ClosetDelete: SAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */

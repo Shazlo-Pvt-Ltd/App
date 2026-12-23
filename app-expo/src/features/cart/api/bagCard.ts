@@ -3,7 +3,7 @@ import { useQuery } from '@apollo/client/react';
 import { graphql } from '../../../infrastructure/graphql/gql';
 import type { BagCardQuery } from '../../../infrastructure/graphql/gql/graphql';
 
-/** What the card of a bag line shows beyond the line: every photo and every size. */
+/** What the card of a bag line shows beyond the line: every photo, every size, the rating and the size chart. */
 export const BAG_CARD = graphql(`
   query BagCard($id: UUID!) {
     product(id: $id) {
@@ -29,6 +29,20 @@ export const BAG_CARD = graphql(`
       buyable
       externalUrl
       shareUrl
+      rating {
+        average
+        count
+      }
+      sizeChart {
+        sizeGroup
+        unit
+        columns
+        rows {
+          size
+          values
+        }
+        photoUrl
+      }
     }
   }
 `);

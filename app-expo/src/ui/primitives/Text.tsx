@@ -1,13 +1,15 @@
 import { Text as NativeText, type TextProps as NativeTextProps } from 'react-native';
 
-import { colors, typography, type ColorToken, type TypographyVariant } from '../tokens';
+import { useColors } from '../theme/hooks';
+import { typography, type ColorToken, type TypographyVariant } from '../tokens';
 
 export interface TextProps extends NativeTextProps {
   variant?: TypographyVariant;
   color?: ColorToken;
 }
 
-/** All app text goes through this, so type and colour come only from tokens. */
+/** All app text goes through this, so type and colour come only from tokens, in the active theme. */
 export function Text({ variant = 'body', color = 'textPrimary', style, ...rest }: TextProps) {
-  return <NativeText {...rest} style={[typography[variant], { color: colors[color] }, style]} />;
+  const c = useColors();
+  return <NativeText {...rest} style={[typography[variant], { color: c[color] }, style]} />;
 }

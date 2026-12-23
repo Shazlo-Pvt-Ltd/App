@@ -9,6 +9,9 @@ export const SIGN_UP_FAILURE_KEYS: Record<SignUpFailure, string> = {
   offline: 'signUp.errors.offline',
   account_exists: 'signUp.errors.accountExists',
   consent_required: 'signUp.errors.consentRequired',
+  too_young: 'signUp.errors.tooYoung',
+  invalid_age: 'signUp.errors.invalidAge',
+  consent_outdated: 'signUp.errors.consentOutdated',
   unknown: 'signUp.errors.unknown',
 };
 

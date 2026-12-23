@@ -1,3 +1,4 @@
+import { IdentityDeletedError } from '../deleteAccountFailure';
 import { classifySignInFailure, type SignInFailure } from '../signInFailure';
 
 const firebaseError = (code: string) => Object.assign(new Error(code), { code });
@@ -19,5 +20,14 @@ describe('classifySignInFailure', () => {
 
   it.each([new Error('boom'), 'text', null, undefined, { code: 42 }])('calls %p unknown', (error) => {
     expect(classifySignInFailure(error)).toBe('unknown');
+  });
+
+  it('says the account was just deleted when the switch found it deleted', () => {
+    expect(classifySignInFailure(new IdentityDeletedError())).toBe('account_deleted');
+  });
+
+  it('reads a deleted account before any code it might carry', () => {
+    const error = Object.assign(new IdentityDeletedError(), { code: 'auth/network-request-failed' });
+    expect(classifySignInFailure(error)).toBe('account_deleted');
   });
 });

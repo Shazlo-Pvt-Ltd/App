@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useTranslation } from '../../../lib/i18n';
 import { useSessionState, useSignUpActions } from '../../../session/SessionProvider';
-import type { SignUpOutcome } from '../../../session/signUpActions';
-import { Button, Checkbox, Screen, Text, TextField } from '../../../ui';
-import { Divider, InlineLink, TitleHeader } from '../components/AuthParts';
-import { PRIVACY_URL, SIGN_UP_FAILURE_KEYS, TERMS_URL } from '../signUpMessages';
+import type { SignUpGender, SignUpOutcome } from '../../../session/signUpActions';
+import { Button, Divider, Text, TextField } from '../../../ui';
+import { AgeField, ConsentRow, FormPage, GenderChoice, InlineLink, TitleHeader } from '../components/AuthParts';
+import { SIGN_UP_FAILURE_KEYS } from '../signUpMessages';
 
 export interface SignUpScreenProps {
   /** The verification email was sent: go to the verify-email screen. */
@@ -23,12 +23,15 @@ export interface SignUpScreenProps {
 const MIN_PASSWORD_LENGTH = 8;
 
 /** Where an error is shown: under the field it is about, or under the form. */
-type Message = { field: 'email' | 'password' | 'form'; key: string };
+type Message = { field: 'age' | 'email' | 'password' | 'form'; key: string };
 
 function messageFor(outcome: SignUpOutcome): Message | null {
   if (outcome.outcome !== 'failed') return null;
   const key = SIGN_UP_FAILURE_KEYS[outcome.failure];
   switch (outcome.failure) {
+    case 'too_young':
+    case 'invalid_age':
+      return { field: 'age', key };
     case 'email_in_use':
     case 'invalid_email':
       return { field: 'email', key };
@@ -39,19 +42,18 @@ function messageFor(outcome: SignUpOutcome): Message | null {
   }
 }
 
-function openLink(url: string) {
-  void Linking.openURL(url).catch(() => undefined);
-}
-
 /**
- * The design screen "Create account" (SignUp in the canvas). Its gender and age fields are left out:
- * Core's completeSignUp does not take them.
+ * The design screen S-07 "Create your account". The age is required (Core needs a year of birth and
+ * refuses anyone under 13); the gender is not, and nothing is picked at first. Both are held with the
+ * first name until the email is verified.
  */
 export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp, onBack }: SignUpScreenProps) {
   const { t } = useTranslation();
   const signUp = useSignUpActions();
   const session = useSessionState();
   const [firstName, setFirstName] = useState('');
+  const [gender, setGender] = useState<SignUpGender | null>(null);
+  const [age, setAge] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -61,7 +63,11 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp, 
   // A guest signs up; someone who stepped back from the verify screen is still `upgrading`.
   const unavailable = busy || (session.status !== 'guest' && session.status !== 'upgrading');
   const complete =
-    firstName.trim() !== '' && email.trim() !== '' && password.length >= MIN_PASSWORD_LENGTH && acceptedTerms;
+    firstName.trim() !== '' &&
+    age !== '' &&
+    email.trim() !== '' &&
+    password.length >= MIN_PASSWORD_LENGTH &&
+    acceptedTerms;
 
   async function run(attempt: () => Promise<SignUpOutcome>) {
     setBusy(true);
@@ -89,61 +95,61 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp, 
     else if (outcome.outcome === 'failed') setMessage(messageFor(outcome));
   }
 
+  const createAccount = () =>
+    void run(() => signUp.startEmailSignUp({ firstName, age: Number(age), gender, email, password, acceptedTerms }));
+
   const text = (field: Message['field']) => (message?.field === field ? t(message.key) : undefined);
 
   return (
-    <Screen scroll>
-      <TitleHeader title={t('signUp.title')} backLabel={t('common.back')} onBack={onBack} />
-      <View style={styles.form}>
-        <TextField
-          label={t('signUp.firstName')}
-          value={firstName}
-          onChangeText={setFirstName}
-          autoCapitalize="words"
-          autoComplete="given-name"
-          textContentType="givenName"
-          editable={!unavailable}
-        />
-        <TextField
-          label={t('signUp.email')}
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoComplete="email"
-          textContentType="emailAddress"
-          editable={!unavailable}
-          error={text('email')}
-        />
-        <TextField
-          label={t('signUp.password')}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          revealLabel={t('signUp.showPassword')}
-          autoComplete="new-password"
-          textContentType="newPassword"
-          editable={!unavailable}
-          error={text('password')}
-          hint={t('signUp.passwordHint')}
-        />
+    <FormPage header={<TitleHeader title={t('signUp.title')} backLabel={t('common.back')} onBack={onBack} />}>
+      <View style={styles.page}>
+        <Text variant="body" color="textSecondary" style={styles.subtitle}>
+          {t('signUp.subtitle')}
+        </Text>
+        <View style={styles.fields}>
+          <TextField
+            label={t('signUp.firstName')}
+            value={firstName}
+            onChangeText={setFirstName}
+            autoCapitalize="words"
+            autoComplete="given-name"
+            textContentType="givenName"
+            editable={!unavailable}
+          />
+          <View style={styles.genderAndAge}>
+            <GenderChoice value={gender} onChange={setGender} disabled={unavailable} />
+            <AgeField value={age} onChange={setAge} editable={!unavailable} error={text('age')} />
+          </View>
+          <TextField
+            label={t('signUp.email')}
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="emailAddress"
+            editable={!unavailable}
+            error={text('email')}
+          />
+          <TextField
+            label={t('signUp.password')}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            revealLabel={t('signUp.showPassword')}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            editable={!unavailable}
+            error={text('password')}
+            hint={t('signUp.passwordHint')}
+          />
+        </View>
 
         <View style={styles.consent}>
-          <Checkbox
-            checked={acceptedTerms}
-            onChange={setAcceptedTerms}
-            accessibilityLabel={t('signUp.agreeLabel')}
-            disabled={unavailable}
-          />
-          <Text variant="body" color="textSecondary" style={styles.consentText}>
-            {t('signUp.agreePrefix')}
-            <InlineLink label={t('signUp.terms')} onPress={() => openLink(TERMS_URL)} />
-            {t('signUp.and')}
-            <InlineLink label={t('signUp.privacy')} onPress={() => openLink(PRIVACY_URL)} />.
-          </Text>
+          <ConsentRow checked={acceptedTerms} onChange={setAcceptedTerms} disabled={unavailable} />
         </View>
 
         {message?.field === 'form' ? (
-          <Text variant="caption" color="danger" accessibilityRole="alert">
+          <Text variant="bodySmall" color="danger" accessibilityRole="alert" style={styles.formError}>
             {t(message.key)}
           </Text>
         ) : null}
@@ -154,28 +160,39 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp, 
           label={t('signUp.submit')}
           busy={busy}
           disabled={unavailable || !complete}
-          onPress={() => void run(() => signUp.startEmailSignUp({ firstName, email, password, acceptedTerms }))}
+          onPress={createAccount}
+          style={styles.create}
         />
-        <Divider label={t('signUp.or')} variant="caption" />
+        <Divider label={t('signUp.or')} labelWidth={30} style={styles.divider} />
         <Button
           label={t('signUp.google')}
           variant="secondary"
+          size="small"
           disabled={unavailable}
           onPress={() => void continueWithGoogle()}
         />
-        <Text variant="body" color="textSecondary" style={styles.centered}>
+        <Text variant="bodySmall" color="textSecondary" style={styles.footer}>
           {t('signUp.haveAccount')} <InlineLink label={t('signUp.signIn')} onPress={onSignIn} />
         </Text>
       </View>
-    </Screen>
+    </FormPage>
   );
 }
 
-// Spacing as in the screen: 8 between every item, 12 between the box and its sentence.
+// Spacing as in S-07, from the header's bottom (58): the subtitle 12 below, 12 to the first label,
+// 16 from a field to the next label (8 after the gender helper), the box 12 under the password hint,
+// Create account 28 under the box, 13 around the divider and 18 above the footer.
 const styles = StyleSheet.create({
-  form: { flexGrow: 1, gap: 8, paddingBottom: 12 },
-  consent: { flexDirection: 'row', alignItems: 'flex-start', gap: 0, marginLeft: -13 },
-  consentText: { flex: 1, lineHeight: 20, paddingTop: 13 },
+  page: { flexGrow: 1, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 12 },
+  // 15/400 with a 1.35 line height, at most 330 wide.
+  subtitle: { lineHeight: 20.25, maxWidth: 330, marginBottom: 12 },
+  fields: { gap: 16 },
+  genderAndAge: { gap: 8 },
+  // The checkbox's touch target reaches 13 above and below its box.
+  consent: { marginTop: 12 - 13 },
+  formError: { marginTop: 8 },
   grow: { flexGrow: 1 },
-  centered: { textAlign: 'center' },
+  create: { marginTop: 28 - 13 },
+  divider: { marginVertical: 13 },
+  footer: { marginTop: 19, textAlign: 'center' },
 });

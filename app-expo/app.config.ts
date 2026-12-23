@@ -9,6 +9,8 @@ type Variant = 'development' | 'preview' | 'production';
 
 /** The EAS project @shazlo/shazlo; builds, credentials and updates belong to it. */
 const EAS_PROJECT_ID = '45067ffc-144f-4f34-968e-9a710ee0a617';
+/** The website Core puts in invite and product links (Core's PUBLIC_WEB_BASE_URL). */
+const WEB_HOST = 'www.shazlo.store';
 
 /** Core's port on the laptop for development builds; 8010 because another local service holds 8000. */
 const DEFAULT_DEV_CORE_PORT = 8010;
@@ -72,7 +74,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     updates: { url: `https://u.expo.dev/${EAS_PROJECT_ID}` },
     orientation: 'portrait',
     icon: './assets/icon.png',
-    userInterfaceStyle: 'light',
+    // Follows the phone's light or dark setting; the Profile Appearance choice overrides it at
+    // runtime (Appearance.setColorScheme). Android applies it only through the expo-system-ui
+    // plugin below. Native: it needs a new build, and the fingerprint runtimeVersion means no OTA
+    // update can deliver it.
+    userInterfaceStyle: 'automatic',
     android: {
       package: settings.androidPackage,
       googleServicesFile: googleServicesFile(variant),
@@ -86,9 +92,26 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         monochromeImage: './assets/android-icon-monochrome.png',
       },
       predictiveBackGestureEnabled: false,
+      // App Links (P4b): closet invites (/c/) and product share links (/p/) open the app. Android
+      // opens them here only once www.shazlo.store/.well-known/assetlinks.json names this
+      // variant's package and signing key; until then they open the website. Native: needs a
+      // new build.
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [
+            { scheme: 'https', host: WEB_HOST, pathPrefix: '/c/' },
+            { scheme: 'https', host: WEB_HOST, pathPrefix: '/p/' },
+          ],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
     },
     plugins: [
       'expo-router',
+      // Applies userInterfaceStyle on Android (without it Android ignores the setting).
+      'expo-system-ui',
       'expo-secure-store',
       'expo-localization',
       // Identity (ADR 0004): Firebase owns the credentials; App Check uses Play Integrity.
@@ -121,7 +144,25 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             './node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf',
             './node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf',
             './node_modules/@expo-google-fonts/inter/800ExtraBold/Inter_800ExtraBold.ttf',
+            // Roboto Mono for order numbers (S-34, S-35, S-36) and the version line (S-40, S-43).
+            './node_modules/@expo-google-fonts/roboto-mono/400Regular/RobotoMono_400Regular.ttf',
           ],
+        },
+      ],
+      // The launch screen (decision D4, option A): white in light and ink in dark, like the first
+      // screen a returning user sees. #FFFFFF and #0E0B09 are lightColors.background and
+      // darkColors.background (app.config.ts cannot import src; a test keeps them equal). The
+      // amber wordmark (308x89) is 150 wide because Android 12+ draws the splash icon inside a
+      // circular mask of about 192 dp, and 150 keeps its half-diagonal (about 78 dp) inside it.
+      // A development build does not show every splash setting: check it on a preview build.
+      [
+        'expo-splash-screen',
+        {
+          backgroundColor: '#FFFFFF',
+          image: './assets/design/logo.png',
+          imageWidth: 150,
+          resizeMode: 'contain',
+          dark: { backgroundColor: '#0E0B09', image: './assets/design/logo.png' },
         },
       ],
       // Tier A of architecture section 7: per-user databases are encrypted. P0 spike 4 proves
@@ -150,6 +191,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       sentryDsn: process.env.SENTRY_DSN,
       // Public (it names the OAuth client, it grants nothing); absent means Google sign-in is off.
       googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID,
+      // Build-time feature flags, always plain booleans. Mystery coins (the top bar's coins pill
+      // and its sheet) are on in development and preview and off in production: Core has no
+      // coin balance yet, so the pill would read 0 for everyone.
+      features: { mysteryCoins: variant !== 'production' },
       eas: { projectId: EAS_PROJECT_ID },
     },
   };

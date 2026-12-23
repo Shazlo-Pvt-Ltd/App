@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
 from django.http import HttpRequest, HttpResponse, HttpResponseBase, JsonResponse
 from graphql import GraphQLError
-from strawberry.django.views import AsyncGraphQLView, TemporalHttpResponse
+from strawberry.django.views import AsyncGraphQLView, HTTPException, TemporalHttpResponse
 from strawberry.http import GraphQLRequestData
 from strawberry.types import ExecutionResult
 
@@ -43,6 +43,18 @@ class GraphQLView(AsyncGraphQLView):
             return JsonResponse(_graphql_body(error), status=413)
         response: HttpResponseBase = await super().dispatch(request, *args, **kwargs)
         return response
+
+    def decode_json(self, data: str | bytes) -> object:
+        """Strawberry answers JSON it cannot read with a 400 but would crash on two bodies: JSON
+        nested too deeply for Python's parser (RecursionError), and a scalar where an operation
+        (an object) or a batch (a list) belongs. Both get the same 400 instead of a 500."""
+        try:
+            decoded = super().decode_json(data)
+        except RecursionError:
+            raise HTTPException(400, "Unable to parse request body as JSON") from None
+        if not isinstance(decoded, dict | list):
+            raise HTTPException(400, "The request body must be a JSON object")
+        return decoded
 
     async def get_context(  # type: ignore[override]  # we return our own context type
         self, request: HttpRequest, response: HttpResponse

@@ -1,106 +1,136 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, radii, type ColorToken, type TypographyVariant } from '../tokens';
-import { DIAGONAL, Gradient } from './Gradient';
+import { useColors } from '../theme';
+import { MIN_TOUCH_TARGET_DP, radii, type ColorToken, type TypographyVariant } from '../tokens';
+import { KitOrIonicon, type IconName, type IoniconName } from './Icon';
 import { Text } from './Text';
 
 /**
  * The button styles of the design screens:
- * - `primary`: navy, white label (Sign in, Create account, I have verified my email)
- * - `secondary`: white with a grey border (Continue with Google, Sign out, Send the email again)
- * - `accent`: the gold gradient with a navy capitalised label (JOIN NOW)
- * - `gold`: the welcome screen's solid gold (Start swiping)
- * - `outlineLight`: outlined in white, for dark screens (the welcome screen's I have an account)
+ * - `primary`: navy, white label (dark: amber, ink label). One per screen, for the main action.
+ * - `secondary`: white with a grey border, for every other action (dark: the card colour).
+ * - `danger`: filled rust, white label (Delete my account; dark: lighter rust, ink label).
+ * - `blocked`: grey with a grey label, and never pressable (Pick a size for 1 item).
+ * - `gold`: the welcome screen's solid gold (Start swiping). The same in both themes.
+ * - `outlineLight`: outlined in white, for dark screens (the welcome screen's I have an account). The
+ *   same in both themes: Welcome is kept.
  */
-export type ButtonVariant = 'primary' | 'secondary' | 'accent' | 'gold' | 'outlineLight';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'blocked' | 'gold' | 'outlineLight';
+
+/**
+ * Heights, all with 12 corners and a 16/600 label unless noted:
+ * - `regular` 54: every main call to action.
+ * - `medium` 52: outlined actions such as Keep swiping, Sign out, Return items, Create closet.
+ * - `small` 50: Sign up's Continue with Google, the checkout bar, Liked's Start swiping.
+ * - `compact` 48, with a 15/600 label: Sign in's Continue with Google.
+ * - `xsmall` 46: the paired buttons under a card (S-25, S-30), with a 48 touch target.
+ * - `large` 54 with 14 corners: the swipe lesson, Help, You have seen it all.
+ *
+ * `gold` and `outlineLight` are always 54 high with 14 corners and a 17/600 label (S-01).
+ */
+export type ButtonSize = 'regular' | 'medium' | 'small' | 'compact' | 'xsmall' | 'large';
 
 export interface ButtonProps {
   label: string;
   onPress: () => void;
   variant?: ButtonVariant;
-  /**
-   * `compact`: 48dp with the smaller label (Sign in's Continue with Google). `large`: 54dp, 14dp
-   * corners and a 16dp label (How it works' Start swiping).
-   */
-  size?: 'regular' | 'compact' | 'large';
-  /** An icon before the label (Sign out). */
-  icon?: ComponentProps<typeof Ionicons>['name'];
+  size?: ButtonSize;
+  /** Overrides the size's label type, for example `buttonSmall` on a 50 button. */
+  labelVariant?: TypographyVariant;
+  /** A kit icon or any Ionicons glyph, 18 before the label. */
+  icon?: IconName | IoniconName;
+  /** Narrows the button to its label, with 21 each side instead of 30, centred in its parent. */
+  hug?: boolean;
   disabled?: boolean;
   /** Shows a spinner and blocks repeat taps while an action is in flight. */
   busy?: boolean;
+  /** What a screen reader says, when it should differ from the label. */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** Layout from outside, such as a fixed width (174) or flex. */
+  style?: StyleProp<ViewStyle>;
 }
 
-const LOOK: Record<
-  ButtonVariant,
-  { container: ViewStyle; text: TypographyVariant; color: ColorToken | 'onDark'; height: number; radius: number }
-> = {
-  primary: {
-    container: { backgroundColor: colors.brand, borderWidth: 1, borderColor: colors.brand },
-    text: 'button',
-    color: 'textOnBrand',
-    height: 52,
-    radius: radii.md,
-  },
-  secondary: {
-    container: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.borderButton },
-    text: 'button',
-    color: 'textPrimary',
-    height: 52,
-    radius: radii.md,
-  },
-  accent: { container: {}, text: 'cta', color: 'brand', height: 50, radius: radii.lg },
-  gold: {
-    container: { backgroundColor: colors.goldSolid },
-    text: 'buttonLarge',
-    color: 'textPrimary',
-    height: 56,
-    radius: radii.lg,
-  },
-  outlineLight: {
-    container: { borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.6)' },
-    text: 'buttonLarge',
-    color: 'onDark',
-    height: 56,
-    radius: radii.lg,
-  },
+interface Shape {
+  height: number;
+  radius: number;
+  label: TypographyVariant;
+}
+
+const SIZES: Record<ButtonSize, Shape> = {
+  regular: { height: 54, radius: radii.md, label: 'button' },
+  medium: { height: 52, radius: radii.md, label: 'button' },
+  small: { height: 50, radius: radii.md, label: 'button' },
+  compact: { height: 48, radius: radii.md, label: 'buttonSmall' },
+  xsmall: { height: 46, radius: radii.md, label: 'button' },
+  large: { height: 54, radius: radii.lg, label: 'buttonMedium' },
 };
 
-const COMPACT_HEIGHT = 48;
-const LARGE_HEIGHT = 54;
+/** The welcome screen's two buttons, whatever size is asked for. */
+const WELCOME: Shape = { height: 54, radius: radii.lg, label: 'buttonLarge' };
+
+interface Look {
+  fill?: ColorToken;
+  border?: ColorToken;
+  label: ColorToken;
+  /** A label type that wins over the size's (the blocked button's 15/600). */
+  labelVariant?: TypographyVariant;
+  /** A fixed shape that ignores `size`. */
+  shape?: Shape;
+}
+
+const LOOKS: Record<ButtonVariant, Look> = {
+  primary: { fill: 'brand', border: 'brand', label: 'textOnBrand' },
+  secondary: { fill: 'card', border: 'borderButton', label: 'textPrimary' },
+  danger: { fill: 'dangerStrong', border: 'dangerStrong', label: 'textOnBrand' },
+  // The blocked bar's own label token: #4A4A50 in light as before, #B5AA9C in dark (dark.md conflict 12).
+  blocked: { fill: 'blockedFill', border: 'blockedFill', label: 'blockedText', labelVariant: 'buttonSmall' },
+  // The design's label on gold is ink (#111111), not navy, and stays ink in dark.
+  gold: { fill: 'goldSolid', label: 'inkFixed', shape: WELCOME },
+  outlineLight: { border: 'outlineLightBorder', label: 'textOnPhoto', shape: WELCOME },
+};
+
 const ICON_DP = 18;
+const PADDING_DP = 30;
+const HUG_PADDING_DP = 21;
 
 export function Button({
   label,
   onPress,
   variant = 'primary',
   size = 'regular',
+  labelVariant,
   icon,
+  hug = false,
   disabled = false,
   busy = false,
+  accessibilityLabel,
   accessibilityHint,
+  style,
 }: ButtonProps) {
-  const inactive = disabled || busy;
-  const look = LOOK[variant];
-  const compact = size === 'compact';
-  const large = size === 'large';
-  const textColor = look.color === 'onDark' ? colors.textOnBrand : colors[look.color];
-  const shape: ViewStyle = {
-    minHeight: compact ? COMPACT_HEIGHT : large ? LARGE_HEIGHT : look.height,
-    borderRadius: large ? radii.lg : look.radius,
+  const c = useColors();
+  const look = LOOKS[variant];
+  const shape = look.shape ?? SIZES[size];
+  const blocked = variant === 'blocked';
+  const inactive = blocked || disabled || busy;
+  // A button lower than the touch target keeps a 48 hit area.
+  const slop = Math.max(0, (MIN_TOUCH_TARGET_DP - shape.height) / 2);
+
+  const box: ViewStyle = {
+    minHeight: shape.height,
+    borderRadius: shape.radius,
+    paddingHorizontal: hug ? HUG_PADDING_DP : PADDING_DP,
+    backgroundColor: look.fill ? c[look.fill] : undefined,
+    borderWidth: look.border ? 1 : 0,
+    borderColor: look.border ? c[look.border] : undefined,
   };
 
   const content = busy ? (
-    <ActivityIndicator color={textColor} />
+    <ActivityIndicator color={c[look.label]} />
   ) : (
     <View style={styles.row}>
-      {icon ? <Ionicons name={icon} size={ICON_DP} color={textColor} accessibilityElementsHidden /> : null}
-      <Text
-        variant={compact ? 'buttonSmall' : large ? 'buttonMedium' : look.text}
-        color={look.color === 'onDark' ? 'textOnBrand' : look.color}
-      >
+      {icon ? <KitOrIonicon name={icon} size={ICON_DP} color={look.label} /> : null}
+      <Text variant={labelVariant ?? look.labelVariant ?? shape.label} color={look.label}>
         {label}
       </Text>
     </View>
@@ -109,35 +139,29 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
       onPress={onPress}
-      style={({ pressed }) => [variant === 'accent' ? styles.shadow : null, (pressed || inactive) && styles.dimmed]}
+      hitSlop={slop > 0 ? { top: slop, bottom: slop } : undefined}
+      style={({ pressed }) => [
+        styles.base,
+        box,
+        hug && styles.hug,
+        // The blocked button is a state, not a dimmed button.
+        (pressed || disabled || busy) && !blocked && styles.dimmed,
+        style,
+      ]}
     >
-      {variant === 'accent' ? (
-        <Gradient colors={[colors.goldStart, colors.goldEnd]} {...DIAGONAL} style={[styles.base, shape]}>
-          {content}
-        </Gradient>
-      ) : (
-        <View style={[styles.base, shape, look.container]}>{content}</View>
-      )}
+      {content}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  base: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30, overflow: 'hidden' },
+  base: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  hug: { alignSelf: 'center' },
   dimmed: { opacity: 0.6 },
-  // The gold button's glow: 0 4px 14px rgba(239, 174, 52, 0.35).
-  shadow: {
-    borderRadius: radii.lg,
-    shadowColor: '#EFAE34',
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
 });

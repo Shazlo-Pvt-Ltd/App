@@ -24,6 +24,11 @@ export interface SwipeQueueHostDeps {
   createRepository(db: Database): SwipeRepository;
   /** `onDrained` must be called after each sending round, so capacity is checked again. */
   createFlusher(repository: SwipeRepository, client: ApolloClient, onDrained: () => void): SwipeFlusher;
+  /**
+   * Others that keep data in the identity's database (the checkout pointer) attach here, on the
+   * same connection: called once it is open; what it returns is called just before it closes.
+   */
+  onDatabaseOpen?(db: Database, client: ApolloClient): () => void;
   log: { error(message: string, data?: Record<string, unknown>): void };
 }
 
@@ -37,6 +42,7 @@ interface Open {
   db: Database;
   repository: SwipeRepository;
   flusher: SwipeFlusher;
+  detach: () => void;
 }
 
 function activeUid(state: SessionState): string | null {
@@ -80,6 +86,7 @@ export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
   function close(): void {
     if (!open) return;
     open.flusher.stop();
+    open.detach();
     open.db.closeSync();
     open = null;
     capacity = 'ok';
@@ -99,7 +106,8 @@ export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
       return;
     }
     const repository = deps.createRepository(db);
-    open = { uid, db, repository, flusher: deps.createFlusher(repository, client, afterRound) };
+    const detach = deps.onDatabaseOpen?.(db, client) ?? (() => undefined);
+    open = { uid, db, repository, flusher: deps.createFlusher(repository, client, afterRound), detach };
     capacity = capacityFor(repository.openCount(), 'ok');
     notify();
     void open.flusher.start();

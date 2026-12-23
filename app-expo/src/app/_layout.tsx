@@ -5,9 +5,13 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createAppServices, runStartupTasks } from '../application/bootstrap';
+import { JoinSheetProvider } from '../application/JoinSheet';
+import { ThemedNavigation } from '../application/ThemedNavigation';
+import { CheckoutProvider } from '../features/checkout';
 import { SwipeQueueProvider } from '../features/feed';
 import { initI18n } from '../lib/i18n';
 import { SessionProvider } from '../session/SessionProvider';
+import { AppThemeProvider } from '../ui';
 
 initI18n();
 
@@ -18,8 +22,11 @@ initI18n();
 export const unstable_settings = { anchor: '(tabs)' };
 
 /**
- * Root navigator. Services are built once by the composition root (ADR 0001). The session
- * provider supplies the session state and the Apollo client for the identity signed in now.
+ * Root navigator. Services are built once by the composition root (ADR 0001). The theme (Light, Dark
+ * or System) is outermost, so every provider's UI, the Join sheet included, draws in it. The session
+ * provider supplies the session state and the Apollo client for the identity signed in now. The Join
+ * Shazlo sheet sits above every screen, so any guest gate can open it. ThemedNavigation gives every
+ * Stack and Tabs scene the theme's background (no white flash between screens) and sets the status bar.
  */
 export default function RootLayout() {
   const [services] = useState(createAppServices);
@@ -30,32 +37,64 @@ export default function RootLayout() {
   }, [services]);
 
   return (
-    <SessionProvider lifecycle={services.lifecycle} actions={services.actions} signUp={services.signUp}>
-      <SwipeQueueProvider queue={services.swipeQueue}>
-        {/* The swipe deck's gestures (section 12) need one root view above every screen. */}
-        <GestureHandlerRootView style={styles.root}>
-          <SafeAreaProvider>
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="(onboarding)" />
-              <Stack.Screen name="(auth)" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="product/[id]" />
-              <Stack.Screen name="liked/[id]" />
-              <Stack.Screen name="bag/[lineId]" />
-              <Stack.Screen name="checkout" />
-              <Stack.Screen name="orders/index" />
-              <Stack.Screen name="orders/[id]" />
-              <Stack.Screen name="addresses/index" />
-              <Stack.Screen name="addresses/edit" />
-              <Stack.Screen name="settings/delete-account" />
-              <Stack.Screen name="about" />
-              <Stack.Screen name="help" />
-              <Stack.Screen name="diagnostics" />
-            </Stack>
-          </SafeAreaProvider>
-        </GestureHandlerRootView>
-      </SwipeQueueProvider>
-    </SessionProvider>
+    <AppThemeProvider store={services.appearance}>
+      <SessionProvider lifecycle={services.lifecycle} actions={services.actions} signUp={services.signUp}>
+        <SwipeQueueProvider queue={services.swipeQueue}>
+          <CheckoutProvider hub={services.checkout}>
+            {/* The swipe deck's gestures (section 12) need one root view above every screen. */}
+            <GestureHandlerRootView style={styles.root}>
+              <SafeAreaProvider>
+                <JoinSheetProvider>
+                  <ThemedNavigation>
+                    <Stack screenOptions={{ headerShown: false }}>
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="(onboarding)" />
+                      <Stack.Screen name="(auth)" options={{ presentation: 'modal' }} />
+                      <Stack.Screen name="product/[id]" />
+                      <Stack.Screen name="liked/[id]" />
+                      <Stack.Screen name="bag/[lineId]" />
+                      <Stack.Screen name="checkout" />
+                      <Stack.Screen name="orders/index" />
+                      <Stack.Screen name="orders/[id]" />
+                      <Stack.Screen name="orders/[id]/return" />
+                      <Stack.Screen name="closets/[id]" />
+                      <Stack.Screen name="closets/[id]/piece/[productId]" />
+                      <Stack.Screen name="closets/[id]/share" />
+                      <Stack.Screen name="c/[token]" />
+                      <Stack.Screen name="p/[slug]" />
+                      <Stack.Screen name="addresses/index" />
+                      <Stack.Screen name="addresses/edit" />
+                      {/* S-43 is a dialog over Profile, which stays drawn under its scrim with the tab bar. */}
+                      <Stack.Screen
+                        name="settings/delete-account"
+                        options={{
+                          presentation: 'transparentModal',
+                          animation: 'fade',
+                          contentStyle: { backgroundColor: 'transparent' },
+                        }}
+                      />
+                      {/* S-16 is a sheet over the deck, which stays drawn under its scrim. */}
+                      <Stack.Screen
+                        name="filters"
+                        options={{
+                          presentation: 'transparentModal',
+                          animation: 'fade',
+                          contentStyle: { backgroundColor: 'transparent' },
+                        }}
+                      />
+                      <Stack.Screen name="about" />
+                      <Stack.Screen name="help" />
+                      <Stack.Screen name="feedback" />
+                      <Stack.Screen name="diagnostics" />
+                    </Stack>
+                  </ThemedNavigation>
+                </JoinSheetProvider>
+              </SafeAreaProvider>
+            </GestureHandlerRootView>
+          </CheckoutProvider>
+        </SwipeQueueProvider>
+      </SessionProvider>
+    </AppThemeProvider>
   );
 }
 

@@ -1,4 +1,4 @@
-"""Closet writes: create, add and remove items, invite, join, leave.
+"""Closet writes: create, rename, delete, add and remove items, invite, join, leave.
 
 Rules that differ from the old backend, on purpose:
 - Only members can see or change a closet. The old API let anyone with a closet id do anything.
@@ -70,12 +70,14 @@ def _lock_editable_closets(user: User, closet_ids: Sequence[uuid.UUID]) -> list[
     return closets
 
 
-def _active_members(closet: Closet) -> int:
-    return ClosetMember.objects.filter(closet=closet, user__deleted_at__isnull=True).count()
+def _require_owner(closet: Closet, user: User) -> None:
+    if not ClosetMember.objects.filter(
+        closet=closet, user=user, role=ClosetMember.Role.OWNER
+    ).exists():
+        raise ApplicationError("Only the owner can do this", {"code": "not_owner"})
 
 
-@transaction.atomic
-def closet_create(user: User, name: str) -> Closet:
+def _clean_name(name: str) -> str:
     cleaned = name.strip()
     if not cleaned or len(cleaned) > MAX_NAME_LENGTH:
         raise ApplicationError(
@@ -85,6 +87,16 @@ def closet_create(user: User, name: str) -> Closet:
                 "fields": {"name": f"Use 1 to {MAX_NAME_LENGTH} characters"},
             },
         )
+    return cleaned
+
+
+def _active_members(closet: Closet) -> int:
+    return ClosetMember.objects.filter(closet=closet, user__deleted_at__isnull=True).count()
+
+
+@transaction.atomic
+def closet_create(user: User, name: str) -> Closet:
+    cleaned = _clean_name(name)
     # Lock the person's row so two requests cannot both pass the limit.
     User.objects.select_for_update().get(pk=user.pk)
     if ClosetMember.objects.filter(user=user).count() >= MAX_CLOSETS_PER_USER:
@@ -95,6 +107,32 @@ def closet_create(user: User, name: str) -> Closet:
     closet = Closet.objects.create(name=cleaned, created_by=user)
     ClosetMember.objects.create(closet=closet, user=user, role=ClosetMember.Role.OWNER)
     return closet
+
+
+@transaction.atomic
+def closet_rename(user: User, closet_id: uuid.UUID, name: str) -> None:
+    """Give a closet a new name, which every member sees. The owner and editors may; viewers
+    may not."""
+    cleaned = _clean_name(name)
+    (closet,) = _lock_editable_closets(user, [closet_id])
+    closet.name = cleaned
+    closet.save(update_fields=["name", "updated_at"])
+
+
+@transaction.atomic
+def closet_delete(user: User, closet_id: uuid.UUID) -> None:
+    """Delete a closet for every member, with its items and invite links. Only the owner may.
+    Deleting one that is already gone, or that you are not in, does nothing, as leaving does: a
+    retry after a lost answer succeeds, and nothing is revealed about other people's closets."""
+    closet = (
+        Closet.objects.select_for_update(of=("self",))
+        .filter(pk=closet_id, memberships__user=user)
+        .first()
+    )
+    if closet is None:
+        return
+    _require_owner(closet, user)
+    closet.delete()  # members, items and invites go with it
 
 
 @transaction.atomic
@@ -168,10 +206,7 @@ def closet_invite(
 def closet_invite_revoke(user: User, closet_id: uuid.UUID) -> int:
     """Switch off every live invite of a closet. Only the owner may. Returns how many."""
     (closet,) = _lock_member_closets(user, [closet_id])
-    if not ClosetMember.objects.filter(
-        closet=closet, user=user, role=ClosetMember.Role.OWNER
-    ).exists():
-        raise ApplicationError("Only the owner can do this", {"code": "not_owner"})
+    _require_owner(closet, user)
     return ClosetInvite.objects.filter(closet=closet, revoked_at__isnull=True).update(
         revoked_at=timezone.now()
     )
@@ -189,7 +224,9 @@ def closet_join(user: User, token: str) -> uuid.UUID:
     if candidate is None:
         raise _not_found()
     # Closet first, then the invite: the same order every closet change uses.
-    closet = Closet.objects.select_for_update().get(pk=candidate.closet_id)
+    closet = Closet.objects.select_for_update().filter(pk=candidate.closet_id).first()
+    if closet is None:  # deleted after the invite was found; its invites went with it
+        raise _not_found()
     invite = ClosetInvite.objects.select_for_update().get(pk=candidate.pk)
     if not invite_is_usable(invite):
         raise _not_found()
