@@ -1,5 +1,7 @@
 """The `product` GraphQL query and the public preview, through the real endpoints."""
 
+import io
+import json
 import uuid
 from typing import Any
 
@@ -112,6 +114,51 @@ class TestProductQuery:
         assert [variant["id"] for variant in product["variants"]] == [good_variant["id"]]
         assert product["variants"][0]["mrpPaise"] == 50000  # defaults to the price
 
+    def test_a_skipped_image_or_variant_is_logged_with_its_product(
+        self, graphql: GraphQL, firebase: FirebaseKit, production_log: io.StringIO
+    ) -> None:
+        item = CatalogItemFactory.create(images=["not an image"], variants=["nope"])
+        look_at(graphql, firebase, item.pk)
+        lines = [json.loads(text) for text in production_log.getvalue().splitlines()]
+        skipped = sorted(
+            (line["event"], line.get("product_id"))
+            for line in lines
+            if line["event"].startswith("skipping a malformed")
+        )
+        assert skipped == [
+            ("skipping a malformed image", str(item.pk)),
+            ("skipping a malformed variant", str(item.pk)),
+        ]
+
+
+@pytest.mark.usefixtures("firebase")
+class TestShareUrl:
+    QUERY = "query ($id: UUID!) { product(id: $id) { shareUrl } }"
+
+    def test_a_product_link_is_the_website_then_a_readable_slug_and_the_id(
+        self, graphql: GraphQL, firebase: FirebaseKit, settings: Any
+    ) -> None:
+        settings.PUBLIC_WEB_BASE_URL = "https://web.example.test"
+        item = VendorCatalogItemFactory.create(title="Block-Print Kurta (Blue)")
+        token = firebase.token()
+        graphql("mutation { startSession { id } }", token=token)
+        body = graphql(self.QUERY, {"id": str(item.pk)}, token=token)
+        assert body["data"]["product"]["shareUrl"] == (
+            f"https://web.example.test/p/block-print-kurta-blue--{item.pk}"
+        )
+
+    def test_the_id_in_a_shared_link_opens_the_public_preview(
+        self, graphql: GraphQL, firebase: FirebaseKit
+    ) -> None:
+        item = CatalogItemFactory.create(title="Silk saree")
+        token = firebase.token()
+        graphql("mutation { startSession { id } }", token=token)
+        url = graphql(self.QUERY, {"id": str(item.pk)}, token=token)["data"]["product"]["shareUrl"]
+        product_id = url.rpartition("--")[2]
+        response = Client().get(f"/api/v1/public/products/{product_id}")
+        assert response.status_code == 200
+        assert response.json()["title"] == "Silk saree"
+
 
 class TestPublicPreview:
     @staticmethod
@@ -148,3 +195,16 @@ class TestPublicPreview:
 
     def test_something_that_is_not_an_id_is_refused(self) -> None:
         assert Client().get(self.url("not-a-uuid")).status_code == 422
+
+    @pytest.mark.usefixtures("rate_limits")
+    def test_the_preview_is_rate_limited_per_address(self) -> None:
+        from shazlo.catalog.apis import PRODUCT_PREVIEW_PER_IP
+
+        client, wanted = Client(), self.url(uuid.uuid4())
+        for _ in range(PRODUCT_PREVIEW_PER_IP.limit):
+            assert client.get(wanted).status_code == 404
+        refused = client.get(wanted)
+        assert refused.status_code == 429
+        assert int(refused["Retry-After"]) >= 1
+        other = Client(REMOTE_ADDR="198.51.100.7")  # someone else is not held back
+        assert other.get(wanted).status_code == 404

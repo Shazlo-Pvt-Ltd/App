@@ -5,6 +5,7 @@ import factory
 from factory.django import DjangoModelFactory
 
 from shazlo.catalog.models import EMBEDDING_DIMENSIONS, CatalogItem, ProductEmbedding
+from shazlo.catalog.services import variant_stock_record
 
 
 def variant(price_paise: int = 79900, **extra: Any) -> dict[str, Any]:
@@ -42,10 +43,27 @@ class CatalogItemFactory(DjangoModelFactory[CatalogItem]):
 
 
 class VendorCatalogItemFactory(CatalogItemFactory):
+    """A vendor's product. Like a real one, it has no stock until someone counts it, so the feed
+    leaves it out; pass `in_stock=True` for a product with every size in stock (one size is added
+    if it has none)."""
+
+    class Meta:
+        skip_postgeneration_save = True  # in_stock saves what it changes itself
+
     source = CatalogItem.Source.VENDOR
     vendor_id = factory.Faker("uuid4", cast_to=None)
     vendor_name = "Asha Textiles"
     commission_bps = 1500
+
+    @factory.post_generation
+    def in_stock(self: CatalogItem, create: bool, extracted: bool | None, **kwargs: Any) -> None:
+        if not (create and extracted):
+            return
+        if not self.variants:
+            self.variants = [variant()]
+            self.save(update_fields=["variants"])
+        for raw in self.variants:
+            variant_stock_record(self.pk, uuid.UUID(raw["id"]), in_stock=True)
 
 
 class ProductEmbeddingFactory(DjangoModelFactory[ProductEmbedding]):

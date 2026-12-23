@@ -43,7 +43,7 @@
 | Auth: customer app (core) | `Authorization: Bearer <Firebase ID token>`. The person signs in with Firebase on the phone (anonymous guest, Google, or email and password; phone OTP only if switched on); core verifies the token itself (audience is the Firebase project id, no call to Firebase per request) and finds its own user by the Firebase uid. The role (`guest`, `customer`) comes from core's database, never from token claims. The token lasts one hour and the Firebase SDK on the phone refreshes it; core issues no customer tokens (ADR 0009) |
 | Auth: vendor and admin (vendor-admin) | `Authorization: Bearer <access token>`, issued by the vendor-admin service, audience `vendor`, its own signing key. Access token 15 minutes, refresh token 7 days with rotation. A token from one service is **never** accepted by the other |
 | Auth: internal | HMAC signature headers, section 8.1. No user tokens |
-| Headers | `X-Request-Id` (returned on every response and **passed on to the other service** so one request can be traced across both), `X-App-Version` (sent by the app), `Idempotency-Key` (required on order placement, optional on other writes) |
+| Headers | `X-Request-Id` (returned on every response and **passed on to the other service** so one request can be traced across both), `X-App-Version` (sent by the app), `X-Firebase-AppCheck` (sent by the app on every request: the Firebase App Check token, section 11), `Idempotency-Key` (required on order placement, optional on other writes) |
 | Errors (REST, both services) | `{"message": "...", "extra": {"code": "...", "fields": {...}}}` with the HTTP status below |
 | Errors (GraphQL) | A GraphQL error with `extensions: {code, extra}` |
 | Unknown or someone else's object | `404`, never `403` |
@@ -62,6 +62,8 @@
 | `verification_required` | 422 | core | `completeSignUp` without a verified phone or email (an anonymous sign-in proves nothing) |
 | `email_not_verified` | 422 | core | `completeSignUp` with an email and password account whose email is not verified yet: send the verification email, and refresh the token once the link has been clicked |
 | `consent_required` | 422 | core | Terms or privacy version missing or too long |
+| `consent_outdated` | 422 | core | `completeSignUp` with a terms or privacy version other than the current one in `publicConfig`: show the current text and send its version |
+| `age_below_minimum` | 422 | core | `completeSignUp` with a birth year that means the person may be under 13 this year (only the year is known, so the rule takes the younger end) |
 | `forbidden` | 403 | core | Internal API: a vendor user called an admin-only command (`deliver`, `delivery`, `payment-collected`, `refund`, `resend`) |
 | `not_found` | 404 | both | Unknown id, or not yours |
 | `validation_error` | 422 | both | Bad input; `extra.fields` lists problems. The internal API also gives `extra.problems`, a list of schema problems (section 8.5) |
@@ -96,15 +98,38 @@
 | `file_too_large` | 413 | vendor-admin | Upload over the limit |
 | `unsupported_media_type` | 415 | vendor-admin | Wrong file type |
 | `rate_limited` | 429 | both | Too many requests |
-| `idempotency_conflict` | 409 | both | Same key used with a different request body (internal API: also from another actor) |
-| `payload_too_large` | 413 | core | Internal API: a body over 2,621,440 bytes |
+| `idempotency_conflict` | 409 | both | Same key used with a different request body (internal API: also from another actor). `checkoutStart`: the key already made an attempt for another address, method or note; `extra.attemptId` names it |
+| `attempt_closed` | 409 | core | `checkoutConfirm` on an attempt that has ended; `extra.attemptId`, `extra.status`, `extra.reason` and `extra.reasonExtra` are the stored values and are the same every time |
+| `review_not_allowed` | 409 | core | `reviewSubmit` for an item whose order has not been delivered. An item returned or refunded after delivery can be reviewed. A missing order item and someone else's both answer `not_found` |
+| `photo_not_found` | 422 | core | `reviewSubmit`: a photo key was not handed to this person by `reviewPhotoUploadUrl`, its file is not in R2 with the size and type the link was signed for, or it is in another review or marked for deletion |
+| `photo_upload_unavailable` | 503 | core | `reviewPhotoUploadUrl`, or `reviewSubmit` with photo keys, while R2 is switched off (`USE_R2`) or does not answer. A review without photos still works |
+| `persisted_query_required` | 200 (GraphQL error) | core | `/graphql` in production: the request sent query text, or neither text nor an id. In any mode: query text sent together with an id. Send only the id of a document built into the app (section 3) |
+| `persisted_query_not_found` | 200 (GraphQL error) | core | `/graphql`: the id is not on Core's allow-list, or `extensions.persistedQuery` is malformed. The app was released before its documents reached Core: a Core deploy fixes it, retrying does not |
+| `payload_too_large` | 413 | core | Internal API: a body over 2,621,440 bytes. `/graphql`: a body over 65,536 bytes (`GRAPHQL_MAX_BODY_BYTES`), answered with a GraphQL error body |
 | `service_unavailable` | 503 | vendor-admin, core | Vendor-admin could not reach core within the sender's timeout for a command (the command may or may not have been done: section 8.5), or core cannot check sign-in keys or the revocation marker for a sensitive call (safe to retry, and the app must not sign the person out), or, on the internal API, core cannot reach the store that remembers nonces (nothing was done: retry with a new nonce; no `Retry-After`) |
 
 The internal API (`/internal/v1`) already gives every code the status in this table (`shazlo-server/shazlo/api/internal/errors.py`, tested against `contracts/README.md`); a code that table does not list answers 400 there and is a gap to fix. The public REST API on core still turns every expected error into HTTP 400, and should map `extra.code` to the statuses above `[Target change]`.
 
 ## 3. App API (GraphQL, core) `[Target]`
 
-Rules: production accepts **persisted queries** only; query depth limit 10 and alias limit 15 (already in `shazlo/api/schema.py`); the IDE and introspection are off outside development; every mutation that changes money or stock accepts an idempotency key.
+Rules: production accepts **persisted queries** only (below); query depth limit 10 and alias limit 15 (`MAX_QUERY_DEPTH` and `MAX_ALIASES` in `shazlo/api/schema.py`); the IDE and introspection are off outside development; every mutation that changes money or stock accepts an idempotency key.
+
+**Persisted queries (B8, ADR 0011).** The app sends an operation by id, the way Apollo Client's `PersistedQueryLink` does: a POST of `application/json` with `extensions.persistedQuery = {"version": 1, "sha256Hash": "sha256:<64 lower-case hex>"}` and no `query`. The id is the sha256 of the document's text, the key GraphQL codegen's client preset writes into the app's `persisted-documents.json`. Other keys in `extensions` (Apollo adds `clientLibrary`) are ignored, and a top-level `documentId` is not read. Core runs the stored text with the request's `variables` and `operationName`, under the same depth, alias and introspection rules as any query.
+
+| Request | Production (`GRAPHQL_PERSISTED_QUERIES_ONLY`) | Development and tests |
+| --- | --- | --- |
+| A listed id, no `query` | runs the stored document | the same |
+| An unknown or malformed id | `persisted_query_not_found` | the same |
+| Query text together with an id | `persisted_query_required` | the same |
+| Query text only | `persisted_query_required`, never parsed | runs, as before |
+| Neither | `persisted_query_required` | `400` text/plain "No GraphQL query found in the request" |
+| Any query by GET | text: `persisted_query_required`; an id: `400` text/plain "queries are not allowed when using GET", or `404` when `Accept` includes `text/html` or `*/*` (a GET with no `query` is a request for the IDE) | `400` text/plain "queries are not allowed when using GET"; for an id with `Accept` including `text/html` or `*/*`, the GraphiQL page |
+| A body over 65,536 bytes | `413 payload_too_large` | the same |
+| A body that is not a JSON object | `400` text/plain, before anything runs: "The request body must be a JSON object" for a scalar, "Unable to parse request body as JSON" for JSON nested too deeply to parse (or not JSON at all), "Batching is not enabled" for a list | the same |
+
+Refusals are GraphQL errors with HTTP 200 and no data, like every other Core error; neither code nor message is one that makes Apollo resend the query text. Each refusal is counted in the metric `graphql.refused` by `code` and logged as `graphql request refused` with the code, the operation name (cut to 100 characters) and the id when it is well formed, never the query text or the variables. GraphiQL (development only) sends its operations by POST and is unaffected by GET being off. Caddy caps `/graphql` bodies at 1 MiB, looser than Core on purpose, so the 413 clients see is Core's.
+
+The allow-list is the JSON files in `shazlo-server/shazlo/api/persisted_documents/`, each an object of id to text: `core.json` holds Core's own documents (the deployment smoke test's), and each app release that changes any document adds a verbatim copy of its manifest as `app-<version>-<label>.json`, the label being `build<versionCode>` or `update-<git short sha>` (the version alone is not enough: it stays the same across over-the-air updates). A file that is not an object of strings, or an id that is not the sha256 of its text, stops Core: its URLs cannot be loaded, so `manage.py check`, the tests and CI fail, and a running server answers every request with an error. CI also validates every document against the current schema and production's limits, so a schema change that would break a shipped app fails before it is deployed. **Release order:** copy the manifest in a document-only Core change, merge, deploy Core and wait until it is healthy, and only then submit the build or publish the update. Never roll Core back past a document release a live app depends on. The list only grows: a release's file is removed only when `minAppVersion` excludes that version and a schema removal forces it, after its forced-update (`publicConfig`) document has been moved into a permanent file.
 
 Cart, stock, prices, orders and payments are **core's own data**: products and variants come from the catalog copy (`catalog_items`), availability from `inventory`, and `orderPlace` is a single core transaction. Core does not call the vendor-admin service to take an order.
 
@@ -122,29 +147,52 @@ enum PaymentStatus { PENDING PAID FAILED REFUNDED }
 
 enum Role { GUEST CUSTOMER }
 enum DevicePlatform { ANDROID IOS WEB }
-type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: String! }   # gender and rewards arrive with their phases
+enum UserGender { WOMEN MEN OTHER UNSPECIFIED }   # the app shows OTHER as "Non-binary", UNSPECIFIED as "Prefer not to say"
+type Me { id: UUID!  role: Role!  email: String  phone: String  firstName: String!  gender: UserGender! }   # gender picks the collection shown first; rewards arrive with their phase
 
-type PublicConfig { minAppVersion: String!  onlinePaymentsEnabled: Boolean!
-                    paymentMethods: [PaymentMethod!]!  launchCities: [String!]! }
+type PublicConfig { signInMethods: [SignInMethod!]!  termsVersion: String!  privacyVersion: String!
+                    minAppVersion: String!  webBaseUrl: String!
+                    paymentMethods: [PaymentMethod!]!  onlinePaymentsEnabled: Boolean! }   # the versions completeSignUp accepts (settings LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION, MIN_APP_VERSION); webBaseUrl is PUBLIC_WEB_BASE_URL, the website share links open
+# paymentMethods: the methods checkout accepts right now, so the review screen offers no other: COD and UPI_ON_DELIVERY always, ONLINE only when ONLINE_PAYMENTS_ENABLED is on and Razorpay is configured (the same rule checkout applies; a test keeps the two equal). onlinePaymentsEnabled is true exactly when ONLINE is listed: switched on with a key missing, it is false, since checkout then refuses online payment (payment_unavailable). No sign-in needed. Built in the api layer (shazlo/api/public_config_graphql.py), which can read both auth and orders
 
 type Vendor { id: UUID!  name: String! }  # slug and logoUrl come when the catalog copy stores them
 type ProductImage { url: String!  angle: String!  position: Int! }
-type Variant { id: UUID!  size: String  color: String  pricePaise: Int!  mrpPaise: Int! }  # inStock arrives with inventory (Phase 5)
+type Variant { id: UUID!  size: String  color: String  pricePaise: Int!  mrpPaise: Int!
+               inStock: Boolean }  # false when sold out or never counted; null for a scraped item (stock is on the brand's site); one query per response
+type SizeChart { sizeGroup: String!  unit: String!  columns: [String!]!  rows: [SizeChartRow!]!  photoUrl: String }   # Product.sizeChart; SizeChartRow { size: String!  values: [Float] }
 type Product { id: UUID!  title: String!  description: String  vendor: Vendor  fabric: String
                gender: String!  images: [ProductImage!]!  variants: [Variant!]!
                minPricePaise: Int!  brandName: String  returnable: Boolean!  returnWindowDays: Int
-               buyable: Boolean!  externalUrl: String }
+               buyable: Boolean!  externalUrl: String  shareUrl: String!
+               rating: Rating }   # rating: null until 3 approved reviews (B23, catalog/ratings.py); one query per response
+type Rating { average: Float!  count: Int! }   # the average of the approved reviews, one decimal rounded half up
+enum ReviewStatus { PENDING APPROVED REJECTED }
+type Review { id: UUID!  orderItemId: UUID!  productId: UUID!  rating: Int!  body: String!  status: ReviewStatus!  createdAt: DateTime!  updatedAt: DateTime!  photoUrls: [String!]! }   # the author's own view, any status
+type PublishedReview { id: UUID!  rating: Int!  body: String!  authorFirstName: String  approvedAt: DateTime!  cursor: String!  photoUrls: [String!]! }   # an approved review as anyone sees it; authorFirstName is null once the author deleted their account
+type PhotoUpload { objectKey: String!  uploadUrl: String!  headers: [HttpHeader!]!  expiresAt: DateTime! }   # HttpHeader { name: String!  value: String! }
+# Review photos (B23 checkpoint 2) live in a PRIVATE R2 bucket. photoUrls are signed GET links valid for an hour (empty while R2 is switched off). The app asks reviewPhotoUploadUrl, PUTs the file to uploadUrl with exactly those headers (type and size are signed in), then sends objectKey in reviewSubmit's photoKeys. The app must re-encode each photo first, which drops its location data: Core does not open the files. An hourly sweep deletes uploads no review holds after a day, photos of rejected reviews 30 days after the decision, and every photo of an author who deleted their account. Not yet run against a real bucket
+# shareUrl (B30): {webBaseUrl}/p/{slug}--{id}. The slug is the title in plain ASCII (accents dropped, other scripts
+# give "product"); it never contains "--", so the website takes the id from after the last "--" and calls the
+# product preview below. A closet invite link is {webBaseUrl}/c/{token}, built by the app from closetInvite's token.
 
 type FeedBatch { slateId: UUID!  products: [Product!]!  category: String  explanation: String }
 
-type Closet { id: UUID!  name: String!  members: [ClosetMember!]!  items: [Product!]!  itemCount: Int! }
-type ClosetMember { id: UUID!  firstName: String!  role: ClosetRole! }   # OWNER | EDITOR; no phone, email or address of other members
+type Closet { id: UUID!  name: String!  members: [ClosetMember!]!  items: [Product!]!
+               entries: [ClosetEntry!]!  itemCount: Int! }   # entries: the same items, with who added each
+type ClosetMember { id: UUID!  firstName: String!  role: ClosetRole! }   # OWNER | EDITOR | VIEWER; no phone, email or address of other members
+type ClosetEntry { product: Product!  addedBy: ClosetPerson  addedAt: DateTime! }   # addedBy null once that person deleted their account
+type ClosetPerson { id: UUID!  firstName: String! }
+enum ClosetInviteRole { EDITOR VIEWER }
+type ClosetInvitePreview { closetName: String!  itemCount: Int!  previews: [String!]!  inviterFirstName: String
+                           memberCount: Int!  role: ClosetInviteRole! }   # what an invite link shows before joining
 
 type CartLine { id: UUID!  variant: Variant!  product: Product!  quantity: Int! }
 type Cart { lines: [CartLine!]!  subtotalPaise: Int! }
 
 type Address { id: UUID!  recipientName: String!  phone: String!  line1: String!  line2: String
-               landmark: String  city: String!  state: String!  pincode: String!  isDefault: Boolean! }
+               landmark: String  city: String!  state: String!  pincode: String!  isDefault: Boolean!
+               label: AddressLabel! }   # the tag on the address card
+enum AddressLabel { HOME WORK OTHER }   # a new address is OTHER unless one is chosen
 
 type OrderItem { id: UUID!  title: String!  size: String  color: String  imageUrl: String
                  unitPricePaise: Int!  quantity: Int! }   # id is what returnRequest takes
@@ -159,29 +207,59 @@ type OrderPlacePayload { orders: [Order!]!  payment: PaymentIntent }   # payment
 
 enum ProductGender { WOMEN MEN UNISEX }   # what a product is for; the profile `Gender` enum above is the person's
 input FeedInput { gender: ProductGender  minPricePaise: Int  maxPricePaise: Int  fabric: [String!]
-                  categories: [String!]  vendorIds: [UUID!]  source: String }   # closetId arrives with closets (Phase 4)
+                  categories: [String!]  vendorIds: [UUID!]  source: String
+                  minDiscountPercent: Int  colors: [ColorFamily!]  cities: [String!]  brands: [String!] }   # closetId arrives with closets (Phase 4)
+enum ColorFamily { BLACK WHITE BLUE BEIGE GREY GREEN PINK MULTICOLOUR }   # the design's list; vendors' free-text colours map onto it (catalog/derive.py)
+type FilterOptions { priceRange: PriceRange  categories: [CategoryOption!]!  colors: [ColorFamily!]!
+                     materials: [MaterialOption!]!  stores: [StoreOption!]!  cities: [String!]! }   # only values some product in the feed has
 input SwipeInput { productId: UUID!  action: SwipeAction!  dwellMs: Int  slateId: UUID
                    position: Int  clientEventId: UUID! }
-input CompleteSignUpInput { termsVersion: String!  privacyVersion: String!  firstName: String = "" }
+input CompleteSignUpInput { termsVersion: String!  privacyVersion: String!  firstName: String = ""
+                            birthYear: Int  gender: UserGender = UNSPECIFIED }   # birthYear is optional in the schema (backward compatible) but required by the service
 # phone and email are never sent: core takes them from the verified Firebase token
 input AddressInput { id: UUID  recipientName: String!  phone: String!  line1: String!
                      line2: String  landmark: String  city: String!  state: String!
-                     pincode: String!  isDefault: Boolean }
+                     pincode: String!  isDefault: Boolean  label: AddressLabel }   # isDefault and label: leave out to keep the current value
 input OrderPlaceInput { addressId: UUID!  paymentMethod: PaymentMethod!  note: String }
+input CheckoutStartInput { addressId: UUID!  paymentMethod: PaymentMethod!  note: String }
+
+# Checkout attempts (B21, ADR 0006 in the app's docs): the app checks out with these, never orderPlace.
+enum CheckoutAttemptStatus { OPEN COMMITTED REJECTED CANCELLED EXPIRED }
+enum CheckoutAttemptReason { SUPERSEDED CANCELLED_BY_CUSTOMER EXPIRED CART_CHANGED PRICE_CHANGED
+                             STOCK_UNAVAILABLE NOT_SERVICEABLE VENDOR_NOT_APPROVED PAYMENT_UNAVAILABLE }
+type CheckoutAttempt { id: UUID!  status: CheckoutAttemptStatus!  reason: CheckoutAttemptReason  reasonExtra: JSON
+                       expiresAt: DateTime!  paymentMethod: PaymentMethod!  lines: [CheckoutLine!]!  groups: [CheckoutGroup!]!
+                       totalPaise: Int!  deliveryAddress: CheckoutAddress!  note: String  orders: [Order!]! }   # the stored quote; orders only when COMMITTED
+type CheckoutLine { productId: UUID!  variantId: UUID!  title: String!  size: String  color: String  imageUrl: String
+                    quantity: Int!  unitPricePaise: Int!  lineTotalPaise: Int! }
+type CheckoutGroup { vendor: Vendor!  subtotalPaise: Int!  deliveryFeePaise: Int!  totalPaise: Int! }   # one per vendor: each becomes one order
+type CheckoutAddress { recipientName: String!  phone: String!  line1: String!  line2: String!  landmark: String!
+                       city: String!  state: String!  pincode: String! }   # the address as it was at start
+type CheckoutConfirmPayload { attempt: CheckoutAttempt!  payment: PaymentIntent }   # payment only for ONLINE
 
 type Query {
   me: Me!
   publicConfig: PublicConfig!
   feed(input: FeedInput!): FeedBatch!
+feedFilterOptions(gender: ProductGender): FilterOptions!
+stores(gender: ProductGender, search: String = ""): [StoreCard!]!   # the Stores screen: local stores and big labels, by name
+# type StoreCard { kind: StoreKind!  vendorId: UUID  brand: String  name: String!  city: String  logoUrl: String  genders: [ProductGender!]!  previewImages: [String!]! }   # StoreKind: LOCAL | LABEL   # the filter screen's choices for the Woman or Man collection
+likedProducts(cursor: String, limit: Int): [LikedProduct!]!   # the Liked tab; 20 a page, 50 at most
+# type LikedProduct { product: Product!  likedAt: DateTime!  cursor: String! }
   product(id: UUID!): Product
+  productReviews(productId: UUID!, cursor: String, limit: Int): [PublishedReview!]!   # approved only, most recently approved first; 20 a page, 50 at most; guests may read
+  myReview(orderItemId: UUID!): Review   # customers: your review of that item in any status, or null
   vendors(cursor: String, limit: Int): [Vendor!]!
   closets: [Closet!]!
   closet(id: UUID!): Closet
+  closetInvitePreview(token: String!): ClosetInvitePreview   # no sign-in; null for a dead or unknown token
   cart: Cart!
   addresses: [Address!]!
   serviceability(pincode: String!): Boolean!
   orders(cursor: String, limit: Int): [Order!]!
   order(id: UUID!): Order
+  checkoutAttempt(id: UUID!): CheckoutAttempt                       # null if missing or not yours
+  checkoutAttemptByKey(idempotencyKey: String!): CheckoutAttempt    # the attempt a checkoutStart with this key made
   serverVersion: String!
 }
 
@@ -191,15 +269,25 @@ type Mutation {
   accountDelete: Boolean!
 
   swipeRecord(input: SwipeInput!): Boolean!
-  swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!
+  swipeRecordBatch(inputs: [SwipeInput!]!): Boolean!   # kept for older clients; the app uses swipeEventsRecord
+swipeEventsRecord(inputs: [SwipeInput!]!): SwipeBatchResult!   # up to 50; one result per input, in order
+likeRemove(productId: UUID!): Boolean!   # the cross on a liked item; safe to repeat
+feedRestart: Boolean!   # "Start swiping again" on "You have seen it all"; then call feed again
+  reviewSubmit(orderItemId: UUID!, rating: Int!, body: String! = "", photoKeys: [String!] = null): Review!   # photoKeys: up to 5 from reviewPhotoUploadUrl, in order; null keeps the photos, [] removes them, a change is an edit. customers: 1 to 5 stars and up to 1,000 characters (optional) for an item they received; sending it again edits it (an edit waits for approval again; the same rating and text change nothing); shown and counted once an admin approves it in the Django admin. docs/b23-reviews-plan.md
+  reviewPhotoUploadUrl(contentType: String!, sizeBytes: Int!): PhotoUpload!   # customers: one review photo, JPEG, PNG or WebP, at most 5 MB; the link is valid 10 minutes
+# type SwipeBatchResult { results: [SwipeEventResult!]! }
+# type SwipeEventResult { clientEventId: UUID!  status: SwipeEventStatus!  code: String  field: String }
+# enum SwipeEventStatus { RECORDED DUPLICATE SKIPPED INVALID }
 
   closetCreate(name: String!): Closet!
   closetAddItem(closetIds: [UUID!]!, productId: UUID!): [Closet!]!
   closetRemoveItem(closetId: UUID!, productId: UUID!): Closet!
-  closetInvite(closetId: UUID!): String!             # returns a share token, shown once (only its hash is stored)
+  closetInvite(closetId: UUID!, role: ClosetInviteRole = EDITOR): String!   # a share token, shown once (only its hash is stored)
   closetInviteRevoke(closetId: UUID!): Boolean!      # owner only; kills every active invite of the closet
   closetJoin(token: String!): Closet!
   closetLeave(closetId: UUID!): Boolean!
+  closetRename(closetId: UUID!, name: String!): Closet!   # owner and editors
+  closetDelete(closetId: UUID!): Boolean!           # owner only; deletes it for every member
   closetAddToCart(closetId: UUID!, productIds: [UUID!]!): Cart!
 
   cartAdd(variantId: UUID!, quantity: Int!): Cart!
@@ -210,6 +298,9 @@ type Mutation {
   addressDelete(id: UUID!): Boolean!
 
   orderPlace(input: OrderPlaceInput!, idempotencyKey: String!): OrderPlacePayload!   # one core transaction
+  checkoutStart(input: CheckoutStartInput!, idempotencyKey: String!): CheckoutAttempt!   # quotes; places nothing, holds no stock
+  checkoutConfirm(attemptId: UUID!): CheckoutConfirmPayload!   # places exactly the quote, or attempt_closed
+  checkoutCancel(attemptId: UUID!): CheckoutAttempt!           # the fence: returns the attempt as it ended
   orderCancel(id: UUID!, reason: String): Order!
   returnRequest(orderId: UUID!, itemIds: [UUID!]!, reason: String!): Order!
 
@@ -225,10 +316,13 @@ type Mutation {
 | Screen or action | Operations |
 | --- | --- |
 | First launch | Firebase anonymous sign-in on the phone, then `startSession`, `serverVersion` and `publicConfig` |
-| Feed | `feed`, `swipeRecord` or `swipeRecordBatch` |
-| Product details and share | `product` |
+| Feed | `feed`, `swipeEventsRecord` (the app's swipe queue); `swipeRecord` and `swipeRecordBatch` remain for older clients |
+| Liked tab | `likedProducts`, `likeRemove` |
+| You have seen it all | `feedRestart`, then `feed` |
+| Product details and share | `product` (with `rating`), `productReviews` |
+| Rate an item you received | `myReview`, `reviewPhotoUploadUrl` (one per photo, then the upload to R2), `reviewSubmit` |
 | Filters and brand explore | `feed` with `FeedInput`, `vendors` |
-| Closets tab and closet page | `closets`, `closet`, `closetCreate`, `closetAddItem`, `closetRemoveItem`, `closetInvite`, `closetJoin`, `closetLeave`, `closetAddToCart` |
+| Closets tab and closet page | `closets`, `closet`, `closetCreate`, `closetAddItem`, `closetRemoveItem`, `closetInvite`, `closetInvitePreview`, `closetJoin`, `closetLeave`, `closetRename`, `closetDelete`, `closetAddToCart` |
 | Cart | `cart`, `cartAdd`, `cartSetQuantity`, `cartRemove` |
 | Checkout | `addresses`, `addressSave`, `addressDelete`, `serviceability`, `publicConfig` (which payment methods to offer), `orderPlace` |
 | Orders | `orders`, `order`, `orderCancel`, `returnRequest` |
@@ -236,19 +330,29 @@ type Mutation {
 
 ### 3.3 Behaviour that must hold
 
-- `feed` returns **10 products**: 7 from the user's strongest category, 3 from others; unseen, approved, with available stock (the `feed_eligible` flag), embedding present (`02`, flow C2). `explanation` is a short human-readable reason.
+- `feed` returns **10 products**: 7 from the user's strongest category, 3 from others; unseen, approved, with an embedding (`feed_eligible`), and for a vendor's item at least one size it still offers in stock (`catalog_variant_stock`; a scraped item is never sold here, so stock does not apply) (`02`, flow C2). A product page still opens for a sold-out item, with every size's `inStock` false. `explanation` is a short human-readable reason.
 - `swipeRecord` is idempotent on `clientEventId`; it never returns user vectors.
+- `swipeEventsRecord` answers for every swipe, in input order, each recorded in its own transaction: `RECORDED` (stored now), `DUPLICATE` (this person already has this `clientEventId`; reported only for that, any other database failure is an error), `SKIPPED` (the product is gone or hidden: processed but **not** stored, so the app must not show it as liked), `INVALID` (this swipe alone was refused: `code` `validation_error`, `field` `dwellMs` or `position`). More than 50 is `batch_too_large`; every swipe is charged to the swipe rate limit before anything is written. After an error for the whole request the app resends the batch unchanged; what was already kept comes back `DUPLICATE`.
+- `likedProducts` lists products whose **latest** action by the person is a like, most recently liked first, paged by the like's own id (a like made while paging never shifts the next page). Only Core's recorded likes count, so a swipe still in the app's queue is not listed yet. Hidden products and blocked vendors' products are left out; sold-out ones stay. Guests have a list too.
+- `likeRemove` records an `unlike` after the like (swipe history is append-only) and changes nothing if the latest action is not a like. It does not move taste: taking something off a list is not disliking it. `unlike` is not a `SwipeAction` the app can send.
+- The feed's filters (all optional, all must match; several values in one mean "any of these"): `minDiscountPercent` 1 to 99 (some size at least that far below its MRP, rounded down); `colors` (some size in one of these families: a vendor's free-text colour belongs to the families its words name, and a colour outside the design's eight, such as maroon, matches none); `cities` (up to 20; the store's city from its published brand profile, ignoring case; a scraped item has no city and is left out). The other lists are capped too: `fabric` and `categories` up to 20 values of at most 80 characters (the columns' size), `vendorIds` up to 20, `colors` up to 8. Out of range is `validation_error` naming the field. `feedFilterOptions` lists only what the feed holds for the collection (unisex products count for both): price range, categories with counts, colour families, materials (fabrics, grouped ignoring case, top 50), stores with a published profile, and their cities. Not cached: a few grouped queries over the feed's indexed set.
+- `stores` lists every store with something to swipe in the collection: local stores (a vendor with a published brand profile: name, city, logo) and big labels (scraped items of one brand, grouped ignoring case), with the collections they have something in (unisex counts for both) and the two newest photos the feed shows. `search` (at most 80 characters) matches part of the name. The feed's Stores filter takes local stores as `vendorIds` and labels as `brands` (at most 20, ignoring case); picking both kinds shows either.
+- `Product.sizeChart` is the brand's size guide for the product's size group: columns are that group's measurements (centimetres), rows are in size order (XS to 3XL, One size, then waist sizes), a blank measurement is null. Null when the product names no size group, its brand has no chart for it, or it is a scraped item. Every product in one response is looked up in a single query. The charts arrive with the brand profile (contracts/publishing/README.md section 3.3, proposed by core).
+- `feedRestart` lets products the person already swiped on come back to the feed: it remembers their latest swipe id (`user_profiles.feed_restart_after_swipe_id`), and only swipes after it keep a product out. Swiping again hides a product again; a second restart brings back what was swiped in between. Taste and the Liked list are untouched. Before any swipe it changes nothing. Counted against the feed rate limit.
 - `startSession` is the only operation that creates users. It is idempotent and safe when two calls arrive together.
-- `completeSignUp` works only for the signed-in guest, only after a Google sign-in, or an email and password sign-in whose email is verified (or phone, if enabled), made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent.
+- `completeSignUp` works only for the signed-in guest, only after a Google sign-in, or an email and password sign-in whose email is verified (or phone, if enabled), made in the last 5 minutes, takes the phone and email only from the verified token, and records the terms and privacy consent. The versions must be the current ones from `publicConfig` (`consent_outdated` otherwise). It needs a plausible birth year (1900 to this year, `validation_error` on `birthYear` otherwise) and refuses anyone who may be under 13 this year (`age_below_minimum`). It saves the gender (default `UNSPECIFIED`) and birth year on the profile; `accountDelete` clears both.
 - `accountDelete` needs a sign-in made in the last 5 minutes. The old token stops working at once, and the Firebase user is removed afterwards.
 - A missing, expired or bad token never breaks a public operation; it is only judged when a protected field uses it. `unauthenticated` carries a `reason` the app acts on: `expired` means refresh the Firebase token and retry once, anything else means sign in again.
 - `closetJoin` takes a share token (a revocable invite), not a closet id.
-- **Closets (built in Phase 4).** All closet operations need a signed-in customer (`signup_required` for guests). A closet that is missing and one you are not a member of both answer `not_found`. An invite lasts 14 days and up to 20 uses (a person who is already a member does not use one); `closetInviteRevoke` is owner only (`not_owner` otherwise). `closetLeave` is safe to repeat; the owner leaving passes ownership to the longest-standing member, and the last member leaving deletes the closet. Limits: 50 closets per person (`closet_limit`), 500 items (`closet_full`), 20 members (`closet_full`), 10 active invites (`too_many_invites`). `closetAddItem` adds to several closets or none. Members who deleted their account are not listed or counted.
+- **Closets (built in Phase 4).** All closet operations need a signed-in customer (`signup_required` for guests). A closet that is missing and one you are not a member of both answer `not_found`. An invite lasts 14 days and up to 20 uses (a person who is already a member does not use one); `closetInviteRevoke` is owner only (`not_owner` otherwise). `closetLeave` is safe to repeat; the owner leaving passes ownership to the longest-standing editor (never a viewer: with only viewers left the closet has no owner, its links are revoked, since nobody is left who could, and it stays read-only), and the last member leaving deletes the closet. `closetRename` takes the same name rules as `closetCreate` (1 to 80 characters, trimmed); the owner and editors may, a viewer gets `closet_read_only`. `closetDelete` is owner only (`not_owner` for an editor or viewer) and deletes the closet for every member, with its items and invite links; deleting one that is already gone, or that you are not in, does nothing, as `closetLeave` does, so a retry after a lost answer succeeds. A link opened while its closet is being deleted answers `not_found`. Limits: 50 closets per person (`closet_limit`), 500 items (`closet_full`), 20 members (`closet_full`), 10 active invites (`too_many_invites`). `closetAddItem` adds to several closets or none. Members who deleted their account are not listed or counted.
+- **Viewers (B29).** `closetInvite(role: VIEWER)` makes a view-only link (the default stays `EDITOR`). The owner and editors may make either kind; a viewer may not invite. A viewer sees the closet, may `closetAddToCart` from it and may leave, but `closetAddItem`, `closetRemoveItem` and `closetInvite` answer `closet_read_only` (a viewer already knows the closet exists, so this is not hidden behind `not_found`). `closetAddItem` to several closets fails whole if any is view-only. A viewer who opens an edit link becomes an editor (using one of its places); an editor who opens a view link stays an editor. `closetInvitePreview` needs no sign-in and shows the closet's name, item count, up to four images, the inviter's first name (null once they deleted their account), the member count and the role joining gives; it shares a limit of 60 a minute per address with the REST preview below.
 - **Cart (built in Phase 4).** Quantity is 1 to 20 per line (`quantity_limit` when adding would pass 20) and at most 50 lines (`cart_full`). The subtotal is always computed on the server from current catalog prices; nothing is stored on the line. Every cart write locks the person's cart, so two taps arriving together both count. `cartRemove` of a line that is already gone succeeds. Scraped products cannot be bought here (`not_buyable`). Lines whose product was hidden or whose variant was removed are left out of the cart.
 - `closetAddToCart` adds one of each product, leaves lines already in the cart alone, and is all or nothing: if any product has several sizes or is not buyable it fails with `cannot_add_to_cart` and `extensions.extra` lists `needsVariant`, `notBuyable` and `vendorNotApproved` (the vendor is suspended or otherwise not approved) product ids, so the app can ask for a size. Taste signal is not trained from closet activity; the app sends a `save` swipe once.
+- Error code added with viewers (B29): `closet_read_only`.
 - Error codes added in Phase 4: `closet_limit`, `closet_full`, `too_many_invites`, `not_owner`, `quantity_limit`, `cart_full`, `not_buyable`, `cannot_add_to_cart`, `signup_required`, `rate_limited` (closet writes 60 per minute, joins 10 per minute, cart writes 120 per minute).
 - **`orderPlace` is one core transaction:** it checks the signed-in user, address, pincode and cart; reads prices and the vendor's commission rate from the catalog copy and stores the catalog versions used; locks the variant `inventory` rows in ascending id order and reserves stock; creates one order per vendor with items, reservations, status events and outbox rows; for `ONLINE` it also creates the Razorpay order and returns the `payment` payload; then clears the cart and records an `order` swipe. It returns `stock_unavailable` for any variant that is short, and `online_payments_disabled` when the switch is off. **It never calls the vendor-admin service**, so checkout works while that service is down.
 - **Orders (built in Phase 5).** `orderPlace(input, idempotencyKey)` is one transaction. It locks the person's row (one checkout at a time); returns the orders of an earlier checkout that used the same key (the first request wins even if the cart or address differ now, and no `idempotency_conflict` is raised); checks the address is theirs and serviceable; reads the cart and the catalog prices as they are now; locks the stock rows in ascending variant id order and checks every line; then creates one order per vendor (items with the title, size, price and return policy as they were, a status history, stock reservations, an `order.placed` outbox fact), empties the cart, and after the commit records an `order` swipe (which never fails the order). `stock_unavailable` lists every short line with `wanted` and `available`; nothing is reserved unless all lines can be served. Order numbers are `SHZ-<year>-<six digits>`. `orders(cursor, limit)` is newest first, 20 by default, at most 50 (`validation_error` otherwise); `order(id)` is null for another person's order. The delivery fee is `ORDER_DELIVERY_FEE_PAISE` per order (default 0), commission is taken once on the goods subtotal, and the vendor's net is the subtotal minus commission.
+- **Checkout attempts (B21).** The app checks out in two steps so that only the bag the person reviewed can become orders. `checkoutStart(input, idempotencyKey)` locks the person's row; a key already used returns its attempt (whatever its status, for as long as it is kept: see below) if the address, method and note are the same, and `idempotency_conflict` with `extra.attemptId` if not. Otherwise it checks the method, the address (theirs and serviceable) and the cart, prices it exactly as `orderPlace` does, cancels the person's open attempt (reason `superseded`) and stores the quote for 30 minutes. It places nothing and holds no stock; a start that fails stores nothing and leaves the open attempt alone. `checkoutConfirm(attemptId)` locks the person, then the attempt: a committed attempt returns its orders again (and the same payment for `ONLINE`); any other ended attempt raises `attempt_closed`; an open one past its time becomes `expired` and raises it. An open attempt locks the cart and compares it with the quote: other lines or quantities are `cart_changed`, any other unit price, subtotal, delivery fee or total is `price_changed`, and the vendor, the area, the payment method and the stock are checked as `orderPlace` does. The first failure is stored on the attempt (status `rejected`, its reason, and the error's details in `reasonExtra`) before `attempt_closed` is returned, so a later confirm can never revive it. Otherwise the orders are created from the quote, with the address as it was at start and the attempt id as their idempotency key, and the cart is emptied. `checkoutCancel(attemptId)` is the fence: an open attempt becomes `cancelled` (reason `cancelled_by_customer`), and an ended one is returned as it is, with its orders if committed. Another person's attempt is `not_found` (null from the lookups). A sweep every five minutes marks open attempts past their time `expired`. The same sweep keeps stored quotes no longer than needed. An attempt that ended without orders is deleted 30 days after it ended, and at once if the person has deleted their account. After that the lookups return null, confirm and cancel return `not_found`, and its key counts as unused. A deleted account's other attempts keep their quote with the address's values and the note blanked: the committed ones stay with their orders, and an open one stays until it expires and is deleted. Account deletion cannot do this itself, since it sits below orders, so the next sweep does it, normally within five minutes (each run deletes, and blanks, at most 500). The orders' own copy of the address is not yet blanked (Phase 6, `customer.deleted`).
 - **Order changes.** The customer cancels with `orderCancel` while the order is `placed` or `confirmed`; later it answers `not_cancellable` with `from` and `to`; cancelling again returns the cancelled order. The vendor and admin actions are services that phase 6 will expose: `order_confirm` (an online order must be paid first: `payment_pending`), `order_ship` (courier and tracking; takes the stock off the shelf), `order_deliver`, `order_cancel_by` (a reason is required). Every change goes through one function that locks the order, checks who may move it where (`shazlo/orders/states.py`), bumps `version`, and writes the history row and the outbox fact in the same transaction. A move to the status the order already has changes nothing.
 - **Returns.** `returnRequest(orderId, itemIds, reason)` covers whole lines of a delivered order, only for items whose product allowed returns, inside the window the item had when it was bought, counted from delivery. One open return per order. The vendor approves (the units go back on the shelf and the order becomes `returned`) or declines with a reason (the order goes back to `delivered`, and the customer may ask again).
 - **Money.** Cash and UPI on delivery are marked collected by an admin after delivery, for exactly the order total. A refund can never be more than what was paid minus refunds already pending or done. Cancelling an order that was paid creates the full refund. An approved return ends as `refunded` once at least the value of the returned goods has been refunded (a smaller goodwill refund does not close it); `order_close_returned` closes a returned order that has nothing to refund, and refuses with `refund_due` while paid money is still owed. The payment status only moves forward (pending to paid or failed, paid to refunded).
@@ -263,8 +367,8 @@ type Mutation {
 | Method and path | Service | Purpose | Key input | Success | Notable errors |
 | --- | --- | --- | --- | --- | --- |
 | `POST /api/v1/public/vendor-applications` | vendor-admin | Website vendor application (replaces the Google Form and the legacy Node service) | `brand_name`, `owner_name`, `phone`, `email`, `city`, `instagram_or_website`, `product_types[]`, `price_min_paise`, `price_max_paise`, `about`, a spam-check token | `201 {id, status: "applied"}` | `validation_error`, `rate_limited`; a duplicate application returns the existing id |
-| `GET /v1/public/closet-invites/{token}` (MVP: `GET /v1/public/closets/{id}`) | core | Preview for the closet landing page | none | `{closet_name, item_count, previews[] (3 or 4 images)}` | `not_found` (also when revoked or expired) |
-| `GET /v1/public/products/{id}` | core | Preview for the product landing page; approved items only; reads the catalog copy | none | `{title, vendor_name, price_paise, image_url}` | `not_found` |
+| `GET /v1/public/closet-invites/{token}` (MVP: `GET /v1/public/closets/{id}`) | core | Preview for the closet landing page | none | `{closet_name, item_count, previews[] (3 or 4 images)}` | `not_found` (also when revoked or expired); 429 with `Retry-After` over 60 a minute per address (shared with `closetInvitePreview`) |
+| `GET /v1/public/products/{id}` | core | Preview for the product landing page (the id from `shareUrl`); approved items only; reads the catalog copy | none | `{title, vendor_name, price_paise, image_url}` | `not_found`; 429 with `Retry-After` over 60 a minute per address |
 | `GET /v1/public/config` | core | Minimum app version, launch cities, `online_payments_enabled`, `payment_methods`, feature flags | none | `{min_app_version, serviceable_pincodes_hint, online_payments_enabled, payment_methods[], flags}` | none |
 | `GET /v1/serviceability?pincode=` | core | Is delivery available (launch pincode list) | `pincode` | `{serviceable}` | none |
 | `POST /v1/public/contact` | core | Website contact form | `name`, `email`, `message` | `202` | `rate_limited` |
@@ -375,13 +479,15 @@ Handlers answer quickly (`200`) and do the work in a job. **Only the verified Ra
 
 ## 8. Internal API and events (between the services) `[MVP]`
 
-Not public. Defined as OpenAPI and JSON Schema files in `contracts/` (owned by the portal repo, pinned copy in core). Background in `architecture.md` section 5. `contracts/README.md` is the reading guide to those files and carries the same rules; if the two ever disagree, that is a mistake: tell core.
+Not public. Defined as OpenAPI and JSON Schema files in `contracts/` (owned by the portal repo, pinned copy in core). The portal's publishing events (section 8.3) follow the portal's own contract, adopted by core on 2026-11-25 (ADR 0010, `contracts/publishing/`); everything else in this section is core's draft. Background in `architecture.md` section 5. `contracts/README.md` is the reading guide to those files and carries the same rules; if the two ever disagree, that is a mistake: tell core.
 
 **Where core is.** The sender calls core over the Docker network (`http://web:8000` in `shazlo-server/deploy/docker-compose.prod.yml`). Caddy answers `404` for `/internal/*` on the public address (`shazlo-server/deploy/Caddyfile`), so these routes are not reachable from outside. Production settings redirect plain http to https (`301`) and refuse a `Host` that is not in `DJANGO_ALLOWED_HOSTS` (`400`), both before anything below is looked at. A call to `http://web:8000` therefore has to send an allowed `Host` header and `X-Forwarded-Proto: https` (neither is signed), as the web container's healthcheck in the same compose file does; without them it gets a `301` or a `400` and never reaches the API.
 
 ### 8.1 Authentication
 
-A signature has to cover everything that gives a request its meaning, and a captured request must not work twice. Every internal request and event delivery carries:
+The vendor portal's publishing events (and its reconciliation call) use the portal's own signing instead: section 8.3 and `contracts/publishing/`. Everything else, below.
+
+A signature has to cover everything that gives a request its meaning, and a captured request must not work twice. Every internal request and every event core sends carries:
 
 | Header | Value |
 | --- | --- |
@@ -544,23 +650,34 @@ Every command also carries `X-Actor`; a vendor user must send its `vendor_id` an
 
 ### 8.3 Event delivery
 
-Both services expose `POST /internal/v1/events` (same signing). Body is the envelope `{event_id, type, version, occurred_at, producer, payload}`: `version` is the version of the event type's shape (always 1 today) and is not the entity's version, which is `payload.version`. Response `200 {status}` where status is `accepted`, `duplicate` or `stale`. Any `5xx` or timeout makes the sender retry from its outbox with backoff (1 minute, 5 minutes, 30 minutes, 2 hours, 12 hours), then mark the row `failed` and alert. A `422` (the event breaks a rule or limit in `contracts/README.md`) stores nothing, not even the inbox row: correct it and send it again under the same `event_id`. A NUL character, a NaN or infinity and nesting deeper than 8 levels are found while the envelope is read and answer `422 validation_error` (`extra.problems`); every other payload rule answers `422 invalid_event`.
+**From the vendor portal to core** (ADR 0010): the portal's own publishing contract, adopted unchanged, in `contracts/publishing/`. `POST /internal/v1/events`, signed the portal's way (`X-Shazlo-Key-Id`, `X-Shazlo-Timestamp`, `X-Shazlo-Signature`: `v1=` and the hex HMAC-SHA256 of `"{timestamp}.{raw body}"`, keys `VENDOR_PUBLISHING_KEYS`, 60 seconds of clock difference allowed), with `Idempotency-Key` equal to the body's `event_id`. The envelope is `{event_id, type, version, occurred_at, producer: "vendor-api", aggregate {type, id}, payload}`; `version` is the aggregate's, monotonic per aggregate. Response `200 {event_id, status}`, status `accepted`, `duplicate` or `stale`; the same `event_id` with a different body is `409 idempotency_conflict`; a body over 256 KB is `413`. The portal's retry schedule, dead letter and nightly reconciliation (`GET /internal/v1/versions?aggregate_type=...`) are in its contract. A `422` stores nothing, not even the inbox row: correct the event and send it again under the same `event_id`. A NUL character, a NaN or infinity and nesting deeper than 8 levels are found while the envelope is read and answer `422 validation_error`; every other payload rule answers `422 invalid_event`.
+
+**From core to vendor-admin**: core's own envelope `{event_id, type, version, occurred_at, producer: "core", payload}` in `contracts/events/`, signed core's way (section 8.1: `X-Service: core`, secret `INTERNAL_HMAC_SECRET_OUTBOUND`), as `POST {VENDOR_ADMIN_BASE_URL}/internal/v1/events`. `version` is the event type's shape version (always 1); the entity's version is `payload.version`. Every payload also carries `occurred_at`, the time of the change. How core sends them (`shazlo/orders/publisher.py`):
+- **Off until switched on** (`OUTBOX_PUBLISHING_ENABLED`, default off), because no receiver exists yet. While off, events wait in the outbox and nothing is lost; switched on, the backlog goes out in order.
+- **Every minute** (Celery beat), in **version order for each order**: an order's event is sent only once every earlier event of that order has been delivered, so `order.placed` always comes first. Events of different orders are not ordered.
+- **Delivered** on `200` or `202` with `status` `accepted`, `duplicate` or `stale`. **Refused for good** on `400`, `409`, `413` or `422`: the event itself is wrong and sending it again cannot help. **Tried again** on anything else (no answer, `401`, `403`, `404`, `405`, `429`, `5xx`, a redirect, which is never followed): after 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours, each with a new nonce. After the sixth try it has **failed for good**: an error is logged (`outbox event failed for good`, without the payload) and counted (`outbox.deliveries` with `outcome=failed`).
+- **A failed event holds back its order's later events** until an admin sends it again (Django admin, Orders, Outbox events, filter "Failed", action "Send the selected failed events again"), which starts its tries over. Events cannot be added, edited or deleted there.
+- **At least once.** A publisher claims an event before sending it, so two publishers never send it at the same moment, and holds no lock during the call. If a publisher dies mid-call its claim runs out and the event is sent again: the receiver must ignore an `event_id` it has already handled.
+- **`customer.deleted`**: a five-minute sweep blanks the name, phone, address and note on every order of a deleted account and writes the event in the same transaction (account deletion itself cannot reach orders). A customer with no orders gets no event. An order that slipped in after the deletion is erased by the next run, with another event.
+- Events written by core before the publisher was built (2026-12-14) lack fields the contract requires (`from_status`, `order_ids`, `due_at`, `occurred_at`). A receiver that checks the schema refuses them. **Open point:** an event that can never be delivered holds its order back for good, since sending it again fails again and there is no way yet to skip it.
 
 ### 8.4 Event catalog
 
 | Event | From to | Payload fields | Receiver action |
 | --- | --- | --- | --- |
-| `product.published`, `product.updated` | vendor-admin to core | `product_id`, `vendor_id`, `vendor_name`, `commission_bps`, `title`, `description`, `category_slug`, `category_name`, `gender`, `fabric`, `attributes`, `min_price_paise` (at most `max_price_paise`), `max_price_paise`, `images [{url, angle, position}]`, `variants [{variant_id, size, color, price_paise, mrp_paise, is_active}]`, `returnable`, `return_window_days`, `version` | Upsert `catalog_items` (`status = approved`); schedule the embedding; `feed_eligible` becomes true once the item has an embedding. It creates **no** `inventory` row: a variant has no stock row until its owner's first count (`PUT /internal/v1/inventory/{variant_id}` with `expected_version` `0`). A product belongs to the vendor that first published it |
-| `product.unpublished` | vendor-admin to core | `product_id`, `reason` (`archived`, `back_in_review`, `rejected_after_approval`, `vendor_suspended`), `version` | `status = hidden`, `feed_eligible = false`. For a product core has not seen yet the unpublish is remembered (a tombstone) so an older publish cannot bring the product back |
-| `vendor.status_changed` | vendor-admin to core | `vendor_id`, `status`, `version` | Hide or show that vendor's items; block checkout for a suspended vendor |
-| `vendor.commission_changed` | vendor-admin to core | `vendor_id`, `commission_bps`, `effective_from`, `version` | Update the rate used for new orders |
+| `brand_profile.published` | vendor portal to core | `vendor_id`, `slug`, `brand_name`, `tagline`, `about`, `logo_url`, `banner_url`, `website_url`, `instagram_handle`, `categories`, `price_range {min_paise, max_paise}`, `published_at`; proposed by core: `city`, `sells` | Upsert the brand profile (`catalog_brandprofile`): the Stores screen and the brand name on every card and new order. The vendor's products waiting for it (`awaiting_profile`) become `approved` (into the feed once embedded) |
+| `brand_profile.unpublished` | vendor portal to core | `vendor_id`, `reason` (`withdrawn`, `vendor_suspended`, `rejected_after_publish`), `unpublished_at` | The profile stops being shown and the vendor's approved products wait again (`awaiting_profile`). Remembered if it comes first, so an older publish is `stale` |
+| `product.published` | vendor portal to core | `product_id`, `vendor_id`, `sku`, `title`, `description`, `category`, `subcategory`, `gender`, `fabric`, `variants [{variant_id, sku, size, color, price_paise, mrp_paise}]` (at least one), `images [{url, position, alt}]` (1 to 10, https), `weight_grams`, `returnable`, `return_window_days` (required when returnable), `published_at` | Upsert `catalog_items`: `approved` if the vendor's brand profile is published, else `awaiting_profile` (never shown); `category_slug` is made from `category`; the price range from the variants; the commission is the vendor's known rate or none (then not buyable). A variant left out is no longer offered. Schedule the embedding. It creates **no** `inventory` row: a variant has no stock row until its owner's first count (`PUT /internal/v1/inventory/{variant_id}` with `expected_version` `0`). A product belongs to the vendor that first published it |
+| `product.unpublished` | vendor portal to core | `product_id`, `vendor_id`, `reason` (`withdrawn`, `archived`, `back_in_review`, `vendor_suspended`, `rejected_after_publish`), `unpublished_at` | `status = hidden`, `feed_eligible = false`. For a product core has not seen yet the unpublish is remembered (a tombstone) so an older publish cannot bring the product back |
+| `vendor.status_changed` | vendor portal to core | `vendor_id`, `status` (`approved`, `rejected`, `suspended`), `reason`, `changed_at` | Hide or show that vendor's items; block checkout for a vendor that is not approved |
+| `vendor.commission_changed` (**proposed by core**, `contracts/publishing/proposed/`) | vendor portal to core | `vendor_id`, `commission_bps`, `effective_from` | Set the rate on the vendor's products, for new orders. Until it arrives the vendor's products cannot be bought |
 | `order.placed` | core to vendor-admin | Full order snapshot: ids, vendor, customer id, name, phone, address, items, prices, totals, commission, payment method and status, timers, `version` | Insert `vendor_orders` and items; email the vendor |
 | `order.status_changed` | core to vendor-admin | `order_id`, `number`, `vendor_id`, `from_status`, `to_status`, `payment_status`, `reason`, `occurred_at`, `version` | Update the copy; notify the vendor if needed |
 | `payment.captured`, `payment.refunded` | core to vendor-admin | `order_ids`, `amount_paise`, `reference`, `occurred_at` | Mark payment state on the copy; feeds statements |
 | `order.confirmation_overdue` | core to vendor-admin | `order_id`, `vendor_id`, `due_at` | Send the reminder email |
 | `customer.deleted` | core to vendor-admin | `customer_id` | Blank name, phone and address on that customer's orders |
 
-Rules: events are add-only (adding a field is allowed; removing one needs a new `type` version); the receiver ignores an event whose **`payload.version`** is not higher than the stored one (the envelope's `version` is the shape version and is always 1; for a vendor, Core keeps one version for status events and a separate one for commission events, and once it holds a vendor's rate that rate wins over the copy inside a later `product.published`); ordering between different entities is not guaranteed and must not be assumed. Core refuses a product event that would take over what it does not own: another vendor's product (`vendor_id` differs), an item core holds from the old catalog, a `variant_id` that another product already holds or has stock under. The customer push notification is sent by **core** at the moment it changes an order status; it does not depend on any event.
+Rules: events are add-only (adding a field is allowed; removing one needs a new `type`); the receiver ignores an event whose version is not higher than the stored one (for the portal's events the envelope's `version`; for core's, `payload.version`; for a vendor, Core keeps one version for status events and a separate one for commission events); ordering between different entities is not guaranteed and must not be assumed. Core refuses a product event that would take over what it does not own: another vendor's product (`vendor_id` differs), an item core holds from the old catalog, a `variant_id` that another product already holds or has stock under. The customer push notification is sent by **core** at the moment it changes an order status; it does not depend on any event.
 
 ### 8.5 What the sender does with each answer
 
@@ -601,15 +718,28 @@ Rules: events are add-only (adding a field is allowed; removing one needs a new 
 | `accountDelete` | core | 5 per day per person | n/a |
 | Vendor `login` | vendor-admin | 10 per minute per IP and 5 per hour per account | n/a |
 | Admin `login` | vendor-admin | 5 per minute per IP | n/a |
+| Core's Django admin login (`POST /<DJANGO_ADMIN_URL>login/`) | core | 5 per minute per IP and 10 per hour per username from any IP (spaces trimmed and NFKC as Django reads it; kept hashed). Checked before the password, so a refused attempt costs no hash; refused with 429 and `Retry-After`. Lets attempts through if Redis is down, like every limit here | n/a |
 | `POST /public/vendor-applications` | vendor-admin | 5 per hour per IP; one open application per email | Same email returns the existing application |
 | `POST /public/contact` | core | 5 per hour per IP | n/a |
 | `swipeRecord` | core | 300 per minute per user | `clientEventId` |
-| `orderPlace` | core | 10 per hour per user | `Idempotency-Key` (required), unique per customer |
+| `orderPlace` | core | 10 per minute per user | The `idempotencyKey` argument (required), unique per customer |
+| `checkoutStart`, `checkoutConfirm`, `checkoutCancel` | core | 30 per minute per user, together | Start: `idempotencyKey`; confirm: the attempt id |
+| `feed`, `feedFilterOptions`, `stores` | core | 60 per minute per user (one count, shared with `feedRestart`) and 600 per minute per IP, each counted across all three. The per-user limit is checked first, so requests it refuses do not count against everyone else on the same IP (B22: guests cost nothing to create, so the per-IP limit stops many guests on one network; IPv6 is counted by /64) | n/a |
+| `addressSave`, `addressDelete` | core | 30 per minute per user, together | n/a |
+| `deviceRegister`, `deviceUnregister` | core | 30 per minute per user, together | The push token: registering it again moves it, not duplicates it |
+| `serviceability` (public) | core | 300 per minute per IP | n/a |
+| `reviewSubmit` | core | 10 per hour per user | The order item: one review each, a repeat edits it |
+| `productReviews` | core | 120 per minute per IP | n/a |
+| `reviewPhotoUploadUrl` | core | 20 per hour per user | n/a: each call is a new key |
+| `closetInvitePreview` (public), `GET /api/v1/public/products/{id}` | core | 60 per minute per IP each | n/a |
 | Razorpay webhook | core | Provider IPs only plus signature | Event id |
 | Image presign | vendor-admin | 60 per hour per vendor | n/a |
 | Stock set | vendor-admin | 120 per minute per vendor | `expected_version` |
 | Internal API | both | 600 per minute per direction | Command key, `event_id` |
-| Others | each | 120 per minute per user | Optional `Idempotency-Key` |
+| Other core writes | core | per user: cart 120 per minute, closets 60 (joins 10), order changes 30, swipes 300 | n/a: GraphQL reads no `Idempotency-Key` header |
+| Core reads by the signed-in owner (`me`, `cart`, `addresses` (at most 10), `orders` and `likedProducts` (both paged), `order`, `closet`, `checkoutAttempt`, `checkoutAttemptByKey`, `myReview`) | core | not limited: each is an indexed query filtered by the owner | n/a |
+| `closets` | core | not limited. Not paged: every closet the person is in (at most 50, each up to 500 items) comes in one answer | n/a |
+| `product` | core | not limited: one product by its id, open to guests (catalog data, not the person's own) | n/a |
 
 These numbers are starting values `[Assumption]`; Cloudflare rules add a first layer.
 
@@ -645,10 +775,12 @@ In the MVP these routes also stop trusting `user_id` from the request body (the 
 - Razorpay secret and webhook secret exist **only in core's** settings; the vendor-admin service has no payment credentials.
 - CORS allow-list: on vendor-admin only the portal and admin origins; on core only the website's swipe-demo origin; mobile apps do not use CORS.
 - No CSRF tokens needed for bearer-token APIs; SQLAdmin keeps its own session and CSRF protection and sits behind Cloudflare Access.
+- Core's own Django admin (users and serviceable pincodes) is served on the public Core host at `DJANGO_ADMIN_URL` (default `admin/`), with Django's session and CSRF protection. No documented rule puts it behind Cloudflare Access; its login is rate-limited per IP and per username (section 9). Nothing creates a staff account: one exists only if an operator runs `createsuperuser`.
 - Presigned or signed upload URLs expire in minutes and are locked to the declared type and size.
 - Webhook bodies are verified before parsing; events are stored once.
 - Internal HMAC over the method, path, query, body, sender, actor, idempotency key and a one-time nonce (section 8.1), with a 60 second window and a different secret per direction; a replayed nonce is refused, and if the nonce store is down core refuses (503) rather than guess; `/internal/*` blocked on every public hostname and reachable only on the Docker network; a body over 2,621,440 bytes is refused (`413`) before the signature is looked at; commands record `X-Actor` in the order's status history (`order_status_events.actor_id`, for every command that moves an order) and in one log line per command. Core has no audit-log table (the `audit_log` of section 6 is in the vendor-admin database).
-- GraphQL (core): persisted queries, depth and alias limits, no introspection in production.
+- GraphQL (core): in production only persisted queries run, and query text is refused before it is parsed (section 3); bodies over 64 KiB are refused (`413`); no queries by GET; depth and alias limits; no introspection in production.
+- App Check (core, B7a: **monitor mode, nothing is refused**): every GraphQL operation's `X-Firebase-AppCheck` token is verified locally against Google's published App Check keys (JWKS, cached like the ID-token keys): RS256, `typ` JWT, issuer exactly `https://firebaseappcheck.googleapis.com/<project number>`, `projects/<project number>` in the audience, not expired; the app id is the subject. The outcome (`valid`, `missing`, `invalid`, `expired` (only for a token that is otherwise ours), `unavailable` when Google's keys cannot be fetched, or `error` when the check itself fails, which is logged with its traceback and never fails the operation) is counted in the metric `app_check.requests` by outcome and operation type (query or mutation). Every outcome other than `valid` is logged as `App Check token not valid` with the fields `outcome`, `operation_type` and `operation` (the operation name, cut to 100 characters), never the token. The check never waits for Google except for a new process's first key fetch: expired keys are used (up to the stale limit) while a refresh runs behind the request, and a key id not yet known counts as `invalid` (`unavailable` if the keys have expired) until that refresh lands. A query GraphQL itself refuses is not counted. Off while `FIREBASE_PROJECT_NUMBER` is empty; production refuses to start without it. Enforcement (B7b: refuse `startSession` and every mutation without a valid token, code `app_check_failed`) comes after a 7-day monitor shows at least 99% of mutations valid.
 - Logs never contain passwords, tokens, HMAC secrets, card or payment details, or message bodies; `X-Request-Id` is the shared trace key.
 
 ## 12. Testing and clients

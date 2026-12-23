@@ -22,12 +22,14 @@ SHADOW_NAME_PREFIX = "shadow_user_"
 
 
 def is_guest(user):
-    """True for a user that never signed up.
+    """True for a user that never signed up, the only kind that may be claimed or merged.
 
-    Signup used to leave is_shadow=True on real accounts, so the flag alone
-    can't be trusted for existing rows. A guest row has the generated name (or
-    none) and no way to sign in: no email, phone number or Google id. Any one
-    of those means a real account, which must never be overwritten or merged.
+    Requests are not authenticated yet, so anyone who knows a user_id can send it. A registered
+    account must never be overwritten or merged by signup, login or Google login (AUTH-FINDINGS.md
+    A1 and A2). A guest has no email, phone number or Google id, and still has the generated name
+    (or none). The name matters because /auth/complete-google-profile (A4, still open) can clear
+    the phone number of a phone-only account. is_shadow is not used: signup used to leave it True
+    on real accounts.
     """
     if user.email or user.phone_number or user.google_id:
         return False

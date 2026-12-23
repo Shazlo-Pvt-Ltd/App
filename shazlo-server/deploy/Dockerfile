@@ -25,9 +25,10 @@ ENV PATH="/app/.venv/bin:$PATH" \
 # production refuses to start when they are equal.
 RUN DJANGO_SECRET_KEY=build DATABASE_URL=postgres://x@localhost/x \
     REDIS_STATE_URL=redis://localhost REDIS_CACHE_URL=redis://localhost CELERY_BROKER_URL=redis://localhost \
-    FIREBASE_PROJECT_ID=build CLIENT_IP_HEADER=REMOTE_ADDR \
+    FIREBASE_PROJECT_ID=build FIREBASE_PROJECT_NUMBER=0 CLIENT_IP_HEADER=REMOTE_ADDR \
     INTERNAL_HMAC_SECRET_INBOUND=build-only-not-a-secret-0000000000000000 \
     INTERNAL_HMAC_SECRET_OUTBOUND=build-only-not-a-secret-1111111111111111 \
+    VENDOR_PUBLISHING_KEYS=build=build-only-not-a-secret-2222222222222222 \
     python manage.py collectstatic --noinput
 USER app
 EXPOSE 8000

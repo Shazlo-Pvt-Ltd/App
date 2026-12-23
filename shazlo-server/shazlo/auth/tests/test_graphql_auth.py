@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 import redis
+from django.conf import settings
 
 from conftest import GraphQL
 from shazlo.auth import session
@@ -17,14 +18,20 @@ from shazlo.users.tests.factories import AddressFactory
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("firebase")]
 
-FIELDS = "id role email phone firstName"
+FIELDS = "id role email phone firstName gender"
 START = "mutation { startSession { " + FIELDS + " } }"
 ME = "{ me { " + FIELDS + " } }"
 SIGN_UP = (
     "mutation ($input: CompleteSignUpInput!) { completeSignUp(input: $input) { " + FIELDS + " } }"
 )
 DELETE = "mutation { accountDelete }"
-CONSENT = {"input": {"termsVersion": "2026-10", "privacyVersion": "2026-10"}}
+CONSENT = {
+    "input": {
+        "termsVersion": settings.LEGAL_TERMS_VERSION,
+        "privacyVersion": settings.LEGAL_PRIVACY_VERSION,
+        "birthYear": 1995,
+    }
+}
 
 
 def error_of(body: dict[str, Any]) -> dict[str, Any]:
@@ -170,9 +177,43 @@ def test_consent_is_required(
     graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
 ) -> None:
     uid, started = guest
-    blank = {"input": {"termsVersion": "", "privacyVersion": "2026-10"}}
+    blank = {"input": {**CONSENT["input"], "termsVersion": ""}}
     body = graphql(SIGN_UP, blank, token=firebase.phone_token(uid=uid))
     assert error_of(body)["code"] == "consent_required"
+    assert User.objects.get(id=started["id"]).is_guest is True
+
+
+def test_the_gender_chosen_at_sign_up_is_returned_from_then_on(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    uid, started = guest
+    assert started["gender"] == "UNSPECIFIED"
+    chosen = {"input": {**CONSENT["input"], "gender": "WOMEN"}}
+    me = graphql(SIGN_UP, chosen, token=firebase.phone_token(uid=uid))["data"]["completeSignUp"]
+    assert me["gender"] == "WOMEN"
+    assert graphql(ME, token=firebase.token(uid=uid))["data"]["me"]["gender"] == "WOMEN"
+
+
+def test_the_birth_year_is_required(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    uid, started = guest
+    missing = {"input": {k: v for k, v in CONSENT["input"].items() if k != "birthYear"}}
+    body = graphql(SIGN_UP, missing, token=firebase.phone_token(uid=uid))
+    assert error_of(body)["extra"] == {
+        "code": "validation_error",
+        "fields": {"birthYear": "Enter the year you were born"},
+    }
+    assert User.objects.get(id=started["id"]).is_guest is True
+
+
+def test_someone_too_young_is_told_so(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    uid, started = guest
+    young = {"input": {**CONSENT["input"], "birthYear": datetime.now(UTC).year - 5}}
+    body = graphql(SIGN_UP, young, token=firebase.phone_token(uid=uid))
+    assert error_of(body)["code"] == "age_below_minimum"
     assert User.objects.get(id=started["id"]).is_guest is True
 
 
@@ -299,7 +340,7 @@ def test_ordinary_requests_keep_working_but_sensitive_ones_are_refused(
 def test_the_schema_exposes_no_password_or_provider_secret_field(graphql: GraphQL) -> None:
     body = graphql('{ __type(name: "Me") { fields { name } } }')
     names = {field["name"] for field in body["data"]["__type"]["fields"]}
-    assert names == {"id", "role", "email", "phone", "firstName"}
+    assert names == {"id", "role", "email", "phone", "firstName", "gender"}
 
 
 def test_the_old_password_and_token_operations_are_gone(graphql: GraphQL) -> None:
@@ -426,3 +467,34 @@ def test_public_config_offers_phone_only_when_core_accepts_it(
     settings.FIREBASE_ALLOWED_PROVIDERS = ["anonymous", "google.com", "password", "phone"]
     methods = graphql(PUBLIC_CONFIG)["data"]["publicConfig"]["signInMethods"]
     assert methods == ["GUEST", "GOOGLE", "EMAIL_PASSWORD", "PHONE"]
+
+
+def test_public_config_names_the_versions_sign_up_accepts_and_the_oldest_app(
+    graphql: GraphQL, settings: Any
+) -> None:
+    settings.LEGAL_TERMS_VERSION, settings.LEGAL_PRIVACY_VERSION = "t-9", "p-9"
+    settings.MIN_APP_VERSION = "4.1.0"
+    query = "{ publicConfig { termsVersion privacyVersion minAppVersion } }"
+    assert graphql(query)["data"]["publicConfig"] == {
+        "termsVersion": "t-9",
+        "privacyVersion": "p-9",
+        "minAppVersion": "4.1.0",
+    }
+
+
+def test_public_config_names_the_website_that_share_links_open(
+    graphql: GraphQL, settings: Any
+) -> None:
+    settings.PUBLIC_WEB_BASE_URL = "https://web.example.test"
+    query = "{ publicConfig { webBaseUrl } }"
+    assert graphql(query)["data"]["publicConfig"] == {"webBaseUrl": "https://web.example.test"}
+
+
+def test_the_versions_public_config_names_are_the_ones_sign_up_accepts(
+    graphql: GraphQL, firebase: FirebaseKit, guest: tuple[str, dict[str, Any]]
+) -> None:
+    uid, _ = guest
+    config = graphql("{ publicConfig { termsVersion privacyVersion } }")["data"]["publicConfig"]
+    consent = {"input": {**config, "birthYear": 1995}}
+    me = graphql(SIGN_UP, consent, token=firebase.phone_token(uid=uid))["data"]["completeSignUp"]
+    assert me["role"] == "CUSTOMER"

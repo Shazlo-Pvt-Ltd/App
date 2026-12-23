@@ -86,7 +86,9 @@ def test_fabric_ignores_case_and_accepts_several() -> None:
 
 
 def test_category_and_vendor_and_source_filters() -> None:
-    vendor_item = VendorCatalogItemFactory.create(title="vendor kurta", feed_eligible=True)
+    vendor_item = VendorCatalogItemFactory.create(
+        title="vendor kurta", feed_eligible=True, in_stock=True
+    )
     eligible(title="scraped kurta")
     eligible(title="scraped saree", category_slug="sarees")
     assert vendor_item.vendor_id is not None

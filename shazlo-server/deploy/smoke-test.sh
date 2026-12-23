@@ -8,8 +8,8 @@
 #   - the image passes `check --deploy` with production settings;
 #   - migrations apply to an empty database and none are left over;
 #   - the web healthcheck in the compose file passes (compose waits for it);
-#   - /readyz reaches Postgres and Redis, GraphQL answers through gunicorn, and plain http is
-#     redirected to https;
+#   - /readyz reaches Postgres and Redis, GraphQL runs a persisted query through gunicorn and
+#     refuses query text and an oversized body, and plain http is redirected to https;
 #   - the signed internal API accepts a signed call and refuses a replay, a signature made for
 #     another route, a wrong secret and a wrong sender (through gunicorn, with production settings);
 #   - both workers answer, and every beat task runs once on a real worker and succeeds;
@@ -43,9 +43,11 @@ REDIS_STATE_URL=redis://redis-state:6379/0
 REDIS_CACHE_URL=redis://redis-cache:6379/0
 CELERY_BROKER_URL=redis://redis-state:6379/1
 FIREBASE_PROJECT_ID=smoke-test
+FIREBASE_PROJECT_NUMBER=0
 CLIENT_IP_HEADER=REMOTE_ADDR
 INTERNAL_HMAC_SECRET_INBOUND=$(openssl rand -hex 32)
 INTERNAL_HMAC_SECRET_OUTBOUND=$(openssl rand -hex 32)
+VENDOR_PUBLISHING_KEYS=k1=$(openssl rand -hex 32)
 OTEL_ENABLED=false
 WEB_CONCURRENCY=2
 # Production requires the real embedding model to be configured. The database is empty, so
@@ -63,10 +65,16 @@ services:
       POSTGRES_PASSWORD: smoke
       POSTGRES_DB: shazlo
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "shazlo", "-d", "shazlo"]
+      # Over TCP: on first start the image runs a temporary server on the Unix socket only while
+      # it creates the database, then restarts. A socket check passes against that temporary
+      # server and lets migrations start while it shuts down.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shazlo", "-d", "shazlo"]
       interval: 2s
       timeout: 3s
       retries: 30
+      # initdb on first start has taken minutes on a loaded machine. Failures in the first
+      # 120 s do not count towards the retries.
+      start_period: 120s
 EOF
 
 compose() {
@@ -103,6 +111,7 @@ compose up -d --wait --wait-timeout 180 web worker worker-embeddings beat
 
 step "HTTP through gunicorn"
 compose exec -T web python - <<'PY'
+import hashlib
 import http.client
 import json
 import os
@@ -122,13 +131,25 @@ status, _, body = call("/readyz")
 assert status == 200, (status, body)
 assert json.loads(body) == {"status": "ok", "postgres": "ok", "redis_state": "ok"}, body
 
-status, _, body = call("/graphql", json.dumps({"query": "{ serverVersion }"}))
+# Production runs only persisted queries, sent by id as the app sends them
+# (shazlo/api/persisted_documents/core.json holds this one).
+document = "query ServerVersion { serverVersion }"
+persisted = {"version": 1, "sha256Hash": "sha256:" + hashlib.sha256(document.encode()).hexdigest()}
+status, _, body = call("/graphql", json.dumps({"extensions": {"persistedQuery": persisted}}))
 assert status == 200, (status, body)
 assert json.loads(body)["data"]["serverVersion"], body
 
+status, _, body = call("/graphql", json.dumps({"query": "{ serverVersion }"}))
+assert status == 200, (status, body)
+assert json.loads(body)["errors"][0]["extensions"]["code"] == "persisted_query_required", body
+
+status, _, body = call("/graphql", " " * (64 * 1024 + 1))
+assert status == 413, (status, body)
+assert json.loads(body)["errors"][0]["extensions"]["code"] == "payload_too_large", body
+
 status, location, _ = call("/healthz", proto="http")
 assert status == 301 and location == f"https://{host}/healthz", (status, location)
-print("readyz ok, graphql ok, http redirected to https")
+print("readyz ok, graphql persisted only and size limited, http redirected to https")
 PY
 
 step "Signed internal API through gunicorn (production settings, shared replay store)"
@@ -186,7 +207,12 @@ print("signed ping ok, replay refused, wrong route refused, wrong secret refused
 PY
 
 step "Both workers answer"
-pong="$(compose exec -T worker celery -A config inspect ping --timeout 10)"
+# Only a worker already connected to the broker hears a ping, and web being healthy says
+# nothing about the workers: on a loaded machine one has connected a minute after starting.
+for _ in $(seq 1 12); do
+  pong="$(compose exec -T worker celery -A config inspect ping --timeout 5 || true)"
+  printf '%s\n' "$pong" | grep -q "2 nodes online" && break
+done
 printf '%s\n' "$pong"
 printf '%s\n' "$pong" | grep -q "2 nodes online"
 

@@ -4,13 +4,14 @@ import uuid
 from typing import Any
 
 import pytest
+from django.db import IntegrityError
 
 from shazlo.catalog.models import CatalogItem
 from shazlo.catalog.tests.factories import CatalogItemFactory, ProductEmbeddingFactory, unit_vector
 from shazlo.core.exceptions import ApplicationError
 from shazlo.feed.models import SwipeEvent, UserTasteCluster
 from shazlo.feed.selectors import taste_get
-from shazlo.feed.services import SwipeData, SwipeResult, swipe_record
+from shazlo.feed.services import SwipeData, SwipeResult, swipe_record, swipes_record
 from shazlo.feed.taste import cosine
 from shazlo.users.models import User
 from shazlo.users.services import user_create_guest
@@ -158,3 +159,35 @@ def test_people_have_their_own_taste() -> None:
     one, two = taste_get(first), taste_get(second)
     assert one is not None and two is not None
     assert one[0] != two[0]
+
+
+# --- what counts as a duplicate --------------------------------------------------------
+
+
+def test_a_failed_insert_that_is_not_this_swipe_again_is_an_error_not_a_duplicate(
+    user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DUPLICATE tells the app Core already has this swipe, so it may forget it. A different
+    database failure must surface as an error instead, or the swipe would be lost silently."""
+    item = CatalogItemFactory.create()
+
+    def refused(**fields: object) -> None:
+        raise IntegrityError("some other constraint")
+
+    monkeypatch.setattr(SwipeEvent.objects, "create", refused)
+    with pytest.raises(IntegrityError):
+        swipe_record(user, swipe(item))
+
+
+def test_a_batch_says_what_happened_to_each_swipe_and_an_invalid_one_stops_nothing(
+    user: User,
+) -> None:
+    item = CatalogItemFactory.create()
+    first, bad, last = swipe(item), swipe(item, position=-1), swipe(item, DISLIKE)
+    outcomes = swipes_record(user, [first, bad, last])
+    assert [(o.client_event_id, o.result, o.field) for o in outcomes] == [
+        (first.client_event_id, SwipeResult.RECORDED, None),
+        (bad.client_event_id, SwipeResult.INVALID, "position"),
+        (last.client_event_id, SwipeResult.RECORDED, None),
+    ]
+    assert SwipeEvent.objects.count() == 2

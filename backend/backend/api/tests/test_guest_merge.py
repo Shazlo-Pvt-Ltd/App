@@ -1,3 +1,5 @@
+from unittest import mock
+
 from api.models.action_model import Action
 from api.models.address_model import Address
 from api.models.cart_model import Cart
@@ -81,6 +83,44 @@ class LoginMergesGuestTests(ApiTestCase):
     def test_login_without_a_guest_id_still_works(self):
         response = self.post("/v1/auth/login", {"identifier": "9876543210", "password": "correct-horse"})
         self.assertEqual(response.status_code, 200)
+
+
+class GoogleLoginMergesGuestTests(ApiTestCase):
+    """Google sign-in to an account that already exists brings the guest's data along."""
+
+    def setUp(self):
+        super().setUp()
+        self.item = make_item("Liked before sign-in")
+        self.account = User.objects.create(
+            name="Riya", email="riya@example.com", google_id="google-riya", is_shadow=False,
+        )
+
+    def google_login(self, user_id):
+        claims = {"email": "riya@example.com", "name": "Riya", "sub": "google-riya"}
+        with mock.patch("api.views.user_views.id_token.verify_oauth2_token", return_value=claims):
+            return self.post("/v1/auth/google-login", {"id_token": "t", "user_id": str(user_id)})
+
+    def test_guest_data_moves_into_the_existing_account(self):
+        guest = make_guest()
+        Action.objects.create(user=guest, item=self.item, like_status="True")
+
+        response = self.google_login(guest.user_id)
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["user"]["user_id"], str(self.account.user_id))
+        self.assertFalse(User.objects.filter(pk=guest.pk).exists())
+        self.assertTrue(Action.objects.filter(user=self.account, item=self.item).exists())
+
+    def test_another_real_account_is_never_merged(self):
+        other = make_account()
+        Action.objects.create(user=other, item=self.item, like_status="True")
+
+        response = self.google_login(other.user_id)
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(User.objects.filter(pk=other.pk).exists())
+        self.assertTrue(Action.objects.filter(user=other).exists())
+        self.assertFalse(Action.objects.filter(user=self.account).exists())
 
 
 class SignupTests(ApiTestCase):

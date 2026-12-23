@@ -123,7 +123,9 @@ def payment_collect(
         outbox_add(
             order,
             "payment.captured",
+            when=when,
             extra={
+                "order_ids": [str(order.pk)],
                 "payment_id": str(payment.pk),
                 "amount_paise": amount_paise,
                 "reference": reference,

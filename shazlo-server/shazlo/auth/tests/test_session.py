@@ -1,5 +1,6 @@
 """The request hot path: token to Core user, with the identity cache and the revocation floor."""
 
+import io
 import json
 import logging
 import time
@@ -219,6 +220,19 @@ def test_a_damaged_floor_value_refuses_the_token_instead_of_guessing(
     with caplog.at_level(logging.ERROR):
         assert reason_of(firebase.token(uid=uid)) == "revoked"
     assert "damaged revocation floor" in caplog.text
+
+
+def test_a_damaged_floor_is_logged_with_the_uid_that_names_the_key_to_fix(
+    firebase: FirebaseKit, production_log: io.StringIO
+) -> None:
+    uid = new_uid()
+    make_user(uid)
+    state().set(f"auth:floor:{uid}", "not a number", ex=60)
+    assert reason_of(firebase.token(uid=uid)) == "revoked"
+    lines = [json.loads(text) for text in production_log.getvalue().splitlines()]
+    event = "damaged revocation floor, refusing the token"
+    [line] = [line for line in lines if line["event"] == event]
+    assert line.get("uid") == uid
 
 
 # --- Redis trouble --------------------------------------------------------------------

@@ -12,7 +12,6 @@ revoked token through where it matters.
 """
 
 import json
-import logging
 import time
 import uuid
 from dataclasses import dataclass
@@ -20,6 +19,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
 import redis
+import structlog
 from asgiref.sync import sync_to_async
 from django.conf import settings
 
@@ -29,7 +29,8 @@ from shazlo.core.exceptions import ApplicationError
 from shazlo.core.redis import cache_, state
 from shazlo.users.selectors import user_get_by_external_id
 
-logger = logging.getLogger(__name__)
+# structlog, not logging: production's JSON formatter drops stdlib `extra=` fields.
+logger = structlog.get_logger(__name__)
 
 Role = Literal["guest", "customer"]
 
@@ -83,7 +84,7 @@ def _verify_checked_against_floor(token: str, *, strict: bool) -> VerifiedIdenti
         revoked_before = float(floor)
     except ValueError:
         # Our code never writes this. If it is damaged, refuse rather than guess.
-        logger.error("damaged revocation floor, refusing the token", extra={"uid": identity.uid})
+        logger.error("damaged revocation floor, refusing the token", uid=identity.uid)
         raise InvalidToken("revoked") from None
     if identity.issued_at.timestamp() < revoked_before:
         raise InvalidToken("revoked")

@@ -46,8 +46,29 @@ if INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS:
             "INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS must not equal INTERNAL_HMAC_SECRET_INBOUND "
             "or INTERNAL_HMAC_SECRET_OUTBOUND"
         )
+# The vendor portal's publishing keys: at least one, each long enough, and none reused from the
+# other internal secrets (a captured command could otherwise pass as a published event).
+if not VENDOR_PUBLISHING_KEYS:
+    raise ImproperlyConfigured("VENDOR_PUBLISHING_KEYS must name at least one key in production")
+for _key_id, _secret in VENDOR_PUBLISHING_KEYS.items():
+    if len(_secret) < 32:
+        raise ImproperlyConfigured(
+            f"VENDOR_PUBLISHING_KEYS: the secret of {_key_id} must be at least 32 characters"
+        )
+    if _secret in (INTERNAL_HMAC_SECRET_INBOUND, INTERNAL_HMAC_SECRET_OUTBOUND):
+        raise ImproperlyConfigured(
+            f"VENDOR_PUBLISHING_KEYS: the secret of {_key_id} must differ from the "
+            "INTERNAL_HMAC_SECRET_* secrets"
+        )
 if not FIREBASE_PROJECT_ID:
     raise ImproperlyConfigured("FIREBASE_PROJECT_ID must be set in production")
+if not FIREBASE_PROJECT_NUMBER.isdigit():
+    # Without it App Check is not measured, and the project id given by mistake would count every
+    # genuine token as invalid.
+    raise ImproperlyConfigured(
+        "FIREBASE_PROJECT_NUMBER must be set in production to the numeric project number "
+        "(Firebase console, Project settings), not the project id"
+    )
 if not CLIENT_IP_HEADER:
     raise ImproperlyConfigured(
         "CLIENT_IP_HEADER must be set in production, for example CF-Connecting-IP behind "
@@ -56,3 +77,5 @@ if not CLIENT_IP_HEADER:
     )
 if GRAPHQL_INTROSPECTION:
     raise ImproperlyConfigured("GraphQL introspection must be off in production")
+if not GRAPHQL_PERSISTED_QUERIES_ONLY:
+    raise ImproperlyConfigured("GraphQL must run persisted queries only in production")

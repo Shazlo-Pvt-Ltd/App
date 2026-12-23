@@ -12,7 +12,7 @@ from shazlo.users.tests.factories import AddressFactory, UserFactory
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("firebase")]
 
-ADDRESS_FIELDS = "id recipientName phone line1 line2 landmark city state pincode isDefault"
+ADDRESS_FIELDS = "id recipientName phone line1 line2 landmark city state pincode isDefault label"
 ADDRESSES = "{ addresses { " + ADDRESS_FIELDS + " } }"
 SAVE = "mutation ($input: AddressInput!) { addressSave(input: $input) { " + ADDRESS_FIELDS + " } }"
 DELETE = "mutation ($id: UUID!) { addressDelete(id: $id) }"
@@ -113,6 +113,27 @@ def test_editing_uses_the_id_in_the_input(graphql: GraphQL, customer: tuple[User
     ]
     assert (edited["id"], edited["line1"]) == (created["id"], "New line")
     assert len(graphql(ADDRESSES, token=token)["data"]["addresses"]) == 1
+
+
+def test_a_new_address_is_labelled_other_unless_one_is_chosen(
+    graphql: GraphQL, customer: tuple[User, str]
+) -> None:
+    _, token = customer
+    plain = graphql(SAVE, address_input(), token=token)["data"]["addressSave"]
+    home = graphql(SAVE, address_input(label="HOME"), token=token)["data"]["addressSave"]
+    assert (plain["label"], home["label"]) == ("OTHER", "HOME")
+
+
+def test_editing_changes_the_label_and_leaving_it_out_keeps_it(
+    graphql: GraphQL, customer: tuple[User, str]
+) -> None:
+    _, token = customer
+    created = graphql(SAVE, address_input(label="HOME"), token=token)["data"]["addressSave"]
+    work = graphql(SAVE, address_input(id=created["id"], label="WORK"), token=token)
+    assert work["data"]["addressSave"]["label"] == "WORK"
+    kept = graphql(SAVE, address_input(id=created["id"], line1="New line"), token=token)
+    assert kept["data"]["addressSave"]["label"] == "WORK"
+    assert Address.objects.get(id=created["id"]).label == Address.Label.WORK
 
 
 def test_choosing_a_new_default_leaves_exactly_one(

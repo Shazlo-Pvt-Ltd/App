@@ -20,6 +20,9 @@ class SwipeEvent(models.Model):
         SAVE = "save"
         CART = "cart"
         ORDER = "order"
+        # Taken off the Liked list (likeRemove). Not a swipe: the app never sends it, it does not
+        # count as one and it does not move taste (taste.py ignores actions it has no weight for).
+        UNLIKE = "unlike"
 
     # bigint ids: this table grows by the most rows and nothing refers to a single row.
     id = models.BigAutoField(primary_key=True)

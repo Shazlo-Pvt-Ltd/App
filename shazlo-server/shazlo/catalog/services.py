@@ -1,5 +1,5 @@
-"""Catalog writes: embedding_store, embedding_failure_record and embeddings_requeue (more to
-come: product_create, stock_set)."""
+"""Catalog writes: embedding_store, embedding_failure_record, embeddings_requeue, and the
+stock read model (variant_stock_record, variant_stock_relist)."""
 
 import logging
 import uuid
@@ -9,13 +9,16 @@ from datetime import datetime
 from django.db import transaction
 from django.utils import timezone
 
-from shazlo.catalog.models import CatalogItem, ProductEmbedding
+from shazlo.catalog.models import CatalogItem, ProductEmbedding, ProductRating, VariantStock
 from shazlo.catalog.selectors import embedding_candidates, no_job_running
 from shazlo.integrations.modal import current_model_version, embed_image
 
 logger = logging.getLogger(__name__)
 
 SWEEP_BATCH = 100  # most products one sweep run queues; the next run takes the rest
+# Products worth an embedding: shown ones, and ones about to be shown once their brand profile
+# arrives (so they reach the feed at once). A hidden product is not embedded.
+EMBEDDABLE = (CatalogItem.Status.APPROVED, CatalogItem.Status.AWAITING_PROFILE)
 
 
 def embedding_store(product_id: uuid.UUID) -> bool:
@@ -31,7 +34,7 @@ def embedding_store(product_id: uuid.UUID) -> bool:
     EmbeddingUnavailable propagates so the Celery task can retry; EmbeddingRejected does too,
     and the task gives up on it.
     """
-    item = CatalogItem.objects.filter(pk=product_id, status=CatalogItem.Status.APPROVED).first()
+    item = CatalogItem.objects.filter(pk=product_id, status__in=EMBEDDABLE).first()
     url = _first_image_url(item)
     if item is None or not url:
         return False
@@ -42,21 +45,20 @@ def embedding_store(product_id: uuid.UUID) -> bool:
     vector = None if up_to_date else embed_image(url)
     with transaction.atomic():
         locked = CatalogItem.objects.select_for_update().filter(pk=product_id).first()
-        if (
-            locked is None
-            or locked.status != CatalogItem.Status.APPROVED
-            or _first_image_url(locked) != url
-        ):
+        if locked is None or locked.status not in EMBEDDABLE or _first_image_url(locked) != url:
             logger.info("embedding for %s discarded: the product changed meanwhile", product_id)
             return False
+        shown = locked.status == CatalogItem.Status.APPROVED
         if vector is not None:
             ProductEmbedding.objects.update_or_create(
                 product=locked,
                 defaults={"embedding": vector, "model_version": version, "source_image_url": url},
             )
-        elif locked.feed_eligible and locked.embedding_failed_at is None:
+        elif locked.feed_eligible == shown and locked.embedding_failed_at is None:
             return True  # nothing to change
-        locked.feed_eligible = True
+        # A product waiting for its brand profile keeps its vector but stays out of the feed; the
+        # profile's arrival lets it in (catalog/events.py, _handle_brand_published).
+        locked.feed_eligible = shown
         locked.embedding_failed_at = None
         locked.save(update_fields=["feed_eligible", "embedding_failed_at", "updated_at"])
     return True
@@ -116,6 +118,42 @@ def embeddings_requeue(
     return handed
 
 
+def variant_stock_record(product_id: uuid.UUID, variant_id: uuid.UUID, *, in_stock: bool) -> None:
+    """Note that a vendor variant has just become buyable, or sold out.
+
+    Called by the stock writes in orders/inventory.py, inside their transaction and while they
+    hold the variant's stock row, so this copy commits or rolls back with the stock itself.
+    One upsert on the primary key; `listed` is the catalog's to set and is left as it is.
+    """
+    VariantStock.objects.update_or_create(
+        variant_id=variant_id,
+        defaults={"in_stock": in_stock},
+        create_defaults={"product_id": product_id, "in_stock": in_stock},
+    )
+
+
+def variant_stock_relist(product: CatalogItem) -> None:
+    """After a publish: mark which of the product's counted variants it still offers.
+
+    The rows are locked in ascending variant order, the order the stock writes take them in,
+    before they are changed, so a publish and a checkout touching the same variants queue instead
+    of waiting on each other. The caller holds the product's row.
+    """
+    listed = {
+        uuid.UUID(raw["id"])
+        for raw in product.variants
+        if isinstance(raw, dict) and isinstance(raw.get("id"), str)
+    }
+    rows = list(
+        VariantStock.objects.select_for_update().filter(product=product).order_by("variant_id")
+    )
+    changed = [row for row in rows if row.listed != (row.variant_id in listed)]
+    now = timezone.now()
+    for row in changed:
+        row.listed, row.updated_at = row.variant_id in listed, now
+    VariantStock.objects.bulk_update(changed, ["listed", "updated_at"])
+
+
 def _first_image_url(item: CatalogItem | None) -> str:
     """The URL of the product's first photo, or "" if there is none.
 
@@ -134,3 +172,22 @@ def _first_image_url(item: CatalogItem | None) -> str:
         if first is None or position < first[0]:
             first = (position, image["url"])
     return first[1] if first else ""
+
+
+def product_rating_change(
+    product_id: uuid.UUID, *, added: int | None = None, removed: int | None = None
+) -> None:
+    """A review has entered (`added`, its stars) or left (`removed`) the approved ones.
+
+    Called by shazlo.reviews inside the transaction that changes the review, while it holds the
+    review's row, so this copy commits or rolls back with it. The product's row here is locked
+    after the review's: the one order every review change takes.
+    """
+    row, _ = ProductRating.objects.select_for_update().get_or_create(product_id=product_id)
+    if added is not None:
+        row.rating_sum += added
+        row.rating_count += 1
+    if removed is not None:
+        row.rating_sum -= removed
+        row.rating_count -= 1
+    row.save(update_fields=["rating_sum", "rating_count", "updated_at"])

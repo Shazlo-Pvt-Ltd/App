@@ -11,5 +11,12 @@
 	@internal path /internal /internal/*
 	respond @internal 404
 
+	# Stops a huge body before Django buffers it. Looser than Core's own limit on /graphql
+	# (GRAPHQL_MAX_BODY_BYTES, 64 KiB), so the refusal clients see is Core's, with a GraphQL body.
+	@graphql path /graphql
+	request_body @graphql {
+		max_size 1MiB
+	}
+
 	reverse_proxy web:8000
 }

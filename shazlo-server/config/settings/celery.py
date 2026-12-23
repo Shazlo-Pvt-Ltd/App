@@ -92,4 +92,33 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 3600.0,
         "options": {"expires": 3600.0},
     },
+    # Checkout attempts live 30 minutes. Confirm checks the time itself; this keeps the status
+    # that lookups report true. The same run deletes attempts that ended without orders after
+    # 30 days and blanks a deleted account's attempts: account deletion relies on it for that.
+    "expire-checkout-attempts": {
+        "task": "shazlo.orders.tasks.expire_checkout_attempts",
+        "schedule": 300.0,
+        "options": {"expires": 300.0},
+    },
+    # Sends Core's events to the vendor-admin service (does nothing while
+    # OUTBOX_PUBLISHING_ENABLED is off). shazlo/orders/publisher.py.
+    "publish-outbox": {
+        "task": "shazlo.orders.tasks.publish_outbox",
+        "schedule": 60.0,
+        "options": {"expires": 60.0},
+    },
+    # Blanks a deleted account's orders and writes customer.deleted: account deletion relies on it
+    # for that, since users cannot reach orders. shazlo/orders/erasure.py.
+    "erase-deleted-customers": {
+        "task": "shazlo.orders.tasks.erase_deleted_customers",
+        "schedule": 300.0,
+        "options": {"expires": 300.0},
+    },
+    # Deletes review photos no review needs: unused uploads after a day, rejected reviews' after
+    # 30 days, and every photo of an author who deleted their account. shazlo/reviews/photos.py.
+    "sweep-review-photos": {
+        "task": "shazlo.reviews.tasks.sweep_review_photos",
+        "schedule": 3600.0,
+        "options": {"expires": 3600.0},
+    },
 }

@@ -277,12 +277,19 @@ import requests
 from django.http import HttpResponse, JsonResponse
 from rest_framework.decorators import api_view
 
+from ..utils.image_proxy import ImageFetchError, allowed_image_url, fetch_image
+
 @api_view(['GET'])
 def proxy_image(request):
     url = request.GET.get('url')
 
     if not url:
         return JsonResponse({'error': 'URL parameter is missing'}, status=400)
+
+    # Only https URLs on the catalogue's image hosts (AUTH-FINDINGS.md D1).
+    url = allowed_image_url(url)
+    if url is None:
+        return JsonResponse({'error': 'URL not allowed'}, status=400)
 
     try:
         # Determine referer based on domain
@@ -304,12 +311,10 @@ def proxy_image(request):
             "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
         }
 
-        img = requests.get(url, headers=headers, stream=True)
-        img.raise_for_status()
-        return HttpResponse(img.content, content_type='image/jpeg')
+        content = fetch_image(url, headers)
+        return HttpResponse(content, content_type='image/jpeg')
 
-    except requests.exceptions.RequestException as e:
+    except (requests.exceptions.RequestException, ImageFetchError) as e:
         print(f"🛑 Error fetching image: {e}")
-        return JsonResponse({'error': str(e)}, status=500)
-
-
+        # Same status as before, without the exception text, which described the fetch.
+        return JsonResponse({'error': 'Could not fetch the image'}, status=500)

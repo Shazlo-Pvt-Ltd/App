@@ -62,22 +62,46 @@
     },
     "/internal/v1/events": {
       "post": {
-        "summary": "Deliver one event (same signing both ways). accepted: applied; duplicate: seen before; stale: the payload version is not higher than the one the receiver holds (the envelope version is the shape version and is always 1). A 5xx or a timeout makes the sender retry from its outbox with backoff (1 min, 5 min, 30 min, 2 h, 12 h), then mark it failed and alert. A 422 stores nothing, not even the inbox row: correct the event and send it again under the same event_id.",
+        "summary": "The vendor portal publishes one event: its own publishing contract, adopted by Core (publishing/README.md and publishing/openapi.yaml). Signed with the portal's scheme, not Core's. accepted: applied; duplicate: the same event again; stale: the aggregate's version is not higher than the one Core holds. The same event_id with a different body is 409. A 422 stores nothing, not even the inbox row: correct the event and send it again under the same event_id.",
         "parameters": [
           {
-            "$ref": "#/components/parameters/XService"
+            "name": "X-Shazlo-Key-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+            },
+            "description": "Which publishing key signed the call (publishing/README.md)."
           },
           {
-            "$ref": "#/components/parameters/XTimestamp"
+            "name": "X-Shazlo-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Unix seconds; within 60 seconds of Core's clock."
           },
           {
-            "$ref": "#/components/parameters/XSignature"
+            "name": "X-Shazlo-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^v1=[0-9a-f]{64}$"
+            },
+            "description": "v1= and the hex HMAC-SHA256 of \"{timestamp}.{raw body}\"."
           },
           {
-            "$ref": "#/components/parameters/XNonce"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The body's event_id."
           }
         ],
         "responses": {
@@ -88,6 +112,10 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "event_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
                     "status": {
                       "enum": [
                         "accepted",
@@ -97,6 +125,7 @@
                     }
                   },
                   "required": [
+                    "event_id",
                     "status"
                   ]
                 }
@@ -109,12 +138,6 @@
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
@@ -126,25 +149,25 @@
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "x-error-codes": [
           "unknown_event_type",
-          "invalid_event"
+          "invalid_event",
+          "idempotency_conflict",
+          "payload_too_large"
         ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "events/envelope.schema.json"
+                "$ref": "publishing/schemas/envelope.schema.json"
               }
             }
           }
-        }
+        },
+        "x-signing": "publishing"
       }
     },
     "/internal/v1/inventory/{variant_id}": {
@@ -1244,7 +1267,7 @@
     },
     "/internal/v1/versions": {
       "get": {
-        "summary": "Current versions for reconciliation, a page at a time: every order and every stock row, orders first and then stock, by id, always 500 to a page (there is no limit parameter). Use the same kind on every page of one walk.",
+        "summary": "Current versions for reconciliation, a page at a time: every order and every stock row, orders first and then stock, by id, always 500 to a page (there is no limit parameter). Use the same kind on every page of one walk. The vendor portal calls the same path, signed with its own scheme (X-Shazlo-* headers instead of X-Service and the rest), with aggregate_type (and optionally limit) instead of kind: publishing/README.md section 2.",
         "parameters": [
           {
             "name": "kind",
@@ -1278,6 +1301,31 @@
           },
           {
             "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "name": "aggregate_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "brand_profile",
+                "product",
+                "vendor"
+              ]
+            },
+            "description": "The vendor portal's reconciliation only."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200
+            },
+            "description": "The vendor portal's reconciliation only."
           }
         ],
         "responses": {
@@ -1357,7 +1405,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "x-signing": "either"
       }
     },
     "/internal/v1/resend": {
