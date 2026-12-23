@@ -1,5 +1,7 @@
 import re
+from decimal import Decimal, InvalidOperation
 
+from django.db import transaction
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
@@ -10,50 +12,57 @@ from ..models.user_model import User
 from ..services.guests import is_guest
 from ..services.ids import parse_uuid
 from ..services.orders import OrderError, place_cod_order
-from django.shortcuts import get_object_or_404
 
 
 @api_view(['POST'])
 def create_order_db(request):
+    data = request.data
+    user_id = data.get('user_id')
+    user_name = data.get('user_name')
+    item_ids = data.get('item_ids', [])
+    total_amount = data.get('total_amount')
+
+    # Address fields
+    address_line = data.get('address_line')
+    city = data.get('city')
+    state = data.get('state')
+    pincode = data.get('pincode')
+    landmark = data.get('landmark', None)
+
+    if not all([user_id, user_name, item_ids, total_amount, address_line, city, state, pincode]):
+        return Response({'error': 'Missing required fields.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if parse_uuid(user_id) is None or not isinstance(item_ids, list) or not all(map(parse_uuid, item_ids)):
+        return Response({'error': 'user_id and item_ids must be ids.'}, status=status.HTTP_400_BAD_REQUEST)
     try:
-        data = request.data
-        user_id = data.get('user_id')
-        user_name = data.get('user_name')
-        item_ids = data.get('item_ids', [])
-        total_amount = data.get('total_amount')
+        total = Decimal(str(total_amount))
+    except InvalidOperation:
+        total = None
+    # DECIMAL(10, 2)
+    if total is None or not total.is_finite() or abs(total) >= Decimal('99999999.99'):
+        return Response({'error': 'total_amount must be a number.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Address fields
-        address_line = data.get('address_line')
-        city = data.get('city')
-        state = data.get('state')
-        pincode = data.get('pincode')
-        landmark = data.get('landmark', None)
+    # Every item is looked up before anything is written, so a bad id leaves no half order.
+    items = list(Item.objects.filter(pk__in=item_ids))
+    if len(items) != len(set(map(parse_uuid, item_ids))):
+        return Response({'error': 'Item not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-        if not all([user_id, user_name, item_ids, total_amount, address_line, city, state, pincode]):
-            return Response({'error': 'Missing required fields.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        # Create order object
+    with transaction.atomic():
         order = Order.objects.create(
             user_id=user_id,
             user_name=user_name,
             payment_method=Order.PAYMENT_RAZORPAY,
-            total_amount=total_amount,
+            total_amount=total,
             address_line=address_line,
             city=city,
             state=state,
             pincode=pincode,
             landmark=landmark
         )
-
         # Attach items
-        for item_id in item_ids:
-            item = get_object_or_404(Item, pk=item_id)
-            order.items.add(item)
+        order.items.add(*items)
 
-        return Response({'message': 'Order created successfully.', 'order_id': str(order.order_id)}, status=status.HTTP_201_CREATED)
-
-    except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return Response({'message': 'Order created successfully.', 'order_id': str(order.order_id)}, status=status.HTTP_201_CREATED)
 
 
 def _clean_phone(raw):

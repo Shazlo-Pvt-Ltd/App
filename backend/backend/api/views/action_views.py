@@ -16,7 +16,7 @@ from ..services.ids import parse_uuid
 from ..services.interactions import LIKE, UNLIKE
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(BASE_DIR)
-from model.recommendation_model import update_model, upload_model_to_supabase
+from ..utils.model_training import train_model
 from drf_spectacular.utils import extend_schema
 ERROR_SCHEMA = {
     "type": "object",
@@ -132,6 +132,12 @@ def save_action(request):
     user = User.objects.filter(user_id=user_id).first()
     if user is None:
         return Response({'error': 'User not found.'}, status=404)
+    item = Item.objects.filter(item_id=item_id).first()
+    if item is None:
+        return Response({'error': 'Item not found.'}, status=404)
+    if like_status is None:
+        return Response({'error': 'like_status is required.'}, status=400)
+    item_id = str(item.item_id)
 
     # Save action to DB
     Action.objects.create(
@@ -147,8 +153,7 @@ def save_action(request):
     User.objects.filter(user_id=user_id).update(seen_items=seen)
     
     label = 1 if like_status else 0
-    update_model(current_pref,item_embedding, label)
-    print("updated model")
+    train_model(current_pref, item_embedding, label)
 
   
    
@@ -261,11 +266,7 @@ def remove_liked_item(request):
         User.objects.filter(user_id=user_id, total_likes__gt=0).update(total_likes=F('total_likes') - 1)
 
     # Same online model update a left swipe makes (label 0).
-    if user.preference_vector and item.embedding:
-        try:
-            update_model(user.preference_vector, item.embedding, 0)
-        except Exception as exc:  # the model file is shared; never fail the request on it
-            print(f"⚠️ Model update after unlike failed: {exc}")
+    train_model(user.preference_vector, item.embedding, 0)
 
     return Response({"message": "Removed from liked items"}, status=status.HTTP_200_OK)
 

@@ -9,7 +9,8 @@ from ..models.user_model import User
 from ..models.items_model import Item
 from ..models.action_model import Action
 from ..models.cart_model import Cart
-from model.recommendation_model import update_model
+from ..services.ids import parse_uuid
+from ..utils.model_training import train_model
 from drf_spectacular.utils import extend_schema
 
 ERROR_SCHEMA = {
@@ -186,11 +187,11 @@ def add_item_to_closets(request):
                 user = User.objects.get(user_id=collaborator.user_id)
 
                 seen = user.seen_items or []
-                if str(item_id) not in seen:
-                    seen.append(str(item_id))
+                if str(item.item_id) not in seen:
+                    seen.append(str(item.item_id))
 
                 User.objects.filter(user_id=collaborator.user_id).update(seen_items=seen)
-                update_model(preference_vector, item.embedding, 1.5)
+                train_model(preference_vector, item.embedding, 1.5)
 
         return Response(
             {"message": f"Item added to {len(closet_ids)} closet(s) and synced for all collaborators"},
@@ -377,58 +378,54 @@ def add_closet_items_to_cart(request):
     Add a specific list of items from a closet to the user's cart.
     Marks them as coming from 'closet' without altering the Cart model.
     """
-    try:
-        user_id = request.data.get("user_id")
-        closet_id = request.data.get("closet_id")
-        item_ids = request.data.get("item_ids", [])
+    user_id = request.data.get("user_id")
+    closet_id = request.data.get("closet_id")
+    item_ids = request.data.get("item_ids", [])
 
-        if not user_id or not closet_id or not isinstance(item_ids, list) or len(item_ids) == 0:
-            return Response(
-                {"error": "user_id, closet_id, and non-empty item_ids list are required"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+    if not user_id or not closet_id or not isinstance(item_ids, list) or len(item_ids) == 0:
+        return Response(
+            {"error": "user_id, closet_id, and non-empty item_ids list are required"},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    if not all(map(parse_uuid, item_ids)):
+        return Response({"error": "item_ids must be item ids"}, status=status.HTTP_400_BAD_REQUEST)
 
-        user = get_object_or_404(User, user_id=user_id)
-        closet = get_object_or_404(Closet, closet_id=closet_id)
-        cart, _ = Cart.objects.get_or_create(user=user)
+    user = get_object_or_404(User, user_id=user_id)
+    closet = get_object_or_404(Closet, closet_id=closet_id)
+    cart, _ = Cart.objects.get_or_create(user=user)
 
-        # Validate that all provided items exist in the closet
-        valid_items = closet.items.filter(item_id__in=item_ids)
-        if not valid_items.exists():
-            return Response(
-                {"error": "None of the provided items are found in this closet"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+    # Validate that all provided items exist in the closet
+    valid_items = closet.items.filter(item_id__in=item_ids)
+    if not valid_items.exists():
+        return Response(
+            {"error": "None of the provided items are found in this closet"},
+            status=status.HTTP_400_BAD_REQUEST
+        )
 
-        existing_ids = {str(i.get("item_id")) for i in cart.items}
-        added_items = []
-       
-        for item in valid_items:
-            if str(item.item_id) not in existing_ids:
-                cart.items.append({
-                    "item_id": str(item.item_id),
-                     "title": item.title,
-                     "store": item.store,
-                    "price": item.price,
-                    "link":item.product_link,
-                    "image_url": item.image_url,
-                    "quantity": 1,
-                    "source": "closet"
-                })
-                added_items.append(str(item.item_id))
+    existing_ids = {str(i.get("item_id")) for i in cart.items}
+    added_items = []
+   
+    for item in valid_items:
+        if str(item.item_id) not in existing_ids:
+            cart.items.append({
+                "item_id": str(item.item_id),
+                 "title": item.title,
+                 "store": item.store,
+                "price": item.price,
+                "link":item.product_link,
+                "image_url": item.image_url,
+                "quantity": 1,
+                "source": "closet"
+            })
+            added_items.append(str(item.item_id))
 
-        if added_items:
-            cart.save(update_fields=["items"])
+    if added_items:
+        cart.save(update_fields=["items"])
 
-        return Response({
-            "message": f"{len(added_items)} item(s) added to cart from closet '{closet.name}'",
-            "added_item_ids": added_items
-        }, status=status.HTTP_200_OK)
-
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return Response({
+        "message": f"{len(added_items)} item(s) added to cart from closet '{closet.name}'",
+        "added_item_ids": added_items
+    }, status=status.HTTP_200_OK)
 @extend_schema(
     request={
         "application/json": {
@@ -470,6 +467,9 @@ def delete_items_from_closet(request):
             {"error": "user_id, closet_id and item_ids are required"},
             status=status.HTTP_400_BAD_REQUEST
         )
+
+    if not isinstance(item_ids, list) or not all(map(parse_uuid, item_ids)):
+        return Response({"error": "item_ids must be a list of item ids"}, status=status.HTTP_400_BAD_REQUEST)
 
     # validate user
     user = get_object_or_404(User, user_id=user_id)

@@ -66,6 +66,13 @@ INSTALLED_APPS = [
 ]
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    # Malformed or hostile input is answered with a 4xx (api/utils/request_input.py).
+    'DEFAULT_PARSER_CLASSES': [
+        'api.utils.request_input.ObjectJSONParser',
+        'api.utils.request_input.CheckedFormParser',
+        'api.utils.request_input.CheckedMultiPartParser',
+    ],
+    'EXCEPTION_HANDLER': 'api.utils.request_input.exception_handler',
 }
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
@@ -167,12 +174,20 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
+    'filters': {
+        'drop_query_string': {'()': 'api.utils.log_filters.DropQueryString'},
+    },
     'handlers': {
         'console': {'class': 'logging.StreamHandler'},
     },
     'root': {'handlers': ['console'], 'level': 'INFO'},
     'loggers': {
         'django': {'handlers': ['console'], 'level': 'INFO', 'propagate': False},
+        # runserver's request lines. The checkout URL carries a phone number in its query.
+        'django.server': {
+            'handlers': ['console'], 'level': 'INFO', 'propagate': False,
+            'filters': ['drop_query_string'],
+        },
     },
 }
 

@@ -60,6 +60,7 @@ from sklearn.linear_model import SGDRegressor
 import numpy as np
 import joblib
 import os
+import threading
 from decouple import config
 from supabase import create_client
 
@@ -85,14 +86,20 @@ def load_model():
         initialize_model()
     return joblib.load(MODEL_PATH)
 
-def update_model(user_vector, item_vector, label):
-    model = load_model()
+# gunicorn serves requests on threads of one process, and every swipe rewrites the model file.
+_MODEL_LOCK = threading.Lock()
 
+def update_model(user_vector, item_vector, label):
     combined_vector = np.concatenate([user_vector, item_vector]).reshape(1, -1)
     y = np.array([label], dtype=float)
 
-    model.partial_fit(combined_vector, y)
-    joblib.dump(model, MODEL_PATH)
+    with _MODEL_LOCK:
+        model = load_model()
+        model.partial_fit(combined_vector, y)
+        # A reader sees the old file or the new one, never half of one.
+        temp_path = MODEL_PATH + ".tmp"
+        joblib.dump(model, temp_path)
+        os.replace(temp_path, MODEL_PATH)
 
 def upload_model_to_supabase():
     file_name = os.path.basename(MODEL_PATH)

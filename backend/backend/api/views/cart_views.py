@@ -3,7 +3,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 
-from model.recommendation_model import update_model
+from ..utils.model_training import train_model
 from ..models.cart_model import Cart
 from ..models.user_model import User
 from ..models.items_model import Item
@@ -39,7 +39,10 @@ def _bag_item(item, entry):
 def add_to_cart(request):
     user_id = request.data.get('user_id')
     item_id = request.data.get('item_id')
-    quantity = int(request.data.get('quantity', 1))
+    try:
+        quantity = int(request.data.get('quantity', 1))
+    except (TypeError, ValueError):
+        return Response({"error": "quantity must be a whole number."}, status=status.HTTP_400_BAD_REQUEST)
     size = request.data.get('size')
 
     if parse_uuid(user_id) is None or parse_uuid(item_id) is None:
@@ -76,11 +79,7 @@ def add_to_cart(request):
         if str(item_id) not in seen:
             seen.append(str(item_id))
             User.objects.filter(user_id=user_id).update(seen_items=seen)
-        if user.preference_vector and item.embedding:
-            try:
-                update_model(user.preference_vector, item.embedding, 2)
-            except Exception as exc:  # the model file is shared; never fail the request on it
-                print(f"⚠️ Model update after add to bag failed: {exc}")
+        train_model(user.preference_vector, item.embedding, 2)
 
     cart.items = new_items
     cart.save()
