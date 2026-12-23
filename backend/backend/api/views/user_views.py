@@ -18,6 +18,23 @@ from decouple import config
 from drf_spectacular.utils import extend_schema
 GOOGLE_CLIENT_ID=config('GOOGLE_CLIENT_ID')
 
+
+SHADOW_NAME_PREFIX = "shadow_user_"
+
+
+def is_guest(user):
+    """True for a user that never signed up, the only kind that may be claimed.
+
+    Requests are not authenticated yet, so anyone who knows a user_id can send it. A registered
+    account must never be overwritten or merged into by /auth/signup or /auth/google-login
+    (AUTH-FINDINGS.md A1 and A2). A guest has no email, phone number or Google id, and still has
+    the generated name. The name matters because /auth/complete-google-profile (A4, still open)
+    can clear the phone number of a phone-only account.
+    """
+    if user.email or user.phone_number or user.google_id:
+        return False
+    return not user.name or user.name.startswith(SHADOW_NAME_PREFIX)
+
 USER_RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -33,6 +50,44 @@ USER_RESPONSE_SCHEMA = {
         }
     }
 }
+
+@transaction.atomic
+def link_google_account(shadow_user_id, google_id, email, name):
+    """The user for a Google account seen for the first time: the guest sent, else a new one."""
+    guest = None
+    if shadow_user_id:
+        # Locked until commit, so that only one request can claim the guest.
+        guest = User.objects.select_for_update().filter(user_id=shadow_user_id).first()
+
+    # A second request for the same Google account may have linked it while this one waited.
+    user = User.objects.filter(google_id=google_id).first()
+    if user is not None:
+        return user
+
+    if guest is not None and is_guest(guest):
+        # ------------------------------------------------
+        # CASE 2: Merge into the guest (shadow) user
+        # ------------------------------------------------
+        print("Merging Google with shadow user")
+        guest.name = name
+        guest.email = email
+        guest.google_id = google_id
+        guest.is_shadow = False
+        guest.save()
+        return guest
+
+    # ------------------------------------------------
+    # CASE 3: Create new user. Also taken when the user_id sent is a
+    # registered account, which is never merged into (AUTH-FINDINGS.md A2).
+    # ------------------------------------------------
+    print("Creating new Google user")
+    return User.objects.create(
+        name=name,
+        email=email,
+        google_id=google_id,
+        is_shadow=False
+    )
+
 
 @api_view(['POST'])
 def google_login(request):
@@ -65,44 +120,7 @@ def google_login(request):
         print("Existing Google user login")
 
     except User.DoesNotExist:
-
-        # ------------------------------------------------
-        # CASE 2: Merge with shadow user if provided
-        # ------------------------------------------------
-        if shadow_user_id:
-            try:
-                user = User.objects.get(user_id=shadow_user_id)
-                print("Merging Google with shadow user")
-
-                user.name = name
-                user.email = email
-                user.google_id = google_id
-                user.is_shadow = False
-                user.save()
-
-            except User.DoesNotExist:
-
-                # ------------------------------------------------
-                # CASE 3: Create new user
-                # ------------------------------------------------
-                print("Creating new Google user")
-
-                user = User.objects.create(
-                    name=name,
-                    email=email,
-                    google_id=google_id,
-                    is_shadow=False
-                )
-        else:
-            # ------------------------------------------------
-            # CASE 3: Create new user (no shadow id)
-            # ------------------------------------------------
-            user = User.objects.create(
-                name=name,
-                email=email,
-                google_id=google_id,
-                is_shadow=False
-            )
+        user = link_google_account(shadow_user_id, google_id, email, name)
 
     # ------------------------------------------------
     # Check onboarding status
@@ -271,10 +289,17 @@ def signup(request):
             "message": {"type": "string"},
             "user": USER_RESPONSE_SCHEMA
         }
+    },
+    409: {
+        "type": "object",
+        "properties": {
+            "error": {"type": "string"}
+        }
     }
 }
 )
 @api_view(['POST'])
+@transaction.atomic
 def complete_signup(request):
     data = request.data
     
@@ -292,9 +317,19 @@ def complete_signup(request):
         return Response({'error': 'user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
-        user = User.objects.get(user_id=user_id)
+        # Locked until commit, so that two requests cannot both find the same guest.
+        user = User.objects.select_for_update().get(user_id=user_id)
     except User.DoesNotExist:
         return Response({'error': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Sign-up only upgrades a guest. The app calls it only for guests (GetStarted.jsx,
+    # AuthScreenProfile.jsx); refusing registered accounts stops anyone who knows a user_id
+    # from replacing that account's phone and password (AUTH-FINDINGS.md A1).
+    if not is_guest(user):
+        return Response(
+            {'error': 'This account is already registered. Please log in.'},
+            status=status.HTTP_409_CONFLICT,
+        )
 
     # Parse date of birth
     dob_parsed = None
@@ -416,7 +451,6 @@ def login(request):
     data = request.data
     identifier = data.get('identifier')  # can be email or phone number
     password = data.get('password')
-    print(identifier, password)
     if not identifier or not password:
         return Response({'error': 'Identifier and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
