@@ -101,6 +101,27 @@ class CashOnDeliveryInputTests(ApiTestCase):
             with self.subTest(phone=phone):
                 self.assertEqual(self.order(phone=phone).status_code, 400)
 
+    def test_a_phone_number_pasted_from_contacts_is_accepted(self):
+        # Contacts and chat apps add no-break spaces, typographic dashes and invisible direction
+        # marks; a Hindi keyboard types its own digits.
+        pasted = (
+            "+91\u00a098765\u00a043210",
+            "\u202a+91 98765 43210\u202c",
+            "+91\u202f98765\u201143210",
+            "+91 98765\u201343210",
+            "+\u096f\u0967 \u096f\u096e\u096d\u096c\u096b \u096a\u0969\u0968\u0967\u0966",
+        )
+        stored = ("+91 98765 43210", "+91 98765 43210", "+91 98765-43210", "+91 98765-43210", "+91 98765 43210")
+        for phone, expected in zip(pasted, stored):
+            with self.subTest(phone=ascii(phone)):
+                Cart.objects.filter(user=self.user).update(items=[bag_entry(self.item)])
+
+                resp = self.order(phone=phone)
+
+                self.assertEqual(resp.status_code, 201, resp.content)
+                number = resp.json()["orders"][0]["order_number"]
+                self.assertEqual(Order.objects.get(order_number=number).phone, expected)
+
     def test_oversized_text_is_refused(self):
         for overrides in ({"name": "n" * 300}, {"address": {**ADDRESS, "address_line": "a" * 1001}},
                           {"address": {**ADDRESS, "city": "c" * 101}}):

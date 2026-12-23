@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -68,8 +69,26 @@ def create_order_db(request):
 MAX_ADDRESS_LINE = 1000
 
 
+def _plain_text(raw):
+    """``raw`` with the characters contacts and chat apps add to a number made plain.
+
+    No-break spaces, typographic dashes, invisible direction marks, and digits of other scripts.
+    """
+    chars = []
+    for char in unicodedata.normalize('NFKC', raw):
+        category = unicodedata.category(char)
+        if category == 'Cf':
+            continue
+        if category == 'Pd':
+            char = '-'
+        elif category == 'Nd':
+            char = str(unicodedata.decimal(char))
+        chars.append(char)
+    return ''.join(chars)
+
+
 def _clean_phone(raw):
-    phone = str(raw or '').strip()
+    phone = _plain_text(str(raw or '')).strip()
     digits = re.sub(r'\D', '', phone)
     if len(digits) < 10 or len(digits) > 13 or not re.fullmatch(r'[0-9 ()+.-]+', phone):
         return None
