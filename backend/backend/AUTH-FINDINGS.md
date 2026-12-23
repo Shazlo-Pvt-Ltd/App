@@ -158,9 +158,12 @@ Store builds update slowly, so the server has to accept old builds for a while.
    - delete the `print` calls in E1 and E2;
    - lock or remove B1, D2, D3 and D4, which nothing in the app calls (removed from
      `api/urls.py`; the views are still in the code);
-   - in `google-login`, merge only into a guest that has no email, phone or Google id yet;
-   - in `auth/signup`, refuse a `user_id` that already has an email, phone or Google id. The
-     app only calls it to upgrade a guest, so real accounts can no longer be overwritten;
+   - in `google-login`, merge only into a guest: no email, phone or Google id, and still the
+     generated `shadow_user_` name;
+   - in `auth/signup`, refuse a `user_id` that is not such a guest. The app only calls it to
+     upgrade a guest, so real accounts can no longer be overwritten. Both routes lock the
+     row, so concurrent requests cannot claim the same guest twice. The name is checked
+     because A4 can still clear a phone-only account's number;
    - stop returning `collaborators` from `add-collab`, and `remaining_users` from
      `closets/delete`, which listed the same ids after a join and leave;
    - give `getimage` an allow-list of image hosts (Shazlo's Cloudinary account and the store
