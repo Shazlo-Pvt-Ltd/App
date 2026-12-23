@@ -1,5 +1,6 @@
 """No route in api/urls.py answers missing, wrong-typed or hostile input with a 500."""
 
+import base64
 import json
 import logging
 import os
@@ -8,7 +9,8 @@ import shutil
 import tempfile
 import threading
 import uuid
-from unittest import mock
+from datetime import timedelta
+from unittest import mock, skipIf
 
 import joblib
 from django.conf import settings
@@ -408,6 +410,37 @@ class PhoneNumbersStayOutOfTheLogTests(Seeded):
         for atom in ("%(r)s", "%(q)s", "%(f)s"):  # request line, query string, referer
             self.assertNotIn(atom, line)
         self.assertIn("%(U)s", line)
+
+    @skipIf(os.name == "nt", "gunicorn does not import on Windows")
+    def test_a_request_cannot_add_lines_to_the_gunicorn_log(self):
+        from gunicorn.config import Config
+
+        conf = runpy.run_path(str(settings.BASE_DIR / "gunicorn.conf.py"))
+        config = Config()
+        for name in ("accesslog", "access_log_format", "logger_class"):
+            if name in conf:
+                config.set(name, conf[name])
+        logger = config.logger_class(config)
+        environ = {
+            "REQUEST_METHOD": "GET",
+            "SERVER_PROTOCOL": "HTTP/1.1",
+            "REMOTE_ADDR": "10.0.0.1",
+            # gunicorn percent-decodes PATH_INFO and the Basic user name.
+            "RAW_URI": "/v1/cart/%0AFORGED?mno=9876512340",
+            "PATH_INFO": "/v1/cart/\nFORGED",
+            "QUERY_STRING": "mno=9876512340",
+            "HTTP_AUTHORIZATION": "Basic " + base64.b64encode(b"bob\nFORGED:x").decode(),
+        }
+        response = mock.Mock(status="404 Not Found", sent=179, headers=[])
+
+        with mock.patch.object(logger.access_log, "info") as info:
+            logger.access(response, mock.Mock(headers=[]), environ, timedelta(seconds=1))
+
+        template, atoms = info.call_args.args
+        line = template % atoms
+        self.assertNotIn("\n", line)
+        self.assertNotIn("9876512340", line)
+        self.assertIn('"GET /v1/cart/%0AFORGED HTTP/1.1" 404', line)
 
     def test_runserver_logs_the_path_without_its_query_string(self):
         record = logging.LogRecord(

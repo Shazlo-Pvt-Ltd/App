@@ -28,5 +28,7 @@ graceful_timeout = 30
 accesslog = "-"
 errorlog = "-"
 # The default format without query strings or the referer: the checkout page is opened with
-# the customer's phone number in its URL. %(U)s is the path alone.
-access_log_format = '%(h)s %(l)s %(u)s %(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s "%(a)s"'
+# the customer's phone number in its URL. %(U)s is the path alone; the logger class keeps it
+# percent-encoded. No %(u)s: the API has no HTTP sign-in, and gunicorn takes it from a header.
+access_log_format = '%(h)s %(l)s - %(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s "%(a)s"'
+logger_class = "api.utils.access_log.PathAsSentLogger"
