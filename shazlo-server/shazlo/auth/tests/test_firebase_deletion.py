@@ -88,6 +88,17 @@ def test_the_production_log_names_the_user_whose_deletion_is_left_pending(
     assert line.get("user") == str(user.id)
 
 
+def test_the_production_log_names_the_user_whose_deletion_failed(
+    production_log: io.StringIO,
+) -> None:
+    user = pending("uid-1")
+    finish_firebase_deletion(user.id, FakeAdmin(fail=True))
+    lines = [json.loads(text) for text in production_log.getvalue().splitlines()]
+    [line] = [line for line in lines if line["event"] == "Firebase deletion failed, will retry"]
+    assert line.get("user") == str(user.id)
+    assert line["exception"][0]["exc_type"] == "AdminError"  # the traceback is still there
+
+
 def test_there_is_nothing_to_do_for_an_account_that_is_not_pending() -> None:
     admin = FakeAdmin()
     live = UserFactory.create(external_auth_id="uid-live")  # not deleted

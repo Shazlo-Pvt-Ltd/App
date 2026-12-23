@@ -43,7 +43,7 @@ def finish_firebase_deletion(user_id: uuid.UUID, admin: IdentityAdmin | None = N
     try:
         admin.delete_user(user.external_auth_id)
     except AdminError:
-        logger.error("Firebase deletion failed, will retry", exc_info=True)
+        logger.error("Firebase deletion failed, will retry", user=str(user_id), exc_info=True)
         return False
     # Only after Firebase has confirmed: the id is free again and the deletion is complete.
     User.objects.filter(pk=user.pk).update(external_auth_id=None)
