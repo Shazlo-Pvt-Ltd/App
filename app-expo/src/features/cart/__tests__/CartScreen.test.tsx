@@ -121,9 +121,9 @@ const bag = (lines: Line[], subtotalPaise = 0): MockedResponse => ({
   result: { data: { cart: cart(lines, subtotalPaise) } },
 });
 
-const sizes = (specs: LineSpec[], delay = 0): MockedResponse => ({
+const sizes = (specs: LineSpec[]): MockedResponse => ({
   request: { query: BAG_SIZES },
-  delay,
+  delay: 0,
   result: { data: { cart: { __typename: 'Cart', lines: specs.map(sizesOf) } } },
 });
 
@@ -164,10 +164,10 @@ function removal(lineId: string, answer: ReturnType<typeof cart> | Error): Mocke
   };
 }
 
-function addition(id: string, quantity: number, answer: ReturnType<typeof cart> | string, delay = 0): MockedResponse {
+function addition(id: string, quantity: number, answer: ReturnType<typeof cart> | string): MockedResponse {
   return {
     request: { query: CART_ADD, variables: { variantId: id, quantity } },
-    delay,
+    delay: 0,
     result: () => {
       calls.push(`add ${id} × ${quantity}`);
       return typeof answer === 'string'
@@ -321,12 +321,16 @@ describe('My Bag', () => {
   });
 
   it('changes a sold-out line to a size in stock: the new size in, then the old line out, and checkout opens (S-29)', async () => {
-    await open([
-      bag([shirt, blazer, cardigan], 734_800),
-      sizes([shirtSpec, blazerSpec, cardiganSpec]),
-      addition('l3-p-m', 1, cart([shirt, blazer, cardigan, cardiganM], 854_700), 200),
-      removal('l3', cart([shirt, blazer, cardiganM], 734_800)),
-    ]);
+    const answers = heldAnswers(
+      [
+        bag([shirt, blazer, cardigan], 734_800),
+        sizes([shirtSpec, blazerSpec, cardiganSpec]),
+        addition('l3-p-m', 1, cart([shirt, blazer, cardigan, cardiganM], 854_700)),
+        removal('l3', cart([shirt, blazer, cardiganM], 734_800)),
+      ],
+      ['CartAdd'],
+    );
+    await open(answers);
     await screen.findByText('Harper Supersoft Cardigan');
     const card = cardOf('Harper Supersoft Cardigan');
     await fireEvent.press(await card.findByRole('button', { name: 'Change size to M' }));
@@ -336,6 +340,7 @@ describe('My Bag', () => {
     expect(screen.getByText('₹7,348').props.accessibilityState).toEqual({ busy: true });
     expect(screen.queryByText('Size: S · not available')).toBeNull();
 
+    await act(async () => answers.release());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Checkout · ₹7,348' })).toBeEnabled());
     expect(calls).toEqual(['add l3-p-m × 1', 'remove l3']);
     expect(screen.queryByText('SOLD OUT')).toBeNull();
@@ -469,9 +474,9 @@ describe('My Bag', () => {
     const quantity = (count: number) => screen.findByLabelText(`Quantity ${count}`);
     const of = (count: number) => line({ ...shirtSpec, quantity: count });
     /** Core sets the line's quantity, noted in `calls`. */
-    const setTo = (count: number, delay = 0): MockedResponse => ({
+    const setTo = (count: number): MockedResponse => ({
       request: { query: CART_SET_QUANTITY, variables: { lineId: 'l1', quantity: count } },
-      delay,
+      delay: 0,
       result: () => {
         calls.push(`set ${count}`);
         return { data: { cartSetQuantity: cart([of(count)], 179_900 * count) } };
@@ -479,7 +484,8 @@ describe('My Bag', () => {
     });
 
     it('goes up and down, and the total and the count follow', async () => {
-      await open([bag([shirt], 179_900), sizes([shirtSpec]), setTo(2, 60), setTo(1)]);
+      const answers = heldAnswers([bag([shirt], 179_900), sizes([shirtSpec]), setTo(2), setTo(1)], ['CartSetQuantity']);
+      await open(answers);
       expect(await quantity(1)).toBeTruthy();
       expect(less()).toBeDisabled(); // the cross takes a line out, never the stepper
       for (const step of [less(), more()]) expect(touchHeight(step)).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_DP);
@@ -490,6 +496,7 @@ describe('My Bag', () => {
       expect(screen.getByText('₹1,799 each')).toBeTruthy();
       expect(screen.getByText('2 items')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Checkout · ₹3,598' })).toBeDisabled();
+      await act(async () => answers.release());
       await waitFor(() => expect(screen.getByRole('button', { name: 'Checkout · ₹3,598' })).toBeEnabled());
 
       await fireEvent.press(less());
@@ -499,12 +506,19 @@ describe('My Bag', () => {
     });
 
     it('sends quick taps one after another, and only the latest number asked for', async () => {
-      await open([bag([shirt], 179_900), sizes([shirtSpec]), setTo(2, 60), setTo(4)]);
+      // Core answers no number until every tap is in, however long the taps take. It would take 3 too,
+      // so a 3 wrongly sent shows up in `calls`.
+      const answers = heldAnswers(
+        [bag([shirt], 179_900), sizes([shirtSpec]), setTo(2), setTo(3), setTo(4)],
+        ['CartSetQuantity'],
+      );
+      await open(answers);
       await quantity(1);
       await fireEvent.press(more());
       await fireEvent.press(more());
       await fireEvent.press(more());
       expect(screen.getByLabelText('Quantity 4')).toBeTruthy();
+      await act(async () => answers.release());
       await waitFor(() => expect(screen.getByRole('button', { name: 'Checkout · ₹7,196' })).toBeEnabled());
       // 3 was never sent: 4 was already wanted when Core answered 2.
       expect(calls).toEqual(['set 2', 'set 4']);
@@ -538,13 +552,15 @@ describe('My Bag', () => {
     });
 
     it('holds the size chips, Move to closet and the cross until the number is in', async () => {
-      await open([bag([shirt], 179_900), sizes([shirtSpec]), setTo(2, 60)]);
+      const answers = heldAnswers([bag([shirt], 179_900), sizes([shirtSpec]), setTo(2)], ['CartSetQuantity']);
+      await open(answers);
       const chip = () => screen.getByRole('button', { name: 'Change size to L' });
       await waitFor(() => expect(chip()).toBeEnabled());
       await fireEvent.press(more());
       expect(chip()).toBeDisabled();
       expect(screen.getByRole('button', { name: `Remove ${TITLE} from bag` })).toBeDisabled();
       expect(more()).toBeEnabled();
+      await act(async () => answers.release());
       await waitFor(() => expect(chip()).toBeEnabled());
     });
 
@@ -558,12 +574,16 @@ describe('My Bag', () => {
 
   it("disables every line's size chips while a size change is on its way", async () => {
     const shirtLSpec: LineSpec = { ...shirtSpec, id: 'l8', product: 'l1-p', size: 'L' };
-    await open([
-      bag([shirt, blazer], 614_900),
-      sizes([shirtSpec, blazerSpec]),
-      addition('l1-p-l', 1, cart([shirt, blazer, line(shirtLSpec)], 794_800), 200),
-      removal('l1', cart([blazer, line(shirtLSpec)], 614_900)),
-    ]);
+    const answers = heldAnswers(
+      [
+        bag([shirt, blazer], 614_900),
+        sizes([shirtSpec, blazerSpec]),
+        addition('l1-p-l', 1, cart([shirt, blazer, line(shirtLSpec)], 794_800)),
+        removal('l1', cart([blazer, line(shirtLSpec)], 614_900)),
+      ],
+      ['CartAdd'],
+    );
+    await open(answers);
     await screen.findByText('Black Long Blazer');
     const blazerChip = await cardOf('Black Long Blazer').findByRole('button', { name: 'Change size to M' });
     expect(blazerChip).toBeEnabled();
@@ -577,6 +597,7 @@ describe('My Bag', () => {
     expect(cardOf('Black Long Blazer').getByRole('button', { name: 'Change size to XL' })).toBeDisabled();
     expect(cardOf('Grey Muse Casual Shirt').getByRole('button', { name: 'Change size to XL' })).toBeDisabled();
 
+    await act(async () => answers.release());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Checkout · ₹6,149' })).toBeEnabled());
     const again = cardOf('Black Long Blazer').getByRole('button', { name: 'Change size to M' });
     expect(again).toBeEnabled();
@@ -605,13 +626,19 @@ describe('My Bag', () => {
   it('does not show the bag loading again when an add to bag answers, and shows a new piece without chips until its sizes come', async () => {
     const kurtaSpec: LineSpec = { id: 'l9', title: 'Ajrakh Kurta', brand: 'Kalki', pricePaise: 255_000 };
     const kurta = line(kurtaSpec);
-    await open([
-      bag([shirt], 179_900),
-      sizes([shirtSpec]),
-      addition('l9-p-m', 1, cart([shirt, kurta], 434_900)),
-      sizes([shirtSpec, kurtaSpec], 200),
-    ]);
+    const answers = heldAnswers(
+      [
+        bag([shirt], 179_900),
+        sizes([shirtSpec]),
+        addition('l9-p-m', 1, cart([shirt, kurta], 434_900)),
+        sizes([shirtSpec, kurtaSpec]),
+      ],
+      [],
+    );
+    await open(answers);
     await screen.findByRole('button', { name: 'M, selected' });
+    // The new piece's sizes wait until the bag has been seen without them.
+    answers.hold('BagSizes');
     await act(async () => {
       await grabbed.client!.mutate({ mutation: CART_ADD, variables: { variantId: 'l9-p-m', quantity: 1 } });
     });
@@ -619,6 +646,7 @@ describe('My Bag', () => {
     expect(screen.getByText('Ajrakh Kurta')).toBeTruthy();
     // The shirt keeps its chips meanwhile; the kurta has none yet.
     expect(screen.getAllByRole('button', { name: 'M, selected' })).toHaveLength(1);
+    await act(async () => answers.release());
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'M, selected' })).toHaveLength(2));
     expect(screen.queryByTestId('bag-loading')).toBeNull();
     expect(screen.getByRole('button', { name: 'Checkout · ₹4,349' })).toBeTruthy();

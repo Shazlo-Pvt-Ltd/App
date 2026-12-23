@@ -8,6 +8,7 @@ import { initI18n } from '../../../lib/i18n';
 import { CLOSETS } from '../api/closets';
 import { CLOSET_INVITE_PREVIEW, CLOSET_JOIN } from '../api/join';
 import { ClosetJoinScreen } from '../screens/ClosetJoinScreen';
+import { answersFrom, heldAnswers, type HeldAnswers } from '../../../test/heldAnswers';
 import {
   diffColours,
   findLightOnlyColours,
@@ -176,8 +177,8 @@ async function lightThenDark(ui: () => ReactElement, ready: () => Promise<unknow
 }
 
 describe('Closet invite in dark (S-27)', () => {
-  const ui = () => (
-    <MockedProvider mocks={[preview(invite()), joinRefused('closet_full')]} cache={createCache()}>
+  const ui = (source: MockedResponse[] | HeldAnswers = [preview(invite()), joinRefused('closet_full')]) => (
+    <MockedProvider {...answersFrom(source)} cache={createCache()}>
       <ClosetJoinScreen token={TOKEN} {...handlers} />
     </MockedProvider>
   );
@@ -217,10 +218,12 @@ describe('Closet invite in dark (S-27)', () => {
   });
 
   it('spins in amber while the invite loads', async () => {
-    const result = await renderInScheme(ui(), 'dark');
+    // The invite never arrives: every look at the screen here is at the loading one.
+    const loading = () => ui(heldAnswers([preview(invite())]));
+    const result = await renderInScheme(loading(), 'dark');
     expect(screen.getByTestId('closet-join-loading').props.color).toBe('#FAB62A');
     expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
     await result.unmount();
-    expect(await findUnchangedColours(ui())).toEqual([]);
+    expect(await findUnchangedColours(loading())).toEqual([]);
   });
 });
