@@ -128,6 +128,17 @@ open Closets.
 - **Do not turn DEBUG on to diagnose a problem in production.** Errors and tracebacks now go
   to the Render log (the `LOGGING` block in `backend/settings.py`), which is where to look.
 
+## Deploying a dependency update
+
+- Use **Manual Deploy → Clear build cache & deploy**. `pip install` never uninstalls, so a
+  cached build keeps packages that were removed from `requirements.txt` (December 2026:
+  `pillow`, `filelock`, `tornado`).
+- `requirements.txt` is written for Python 3.10. Python 3.10 reached its end of life in
+  October 2026, so plan the upgrade. Render takes the version from the `PYTHON_VERSION`
+  variable or a `.python-version` file; its docs do not mention `runtime.txt`.
+- `razorpay` must stay on 2.x. 1.x imports `pkg_resources`, which current `setuptools` no
+  longer ships.
+
 ## Local development
 
 `manage.py runserver` still works. Debug is off unless you ask for it, so add
