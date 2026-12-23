@@ -2,6 +2,7 @@ import traceback
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 
 from ..models.closets_model import Closet
@@ -159,13 +160,10 @@ def get_user_closets(request, user_id):
 )
 @api_view(['POST'])
 def add_item_to_closets(request):
-    print("Incoming method:", request.method)
     try:
         closet_ids = request.data.get('closet_ids', [])
         item_id = request.data.get('item_id')
         preference_vector = request.data.get('preference_vector')
-        print(closet_ids)
-        print(item_id)
         if not closet_ids or not isinstance(closet_ids, list):
             return Response({"error": "closet_ids must be a non-empty list"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -373,6 +371,7 @@ def delete_closet(request):
     }
 )
 @api_view(['POST'])
+@transaction.atomic
 def add_closet_items_to_cart(request):
     """
     Add a specific list of items from a closet to the user's cart.
@@ -390,7 +389,8 @@ def add_closet_items_to_cart(request):
     if not all(map(parse_uuid, item_ids)):
         return Response({"error": "item_ids must be item ids"}, status=status.HTTP_400_BAD_REQUEST)
 
-    user = get_object_or_404(User, user_id=user_id)
+    # Locked until commit, like every writer of the bag (cart_views.py).
+    user = get_object_or_404(User.objects.select_for_update(no_key=True), user_id=user_id)
     closet = get_object_or_404(Closet, closet_id=closet_id)
     cart, _ = Cart.objects.get_or_create(user=user)
 

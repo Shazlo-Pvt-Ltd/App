@@ -1,9 +1,10 @@
 """Email settings for cash-on-delivery order emails, read from the environment.
 
 Production needs EMAIL_HOST, EMAIL_HOST_USER and EMAIL_HOST_PASSWORD (any SMTP
-provider). Without EMAIL_HOST, emails are printed to the log instead and the
-order stays marked "not notified" so `manage.py send_order_emails` can send it
-once SMTP is set up.
+provider). Without EMAIL_HOST nothing is sent or printed (the email carries the
+customer's name, phone and address, which must not reach the log) and the order
+stays marked "not notified" so `manage.py send_order_emails` can send it once
+SMTP is set up.
 """
 import json
 
@@ -13,7 +14,7 @@ EMAIL_HOST = config('EMAIL_HOST', default='')
 EMAIL_BACKEND = (
     'django.core.mail.backends.smtp.EmailBackend'
     if EMAIL_HOST
-    else 'django.core.mail.backends.console.EmailBackend'
+    else 'django.core.mail.backends.dummy.EmailBackend'
 )
 EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
 EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')

@@ -7,6 +7,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from django.conf import settings
+from django.db import transaction
 from django.db.models import F, Func, Value
 # from model.recommendation_model_v2 import append_interaction_to_log
 from ..models.action_model import Action
@@ -240,6 +241,7 @@ def get_liked_items(request, user_id):
 
 
 @api_view(['POST'])
+@transaction.atomic
 def remove_liked_item(request):
     """The ✕ on a Liked card: hide the item and count it against the taste vector."""
     user_id = parse_uuid(request.data.get('user_id'))
@@ -247,7 +249,8 @@ def remove_liked_item(request):
     if user_id is None or item_id is None:
         return Response({"error": "user_id and item_id are required."}, status=status.HTTP_400_BAD_REQUEST)
 
-    user = get_object_or_404(User, user_id=user_id)
+    # Locked until commit, so that the second of two taps sees what the first one stored.
+    user = get_object_or_404(User.objects.select_for_update(no_key=True), user_id=user_id)
     item = get_object_or_404(Item, item_id=item_id)
 
     # Only take back a like that is still there: a double tap or a retry must

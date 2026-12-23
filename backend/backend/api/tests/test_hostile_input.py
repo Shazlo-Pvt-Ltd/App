@@ -12,12 +12,14 @@ from unittest import mock
 
 import joblib
 from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connections, transaction
 from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 
 from api import urls
 from api.models.action_model import Action
 from api.models.brand_model import Brand
+from api.models.cart_model import Cart
 from api.models.closets_model import Closet
 from api.models.items_model import Item
 from api.models.order_model import Order
@@ -43,6 +45,7 @@ BAD_BODIES = {
     "NUL": json.dumps({"user_id": "a\x00b", "name": "a\x00b", "email": "a\x00b", "item_ids": ["a\x00"]}),
     "surrogate": '{"name": "\\ud800", "email": "\\ud800", "identifier": "\\ud800", "password": "x"}',
     "infinity": '{"name": 1e999, "user_id": 1e999, "quantity": 1e999}',
+    "oversized": '{"name": "' + "a" * 3_000_000 + '"}',
 }
 
 WRONG_VALUES = [
@@ -92,6 +95,7 @@ class Seeded(TempModelMixin, TestCase):
         self.closet = Closet.objects.create(name="C")
         self.closet.users.add(self.user)
         self.closet.items.add(self.items[0])
+        Cart.objects.create(user=self.user, items=[{"item_id": self.item, "quantity": 1}])
 
     def post(self, path, body):
         return post_json(self.client, "/v1/" + path, body)
@@ -101,7 +105,7 @@ class Seeded(TempModelMixin, TestCase):
         return {
             "auth/signup": {"user_id": str(make_guest().user_id), "name": "N", "phone_number": "9111111111",
                             "password": "pw123456", "gender": "men", "date_of_birth": "2000-01-31"},
-            "auth/login": {"identifier": "9000000001", "password": "pass-12345"},
+            "auth/login": {"identifier": "9000000001", "password": "pass-12345", "user_id": str(make_guest().user_id)},
             "auth/shadow": {},
             "auth/delete": {"user_id": str(uuid.uuid4())},
             "auth/google-login": {"id_token": "a.b.c", "user_id": str(make_guest().user_id)},
@@ -124,6 +128,11 @@ class Seeded(TempModelMixin, TestCase):
             "closets/delete-item": {"user_id": user, "closet_id": closet, "item_ids": [item]},
             "cart/add/": {"user_id": user, "item_id": item, "quantity": 1},
             "cart/remove/": {"user_id": user, "item_id": item},
+            "cart/set-size/": {"user_id": user, "item_id": item, "size": "M"},
+            "liked-items/remove/": {"user_id": user, "item_id": item},
+            "order/cod/": {"user_id": user, "name": "N", "phone": "9876543210",
+                           "address": {"address_line": "a", "city": "c", "state": "s", "pincode": "1"},
+                           "items": [{"item_id": item, "size": "M", "quantity": 1}]},
             "address/": {"user_id": user, "address_line": "12 road", "city": "c", "state": "s", "pincode": "560001",
                          "landmark": "l"},
             "order": {"amount": 1000},
@@ -196,12 +205,58 @@ class EveryRouteTests(Seeded):
                     resp = self.isolated(self.client.post, "/v1/" + route, data={field: value for field in base})
                     self.assertLess(resp.status_code, 500, resp.content[:200])
 
+    def test_uploaded_files_in_place_of_fields(self):
+        for route, base in self.valid_bodies().items():
+            for field in base:
+                body = {key: value if isinstance(value, str) else json.dumps(value) for key, value in base.items()}
+                body[field] = SimpleUploadedFile("a.bin", b"\xff\x00PNG")
+                with self.subTest(route=route, field=field):
+                    resp = self.isolated(self.client.post, "/v1/" + route, data=body)
+                    self.assertGreaterEqual(resp.status_code, 400)
+                    self.assertLess(resp.status_code, 500, resp.content[:200])
+
     def test_path_values(self):
         values = [self.user_id, str(uuid.uuid4()), "abc", "1", "%00", "a%00b", "x" * 500, "%F0%9F%98%80", "'%20OR%201=1"]
         for route in GET_ROUTES[:5]:
             for value in values:
                 path = "/v1/" + route.replace("<str:user_id>", value).replace("<uuid:user_id>", value)
                 with self.subTest(path=path[:80]):
+                    self.assertLess(self.isolated(self.client.get, path).status_code, 500)
+
+
+class SpecialStateTests(EveryRouteTests):
+    """Well-formed requests about unusual rows: nothing filled in, no vector, another shape."""
+
+    # The walks above already run once.
+    test_every_route_is_walked = test_bad_bodies = test_wrong_and_missing_fields = None
+    test_form_bodies = test_path_values = test_uploaded_files_in_place_of_fields = None
+
+    def test_every_route_with_bare_users_items_and_closets(self):
+        bare = Item.objects.create(title="Bare", image_url="", price="", price_value=None, store="", embedding=None)
+        odd = Item.objects.create(title="Odd", image_url="x", price="free", embedding=VECTOR)
+        empty_user = User.objects.create(name="", password="")
+        empty_closet = Closet.objects.create(name="")
+        bare_closet = Closet.objects.create(name="B")
+        bare_closet.items.add(bare, odd)
+        bare_closet.users.add(self.user, self.google_user, empty_user)
+        Cart.objects.create(user=self.google_user, items=[{"item_id": str(bare.item_id)}, {"item_id": "gone"}, {}])
+        for user in (self.google_user, empty_user):
+            Action.objects.create(user=user, item=bare, like_status="True")
+        users = [self.google_user, empty_user, make_guest()]
+        swaps = [(str(u.user_id), str(i.item_id), str(c.closet_id))
+                 for u in users for i in (bare, odd) for c in (bare_closet, empty_closet)]
+        for user_id, item_id, closet_id in swaps:
+            old = {self.user_id: user_id, self.item: item_id, str(self.closet.closet_id): closet_id}
+            for route, body in self.valid_bodies().items():
+                text = json.dumps(body)
+                for before, after in old.items():
+                    text = text.replace(before, after)
+                with self.subTest(route=route, user=user_id[:4], item=item_id[:4], closet=closet_id[:4]):
+                    resp = self.isolated(self.client.post, "/v1/" + route, data=text, content_type="application/json")
+                    self.assertLess(resp.status_code, 500, resp.content[:200])
+            for route in GET_ROUTES[:5]:
+                path = "/v1/" + route.replace("<str:user_id>", user_id).replace("<uuid:user_id>", user_id)
+                with self.subTest(path=path):
                     self.assertLess(self.isolated(self.client.get, path).status_code, 500)
 
 
@@ -331,6 +386,21 @@ class PhoneNumbersStayOutOfTheLogTests(Seeded):
                                                        "gender": "men", "phone_number": "9876512341"})
 
         self.assertNotIn("987651234", out.getvalue())
+
+    def test_ids_that_act_as_passwords_are_not_printed(self):
+        import contextlib
+        import io
+
+        # Without authentication, whoever reads a user_id or a closet id can use it.
+        out = io.StringIO()
+        closet_id = str(self.closet.closet_id)
+        with contextlib.redirect_stdout(out):
+            self.post("user/calculatevector", {"user_id": self.user_id, "preference_vector": VECTOR})
+            self.post("closets/add-item/", {"closet_ids": [closet_id], "item_id": self.item,
+                                            "preference_vector": VECTOR})
+
+        self.assertNotIn(self.user_id, out.getvalue())
+        self.assertNotIn(closet_id, out.getvalue())
 
     def test_gunicorn_logs_the_path_without_its_query_string(self):
         line = runpy.run_path(str(settings.BASE_DIR / "gunicorn.conf.py"))["access_log_format"]

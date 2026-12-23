@@ -51,6 +51,7 @@ In the Render dashboard, open the service that serves `api.shazlo.store` and wri
 | `DJANGO_ALLOWED_HOSTS` | Leave unset. | Defaults to `api.shazlo.store,localhost,127.0.0.1,[::1]`. Render's own `<name>.onrender.com` address (from `RENDER_EXTERNAL_HOSTNAME`, which Render sets) is added automatically. If another domain ever points at this service, set the full comma-separated list, because setting it replaces the default. |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Leave unset. | Defaults to `https://api.shazlo.store`, which the admin login needs behind Cloudflare. |
 | `CORS_ALLOWED_ORIGINS` | Leave unset for now. | Unset keeps today's open CORS. The website (`www.shazlo.store`) calls `/v1/auth/shadow`, `/v1/items/getinitial`, `/v1/user/swipes` and `/v1/user/calculatevector` from the browser. To restrict later: `https://www.shazlo.store,https://shazlo.store` (plus any preview domains that need it). |
+| `COD_ORDERS_PER_DAY` | Leave unset. | Most cash-on-delivery orders (one per store in a checkout) one account may place in 24 hours; more get a 429. Defaults to 20. |
 | `SECRET_KEY`, `DB_*`, `GOOGLE_CLIENT_ID`, `RAZORPAY_ID`, `RAZORPAY_SECRET`, `SUPABASE_*`, `CLOUDINARY_*` | No change. | Already read from the environment. |
 
 ## Commands

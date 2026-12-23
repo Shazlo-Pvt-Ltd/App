@@ -372,7 +372,6 @@ def time_decay_weight(like_status, action_time):
 def recalculateuservector(request):
     user_id = request.data.get("user_id")
     prev_vector = request.data.get("preference_vector")
-    print(user_id)
     if not user_id:
         return Response({"error": "user_id required"}, status=400)
     if parse_uuid(user_id) is None:
@@ -483,9 +482,10 @@ def discover_similar(request):
     Works purely on embedding similarity (no compatibility matrix).
     Excludes: items already in the closet + items user has already seen.
     """
+    # Read outside the try below: a body that is too large is the caller's mistake, not a 500.
+    user_id = request.data.get('user_id')
+    closet_id = request.data.get("closet_id")
     try:
-        user_id = request.data.get('user_id')
-        closet_id = request.data.get("closet_id")
 
         if not user_id or not closet_id:
             return Response({"error": "user_id and closet_id are required"}, status=400)

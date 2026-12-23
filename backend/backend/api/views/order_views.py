@@ -65,10 +65,13 @@ def create_order_db(request):
     return Response({'message': 'Order created successfully.', 'order_id': str(order.order_id)}, status=status.HTTP_201_CREATED)
 
 
+MAX_ADDRESS_LINE = 1000
+
+
 def _clean_phone(raw):
     phone = str(raw or '').strip()
     digits = re.sub(r'\D', '', phone)
-    if len(digits) < 10 or len(digits) > 13:
+    if len(digits) < 10 or len(digits) > 13 or not re.fullmatch(r'[0-9 ()+.-]+', phone):
         return None
     return phone
 
@@ -107,7 +110,7 @@ def place_cod_order_view(request):
     phone = _clean_phone(data.get('phone') or user.phone_number)
     if phone is None:
         return Response({'error': 'Add a phone number the brand can call.'}, status=status.HTTP_400_BAD_REQUEST)
-    name = str(data.get('name') or user.name).strip()
+    name = str(data.get('name') or '').strip() or user.name
 
     address_id = parse_uuid(data.get('address_id'))
     if address_id is not None:
@@ -115,9 +118,13 @@ def place_cod_order_view(request):
         if address is None:
             return Response({'error': 'That address was not found.'}, status=status.HTTP_404_NOT_FOUND)
     else:
-        address = _AddressFields(data.get('address') or {})
-        if not address.is_complete():
+        fields = data.get('address') or {}
+        address = _AddressFields(fields) if isinstance(fields, dict) else None
+        if address is None or not address.is_complete():
             return Response({'error': 'Add the full delivery address.'}, status=status.HTTP_400_BAD_REQUEST)
+    # The one address column with no length limit of its own; it goes into the brand's email.
+    if len(address.address_line) > MAX_ADDRESS_LINE:
+        return Response({'error': 'The address is too long.'}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
         orders = place_cod_order(

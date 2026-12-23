@@ -74,6 +74,9 @@ class CheckedFormParser(FormParser):
 class CheckedMultiPartParser(MultiPartParser):
     def parse(self, stream, media_type=None, parser_context=None):
         parsed = super().parse(stream, media_type, parser_context)
+        # No route takes a file, and one in place of a text field ended in a 500.
+        if parsed.files:
+            raise ParseError('File uploads are not accepted.')
         check_values(dict(parsed.data.lists()))
         return parsed
 
