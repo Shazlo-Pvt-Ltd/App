@@ -23,6 +23,13 @@ export interface Env {
    * talk to a Core that runs only listed ids. A development Core runs text and has no list.
    */
   persistedQueries: boolean;
+  /** Build-time feature flags. A build whose config has none turns every feature off. */
+  features: Features;
+}
+
+export interface Features {
+  /** The top bar's Mystery coins pill and its sheet (on in development and preview builds). */
+  mysteryCoins: boolean;
 }
 
 const VARIANTS: readonly Variant[] = ['development', 'preview', 'production'];
@@ -43,6 +50,22 @@ function devApiUrl(hostUri: string | undefined, devCorePort: unknown): string {
     throw new Error('No Core address: set SHAZLO_API_URL, or open the app from Metro so it can use the laptop address');
   }
   return `http://${host}:${port}`;
+}
+
+/**
+ * No features in the config means all off. Features that are there must be plain booleans: a
+ * null in the config reaches the app as {}, and that should stop a misbuilt binary at startup,
+ * not quietly turn a feature off.
+ */
+function parseFeatures(features: unknown): Features {
+  if (features === undefined || features === null) {
+    return { mysteryCoins: false };
+  }
+  const { mysteryCoins } = features as Record<string, unknown>;
+  if (typeof mysteryCoins !== 'boolean') {
+    throw new Error('Invalid features in app config');
+  }
+  return { mysteryCoins };
 }
 
 /** `hostUri` is Metro's address as the phone reached it, present in development builds only. */
@@ -76,6 +99,7 @@ export function parseEnv(extra: unknown, appVersion: string | undefined, hostUri
   ) {
     throw new Error('Invalid googleWebClientId in app config');
   }
+  const features = parseFeatures(values.features);
   const origin = apiUrl.replace(/\/+$/, '');
   return {
     variant: variant as Variant,
@@ -85,6 +109,7 @@ export function parseEnv(extra: unknown, appVersion: string | undefined, hostUri
     sentryDsn: typeof sentryDsn === 'string' ? sentryDsn : null,
     googleWebClientId: typeof googleWebClientId === 'string' ? googleWebClientId : null,
     persistedQueries: variant !== 'development',
+    features,
   };
 }
 

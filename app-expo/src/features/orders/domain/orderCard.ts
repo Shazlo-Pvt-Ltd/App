@@ -84,3 +84,8 @@ export function timeline(status: OrderStatus, history: readonly Step[]): { statu
   }
   return history.map((step) => ({ status: step.status, at: step.at }));
 }
+
+/** Where the timeline's navy line ends: the last step done, or -1 when none is. */
+export function lastDone(steps: readonly { at: string | null }[]): number {
+  return steps.findLastIndex((step) => step.at !== null);
+}

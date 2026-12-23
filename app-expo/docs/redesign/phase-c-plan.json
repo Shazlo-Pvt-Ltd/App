@@ -1,0 +1,1013 @@
+{
+ "waves": [
+  {
+   "wave": 0,
+   "name": "C0a · palette and native config",
+   "purpose": "Foundations with no dependency on each other: the dark palette with the same keys as light (plus nine role tokens) and the light / dark washes, pinned by tests; and the native changes that force Phase C's new development build (userInterfaceStyle automatic, expo-system-ui, Roboto Mono, the launch screen). No screen changes; every file still reads the light palette through a deprecated alias.",
+   "wps": [
+    {
+     "id": "C0-tokens",
+     "title": "The dark palette: lightColors / darkColors with the same keys, nine role tokens, light and dark washes, and tests that pin both palettes",
+     "screens": [
+      "all (page \"02 · Dark mode\")"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/dark.md DARK-MAP Specs: DARK-ONLY PALETTE, PAIRS WITH NO CONFLICT, CONFLICTS 1-15, PROPOSED DARK VALUE FOR EVERY TOKEN, NEW TOKENS, contrast list",
+      "specs/dark.md Verifier corrections (soldOut pair #C2413B > #E8605A; a fixed ink for gold and white chips; shadows keep literal colours; brandDeep gone)",
+      "specs/start.md 5. DARK MODE and the S-02 dark values (lesson arrow #FAB62A on a #241D19 circle)",
+      "specs/sheets.md S-15 dark (chip #17120E with #FAB62A text, tiles #241D19, halo #FAB62A at 16%)",
+      "specs/deck.md S-13 dark size guide (drawing box #241D19 with a 1px #2E2622 border)",
+      "specs/profile.md dark table (warning circle #E8875A at 16%, destructive button #E8875A with a #17120E label)",
+      "src/ui/tokens/colors.ts JSDoc \"Dark:\" notes written in Phase A (they match dark.md)"
+     ],
+     "ownsFiles": [
+      "src/ui/tokens/colors.ts",
+      "src/ui/tokens/washes.ts",
+      "src/ui/tokens/index.ts",
+      "src/ui/tokens/__tests__/tokens.test.ts"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "every src/** file that names a colour token (grep), to confirm each token in use has a dark value",
+      "docs/redesign/phase-b-plan.json and Phase B's final colors.ts (tokens Phase B added after this plan, if any)"
+     ],
+     "dependsOn": [],
+     "tasks": [
+      "FIRST: list every key in colors.ts as Phase B left it (`node -e` over the file) and compare with the DARK TABLE and NEW TOKENS below (75 keys were there when this plan was written). A key not in the table gets its dark value from the matching dark.md pair, cited in its JSDoc; if no pair fits, give it its light value, mark it `// PHASE-C-OPEN` and list it in your report. Never change a light value.",
+      "colors.ts: rename the object to `export const lightColors = { ... } as const;` keeping every key, value, order and JSDoc. Then `export type ColorToken = keyof typeof lightColors;`, `export type ThemeColors = { readonly [K in ColorToken]: string };`, `export type ColorScheme = 'light' | 'dark';`, `export const darkColors = { ... } as const satisfies ThemeColors;` (same keys in the same order; `satisfies` on an object literal fails tsc on a missing OR an extra key) and `export const palettes: Readonly<Record<ColorScheme, ThemeColors>> = { light: lightColors, dark: darkColors };`. Keep a temporary `/** @deprecated Phase C migration only: deleted at integration. Read colours with useColors() or makeStyles(). */ export const colors = lightColors;` so files not converted yet still compile.",
+      "DARK TABLE (key, dark value, source; 75 keys): brand #FAB62A (dark.md conflicts 4 and 6: #143A5E fill and stroke > #FAB62A (80 fills, 25 strokes): buttons, current step, checkbox on, price range, empty-state icons, selected borders) · brandSoft #241D19 (conflict 11: #E7EFF6 > #241D19 (18: selected chips, Default/Delivered/Owner pills, Move to closet)) · accent #FAB62A (unchanged: #FAB62A (52 fills, 10 text)) · goldSolid #F6C752 (unchanged: #F6C752 (Welcome Start swiping)) · background #0E0B09 (conflict 1: screen boards and page backgrounds > #0E0B09 (81); Design language board: Ink) · surfaceSoft #0E0B09 (conflict 10: #F5F5F7 page background of Liked, Bag, Stores > #0E0B09 (4)) · surface #241D19 (pair #F2F2F4 > #241D19 (15, icon circles, status pills, members row)) · border #2E2622 (pair #EFEFF2 > #2E2622 (55 fills + 13 strokes: lines, card borders)) · sheetHandle #4A3F37 (pair #D1D1D6 > #4A3F37 (18 fills: dots and the sheet handle)) · cardPlaceholder #241D19 (NO PAIR: the design keeps #EDEDF0 only under photos, where it never shows; dark.md judgement call (a light grey block on ink would flash while a photo loads). It also covers the swipe lesson's demo card (LessonCard.tsx:74), although start.md says the lesson card is unchanged in dark and dark.md keeps \"#EDEDF0 under the demo-card photo\": the placeholder sits under a bundled photo and never shows. Decision D1) · cardBack #1A1512 (conflict 1: cards > #1A1512; deck.md S-12 dark card back #1A1512) · divider #2E2622 (pair #EFEFF2 > #2E2622 (S-12 Review border); no uses today, integration removes it if still unused) · tabBorder #2E2622 (pair #EFEFF2 > #2E2622 (Tab bar line x23)) · borderControl #4A3F37 (pair #C7C7CC stroke > #4A3F37 (54: fields, outlined buttons, checkbox off)) · borderButton #4A3F37 (pair #C7C7CC stroke > #4A3F37 (54)) · textPrimary #FFFCE3 (conflict 7: #111111 text > #FFFCE3 (348); conflict 9 icon strokes (444); Design language board: Paper) · textSecondary #D9CFC2 (conflict 12: #4A4A50 > #D9CFC2 (54)) · textTertiary #B5AA9C (pair #6B6B72 > #B5AA9C (109 text, 30 icon strokes)) · placeholder #9A8E80 (pair #8A8A90 > #9A8E80 (7, sold-out sizes and placeholders)) · textDisabled #9A8E80 (dark.md: the same disabled-size role as placeholder (no uses today; integration removes it if still unused)) · discountText #FAB62A (dark.md: the design's % off is amber in both themes (10.2:1 on #1A1512)) · textOnBrand #17120E (conflict 2: #FFFFFF text on navy buttons, avatars, SOLD OUT > #17120E (56); conflict 3 ticks and icons on amber (20)) · soldOut #E8605A (conflict 14 fill and stroke; verifier correction: light #C2413B, dark #E8605A (S-28 Red border, SOLD OUT)) · soldOutText #FF9A94 (conflict 14: #C2413B text > #FF9A94) · soldOutTextDeep #FF9A94 (NO PAIR: dark.md proposal (no uses today; integration removes it if still unused). Decision D1) · soldOutSoft #241D19 (NO PAIR (no sold-out status pill is drawn in dark; Pill.tsx tone danger is its only user): the rule the drawn dark pills follow, orders-stores.md S-35 \"Every pill fill #241D19\" (only the label keeps its hue) and closet.md S-26 \"Pills (Owner and Editor alike) #241D19\". Decision D1 (alternative: rgba(232, 96, 90, 0.16), the 16% soft-tint rule of the warning circle and coin halo)) · shippedText #9CC3E6 (pair #2F6EA5 > #9CC3E6 (Shipped pill)) · returnSoft #241D19 (NO PAIR (Pill tone return is its only user): the drawn dark pills' rule, orders-stores.md S-35 \"Every pill fill #241D19\". Decision D1 (alternative rgba(232, 135, 90, 0.16))) · returnText #FFB08A (NO PAIR: the design's rust text (dark-only palette #FFB08A); 9.35:1 on #241D19. Decision D1) · viewerSoft rgba(250, 182, 42, 0.16) (pair #FFF4CC > #FAB62A@0.16 (coin halo; sheets.md S-15 halo #FAB62A at 16%). After Phase C it is the coin halo ONLY: the Viewer pill moves to the new viewerPill token) · blockedFill #241D19 (pair #E5E5EA > #241D19 (the blocked Pick a size bar)) · danger #FFB08A (conflict 13: #A63A0A text > #FFB08A (4); profile.md Delete link #FFB08A) · success #81C784 (NO PAIR and no design (Verify email's sent line, diagnostics): this plan's proposal, 9.7:1 on #0E0B09. Decision D1) · backgroundInverse #000000 (unchanged: #000000 Welcome (S-01 kept) and the photo viewer) · card #1A1512 (conflict 1: sheets, cards, fields, chips, secondary buttons, Profile rows > #1A1512 (120); Design language board: Card) · tabBar #17120E (conflict 1: tab bar > #17120E (23); conflict 3: bag-count ring > #17120E) · tabIcon #FFFCE3 (conflict 9: #111111 icon strokes > #FFFCE3; deck.md S-10 dark tab icons #FFFCE3) · tabIconActive #FAB62A (liked-closets.md verifier: the selected tab icon is amber #FAB62A in dark; conflict 4 active tab icon) · textBrand #FFFCE3 (conflict 5: #143A5E text (links, Move to closet, selected-chip and status-pill labels) > #FFFCE3 (31)) · badgeText #143A5E (conflict 5: bag count on amber stays #143A5E (23); kit.md verifier) · onAccent #17120E (conflict 2: label on gold or amber > #17120E (no uses today; integration removes it if still unused)) · textOnPhoto #FFFFFF (conflict 2: #FFFFFF text on photos unchanged (135)) · textOnWash #FFFCE3 (conflict 2: on the lilac wash, offline banner, store top bar (1 of 4, Skip, WOMEN/MEN, ZARA) > #FFFCE3 (32)) · dividerStrong #3A302A (pair #111111@0.2 > #3A302A (11, Divider; the filter row divider)) · banner #241D19 (conflict 4: Mystery coins pill and offline banner > #241D19 (12)) · bannerBorder #3A302A (conflict 15: the COINS PILL border exists only in dark > #3A302A (11 = the 11 coins pills; the offline banner, the 12th #241D19 fill of conflict 4, has no stroke: deck.md S-19 dark). JSDoc becomes \"The coins pill's border, dark only\"; OfflineBanner stops using it (C1-feed)) · pillBorder #2E2622 (conflict 15: the filter pills' border exists only in dark > #2E2622 (66)) · dangerStrong #E8875A (conflict 13: #A63A0A fill and stroke > #E8875A (6); start.md error stroke and icon #E8875A; profile.md destructive button #E8875A) · dangerSoft rgba(232, 135, 90, 0.16) (pair #FDECE6 > #E8875A@0.16 (warning); profile.md S-43 warning circle) · coinText #F6C752 (unchanged: #F6C752 (coins pill count)) · coin #C98A12 (unchanged: #C98A12 coin) · viewerText #FAB62A (NO BOARD PAIR (no Viewer pill is drawn in dark): dark.md's new viewerText. Decision D1) · skeletonCard #1A1512 (NO BOARD (the loading deck is not drawn): dark.md NEW TOKENS skeletonCard #1A1512) · skeletonBlock #241D19 (NO BOARD: dark.md NEW TOKENS skeletonBlock #241D19) · shippedSoft #241D19 (pair #E8F1FA > #241D19 (Shipped pill)) · chipBorder #4A3F37 (pair #D1D1D6 strokes > #4A3F37 (34, chips); profile.md empty star #4A3F37) · scrim rgba(0, 0, 0, 0.6) (pair #000000@0.45 > #000000@0.6 (5, sheet scrims)) · toast rgba(58, 48, 42, 0.96) (NO PAIR (no toast is drawn): dark.md proposal. Decision D1) · photoControl rgba(23, 18, 14, 0.88) (pair #FFFFFF@0.92 > #17120E@0.88 (12, S-24 Remove and Checkbox over photos)) · filterPill #1A1512 (pair #FFFFFF@0.86 > #1A1512 (66, filter pills)) · hintPill rgba(255, 255, 255, 0.2) (unchanged: overlays on photos stay as they are (dark.md Unchanged)) · soldOutCover rgba(14, 11, 9, 0.62) (conflict 10: #F5F5F7@0.7 sold-out cover > #0E0B09@0.62) · inkFixed #111111 (conflict 7 exceptions (on gold or white chips stay #111111) and the DARK verifier correction (card share and info icons, Start swiping label)) · avatar #FAB62A (conflict 4: avatars > #FAB62A (S-17, S-22, S-24, S-40)) · cardBase #111111 (conflict 8: card base under a photo unchanged) · onPhotoMuted rgba(255, 255, 255, 0.7) (unchanged: overlays on photos) · onPhotoChipBorder rgba(255, 255, 255, 0.75) (unchanged: size chips and outlines on photos) · onPhotoFaint rgba(255, 255, 255, 0.55) (unchanged: overlays on photos) · outlineLightBorder rgba(255, 255, 255, 0.6) (unchanged: Welcome S-01 is kept) · segmentOn rgba(17, 17, 17, 0.75) (unchanged: the card front does not change (deck.md S-10 dark)) · segmentOff rgba(17, 17, 17, 0.16) (unchanged: the card front does not change) · lessonStamp rgba(255, 255, 255, 0.18) (unchanged: start.md \"the lesson card and its overlays\" stay) · lessonFinger rgba(255, 255, 255, 0.95) (unchanged: start.md; conflict 9 icons on white circles in the lesson unchanged (35)) · shadowInk #111111 (unchanged: all shadow colours (dark.md)) · shadowBlack #000000 (unchanged: all shadow colours).",
+      "NEW TOKENS (add to BOTH palettes, after the existing keys; the light value is what the role draws today, so light does not change): tile: light #F5F5F7 / dark #241D19 (conflict 10: #F5F5F7 tiles on a sheet > #241D19 (2); sheets.md S-15 dark tiles #241D19. Uses: the coins sheet tiles; Help's contact card (dark.md: it must leave surfaceSoft, which is ink in dark)) · soonChip: light #E7EFF6 / dark #17120E (conflict 11: Coming soon chip > #17120E (1); sheets.md S-15 dark chip #17120E) · soonChipText: light #143A5E / dark #FAB62A (conflict 5: COMING SOON > #FAB62A (1); sheets.md S-15 chip text #FAB62A) · coinMark: light #7A451E / dark #7A451E (the coin drawing is unchanged (dark.md Unchanged: #F6C752, #C98A12 coin; kit.md coin #C98A12 / #7A451E). viewerText's dark #FAB62A on the #F6C752 coin would be 1.1:1) · lessonArrow: light #111111 / dark #FAB62A (conflict 9: lesson arrow icons > #FAB62A (8); start.md S-02 dark arrow #FAB62A on a #241D19 circle) · blockedText: light #4A4A50 / dark #B5AA9C (conflict 12: #4A4A50 on the blocked bar > #B5AA9C (1)) · toastText: light #FFFFFF / dark #FFFCE3 (dark.md NEW TOKENS: toast \"with paper text\" (proposal, no toast is drawn). Today 9 of the 11 toasts label with textOnBrand, which turns #17120E in dark; the other 2 use textOnWash (the same values as toastText). Decision D1) · guideBox: light #FFFFFF / dark #241D19 (conflict 1: size-guide drawing > #241D19 (1); deck.md S-13 dark drawing box #241D19 with a 1px #2E2622 border) · viewerPill: light #FFF4CC / dark #241D19 (the Viewer Pill's fill, split from viewerSoft (which stays the coin halo, exact pair #FFF4CC > #FAB62A@0.16): the drawn dark pills are all #241D19 (orders-stores.md S-35, closet.md S-26); light #FFF4CC unchanged. Decision D1).",
+      "Each JSDoc keeps its \"Dark:\" note, now matching darkColors exactly; a NO PAIR value says \"Dark (proposal, decision D1)\". Rewrite the header comment: the file holds two palettes with the same keys; components read the active one through useColors() / makeStyles() / useWashes() from src/ui/theme, never these objects (the integration lint guard enforces it).",
+      "washes.ts: `export type Wash = { readonly colors: readonly [string, string, ...string[]]; readonly locations: readonly [number, number, ...number[]] };` `export const lightWashes = { deck, photoShade, photoFade, welcome } as const` (today's values unchanged); `export type WashToken = keyof typeof lightWashes; export type Washes = { readonly [K in WashToken]: Wash };` `export const darkWashes = { ... } as const satisfies Washes` where `deck` is flat ink `{ colors: ['#0E0B09', '#0E0B09'], locations: [0, 1] }` (dark.md: lilac-wash gradient [#5F5770, #9C94AC, #D8D3E0, #F4F2F7, #FFFFFF] > flat #0E0B09 (15); deck.md S-10, start.md S-02, sheets.md S-18), and photoShade, photoFade and welcome are the same objects as in light (photo shades never change; Welcome is kept). `export const washPalettes: Readonly<Record<ColorScheme, Washes>> = { light: lightWashes, dark: darkWashes };` plus a temporary `/** @deprecated */ export const washes = lightWashes;`. dark.md's gateWash proposal no longer applies: Phase A gave JoinGate a flat background (JoinGate.tsx root colors.background, no Gradient).",
+      "tokens/index.ts: export lightColors, darkColors, palettes, colors (deprecated), ColorToken, ThemeColors, ColorScheme, lightWashes, darkWashes, washPalettes, washes (deprecated), Wash, Washes, WashToken; radii, spacing and typography as now. Until C0-theme (next wave) replaces the ui barrel's `export * from './tokens'` with an explicit list, the palettes leak through the barrel; nobody may rely on that. Tests read the palettes from src/ui/tokens directly (or from src/test/theme.tsx once C0-theme adds it), never from the ui barrel.",
+      "JSDoc role fixes that go with the dark values: bannerBorder \"The coins pill's border; dark only (the offline banner has none, deck.md S-19)\"; viewerSoft \"The coin halo\"; viewerPill \"The Viewer pill's fill\"; soldOutSoft and returnSoft \"Pill fills (danger / return tones)\"."
+     ],
+     "tests": [
+      "src/ui/tokens/__tests__/tokens.test.ts (rewrite; keep every existing light assertion, importing lightColors / lightWashes): (a) Object.keys(darkColors) equals Object.keys(lightColors), in the same order; (b) every value in both palettes is #RRGGBB, rgba() or transparent; (c) a LIGHT_PINNED object copied from colors.ts as Phase B left it, plus the nine new tokens, equals lightColors exactly, so no Phase C step can move a light value; (d) darkColors equals the DARK TABLE plus NEW TOKENS exactly (one line per key with its dark.md pair in a comment); (e) SAME_IN_BOTH = [accent, goldSolid, backgroundInverse, badgeText, textOnPhoto, coinText, coin, hintPill, inkFixed, cardBase, onPhotoMuted, onPhotoChipBorder, onPhotoFaint, outlineLightBorder, segmentOn, segmentOff, lessonStamp, lessonFinger, shadowInk, shadowBlack, coinMark] are equal in both palettes and EVERY other key differs (compare with processColor from react-native so case and spacing do not matter): this is the \"every dark key exists and differs where dark.md says\" test; (f) WCAG contrast in dark with a small relative-luminance helper (an rgba is composited over its base first). Each floor is the ratio computed for this plan, rounded down to two decimals, minus 0.05, so floating-point rounding cannot fail it (computed ratio in brackets): textPrimary on background >= 18.89 [18.95], textPrimary on card >= 17.43 [17.49], textSecondary on card >= 11.72 [11.77], textTertiary on card >= 7.87 [7.93], placeholder on card >= 5.60 [5.65], danger on background >= 11.00 [11.05], soldOutText on card >= 8.83 [8.88], shippedText on shippedSoft >= 8.93 [8.98], textOnBrand on brand >= 10.38 [10.44], badgeText on accent >= 6.51 [6.56], toastText on toast composited over background >= 12.57 [12.63], blockedText on blockedFill >= 7.21 [7.27], soonChipText on soonChip >= 10.38 [10.44], textBrand on brandSoft >= 15.98 [16.04], discountText on card >= 10.11 [10.16], coinMark on coinText >= 4.84 [4.90; decorative coin art, kept as a regression pin], textOnBrand on soldOut >= 5.48 [5.54], textOnBrand on dangerStrong >= 7.07 [7.12], lessonArrow on surface >= 9.27 [9.32], tabIcon on tabBar >= 17.91 [17.96], tabIconActive on tabBar >= 10.38 [10.44], returnText on returnSoft >= 9.30 [9.35], viewerText on viewerPill >= 9.27 [9.32], soldOutText on soldOutSoft >= 8.09 [8.15], success on background >= 9.69 [9.75] (dark.md lists the first nine; the rest were computed for this plan with the same formula); (g) washes: darkWashes.deck is two #0E0B09 stops at 0 and 1; photoShade, photoFade and welcome are deep-equal in both; every wash has one location per colour and ascending locations."
+     ],
+     "acceptance": [
+      "npx jest src/ui/tokens --ci passes",
+      "npm run typecheck passes (the deprecated colors / washes aliases keep every other file compiling)",
+      "npx eslint src/ui/tokens and npx prettier --check --end-of-line auto src/ui/tokens pass",
+      "git diff src/ui/tokens/colors.ts shows no changed light value: only the rename, the new keys, darkColors, palettes and types"
+     ],
+     "fallbacks": [
+      "A Phase B token with no dark.md pair keeps its light value in darkColors, marked PHASE-C-OPEN, and goes to the orchestrator; test (e) lists it as an expected exception until it is decided.",
+      "C0-native runs `npx expo install` in the same wave, which rewrites node_modules; the npm lock serialises installs, not jest. If a jest or typecheck run fails with a module-resolution error while that install may have been running, wait for it and re-run ONCE before treating the failure as yours."
+     ],
+     "openQuestions": [
+      "Decision D1 values (cardPlaceholder incl. the lesson demo card, soldOutTextDeep, soldOutSoft, returnSoft, viewerPill (the #241D19 dark pill fills), returnText, viewerText, toast, toastText, success, skeleton tokens) ship as proposed unless the user changes them; a change is one line in darkColors and tokens.test."
+     ]
+    },
+    {
+     "id": "C0-native",
+     "title": "Native config: userInterfaceStyle automatic, expo-system-ui, Roboto Mono for typography.mono, and the dark launch screen (decision D4)",
+     "screens": [
+      "S-34, S-35, S-36 (order numbers)",
+      "S-40, S-43 (version line)",
+      "launch"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/kit.md Verifier corrections KIT-LANG (userInterfaceStyle light hides the phone setting; Android needs expo-system-ui; fingerprint runtimeVersion means a new binary)",
+      "specs/kit.md KIT-LANG TYPE: Roboto Mono 13/400 (order numbers S-34/35/36) and 12/400 (the version line, S-40/43)",
+      "specs/dark.md DARK-THEMING EXPO SDK 58 DOCS, proposed architecture 9, Risks (no splash configured; test splash on a release build)",
+      "docs.expo.dev/versions/v58.0.0/config/app (userInterfaceStyle light | dark | automatic, default light; \"Requires expo-system-ui be installed in your project to work on Android\"; androidStatusBar is deprecated in favour of the expo-status-bar plugin)",
+      "docs.expo.dev/versions/v58.0.0/sdk/system-ui (npx expo install expo-system-ui; plugin \"expo-system-ui\" sets userInterfaceStyle on Android; these \"cannot be set at runtime and require building a new app binary\"; API getBackgroundColorAsync / setBackgroundColorAsync)",
+      "docs.expo.dev/develop/user-interface/color-themes (without expo-system-ui \"the userInterfaceStyle property is ignored\"; check with npx expo config --type introspect)",
+      "docs.expo.dev/versions/v58.0.0/sdk/font (\"On Android, the file name becomes the font family name\"; fonts are embedded at build time)",
+      "docs.expo.dev/versions/v58.0.0/sdk/splash-screen (backgroundColor, image, imageWidth default 100, resizeMode, dark { backgroundColor, image }; a development build \"will not reflect all properties\"; test on a release build)"
+     ],
+     "ownsFiles": [
+      "app.config.ts",
+      "package.json",
+      "package-lock.json",
+      "src/ui/tokens/typography.ts",
+      "src/test/appConfig.test.ts",
+      "src/features/account/__tests__/profileScreen.test.tsx (the one `fontFamily: 'monospace'` assertion only)"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "node_modules/expo/bundledNativeModules.json (expo-system-ui ~58.0.7, expo-splash-screen ~58.0.15, expo-navigation-bar ~58.0.4)",
+      "node_modules/@expo/prebuild-config/build/plugins/unversioned/expo-system-ui/withAndroidUserInterfaceStyle.js (without the package, userInterfaceStyle only adds the warning 'Install expo-system-ui in your project to enable this feature.')",
+      "node_modules/@expo/config-plugins/build/plugins/withAndroidBaseMods.js:76 (MainActivity configChanges includes uiMode and uses @style/Theme.App.SplashScreen)",
+      "node_modules/expo-router/build/utils/splash.js:50 (expo-router finds ExpoSplashScreen with requireOptionalNativeModule and hides it after the first render)",
+      "node_modules/jest-expo/src/preset/moduleMocks/expoModules.js:812 and :1623 (jest-expo stubs the ExpoSystemUI and ExpoSplashScreen native modules)",
+      "assets/design/logo.png (308x89 amber wordmark on transparent; dark.md: logos stay as they are). assets/android-icon-foreground.png and assets/splash-icon.png are still Expo template art: do not use them"
+     ],
+     "dependsOn": [],
+     "tasks": [
+      "Installs, one at a time from app-expo, under the npm lock so a parallel jest run is not disturbed: `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/withlock.mjs\" npm npx expo install expo-system-ui`, then `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/withlock.mjs\" npm npx expo install @expo-google-fonts/roboto-mono`, then (decision D4, default Yes) `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/withlock.mjs\" npm npx expo install expo-splash-screen`. Never npm install directly and never hand-edit versions. Confirm package.json gets expo-system-ui ~58.0.7 (and expo-splash-screen ~58.0.15).",
+      "Read node_modules/expo-system-ui/build/*.js and report whether importing it throws on a binary without the native module (requireNativeModule) or not (requireOptionalNativeModule). C0-shell guards the call either way; your report tells it which.",
+      "Confirm the Roboto Mono file: node_modules/@expo-google-fonts/roboto-mono/400Regular/RobotoMono_400Regular.ttf (the Inter package uses the same layout). If the path or file name differs, use the real one and report it.",
+      "app.config.ts: `userInterfaceStyle: 'automatic'` with a comment (follows the phone; the Profile Appearance choice overrides it at runtime through Appearance.setColorScheme; Android needs expo-system-ui; native, so a new build, and the fingerprint runtimeVersion means no OTA update can deliver it); add `'expo-system-ui'` to plugins right after `'expo-router'`; add `'./node_modules/@expo-google-fonts/roboto-mono/400Regular/RobotoMono_400Regular.ttf'` to the expo-font `fonts` list with a comment (order numbers and the version line).",
+      "Decision D4 (default Yes, option A): add `['expo-splash-screen', { backgroundColor: '#FFFFFF', image: './assets/design/logo.png', imageWidth: 150, resizeMode: 'contain', dark: { backgroundColor: '#0E0B09', image: './assets/design/logo.png' } }]` to plugins with a comment: #FFFFFF / #0E0B09 are lightColors.background / darkColors.background (app.config.ts cannot import src; C0-theme adds the test that keeps them equal), imageWidth 150 because Android 12+ draws the splash icon inside a circular mask of about 192 dp and logo.png is a 308x89 wordmark (150 wide gives a half-diagonal of about 78 dp, inside the circle), and a development build does not show every splash setting, so check it on a preview build. If the user picks D4 option B, both backgroundColor and dark.backgroundColor are '#000000' (backgroundInverse, matching S-01 Welcome). Read the installed plugin's option types first; if `image` or `resizeMode` differ from the SDK 58 page, follow the installed types and report. If D4 is No, leave the splash out.",
+      "typography.ts: `fontFamily.mono = 'RobotoMono_400Regular'` (the embedded file name is the Android family name), JSDoc: \"Roboto Mono, embedded by the expo-font plugin (Phase C). A binary built before Phase C does not have it and draws the default font.\" typography.mono and monoSmall stay 13/16 and 12/15.",
+      "src/features/account/__tests__/profileScreen.test.tsx: change only the literal `fontFamily: 'monospace'` assertion to `fontFamily: fontFamily.mono` (import from the ui barrel). Grep every test for 'monospace' and report any other hit to the orchestrator.",
+      "Introspect check (no device): `npx expo config --type introspect --json > <scratchpad>/introspect.json` and confirm the Android strings hold expo_system_ui_user_interface_style 'automatic' and MainActivity's configChanges include uiMode. If it fails on the Firebase googleServicesFile, set GOOGLE_SERVICES_JSON to a dummy JSON file in the scratchpad for that one command and retry once; record the outcome."
+     ],
+     "tests": [
+      "src/test/appConfig.test.ts: userInterfaceStyle is 'automatic' for every variant; plugins contain 'expo-system-ui'; the expo-font fonts list contains the Roboto Mono path and every listed font file exists on disk (fs.existsSync); with D4, the expo-splash-screen entry's backgroundColor is the LITERAL '#FFFFFF' and dark.backgroundColor the literal '#0E0B09' (option B: '#000000' twice), imageWidth 150, and its image exists. Do NOT import src/ui/tokens here: C0-tokens is renaming that file in the same wave; C0-theme (next wave) adds the assertion that these equal lightColors.background / darkColors.background.",
+      "profileScreen.test passes with the new family; tokens.test (C0-tokens) is untouched."
+     ],
+     "acceptance": [
+      "npx jest src/test/appConfig.test.ts src/features/account/__tests__/profileScreen.test.tsx --ci passes",
+      "npm run typecheck passes; npx eslint app.config.ts src/ui/tokens/typography.ts src/test/appConfig.test.ts passes",
+      "npx expo install --check reports no incompatible version (if it needs the network and fails, record that)",
+      "npm ls expo-system-ui @expo-google-fonts/roboto-mono (and expo-splash-screen) shows one version each"
+     ],
+     "fallbacks": [
+      "No device here. The new development build (`npx expo run:android`, or `eas build --profile development --platform android`) is a device step in the report. Until it is installed, an older dev build draws order numbers in the default font and ignores the phone's dark setting; the app must still start (C0-shell guards expo-system-ui).",
+      "If `npx expo install` cannot reach the registry, stop and report; do not hand-edit versions."
+     ],
+     "openQuestions": [
+      "Navigation bar: RN 0.88 sets the button style of the edge-to-edge navigation bar once, from the night mode when the window is set up, and enforces contrast by default (ReactAndroid WindowUtil.kt:166-200); expo-navigation-bar's style only applies with button navigation and enforceContrast false (SDK 58 navigation-bar page). Whether 3-button navigation looks right after an in-app switch is a device check; if it does not, add expo-navigation-bar (~58.0.4) with enforceContrast false and a <NavigationBar style> in ThemedNavigation before the preview build. Not added now."
+     ]
+    }
+   ]
+  },
+  {
+   "wave": 1,
+   "name": "C0b · the theme",
+   "purpose": "The theme API, alone in its wave because everything after it builds on it: the Appearance preference in MMKV (a new allow-listed prefs key), AppThemeProvider, useScheme / useColors / useWashes / useAppearance, makeStyles (two sheets built once per module), Text and Icon resolving token names through the theme, and the test helpers every later WP uses. Default context is light, so nothing changes until the root provider and the screens are converted.",
+   "wps": [
+    {
+     "id": "C0-theme",
+     "title": "The theme: the Appearance preference in MMKV, AppThemeProvider, useScheme / useColors / useWashes / useAppearance, makeStyles, Text and Icon on the theme, test helpers",
+     "screens": [
+      "all"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/dark.md DARK-THEMING: Specs (MEASURED, MMKV, EXPO SDK 58 DOCS), PROPOSED ARCHITECTURE 1-5 and 10, Risks (native dialogs follow Appearance; the hook must not be called useTheme)",
+      "specs/dark.md Verifier corrections (prefs.test exists now and pins the allow-list; expo-status-bar 58.0.5 already installed)",
+      "specs/profile.md Appearance choice (stored in local prefs; not personal data; shown to guests too; default System)",
+      "node_modules/react-native/Libraries/Utilities/Appearance.js:108-123 (setColorScheme('light' | 'dark' | 'auto' | 'unspecified'); 'auto' follows the system; \"This does not affect the system UI, only the application.\") and useColorScheme.js (useSyncExternalStore over Appearance)",
+      "node_modules/@react-native/jest-preset/jest/mocks/useColorScheme.js and setup.js:169-173 (under Jest, useColorScheme is jest.fn(() => 'light'))",
+      "node_modules/expo-router/build/exports.d.ts:24-27 (expo-router 58.0.34 exports ThemeProvider, DarkTheme, DefaultTheme and useTheme: our hooks must not be called useTheme)",
+      "node_modules/react-native/types_generated/Libraries/StyleSheet/StyleSheetExports.d.ts:93 (create<S extends ____Styles_Internal>(obj: S & ____Styles_Internal) => Readonly<S>)"
+     ],
+     "ownsFiles": [
+      "src/ui/theme/** (new: appearance.ts, context.ts, AppThemeProvider.tsx, hooks.ts, makeStyles.ts, index.ts, __tests__/**)",
+      "src/ui/index.ts",
+      "src/ui/primitives/Text.tsx",
+      "src/ui/primitives/Icon.tsx",
+      "src/infrastructure/storage/prefs.ts",
+      "src/infrastructure/storage/__tests__/prefs.test.ts",
+      "src/application/bootstrap.ts",
+      "src/application/__tests__/signOutOfDevice.test.ts",
+      "src/test/theme.tsx (new)",
+      "src/test/setup.ts",
+      "src/test/appConfig.test.ts (one assertion: the splash colours equal the palettes)",
+      "src/ui/__tests__/barrel.test.ts (new)"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/tokens/** (C0-tokens: lightColors, darkColors, palettes, ColorScheme, ThemeColors, lightWashes, darkWashes, washPalettes, Washes)",
+      "eslint.config.js (ui and lib import nothing app-specific; infrastructure imports only infrastructure and lib)",
+      "src/test/routes.test.tsx (how openPrefs() seeds the mocked MMKV before renderRouter)"
+     ],
+     "dependsOn": [
+      "C0-tokens"
+     ],
+     "tasks": [
+      "LAYERING: the theme lives in src/ui/theme (ui may import react and react-native, nothing app-specific). It never imports prefs: the application layer injects an AppearanceStore. Navigation, the status bar and the root background are C0-shell's (src/application).",
+      "src/ui/theme/appearance.ts (pure): `export type AppearancePreference = 'system' | 'light' | 'dark'`; `export const APPEARANCE_PREFERENCES = ['light', 'dark', 'system'] as const` (the sheet's order, profile.md); `export function parseAppearancePreference(value: string | undefined): AppearancePreference` (exactly one of the three, anything else gives 'system'); `export function resolveScheme(preference: AppearancePreference, system: 'light' | 'dark' | null | undefined): ColorScheme` ('light' / 'dark' win; 'system' follows `system`; null or undefined gives 'light'); `export interface AppearanceStore { read(): AppearancePreference; write(preference: AppearancePreference): void }`; `export function memoryAppearanceStore(initial: AppearancePreference = 'system'): AppearanceStore` (tests).",
+      "src/ui/theme/context.ts (internal; the barrel does not export it): `SchemeContext = createContext<ColorScheme>('light')` and `AppearanceContext = createContext<{ preference: AppearancePreference; setPreference(p: AppearancePreference): void }>({ preference: 'system', setPreference: () => {} })`. Both defaults are light / System, so every existing test that renders without a provider still renders light. Two contexts, so a preference change that keeps the same scheme re-renders only what reads the preference (the Appearance row), not every styled component.",
+      "src/ui/theme/AppThemeProvider.tsx: `AppThemeProvider({ store, children, applyScheme = Appearance.setColorScheme }: { store: AppearanceStore; children: ReactNode; applyScheme?: (s: 'light' | 'dark' | 'auto') => void })`. `const [preference, setPreferenceState] = useState(() => store.read())` (MMKV reads synchronously, so the first render already has the saved choice: no flash); `const system = useColorScheme()` (called unconditionally); `const scheme = resolveScheme(preference, system)`; `useEffect(() => { applyScheme(preference === 'system' ? 'auto' : preference); }, [preference, applyScheme])` so native UI (alerts, pickers, the Android night mode) follows the app's choice; `const setPreference = useCallback((p) => { store.write(p); setPreferenceState(p); }, [store])`; memoise the AppearanceContext value on [preference, setPreference]; render `<AppearanceContext.Provider value={appearance}><SchemeContext.Provider value={scheme}>{children}</SchemeContext.Provider></AppearanceContext.Provider>`. The scheme is resolved in JS from the preference, so a forced Light or Dark never waits for the native change event.",
+      "src/ui/theme/hooks.ts: `useScheme(): ColorScheme` (useContext(SchemeContext)); `useColors(): ThemeColors` (palettes[useScheme()]: the same object for a scheme, so memoised children do not churn); `useWashes(): Washes` (washPalettes[useScheme()]); `useAppearance(): { preference; setPreference; scheme }`. Never name anything useTheme.",
+      "src/ui/theme/makeStyles.ts: `type NamedStyles = Parameters<typeof StyleSheet.create>[0]; export function makeStyles<S extends NamedStyles>(build: (c: ThemeColors) => S): () => Readonly<S> { const sheets = { light: StyleSheet.create(build(lightColors)), dark: StyleSheet.create(build(darkColors)) }; return function useStyles() { return sheets[useScheme()]; }; }`. Both sheets are built once when the module loads (build must be pure); the hook returns the same object on every render of a scheme, so memoised children and FlashList cells do not churn. If TypeScript widens literal values ('absolute', 'row') or rejects the constraint, adjust it against RN 0.88's StyleSheetExports.d.ts:93 (for example `S extends Record<string, ViewStyle | TextStyle | ImageStyle>`) and report what worked.",
+      "src/ui/theme/index.ts exports AppThemeProvider, makeStyles, useScheme, useColors, useWashes, useAppearance, parseAppearancePreference, resolveScheme, memoryAppearanceStore, APPEARANCE_PREFERENCES and the types (not context.ts). src/ui/index.ts adds `export * from './theme';`.",
+      "src/ui/index.ts: REPLACE `export * from './tokens';` with an explicit re-export of everything components need and nothing that bypasses the theme: `export { radii, spacing, MIN_TOUCH_TARGET_DP, fontFamily, typography, colors, washes, type ColorToken, type ThemeColors, type ColorScheme, type TypographyVariant, type Wash, type Washes, type WashToken } from './tokens';` (plus any other non-palette export Phase B added to tokens/index.ts: read it first). `colors` and `washes` are the deprecated aliases, kept here only so unconverted files compile during C0c and C1; integration deletes them. lightColors, darkColors, palettes, lightWashes, darkWashes and washPalettes are NOT re-exported. Why: ESLint's no-restricted-imports reports an `export *` whenever a pattern sets importNames (node_modules/eslint/lib/rules/no-restricted-imports.js:602-615, 'patternAndEverything'), and './tokens' matches the integration guard's regex, so the barrel itself would fail the final lint.",
+      "Text.tsx: `const c = useColors();` and `{ color: c[color] }` (default 'textPrimary'). Icon.tsx: Icon and KitOrIonicon resolve `color` with useColors(). Add the kit glyph `contrast: { family: 'ionicons', name: 'contrast-outline' }` (profile.md: the Appearance row's icon, used by C2-appearance; the glyph exists in @expo/vector-icons' Ionicons.json) with a comment.",
+      "prefs.ts: `PREF_KEYS.appearance = 'appearance.colorScheme'` with JSDoc \"Light, Dark or System, chosen in Profile. A device setting, not personal data, so it stays after sign-out (decision D2).\"; add it to StringPref; add it to the header comment's list.",
+      "bootstrap.ts: `export function appearanceStoreOver(prefs: Pick<Prefs, 'getString' | 'setString'>): AppearanceStore` (read = parseAppearancePreference(prefs.getString(PREF_KEYS.appearance)); write = prefs.setString(PREF_KEYS.appearance, p)); add `appearance: AppearanceStore` to AppServices and build it in createAppServices from the same prefs. signOutOfDevice does NOT remove it (D2). Grep tests and harnesses that build AppServices by hand and report any that need the field.",
+      "src/test/setup.ts: only if a test fails without it, add a stub for a native module this WP touches; react-native's useColorScheme is already a jest.fn from the preset, and jest-expo stubs ExpoSystemUI.",
+      "src/test/theme.tsx (test helpers; may import src/ui/theme/context.ts directly): `SchemeProvider({ scheme, children })` = AppThemeProvider with memoryAppearanceStore(scheme) and a no-op applyScheme; `renderInScheme(ui, scheme, options?)` = render(ui, { ...options, wrapper } ) composing any existing wrapper; `renderWithAppearance(ui, preference)` = render under a real AppThemeProvider with memoryAppearanceStore(preference) and a jest.fn applyScheme (returned with the store for assertions); `styleOf(node)` = StyleSheet.flatten(node.props.style) ?? {}; `LIGHT_ONLY` = the processColor values that appear in lightColors / lightWashes and NOT in darkColors / darkWashes, never counting 'transparent' (bannerBorder and pillBorder are transparent in light); `findLightOnlyColours(root)`: walks host nodes and returns { type, testID, prop, value } for every colour prop (style color, backgroundColor, border*Color, tintColor, shadowColor excluded; props color, placeholderTextColor, tintColor; a gradient's `colors`) whose processColor value is in LIGHT_ONLY; `setStoredAppearance(p)` writes 'appearance.colorScheme' in the mocked MMKV 'shazlo.prefs' (openPrefs()) for renderRouter tests, and `clearStoredAppearance()`; re-export lightColors, darkColors, lightWashes, darkWashes (imported from src/ui/tokens, not the barrel) for assertions. LIMIT of findLightOnlyColours: it cannot see the most likely misses, because #FFFFFF (textOnPhoto), #111111 (inkFixed, cardBase, shadowInk), #143A5E (badgeText) and #FAB62A (accent) are also dark values; hence the next helper.",
+      "src/test/theme.tsx, the diff sweep: `diffColours(lightRoot, darkRoot, { allow })` walks two host trees in parallel (matched by child index path; where the shapes differ, fall back to matching by testID and report unmatched nodes as { path, reason: 'shape' }) and returns { type, testID, path, prop, value } for every colour prop (same prop list as findLightOnlyColours, 'transparent' skipped) whose processColor value is IDENTICAL in both trees, unless the node sits inside a subtree whose testID is in `allow.testIDs` or the value is in `allow.values` or in DEFAULT_ALLOW. DEFAULT_ALLOW = the values of the SAME_IN_BOTH tokens that are NOT the light value of any token that differs (computed from the palettes; so #FFFFFF, #111111 and #143A5E are never allowed by default, while values such as #F6C752 or #C98A12 are). `findUnchangedColours(ui, { allow, wrapper? })` renders `ui` twice (renderInScheme light, then dark, each unmounted after its tree is captured with toJSON) and returns diffColours of the two. Route tests call diffColours on two renderRouter passes (setStoredAppearance('light') then 'dark').",
+      "src/test/theme.tsx: `mockSystemScheme(s: 'light' | 'dark' | null)` = `jest.mocked(useColorScheme).mockImplementation(() => s)` and registers (once per file) `afterEach(() => jest.mocked(useColorScheme).mockImplementation(() => 'light'))`. The preset's useColorScheme is a module-level `jest.fn(() => 'light')` (@react-native/jest-preset/jest/mocks/useColorScheme.js): a bare mockReturnValue('dark') leaks into later tests and mockReset drops the 'light' default (undefined). Every Phase C test that mocks the phone's scheme uses this helper.",
+      "src/test/appConfig.test.ts (C0-native wrote it in wave C0a; one assertion added here): with D4, the splash backgroundColor equals lightColors.background and dark.backgroundColor equals darkColors.background (option B: both equal lightColors.backgroundInverse), importing the palettes from src/ui/tokens/colors."
+     ],
+     "tests": [
+      "src/ui/theme/__tests__/appearance.test.ts: parse keeps the three values and maps undefined, '', 'auto', 'DARK' to 'system'; resolveScheme: (system, dark) dark, (system, light) light, (system, null) light, (light, dark) light, (dark, light) dark.",
+      "src/ui/theme/__tests__/AppThemeProvider.test.tsx: with the phone mocked dark (`mockSystemScheme('dark')` from src/test/theme.tsx, never a bare mockReturnValue) and preference system, useScheme() is dark and useColors().background is #0E0B09; mocked 'light' gives #FFFFFF; a stored 'light' with a dark phone stays light; mount calls applyScheme('auto') for system and applyScheme('dark') for a stored dark; setPreference('dark') writes the store, re-renders with #0E0B09 and calls applyScheme('dark'); back to system calls applyScheme('auto'); a component that reads only useColors does not re-render when the preference moves between system and the same resolved scheme (render counter); outside any provider useColors() is lightColors; while on System, a LATER change of the mocked useColorScheme (mockSystemScheme('light') then rerender, or act on the Appearance change listener) moves the scheme with it.",
+      "src/ui/theme/__tests__/makeStyles.test.tsx: build runs exactly twice when defined (light, dark) and never on render (three renders, still 2 calls); light returns the light sheet, dark (renderInScheme) the dark sheet; the same object across re-renders of one scheme.",
+      "src/ui/theme/__tests__/primitivesTheme.test.tsx: Text's default colour #111111 in light and #FFFCE3 in dark; Text color=\"textOnPhoto\" #FFFFFF in both; color=\"inkFixed\" #111111 in both; Icon color=\"brand\" #143A5E / #FAB62A; KitOrIonicon with an Ionicons name resolves the same way; Icon name=\"contrast\" renders.",
+      "src/test/theme helpers: a small test in src/ui/theme/__tests__/helpers.test.tsx that findLightOnlyColours finds a View styled lightColors.border (#EFEFF2) and ignores #FFFFFF text (which dark keeps on photos); that findUnchangedColours DOES report a View whose backgroundColor is a fixed '#FFFFFF' (or textOnPhoto) in both schemes and a Text with a fixed #111111, does not report one styled with makeStyles((c) => ({ v: { backgroundColor: c.card } })), and skips a subtree whose testID is in allow.testIDs; that mockSystemScheme('dark') is back to 'light' in the next test.",
+      "src/ui/__tests__/barrel.test.ts: Object.keys(require('../index')) contains none of lightColors, darkColors, palettes, lightWashes, darkWashes, washPalettes; it does contain makeStyles, useColors, useWashes, useScheme, useAppearance, AppThemeProvider, radii, typography and the deprecated colors / washes (until integration).",
+      "src/test/appConfig.test.ts: the splash colours equal the palettes (see the task).",
+      "src/infrastructure/storage/__tests__/prefs.test.ts: the pinned allow-list now includes 'appearance.colorScheme'; round trip of 'dark'.",
+      "src/application/__tests__/signOutOfDevice.test.ts: the appearance key survives signOutOfDevice; appearanceStoreOver reads 'system' for a missing or bad value and writes the key."
+     ],
+     "acceptance": [
+      "npx jest src/ui src/infrastructure/storage src/application --ci passes",
+      "npx jest --ci passes as a whole (every existing screen test still renders light without a provider)",
+      "npm run typecheck and npm run lint pass (src/ui/theme imports nothing app-specific); npx eslint src/ui/index.ts passes",
+      "C0-theme is alone in its wave, so the whole-suite run above is its own; no other WP edits files meanwhile",
+      "npx prettier --check --end-of-line auto on the owned files passes"
+     ],
+     "fallbacks": [
+      "If jest.mocked(useColorScheme) does not reach the provider (react-native's index getter resolves another module), add an optional `systemScheme` prop used only by tests and record it."
+     ],
+     "openQuestions": [
+      "Going from a forced Light or Dark back to System, useColorScheme can report the old override until the native change event arrives (Appearance.setColorScheme(\"auto\") reads NativeAppearance.getColorScheme() at once). A one-frame flash, if any, is a device check.",
+      "Precise mechanism (RN 0.88.1): Android AppearanceModule.setColorScheme posts setDefaultNightMode to the UI thread asynchronously (ReactAndroid AppearanceModule.kt:85-95), while JS Appearance.setColorScheme('auto') immediately caches NativeAppearance.getColorScheme() and emits no JS change event (Appearance.js:117-121). So after a forced Dark, choosing System on a light phone stays dark until the native appearanceChanged event arrives from onConfigurationChanged. If on the device that event does not arrive, re-read Appearance.getColorScheme() on the next AppState 'change' or Appearance change listener call inside AppThemeProvider (a `systemOverride` state reset there), and record it. Device checks (1) and (2)."
+     ]
+    }
+   ]
+  },
+  {
+   "wave": 2,
+   "name": "C0c · kit and shell",
+   "purpose": "The shared surfaces, in parallel: every ui primitive and pattern converted (so screens built from the kit are themed for free), and the app shell (the provider at the root, the navigation theme, the status bar, the root background, the tab bar colours, Welcome's light status bar).",
+   "wps": [
+    {
+     "id": "C0-ui",
+     "title": "Every ui primitive and pattern on the theme (makeStyles / useColors / useWashes), with light and dark tests",
+     "screens": [
+      "every screen (shared kit)",
+      "S-10 to S-14 card faces",
+      "S-13 size guide",
+      "S-09 / S-17 / S-23 sheets",
+      "S-43 dialog"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/dark.md DARK-MAP CONFLICTS 1-15 and Verifier corrections (Button gold and outlineLight stay as in light; the card front keeps its #111111 icons and picked-size text)",
+      "specs/kit.md dark notes (KIT-LANG: dark palette; Field error #E8875A border and icon, #FFB08A text)",
+      "specs/deck.md S-10 dark (card front unchanged), S-12 dark card back, S-13 dark size guide",
+      "specs/sheets.md S-16 dark (segmented track #241D19, selected segment #1A1512, slider track #2E2622, range #FAB62A, thumbs #1A1512 with a #FAB62A ring; selected chip #241D19 with a 1.5 #FAB62A border and #FFFCE3 label)",
+      "specs/orders-stores.md S-37 dark (radio on: ring and dot #FFFCE3; off #4A3F37; checkbox on #FAB62A with a #17120E tick, off #1A1512 with a #4A3F37 border)",
+      "specs/profile.md dark table (dialog #1A1512; destructive button #E8875A with a #17120E label; empty star #4A3F37)"
+     ],
+     "ownsFiles": [
+      "src/ui/primitives/** except Text.tsx and Icon.tsx",
+      "src/ui/patterns/**"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/theme/** and src/test/theme.tsx (C0-theme)",
+      "src/ui/tokens/** (C0-tokens)"
+     ],
+     "dependsOn": [
+      "C0-theme"
+     ],
+     "tasks": [
+      "DISCOVERY (run first, from app-expo in Git Bash; Phase B changed and added files after this plan was written, so your file list is found here, not given): (a) files to convert: grep -rlE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/ui/primitives src/ui/patterns --include=*.ts --include=*.tsx | grep -v __tests__ ; (b) tests that read the static palette: the same grep piped to grep __tests__ ; (c) every sheet: grep -rn \"StyleSheet.create\" src/ui/primitives src/ui/patterns --include=*.tsx | grep -v __tests__ ; (d) role-audit candidates: grep -rnE 'color=\"(textOnBrand|textPrimary|textSecondary|brand|background|surfaceSoft|viewerText)\"|ringColor=|(colors|c)\\.(toast|surfaceSoft|cardBack|background|brand)\\b' src/ui/primitives src/ui/patterns --include=*.tsx | grep -v __tests__ (the brand hits include JSX icon props such as color={colors.brand}: an icon in a row or pill moves to textBrand, a spinner or a large empty-state icon stays brand); (e) raw literals, which must print nothing (a hit goes to the orchestrator as a PHASE-C-TOKEN): grep -rnE \"'#[0-9A-Fa-f]{3,8}'|rgba?\\(\" src/ui/primitives src/ui/patterns --include=*.ts --include=*.tsx | grep -v __tests__ ; (f) raw text inputs: grep -rn \"<TextInput\" src/ui/primitives src/ui/patterns --include=*.tsx | grep -v __tests__ (each gets the dark cursor of recipe item 2). Grep (a) skips property names such as filters.colors (the feed's GraphQL colour families). Put the lists from (a), (b), (d) and (f) in your report.",
+      "CONVERSION RECIPE (the same in every conversion WP; the src/ui variant: items 9 and 12 differ from the feature WPs). (1) A module-scope `const styles = StyleSheet.create({ ... colors.x ... })` becomes `const useStyles = makeStyles((c) => ({ ... c.x ... }))`, and EVERY component or sub-component that reads `styles` starts with `const styles = useStyles();`. A sheet with no colour stays a plain StyleSheet.create; a file may keep a static sheet beside the themed one. makeStyles builds the light and the dark sheet once, when the module loads, so nothing is created per render and no useMemo is needed. An EXPORTED sheet that another file imports becomes an exported `useXStyles = makeStyles(...)` hook (for example `cardBackStyles` > `useCardBackStyles`) and every importer calls it inside its component. (2) Colours used in a component body (Ionicons / MaterialCommunityIcons / Feather `color`, ActivityIndicator `color`, `placeholderTextColor`, inline style objects, navigation options): `const c = useColors();` then `c.x`. Every raw `<TextInput>` (and TextField) also gets `cursorColor={scheme === 'dark' ? c.textPrimary : undefined}` and `selectionHandleColor={scheme === 'dark' ? c.brand : undefined}` (`const scheme = useScheme()`; RN 0.88 Android props, TextInput.flow.d.ts:233/240; undefined in light keeps today's native cursor, so light does not change; the selection box keeps the system colour, a device check). (3) Props that take a ColorToken NAME (Text `color`, Icon `color`, Button / Chip / Pill looks, Avatar `ringColor`) need no change: Text, Icon and the kit resolve names through the theme after C0. (4) Module constants that hold colour VALUES become token NAMES resolved at render with useColors(), or move into makeStyles; constants that already hold names stay. (5) Gradients: `washes.x` becomes `const w = useWashes();` then `w.x` (only `deck` differs in dark, but every wash is read through the hook so the final lint guard needs no exception). (6) A helper or module-level `renderItem` that reads `styles` or `colors` moves into the component, becomes a component that calls useStyles(), or takes `styles` / `c` as a parameter; never call a hook outside a component or a custom hook. (7) A Reanimated worklet that needs a colour captures `c.x` from the component and lists it in useAnimatedStyle's dependencies; never call a hook inside a worklet. (8) shadowColor stays shadowInk / shadowBlack: the design keeps every shadow, and a token that flips would glow in dark. (9) You own src/ui/primitives/** and src/ui/patterns/** (not Text.tsx, Icon.tsx, src/ui/theme or src/ui/tokens). If a role needs a token that does not exist, use the closest existing token, add `// PHASE-C-TOKEN: <role>, light <value>, dark <value>, <dark.md pair>` and list it in your report; the orchestrator adds it in the post-wave gate. (10) Owned tests that import `colors` / `washes` switch to `lightColors` / `lightWashes` (same values; the old aliases are deleted at integration), imported from src/test/theme.tsx (which re-exports both palettes) or from src/ui/tokens directly, NEVER from the ui barrel (after C0-theme it no longer exports the palettes). (11) Light must not change: every existing light assertion keeps passing with only that import swap, unless the role audit below changes a token whose LIGHT value is the same. (12) Inside src/ui import makeStyles, useColors, useWashes and useScheme relatively from `../theme` (and tokens from `../tokens`), NEVER from src/ui/index.ts (a cycle); never import the palettes (lightColors, darkColors, palettes, washPalettes) in a component.",
+      "ROLE AUDIT (do it while converting; each fix is a token-name swap that keeps the light value). textOnBrand only for labels, ticks and initials ON brand, dangerStrong, soldOut or avatar fills; a toast's text is toastText, text on a photo textOnPhoto, text on the deck wash or a banner textOnWash. brand only for fills, borders, spinners, large and empty-state icons; navy TEXT is textBrand, and icons inside pills or rows (Move to closet, filters, an icon beside a link or a row label such as Help's mail icon) are textBrand (dark.md conflict 6: #143A5E stroke > #FFFCE3), whether written color=\"brand\" or color={colors.brand}. background only for screen roots and for things that sit straight on the screen: avatar rings and cover backings on a screen (S-22, S-26, S-27; a ring on a SHEET stays card, as in S-17, and a ring on the members row stays surface) and the S-17 mosaic; cards, sheets, fields, chips, secondary buttons and rows use card; only the tab bar uses tabBar (conflict 1). surfaceSoft only for page grey (Liked, Bag and Stores roots, the bag footer); a soft tile on a sheet or a card on a page uses tile (conflict 10). brandSoft for selected chips and the Default / Delivered / Owner / Move-to-closet pills; the COMING SOON chip uses soonChip with soonChipText (conflicts 11 and 5). danger is text only; borders, warning icons and destructive fills use dangerStrong (conflict 13). textPrimary on gold, on a white chip or on a white circle over a photo is inkFixed (conflict 7). The blocked bar's label is blockedText (conflict 12; Button 'blocked' does it after C0-ui). An Avatar's ringColor is what it sits on: background (screen), card (sheet), surface (members row) (conflict 3). A size guide's photo box is guideBox; the lesson's arrow is lessonArrow; the coin's '?' is coinMark.",
+      "Gradient.tsx: destructure the prop under another name, `function Gradient({ colors: stops, locations, ... })`, and use `stops[0]` / `stops` inside. Callers keep `colors=` (the API is unchanged, no file outside C0-ui changes); otherwise `backgroundColor: colors[0]` (Gradient.tsx:29) matches the static-palette grep forever and the DONE check and integration's grep can never print nothing.",
+      "ProductCardBack.tsx: the exported `cardBackStyles` sheet (it holds cardBack and textPrimary) becomes `export const useCardBackStyles = makeStyles((c) => ({ ... }))`; ProductCardBack and SizeGuideFace (SizeGuideFace.tsx:7 imports it) call `const cardBackStyles = useCardBackStyles();` inside their components. Grep src for other importers of cardBackStyles and report any outside src/ui.",
+      "TextField.tsx: cursorColor / selectionHandleColor as in recipe item 2 (dark only; light keeps the native cursor).",
+      "Button.tsx: `const c = useColors()` resolves LOOKS (names stay); ActivityIndicator `color={c[look.label]}`. Change `blocked`'s label from 'textSecondary' to 'blockedText' (light #4A4A50 unchanged; dark #B5AA9C, conflict 12). gold stays goldSolid with inkFixed; outlineLight stays outlineLightBorder with textOnPhoto (Welcome is kept). danger stays dangerStrong with textOnBrand (#E8875A with a #17120E label in dark, profile.md).",
+      "Pill.tsx TONES: viewer's fill viewerSoft > viewerPill (light #FFF4CC unchanged; dark #241D19; viewerSoft stays the coin halo). With C0-tokens' values every tone's dark fill is #241D19 and only the label keeps its hue (orders-stores.md S-35 'Every pill fill #241D19; the Shipped label and icon #9CC3E6'; closet.md S-26), decision D1. Pill.tsx: drop the dark-only border on status pills. The dark.md walk found borders that exist only in dark on the filter pills (66) and the coins pill (11), not on status pills (S-35/S-36 dark: 'Every pill fill #241D19' with no stroke). Use borderWidth 0 and paddingHorizontal 9 (the same box as today's 8 + a transparent 1). pillBorder stays for FilterBar. If a Phase B file renders <Pill> as a filter pill (grep `<Pill`), keep a `bordered` prop for it instead and report.",
+      "SizeGuideFace.tsx: the photo box backgroundColor cardBack > guideBox (light #FFFFFF unchanged; dark #241D19 with its #2E2622 border, deck.md S-13).",
+      "Avatar.tsx: resolve ringColor through useColors(); the fill stays avatar and the initials textOnBrand.",
+      "ProductCardFront.tsx / LessonCard-style photo faces: washes through useWashes(); every on-photo token is already fixed (inkFixed, textOnPhoto, onPhoto*, segment*, hintPill, cardBase). The design keeps the card front in dark: assert it.",
+      "ShareSheet.tsx: Ionicons colours through useColors(); BottomSheet / Dialog scrim, card and grabber through makeStyles. TextField.tsx: placeholderTextColor and the eye icon through useColors().",
+      "Owned tests (src/ui/**/__tests__) switch colors / washes imports to lightColors / lightWashes."
+     ],
+     "tests": [
+      "DARK TESTS: for each screen, keep its light assertions (now through lightColors) and add one render in dark: `renderInScheme(ui, 'dark')`, or `SchemeProvider` from src/test/theme.tsx as an extra wrapper inside the screen's existing harness (same mocks). Assert the dark values listed for that screen with `styleOf(node)` or toHaveStyle. On every dark render also run BOTH sweeps: `expect(findLightOnlyColours(screen.root)).toEqual([])` (catches light-only values such as #F5F5F7, #EFEFF2) and `expect(findUnchangedColours(ui, { allow })).toEqual([])` (renders the same element in light and in dark and reports every colour that is identical in both, which is the only way to catch a missed #FFFFFF card, #111111 text or #143A5E label, because dark keeps those values for photos, the card front and the bag badge); `allow` lists the testIDs of subtrees the design keeps (card front, photo viewer, Welcome) and any per-screen value the spec keeps, each with a comment. To mock the phone's scheme use `mockSystemScheme('dark')` from src/test/theme.tsx (it restores 'light' after each test), never a bare mockReturnValue. A value the design keeps (photos, the card front, Welcome) is asserted EQUAL in both themes.",
+      "src/ui/primitives/__tests__/Button.test.tsx: dark primary fill and border #FAB62A, label #17120E; secondary #1A1512, border #4A3F37, label #FFFCE3; danger #E8875A, label #17120E; blocked #241D19 with label #B5AA9C (light label still #4A4A50); gold #F6C752 with label #111111 and outlineLight border rgba(255, 255, 255, 0.6) with label #FFFFFF, EQUAL in both themes; the busy spinner takes the label colour.",
+      "src/ui/primitives/__tests__/TextField.test.tsx: dark field #1A1512, border #4A3F37, text #FFFCE3, placeholderTextColor #9A8E80, cursorColor #FFFCE3, selectionHandleColor #FAB62A; error border #E8875A, error text #FFB08A, warning icon #E8875A; eye icon #FFFCE3. Light: cursorColor and selectionHandleColor undefined.",
+      "src/ui/primitives/__tests__/controls.test.tsx: dark Checkbox on #FAB62A with a #17120E tick, off #1A1512 with a #4A3F37 border; Radio on ring and dot #FFFCE3, off ring #4A3F37; Chip default #1A1512 / #4A3F37 / #FFFCE3, selected #241D19 / #FAB62A border / #FFFCE3 label and tick, solid #FAB62A / #17120E; Pill tones in dark (neutral #241D19 / #FFFCE3; shipped #241D19 / #9CC3E6; brand #241D19 / #FFFCE3; danger #241D19 / #FF9A94; return #241D19 / #FFB08A; viewer #241D19 / #FAB62A) and in light unchanged (danger #FDECEB, return #F6EDE6, viewer #FFF4CC), with borderWidth 0 in both themes; Divider #2E2622; Screen root #0E0B09.",
+      "src/ui/primitives/__tests__/SegmentedControl.test.tsx, RangeSlider.test.tsx, StarRating.test.tsx: dark track #241D19, selected segment #1A1512, labels #FFFCE3 / #D9CFC2; slider track #2E2622, range #FAB62A, thumbs #1A1512 with a #FAB62A ring; stars filled #FAB62A, empty #4A3F37.",
+      "src/ui/patterns/__tests__: BottomSheet dark scrim rgba(0, 0, 0, 0.6), sheet #1A1512, grabber #4A3F37; Dialog scrim and #1A1512 card; Avatar fill #FAB62A, initials #17120E, ring = the ringColor token's dark value; ProductCardFront: share and info icons #111111, picked size text #111111, segments rgba(17, 17, 17, 0.75 / 0.16), photoShade stops and cardPlaceholder (#241D19 in dark) — everything but the placeholder EQUAL to light; ProductCardBack dark card #1A1512, title #FFFCE3, price #D9CFC2, header line #2E2622; SizeGuideFace box #241D19 with border #2E2622, header #B5AA9C, values #FFFCE3; SizesSheet chips #1A1512 / #4A3F37, picked #241D19 with a #FAB62A border and #FFFCE3 label; ShareSheet sheet #1A1512, icons #FFFCE3, % off #FAB62A; JoinGate root #0E0B09, icon circle #241D19; Masonry and FlippableProductCard unchanged.",
+      "A re-render test: a primitive rendered three times in one scheme gets the same style object each time (no per-render StyleSheet).",
+      "Gradient: `<Gradient colors={[...]} />` still renders the same stops, and the fallback View (no native module) takes the first stop as its background."
+     ],
+     "acceptance": [
+      "npx jest src/ui/primitives src/ui/patterns --ci passes",
+      "npm run typecheck passes (an error in a file you do not own is not yours: report it, do not fix it)",
+      "npx eslint src/ui/primitives src/ui/patterns passes",
+      "npx prettier --check --end-of-line auto src/ui/primitives src/ui/patterns passes",
+      "grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/ui/primitives src/ui/patterns --include=*.ts --include=*.tsx prints nothing (tests included: they read lightColors / lightWashes now)"
+     ],
+     "fallbacks": [
+      "If a pattern needs a colour role that no token covers, stop at the closest token with a PHASE-C-TOKEN comment (src/ui/tokens is C0-tokens'); the orchestrator adds it in the gate."
+     ],
+     "openQuestions": [
+      "Status pills: no border in dark (evidence above). If the Penpot plugin is awake during review, one check of the S-35 dark board's pill strokes settles it.",
+      "S-12 dark: the card back's scroll indicator is #4A3F37. Android ScrollView has no indicator colour prop (indicatorStyle is iOS only), so it stays the system grey."
+     ]
+    },
+    {
+     "id": "C0-shell",
+     "title": "The app shell on the theme: provider at the root, navigation theme, status bar, root background, tab bar colours, Welcome's light status bar",
+     "screens": [
+      "all (root)",
+      "tab bar on S-10 to S-40",
+      "S-01 Welcome"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/dark.md DARK-THEMING PROPOSED ARCHITECTURE 6-7; Risks (status bar explicit per scheme and always light on Welcome; white flash on transitions without a navigation theme)",
+      "specs/deck.md S-10 dark tab bar (#17120E, top line #2E2622, icons #FFFCE3, badge ring #17120E); liked-closets.md Verifier corrections S-20/S-22 (active tab icon #FAB62A); kit.md Verifier corrections (bag-count number stays #143A5E); orders-stores.md S-38 (active Stores icon #FAB62A)",
+      "docs.expo.dev/versions/v58.0.0/sdk/status-bar (style auto | inverted | light | dark; the props of several StatusBar components merge in mount order; setStatusBarStyle deprecated for StatusBar.setStyle)",
+      "node_modules/expo-status-bar/build/NativeStatusBarWrapper.js (wraps React Native StatusBar with barStyle; its \"auto\" reads useColorScheme)",
+      "docs.expo.dev/versions/v58.0.0/sdk/system-ui (setBackgroundColorAsync: the root view background)",
+      "node_modules/expo-router/build/exports.d.ts:24-27 (ThemeProvider, DarkTheme, DefaultTheme, useIsFocused from expo-router)"
+     ],
+     "ownsFiles": [
+      "src/app/_layout.tsx",
+      "src/app/(tabs)/_layout.tsx",
+      "src/app/(onboarding)/welcome.tsx",
+      "src/application/ThemedNavigation.tsx (new)",
+      "src/application/tabBar.tsx (new)",
+      "src/application/__tests__/ThemedNavigation.test.tsx (new)",
+      "src/application/__tests__/tabBar.test.tsx (new)",
+      "src/test/themeShell.test.tsx (new)"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/theme/** and src/test/theme.tsx (C0-theme); src/application/bootstrap.ts (services.appearance)",
+      "C0-native's report (whether importing expo-system-ui throws without its native module)",
+      "src/ui/primitives/Gradient.tsx (the requireOptionalNativeModule pattern for a native module an older build lacks)",
+      "src/test/routes.test.tsx and navigation.test.tsx (the renderRouter harness to copy)"
+     ],
+     "dependsOn": [
+      "C0-theme",
+      "C0-native"
+     ],
+     "tasks": [
+      "src/application/ThemedNavigation.tsx: `export function navigationTheme(scheme: ColorScheme, c: ThemeColors): Theme` = `{ ...(scheme === 'dark' ? DarkTheme : DefaultTheme), dark: scheme === 'dark', colors: { ...base.colors, primary: c.brand, background: c.background, card: c.tabBar, text: c.textPrimary, border: c.tabBorder, notification: c.accent } }` (DarkTheme, DefaultTheme, type Theme from 'expo-router'; keeps the base `fonts`). `export function ThemedNavigation({ children, setRootBackground = defaultSetRootBackground })`: `const scheme = useScheme(); const c = useColors(); const theme = useMemo(() => navigationTheme(scheme, c), [scheme, c]);` `useEffect(() => { void setRootBackground(c.background); }, [c.background, setRootBackground]);` returns `<ThemeProvider value={theme}><StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />{children}</ThemeProvider>` (StatusBar from 'expo-status-bar'; explicit, not 'auto', so it follows the in-app choice at once and is testable). defaultSetRootBackground sets the root view background (behind every screen, modal and the keyboard: no white flash in dark) only when `requireOptionalNativeModule('ExpoSystemUI') !== null` (from 'expo'), as `void import('expo-system-ui').then((m) => m.setBackgroundColorAsync(color)).catch(() => {})`: a dynamic import, never a lazy `require` (the repo lints with @typescript-eslint/no-require-imports; appConfig.test.ts needs an eslint-disable for exactly that), and errors are swallowed (cosmetic). If C0-native reports that importing expo-system-ui does not throw without its native module, a static import guarded by the same check is fine. No static palette import: the lint guard needs no exception here.",
+      "Also export `StatusBarOverride({ style, useFocused = useIsFocused }: { style: 'light' | 'dark'; useFocused?: () => boolean })` from ThemedNavigation.tsx: renders `<StatusBar style={style} />` only while its screen is focused (useIsFocused from expo-router by default; the injectable hook lets a unit test render it outside a navigator, where useIsFocused throws 'Couldn't find a navigation object'), for screens whose background ignores the theme. Several StatusBars merge in mount order, so the focused override wins and unmounting it restores the root one.",
+      "src/app/_layout.tsx: wrap everything in `<AppThemeProvider store={services.appearance}>` OUTSIDE SessionProvider (every provider's UI, the Join sheet included, is themed), and wrap the `<Stack>` in `<ThemedNavigation>` inside JoinSheetProvider. The navigation theme gives every Stack and Tabs scene its background (no white flash between screens). Keep every Stack.Screen exactly as Phase B left it.",
+      "src/application/tabBar.tsx (new; the tab bar's look, out of the route file so it can be tested): `useTabBarStyle()` returns the tabBarStyle object (sizes as in (tabs)/_layout today; backgroundColor c.tabBar, borderTopColor c.tabBorder) given the safe-area bottom inset; `tabIcon(outline, filled)` returns a component that calls useColors() (focused ? c.tabIconActive : c.tabIcon); `useBadgeStyle()` from makeStyles (borderColor c.tabBar, backgroundColor c.accent, color c.badgeText, sizes unchanged); `DiscoverIcon` moves here unchanged (light PNGs; C2-discover-tile adds the dark ones). src/app/(tabs)/_layout.tsx uses them and keeps Phase B's tabs (stores, any hidden store route) exactly.",
+      "src/app/(onboarding)/welcome.tsx: render `<StatusBarOverride style=\"light\" />` beside WelcomeScreen (S-01 is black in both themes; dark.md Risks). The route may import application; the feature may not."
+     ],
+     "tests": [
+      "src/application/__tests__/ThemedNavigation.test.tsx: navigationTheme('dark', darkColors).colors = { background #0E0B09, card #17120E, text #FFFCE3, border #2E2622, primary #FAB62A, notification #FAB62A } and dark true; light gives #FFFFFF, #FFFFFF, #111111, #EFEFF2, #143A5E, #FAB62A; inside SchemeProvider dark the rendered React Native StatusBar has barStyle 'light-content' and in light 'dark-content' (UNSAFE_getByType(StatusBar from 'react-native')); a jest.fn setRootBackground is called with #FFFFFF, then #0E0B09 after the scheme flips; a probe child inside ThemedNavigation that calls expo-router's useTheme() renders colors.background #0E0B09 / card #17120E in dark (ThemeProvider is plain context, no navigator needed); StatusBarOverride with `useFocused={() => true}` renders a StatusBar with barStyle 'light-content' in a light scheme, and with `() => false` renders nothing.",
+      "src/application/__tests__/tabBar.test.tsx: in dark the tab bar style has backgroundColor #17120E and borderTopColor #2E2622; inactive icon #FFFCE3, active #FAB62A; badge background #FAB62A, text #143A5E, ring #17120E. In light #FFFFFF, #EFEFF2, #111111, #143A5E and a #FFFFFF ring.",
+      "src/test/themeShell.test.tsx (renderRouter like routes.test; setStoredAppearance('dark') before render, clearStoredAppearance after; asserts ONLY what C0-shell owns, because screens are converted in C1 and their roots stay light until then): '/' shows the tab bar background #17120E with a #2E2622 top border and the StatusBar barStyle 'light-content'; expo-system-ui's setBackgroundColorAsync (jest.mock('expo-system-ui') recording calls; await with waitFor, the import is dynamic) is called with #0E0B09; '/welcome' renders barStyle 'light-content' in light AND dark (the focused override) and, after navigating from /welcome to '/', the root StatusBar's 'dark-content' is back in light; with no stored preference and `mockSystemScheme('dark')` the tab bar is #17120E too. Screen roots ('/profile' #0E0B09 etc.) are integration's darkRoutes.test, not this file."
+     ],
+     "acceptance": [
+      "npx jest src/application src/test/themeShell.test.tsx src/test/routes.test.tsx src/test/navigation.test.tsx src/test/onboarding.test.tsx --ci passes (only these: C0-ui is converting every primitive in the same wave, so the whole suite belongs to the post-wave gate)",
+      "npm run typecheck and npm run lint pass; npx prettier --check --end-of-line auto on the owned files passes"
+     ],
+     "fallbacks": [
+      "If expo-router's ThemeProvider does not colour the Tabs scenes, set Tabs `sceneStyle: { backgroundColor: c.background }` in (tabs)/_layout and record it.",
+      "If the StatusBar element cannot be found in a render, assert through a jest.mock of expo-status-bar that records its props."
+     ],
+     "openQuestions": [
+      "Light mode over the lilac wash: Discover, the store deck and the swipe lesson draw the deck wash whose top stop is #5F5770, with white WOMEN/MEN and Skip (dark.md conflict 2); the boards draw no status bar (deck.md:5, liked-closets.md:5). Default here: keep dark status-bar icons in light everywhere except Welcome. If the device check (4) shows dark icons unreadable on #5F5770, add `<StatusBarOverride style=\"light\" />` to the Discover, store deck and lesson routes in light only (a gate fix, owners C1-app for the route files); record it.",
+      "Status-bar icons inside React Native Modal windows (BottomSheet, Dialog, ReviewPhotoViewer) are drawn by the modal's own window, which RN sets up edge to edge when it opens; whether they follow an in-app switch is a device check."
+     ]
+    }
+   ]
+  },
+  {
+   "wave": 3,
+   "name": "C1 · conversion by area",
+   "purpose": "Eight parallel WPs, one per folder group, each discovering its files at build time (Phase B added and changed files after this plan): makeStyles / useColors / useWashes in place of the static palette, the role audit that dark.md's conflicts require, and dark tests with the design's dark values for every screen in the area. Per-screen dark specifics that are token roles live here, in the area that owns the file.",
+   "wps": [
+    {
+     "id": "C1-feed",
+     "title": "Discover, the store deck, the swipe lesson, Filters, the coins sheet and the deck states on the theme",
+     "screens": [
+      "S-02 to S-05 lesson",
+      "S-10, S-11, S-14 Discover",
+      "S-15 Mystery coins",
+      "S-16 Filters",
+      "S-18 You have seen it all",
+      "S-19 Offline",
+      "S-39 store deck"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/start.md 5. DARK MODE and the S-02 to S-05 \"Phase C dark values\" (flat #0E0B09; counter and Skip #FFFCE3; panel #1A1512; step pills #FAB62A / #4A3F37; arrow circle #241D19, arrow #FAB62A; title #FFFCE3, body #D9CFC2, hint #B5AA9C; the lesson card unchanged)",
+      "specs/deck.md S-10 dark (flat #0E0B09; WOMEN/MEN #FFFCE3, unselected at 0.62; coins pill #241D19 with a 1px #3A302A stroke, count #F6C752; filter button and pills #1A1512 with a #2E2622 stroke, text and icons #FFFCE3, divider #3A302A; profile icon #FFFCE3; the card front unchanged), S-19 (banner #241D19, text and icon #FFFCE3), Verifier corrections S-11 / S-14 (they follow S-10)",
+      "specs/sheets.md S-15, S-16 and S-18 dark lists",
+      "specs/orders-stores.md S-39 dark (store name, WOMEN/MEN and chip labels #FFFCE3; underline #FAB62A; the card unchanged)",
+      "specs/dark.md DARK-MAP CONFLICTS 1-15 (the role rules in the ROLE AUDIT task) and DARK-THEMING PROPOSED ARCHITECTURE 5 (the makeStyles migration)"
+     ],
+     "ownsFiles": [
+      "src/features/feed/**"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/** (C0: the theme, the kit, the tokens; never edit it here)",
+      "src/test/theme.tsx (SchemeProvider, renderInScheme, styleOf, findLightOnlyColours, findUnchangedColours / diffColours, mockSystemScheme, setStoredAppearance; it also re-exports lightColors / darkColors / lightWashes / darkWashes for tests)"
+     ],
+     "dependsOn": [
+      "C0-ui",
+      "C0-shell"
+     ],
+     "tasks": [
+      "DISCOVERY (run first, from app-expo in Git Bash; Phase B changed and added files after this plan was written, so your file list is found here, not given): (a) files to convert: grep -rlE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/feed --include=*.ts --include=*.tsx | grep -v __tests__ ; (b) tests that read the static palette: the same grep piped to grep __tests__ ; (c) every sheet: grep -rn \"StyleSheet.create\" src/features/feed --include=*.tsx | grep -v __tests__ ; (d) role-audit candidates: grep -rnE 'color=\"(textOnBrand|textPrimary|textSecondary|brand|background|surfaceSoft|viewerText)\"|ringColor=|(colors|c)\\.(toast|surfaceSoft|cardBack|background|brand)\\b' src/features/feed --include=*.tsx | grep -v __tests__ (the brand hits include JSX icon props such as color={colors.brand}: an icon in a row or pill moves to textBrand, a spinner or a large empty-state icon stays brand); (e) raw literals, which must print nothing (a hit goes to the orchestrator as a PHASE-C-TOKEN): grep -rnE \"'#[0-9A-Fa-f]{3,8}'|rgba?\\(\" src/features/feed --include=*.ts --include=*.tsx | grep -v __tests__ ; (f) raw text inputs: grep -rn \"<TextInput\" src/features/feed --include=*.tsx | grep -v __tests__ (each gets the dark cursor of recipe item 2). Grep (a) skips property names such as filters.colors (the feed's GraphQL colour families). Put the lists from (a), (b), (d) and (f) in your report.",
+      "CONVERSION RECIPE (the same in every conversion WP). (1) A module-scope `const styles = StyleSheet.create({ ... colors.x ... })` becomes `const useStyles = makeStyles((c) => ({ ... c.x ... }))`, and EVERY component or sub-component that reads `styles` starts with `const styles = useStyles();`. A sheet with no colour stays a plain StyleSheet.create; a file may keep a static sheet beside the themed one. makeStyles builds the light and the dark sheet once, when the module loads, so nothing is created per render and no useMemo is needed. An EXPORTED sheet that another file imports becomes an exported `useXStyles = makeStyles(...)` hook (for example `cardBackStyles` > `useCardBackStyles`) and every importer calls it inside its component. (2) Colours used in a component body (Ionicons / MaterialCommunityIcons / Feather `color`, ActivityIndicator `color`, `placeholderTextColor`, inline style objects, navigation options): `const c = useColors();` then `c.x`. Every raw `<TextInput>` (and TextField) also gets `cursorColor={scheme === 'dark' ? c.textPrimary : undefined}` and `selectionHandleColor={scheme === 'dark' ? c.brand : undefined}` (`const scheme = useScheme()`; RN 0.88 Android props, TextInput.flow.d.ts:233/240; undefined in light keeps today's native cursor, so light does not change; the selection box keeps the system colour, a device check). (3) Props that take a ColorToken NAME (Text `color`, Icon `color`, Button / Chip / Pill looks, Avatar `ringColor`) need no change: Text, Icon and the kit resolve names through the theme after C0. (4) Module constants that hold colour VALUES become token NAMES resolved at render with useColors(), or move into makeStyles; constants that already hold names stay. (5) Gradients: `washes.x` becomes `const w = useWashes();` then `w.x` (only `deck` differs in dark, but every wash is read through the hook so the final lint guard needs no exception). (6) A helper or module-level `renderItem` that reads `styles` or `colors` moves into the component, becomes a component that calls useStyles(), or takes `styles` / `c` as a parameter; never call a hook outside a component or a custom hook. (7) A Reanimated worklet that needs a colour captures `c.x` from the component and lists it in useAnimatedStyle's dependencies; never call a hook inside a worklet. (8) shadowColor stays shadowInk / shadowBlack: the design keeps every shadow, and a token that flips would glow in dark. (9) Do NOT edit src/ui/** (C0 owned it). If a role needs a token that does not exist, use the closest existing token, add `// PHASE-C-TOKEN: <role>, light <value>, dark <value>, <dark.md pair>` and list it in your report; the orchestrator adds it in the post-wave gate. (10) Owned tests that import `colors` / `washes` switch to `lightColors` / `lightWashes` (same values; the old aliases are deleted at integration), imported from src/test/theme.tsx (which re-exports both palettes) or from src/ui/tokens directly, NEVER from the ui barrel (after C0-theme it no longer exports the palettes). (11) Light must not change: every existing light assertion keeps passing with only that import swap, unless the role audit below changes a token whose LIGHT value is the same. (12) makeStyles, useColors, useWashes and useScheme come from the ui barrel; never import src/ui/theme/* or the palettes directly.",
+      "ROLE AUDIT (do it while converting; each fix is a token-name swap that keeps the light value). textOnBrand only for labels, ticks and initials ON brand, dangerStrong, soldOut or avatar fills; a toast's text is toastText, text on a photo textOnPhoto, text on the deck wash or a banner textOnWash. brand only for fills, borders, spinners, large and empty-state icons; navy TEXT is textBrand, and icons inside pills or rows (Move to closet, filters, an icon beside a link or a row label such as Help's mail icon) are textBrand (dark.md conflict 6: #143A5E stroke > #FFFCE3), whether written color=\"brand\" or color={colors.brand}. background only for screen roots and for things that sit straight on the screen: avatar rings and cover backings on a screen (S-22, S-26, S-27; a ring on a SHEET stays card, as in S-17, and a ring on the members row stays surface) and the S-17 mosaic; cards, sheets, fields, chips, secondary buttons and rows use card; only the tab bar uses tabBar (conflict 1). surfaceSoft only for page grey (Liked, Bag and Stores roots, the bag footer); a soft tile on a sheet or a card on a page uses tile (conflict 10). brandSoft for selected chips and the Default / Delivered / Owner / Move-to-closet pills; the COMING SOON chip uses soonChip with soonChipText (conflicts 11 and 5). danger is text only; borders, warning icons and destructive fills use dangerStrong (conflict 13). textPrimary on gold, on a white chip or on a white circle over a photo is inkFixed (conflict 7). The blocked bar's label is blockedText (conflict 12; Button 'blocked' does it after C0-ui). An Avatar's ringColor is what it sits on: background (screen), card (sheet), surface (members row) (conflict 3). A size guide's photo box is guideBox; the lesson's arrow is lessonArrow; the coin's '?' is coinMark.",
+      "Washes: DeckScreen and SwipeLessonScreen draw `useWashes().deck` (flat #0E0B09 in dark, dark.md lilac wash > flat ink); LessonCard draws `useWashes().photoShade`.",
+      "Toasts: a toast label on textOnBrand or textOnWash becomes toastText (DeckScreen's notice).",
+      "OfflineBanner (S-19): drop its border. It shares bannerBorder with CoinsPill today (OfflineBanner.tsx:39), but dark.md conflict 4 counts 11 coins pills plus 1 banner at #241D19 and conflict 15 gives the #3A302A border to the 11 coins pills only; deck.md S-19 dark: banner #241D19, text and icon #FFFCE3, no stroke. Use borderWidth 0 and add BORDER_DP back to the paddings (8, 14, 16) so the light box keeps its size, the same treatment C0-ui gives status Pills. CoinsPill keeps bannerBorder.",
+      "PriceFilter's raw TextInput: the dark cursor of recipe item 2.",
+      "SwipeLessonScreen: the heading arrow `<Icon name={arrow} size={22} />` gets color=\"lessonArrow\" (dark #FAB62A, start.md S-02; light #111111 unchanged). Counter and Skip stay textOnWash; the current step pill brand, the others sheetHandle; the arrow circle surface; the panel card.",
+      "MysteryCoinsSheet: the COMING SOON chip fill brandSoft > soonChip and its label textBrand > soonChipText (sheets.md S-15: chip #17120E with #FAB62A text); the tiles surfaceSoft > tile (#241D19). MysteryCoin: the \"?\" viewerText > coinMark (the coin drawing is unchanged in dark).",
+      "Filter row (FilterBar) and Filters (FiltersScreen, FilterChips, PriceFilter): idle pills stay filterPill with a pillBorder border; the active pill (Phase B decision D2: the selected-chip look) stays brandSoft / brand / textBrand, which gives #241D19 / #FAB62A / #FFFCE3 in dark like S-16's selected chip; labels and icons textPrimary; the divider dividerStrong; spinners brand.",
+      "DiscoverHeader: WOMEN / MEN and the store title on textOnWash, the underline accent, the profile icon textPrimary; check no shadowColor reads a flipping token."
+     ],
+     "tests": [
+      "DARK TESTS: for each screen, keep its light assertions (now through lightColors) and add one render in dark: `renderInScheme(ui, 'dark')`, or `SchemeProvider` from src/test/theme.tsx as an extra wrapper inside the screen's existing harness (same mocks). Assert the dark values listed for that screen with `styleOf(node)` or toHaveStyle. On every dark render also run BOTH sweeps: `expect(findLightOnlyColours(screen.root)).toEqual([])` (catches light-only values such as #F5F5F7, #EFEFF2) and `expect(findUnchangedColours(ui, { allow })).toEqual([])` (renders the same element in light and in dark and reports every colour that is identical in both, which is the only way to catch a missed #FFFFFF card, #111111 text or #143A5E label, because dark keeps those values for photos, the card front and the bag badge); `allow` lists the testIDs of subtrees the design keeps (card front, photo viewer, Welcome) and any per-screen value the spec keeps, each with a comment. To mock the phone's scheme use `mockSystemScheme('dark')` from src/test/theme.tsx (it restores 'light' after each test), never a bare mockReturnValue. A value the design keeps (photos, the card front, Welcome) is asserted EQUAL in both themes.",
+      "src/features/feed/__tests__/DeckScreen.test.tsx (dark): the root gradient's colors are ['#0E0B09', '#0E0B09']; the offline banner #241D19 with NO border (borderWidth 0 in both themes) and #FFFCE3 text and icon; the toast rgba(58, 48, 42, 0.96) with #FFFCE3 text; the card front's share and info icons #111111 (equal to light); a store deck's title #FFFCE3.",
+      "DiscoverHeader.test.tsx and CoinsPill.test.tsx (dark): WOMEN/MEN #FFFCE3; the underline #FAB62A; the profile icon #FFFCE3; the coins pill #241D19 with a #3A302A border and a #F6C752 count.",
+      "FilterBar (in DeckScreen.test or its own test, dark): idle pills #1A1512 with a #2E2622 border and #FFFCE3 label; an active pill #241D19 with a #FAB62A border and #FFFCE3 label; the divider #3A302A. Light: rgba(255, 255, 255, 0.86), transparent border, #143A5E active border.",
+      "SwipeLessonScreen.test.tsx (dark): the wash flat #0E0B09; counter and Skip #FFFCE3; panel #1A1512; current pill #FAB62A, others #4A3F37; arrow circle #241D19, arrow #FAB62A; title #FFFCE3, body #D9CFC2, hint #B5AA9C; Next #FAB62A with a #17120E label; the LessonCard stamp rgba(255, 255, 255, 0.18), finger circle rgba(255, 255, 255, 0.95) and hand #111111 EQUAL in both themes; the LessonCard placeholder under the bundled photo is cardPlaceholder (#EDEDF0 light, #241D19 dark: decision D1 covers the lesson demo card, start.md's \"unchanged\" lesson card is the visible photo and overlays). Light: arrow #111111.",
+      "MysteryCoinsSheet.test.tsx (dark): sheet #1A1512, grabber #4A3F37, halo rgba(250, 182, 42, 0.16), chip #17120E with a #FAB62A label, title #FFFCE3, body #D9CFC2, tiles #241D19 with #FFFCE3 titles and icons and #B5AA9C subtitles, Got it #FAB62A with #17120E, the coin \"?\" #7A451E in both themes. Light unchanged: chip #E7EFF6 / #143A5E, tiles #F5F5F7.",
+      "Filters screen test (dark, S-16): background #0E0B09; text #FFFCE3; unselected segment labels #D9CFC2; track #241D19; selected segment #1A1512; slider track #2E2622, range #FAB62A, thumbs #1A1512 with a #FAB62A ring; fields #1A1512 with a #4A3F37 border; selected chip #241D19 with a #FAB62A border and #FFFCE3 tick and label; other chips #1A1512 / #4A3F37 / #FFFCE3; Show results #FAB62A with #17120E.",
+      "SeenAll (S-18) and DeckSkeleton (dark): title #FFFCE3, body #D9CFC2, button #FAB62A with #17120E, Change filters #FFFCE3; skeleton card #1A1512, blocks #241D19."
+     ],
+     "acceptance": [
+      "npx jest src/features/feed --ci passes",
+      "npm run typecheck passes (an error in a file you do not own is not yours: report it, do not fix it)",
+      "npx eslint src/features/feed passes",
+      "npx prettier --check --end-of-line auto src/features/feed passes",
+      "grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/feed --include=*.ts --include=*.tsx prints nothing (tests included: they read lightColors / lightWashes now)"
+     ],
+     "fallbacks": [
+      "A colour role no token covers: the closest token plus a PHASE-C-TOKEN comment, reported (the orchestrator adds the token in the gate). A file outside your folders that blocks you (a shared src/test helper, a ui component): report it, do not edit it."
+     ],
+     "openQuestions": [
+      "S-39 store deck in dark keeps the flat ink background like S-10 (orders-stores.md lists no wash); confirmed by dark.md's lilac-wash pair (15 boards, all flat ink)."
+     ]
+    },
+    {
+     "id": "C1-closets",
+     "title": "My Closets, a closet, a piece, Share, Join, Save to closet, New / Rename / Delete closet on the theme",
+     "screens": [
+      "S-17 Save to closet",
+      "S-22 My Closets",
+      "S-23 New closet",
+      "S-24 a closet",
+      "S-25 a piece",
+      "S-26 Share closet",
+      "S-27 Join a closet",
+      "closet More options, Rename, Delete (Phase B)"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/liked-closets.md DARK group notes and S-22 / S-23 \"Build: Phase C\" lists; Verifier corrections S-20/S-22 (avatars #FAB62A with a #0E0B09 ring on a screen)",
+      "specs/closet.md \"Build: Phase C\" lists for S-24, S-25, S-26, S-27",
+      "specs/sheets.md S-17 dark list and Verifier corrections S-17 (mosaic #0E0B09, tick #17120E, initials #17120E, lock #B5AA9C, close and plus #FFFCE3)",
+      "specs/dark.md DARK-MAP CONFLICTS 1-15 (the role rules in the ROLE AUDIT task) and DARK-THEMING PROPOSED ARCHITECTURE 5 (the makeStyles migration)"
+     ],
+     "ownsFiles": [
+      "src/features/closets/**"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/** (C0: the theme, the kit, the tokens; never edit it here)",
+      "src/test/theme.tsx (SchemeProvider, renderInScheme, styleOf, findLightOnlyColours, findUnchangedColours / diffColours, mockSystemScheme, setStoredAppearance; it also re-exports lightColors / darkColors / lightWashes / darkWashes for tests)"
+     ],
+     "dependsOn": [
+      "C0-ui",
+      "C0-shell"
+     ],
+     "tasks": [
+      "DISCOVERY (run first, from app-expo in Git Bash; Phase B changed and added files after this plan was written, so your file list is found here, not given): (a) files to convert: grep -rlE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/closets --include=*.ts --include=*.tsx | grep -v __tests__ ; (b) tests that read the static palette: the same grep piped to grep __tests__ ; (c) every sheet: grep -rn \"StyleSheet.create\" src/features/closets --include=*.tsx | grep -v __tests__ ; (d) role-audit candidates: grep -rnE 'color=\"(textOnBrand|textPrimary|textSecondary|brand|background|surfaceSoft|viewerText)\"|ringColor=|(colors|c)\\.(toast|surfaceSoft|cardBack|background|brand)\\b' src/features/closets --include=*.tsx | grep -v __tests__ (the brand hits include JSX icon props such as color={colors.brand}: an icon in a row or pill moves to textBrand, a spinner or a large empty-state icon stays brand); (e) raw literals, which must print nothing (a hit goes to the orchestrator as a PHASE-C-TOKEN): grep -rnE \"'#[0-9A-Fa-f]{3,8}'|rgba?\\(\" src/features/closets --include=*.ts --include=*.tsx | grep -v __tests__ ; (f) raw text inputs: grep -rn \"<TextInput\" src/features/closets --include=*.tsx | grep -v __tests__ (each gets the dark cursor of recipe item 2). Grep (a) skips property names such as filters.colors (the feed's GraphQL colour families). Put the lists from (a), (b), (d) and (f) in your report.",
+      "CONVERSION RECIPE (the same in every conversion WP). (1) A module-scope `const styles = StyleSheet.create({ ... colors.x ... })` becomes `const useStyles = makeStyles((c) => ({ ... c.x ... }))`, and EVERY component or sub-component that reads `styles` starts with `const styles = useStyles();`. A sheet with no colour stays a plain StyleSheet.create; a file may keep a static sheet beside the themed one. makeStyles builds the light and the dark sheet once, when the module loads, so nothing is created per render and no useMemo is needed. An EXPORTED sheet that another file imports becomes an exported `useXStyles = makeStyles(...)` hook (for example `cardBackStyles` > `useCardBackStyles`) and every importer calls it inside its component. (2) Colours used in a component body (Ionicons / MaterialCommunityIcons / Feather `color`, ActivityIndicator `color`, `placeholderTextColor`, inline style objects, navigation options): `const c = useColors();` then `c.x`. Every raw `<TextInput>` (and TextField) also gets `cursorColor={scheme === 'dark' ? c.textPrimary : undefined}` and `selectionHandleColor={scheme === 'dark' ? c.brand : undefined}` (`const scheme = useScheme()`; RN 0.88 Android props, TextInput.flow.d.ts:233/240; undefined in light keeps today's native cursor, so light does not change; the selection box keeps the system colour, a device check). (3) Props that take a ColorToken NAME (Text `color`, Icon `color`, Button / Chip / Pill looks, Avatar `ringColor`) need no change: Text, Icon and the kit resolve names through the theme after C0. (4) Module constants that hold colour VALUES become token NAMES resolved at render with useColors(), or move into makeStyles; constants that already hold names stay. (5) Gradients: `washes.x` becomes `const w = useWashes();` then `w.x` (only `deck` differs in dark, but every wash is read through the hook so the final lint guard needs no exception). (6) A helper or module-level `renderItem` that reads `styles` or `colors` moves into the component, becomes a component that calls useStyles(), or takes `styles` / `c` as a parameter; never call a hook outside a component or a custom hook. (7) A Reanimated worklet that needs a colour captures `c.x` from the component and lists it in useAnimatedStyle's dependencies; never call a hook inside a worklet. (8) shadowColor stays shadowInk / shadowBlack: the design keeps every shadow, and a token that flips would glow in dark. (9) Do NOT edit src/ui/** (C0 owned it). If a role needs a token that does not exist, use the closest existing token, add `// PHASE-C-TOKEN: <role>, light <value>, dark <value>, <dark.md pair>` and list it in your report; the orchestrator adds it in the post-wave gate. (10) Owned tests that import `colors` / `washes` switch to `lightColors` / `lightWashes` (same values; the old aliases are deleted at integration), imported from src/test/theme.tsx (which re-exports both palettes) or from src/ui/tokens directly, NEVER from the ui barrel (after C0-theme it no longer exports the palettes). (11) Light must not change: every existing light assertion keeps passing with only that import swap, unless the role audit below changes a token whose LIGHT value is the same. (12) makeStyles, useColors, useWashes and useScheme come from the ui barrel; never import src/ui/theme/* or the palettes directly.",
+      "ROLE AUDIT (do it while converting; each fix is a token-name swap that keeps the light value). textOnBrand only for labels, ticks and initials ON brand, dangerStrong, soldOut or avatar fills; a toast's text is toastText, text on a photo textOnPhoto, text on the deck wash or a banner textOnWash. brand only for fills, borders, spinners, large and empty-state icons; navy TEXT is textBrand, and icons inside pills or rows (Move to closet, filters, an icon beside a link or a row label such as Help's mail icon) are textBrand (dark.md conflict 6: #143A5E stroke > #FFFCE3), whether written color=\"brand\" or color={colors.brand}. background only for screen roots and for things that sit straight on the screen: avatar rings and cover backings on a screen (S-22, S-26, S-27; a ring on a SHEET stays card, as in S-17, and a ring on the members row stays surface) and the S-17 mosaic; cards, sheets, fields, chips, secondary buttons and rows use card; only the tab bar uses tabBar (conflict 1). surfaceSoft only for page grey (Liked, Bag and Stores roots, the bag footer); a soft tile on a sheet or a card on a page uses tile (conflict 10). brandSoft for selected chips and the Default / Delivered / Owner / Move-to-closet pills; the COMING SOON chip uses soonChip with soonChipText (conflicts 11 and 5). danger is text only; borders, warning icons and destructive fills use dangerStrong (conflict 13). textPrimary on gold, on a white chip or on a white circle over a photo is inkFixed (conflict 7). The blocked bar's label is blockedText (conflict 12; Button 'blocked' does it after C0-ui). An Avatar's ringColor is what it sits on: background (screen), card (sheet), surface (members row) (conflict 3). A size guide's photo box is guideBox; the lesson's arrow is lessonArrow; the coin's '?' is coinMark.",
+      "ClosetsScreen (S-22): Avatar ringColor \"card\" > \"background\" (dark ring #0E0B09; light stays #FFFFFF); the cover backing (a card-coloured style today) > background (S-22: cover backing #0E0B09); the New closet button stays card (#1A1512 with a #4A3F37 border).",
+      "ClosetShareScreen (S-26): ringColor \"card\" > \"background\"; the toast label textOnBrand > toastText; Owner / Editor pills stay Pill brand (#241D19 / #FFFCE3); Turn off stays danger (#FFB08A); the mosaic stays background.",
+      "ClosetJoinScreen (S-27): the inviter's ringColor \"card\" > \"background\"; the toast label > toastText.",
+      "SaveToClosetSheet (S-17): the mosaic's background (card today) > background (white in light, #0E0B09 in dark, sheets.md correction); avatar rings stay card (#1A1512 on the sheet); the tick stays textOnBrand on brand.",
+      "ClosetDetailScreen (S-24): the members row and its avatar rings stay surface (#241D19); Remove and checkbox circles stay photoControl; the toast label > toastText; the selected ring brand (#FAB62A).",
+      "ClosetDetailScreen (S-24) footer: card > background (ClosetDetailScreen.tsx:726 footer backgroundColor colors.card; closet.md S-24 DARK \"Background and footer #0E0B09\"; light #FFFFFF unchanged).",
+      "ClosetPieceScreen (S-25): the toast label > toastText; the card is the ui card front (unchanged).",
+      "NewClosetSheet, ClosetOptionsSheet, RenameClosetSheet: convert; the sheet, field and chips come from the kit."
+     ],
+     "tests": [
+      "DARK TESTS: for each screen, keep its light assertions (now through lightColors) and add one render in dark: `renderInScheme(ui, 'dark')`, or `SchemeProvider` from src/test/theme.tsx as an extra wrapper inside the screen's existing harness (same mocks). Assert the dark values listed for that screen with `styleOf(node)` or toHaveStyle. On every dark render also run BOTH sweeps: `expect(findLightOnlyColours(screen.root)).toEqual([])` (catches light-only values such as #F5F5F7, #EFEFF2) and `expect(findUnchangedColours(ui, { allow })).toEqual([])` (renders the same element in light and in dark and reports every colour that is identical in both, which is the only way to catch a missed #FFFFFF card, #111111 text or #143A5E label, because dark keeps those values for photos, the card front and the bag badge); `allow` lists the testIDs of subtrees the design keeps (card front, photo viewer, Welcome) and any per-screen value the spec keeps, each with a comment. To mock the phone's scheme use `mockSystemScheme('dark')` from src/test/theme.tsx (it restores 'light' after each test), never a bare mockReturnValue. A value the design keeps (photos, the card front, Welcome) is asserted EQUAL in both themes.",
+      "ClosetsScreen (dark, S-22): root #0E0B09; title and names #FFFCE3; count and meta #B5AA9C; New closet #1A1512 with a #4A3F37 border and #FFFCE3 label; cover backing #0E0B09; avatars #FAB62A with a #0E0B09 ring and #17120E initials. Light: rings #FFFFFF.",
+      "NewClosetSheet (dark, S-23): scrim rgba(0, 0, 0, 0.6); sheet #1A1512; grabber #4A3F37; field #1A1512 with a #4A3F37 border; help #B5AA9C; chips #1A1512 / #4A3F37 / #FFFCE3; Create #FAB62A with #17120E; Cancel #FFFCE3.",
+      "ClosetDetailScreen (dark, S-24): root #0E0B09; members row #241D19; avatars #FAB62A with a #241D19 ring; count line #D9CFC2; Select all #FFFCE3; brand line and Added by #B5AA9C; Remove and checkbox circles rgba(23, 18, 14, 0.88); checkbox on #FAB62A, off #1A1512 with a #4A3F37 border; selected ring #FAB62A; footer #0E0B09; button #FAB62A with #17120E; toast text #FFFCE3.",
+      "ClosetPieceScreen (dark, S-25): root #0E0B09; closet name #FFFCE3; Remove #1A1512 / #4A3F37 / #FFFCE3; Add to bag #FAB62A / #17120E; the card front unchanged.",
+      "ClosetShareScreen (dark, S-26): root and mosaic #0E0B09; title, names #FFFCE3; body #D9CFC2; help and (you) #B5AA9C; avatars #FAB62A with a #0E0B09 ring; pills #241D19 / #FFFCE3; dividers #2E2622; Turn off #FFB08A.",
+      "ClosetJoinScreen (dark, S-27): root and mosaic #0E0B09; meta and body #D9CFC2; inviter avatar #FAB62A with a #0E0B09 ring and #17120E initials; Join #FAB62A / #17120E; Not now #FFFCE3.",
+      "SaveToClosetSheet (dark, S-17): sheet #1A1512; subtitle #D9CFC2; meta #B5AA9C; avatars ring #1A1512; checkbox on #FAB62A with a #17120E tick, off #1A1512 with a #4A3F37 border; divider #2E2622; mosaic #0E0B09; Save #FAB62A / #17120E. Light: mosaic #FFFFFF."
+     ],
+     "acceptance": [
+      "npx jest src/features/closets --ci passes",
+      "npm run typecheck passes (an error in a file you do not own is not yours: report it, do not fix it)",
+      "npx eslint src/features/closets passes",
+      "npx prettier --check --end-of-line auto src/features/closets passes",
+      "grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/closets --include=*.ts --include=*.tsx prints nothing (tests included: they read lightColors / lightWashes now)"
+     ],
+     "fallbacks": [
+      "A colour role no token covers: the closest token plus a PHASE-C-TOKEN comment, reported (the orchestrator adds the token in the gate). A file outside your folders that blocks you (a shared src/test helper, a ui component): report it, do not edit it."
+     ],
+     "openQuestions": [
+      "Rename / Delete closet and More options have no dark board (they are not among the 43 screens); they take the kit's sheet, field and button values."
+     ]
+    },
+    {
+     "id": "C1-bag",
+     "title": "My Bag, its size chips and sold-out state, and a piece in the bag on the theme",
+     "screens": [
+      "S-28 My Bag (a size sold out)",
+      "S-29 My Bag ready",
+      "S-30 Piece in the bag"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/dark.md CHECKED ON EXPORTS (S-28 dark: selected size chip amber border; sold-out card red border, dim cover, red SOLD OUT pill with an ink label) and the Verifier correction for soldOut (#C2413B > #E8605A; the pill label white > #17120E)",
+      "specs/dark.md pairs: #8A8A90 > #9A8E80 (sold-out sizes), #E5E5EA > #241D19 and #4A4A50 > #B5AA9C (the blocked bar), conflicts 5, 6 and 11 (Move to closet pill #241D19, text and icon #FFFCE3), conflict 10 (page grey > #0E0B09; sold-out cover #0E0B09@0.62)",
+      "specs/bag.md S-28 to S-30 (light values; bag.md did not read the dark boards, so dark comes from dark.md)",
+      "specs/dark.md DARK-MAP CONFLICTS 1-15 (the role rules in the ROLE AUDIT task) and DARK-THEMING PROPOSED ARCHITECTURE 5 (the makeStyles migration)"
+     ],
+     "ownsFiles": [
+      "src/features/cart/**"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/** (C0: the theme, the kit, the tokens; never edit it here)",
+      "src/test/theme.tsx (SchemeProvider, renderInScheme, styleOf, findLightOnlyColours, findUnchangedColours / diffColours, mockSystemScheme, setStoredAppearance; it also re-exports lightColors / darkColors / lightWashes / darkWashes for tests)"
+     ],
+     "dependsOn": [
+      "C0-ui",
+      "C0-shell"
+     ],
+     "tasks": [
+      "DISCOVERY (run first, from app-expo in Git Bash; Phase B changed and added files after this plan was written, so your file list is found here, not given): (a) files to convert: grep -rlE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/cart --include=*.ts --include=*.tsx | grep -v __tests__ ; (b) tests that read the static palette: the same grep piped to grep __tests__ ; (c) every sheet: grep -rn \"StyleSheet.create\" src/features/cart --include=*.tsx | grep -v __tests__ ; (d) role-audit candidates: grep -rnE 'color=\"(textOnBrand|textPrimary|textSecondary|brand|background|surfaceSoft|viewerText)\"|ringColor=|(colors|c)\\.(toast|surfaceSoft|cardBack|background|brand)\\b' src/features/cart --include=*.tsx | grep -v __tests__ (the brand hits include JSX icon props such as color={colors.brand}: an icon in a row or pill moves to textBrand, a spinner or a large empty-state icon stays brand); (e) raw literals, which must print nothing (a hit goes to the orchestrator as a PHASE-C-TOKEN): grep -rnE \"'#[0-9A-Fa-f]{3,8}'|rgba?\\(\" src/features/cart --include=*.ts --include=*.tsx | grep -v __tests__ ; (f) raw text inputs: grep -rn \"<TextInput\" src/features/cart --include=*.tsx | grep -v __tests__ (each gets the dark cursor of recipe item 2). Grep (a) skips property names such as filters.colors (the feed's GraphQL colour families). Put the lists from (a), (b), (d) and (f) in your report.",
+      "CONVERSION RECIPE (the same in every conversion WP). (1) A module-scope `const styles = StyleSheet.create({ ... colors.x ... })` becomes `const useStyles = makeStyles((c) => ({ ... c.x ... }))`, and EVERY component or sub-component that reads `styles` starts with `const styles = useStyles();`. A sheet with no colour stays a plain StyleSheet.create; a file may keep a static sheet beside the themed one. makeStyles builds the light and the dark sheet once, when the module loads, so nothing is created per render and no useMemo is needed. An EXPORTED sheet that another file imports becomes an exported `useXStyles = makeStyles(...)` hook (for example `cardBackStyles` > `useCardBackStyles`) and every importer calls it inside its component. (2) Colours used in a component body (Ionicons / MaterialCommunityIcons / Feather `color`, ActivityIndicator `color`, `placeholderTextColor`, inline style objects, navigation options): `const c = useColors();` then `c.x`. Every raw `<TextInput>` (and TextField) also gets `cursorColor={scheme === 'dark' ? c.textPrimary : undefined}` and `selectionHandleColor={scheme === 'dark' ? c.brand : undefined}` (`const scheme = useScheme()`; RN 0.88 Android props, TextInput.flow.d.ts:233/240; undefined in light keeps today's native cursor, so light does not change; the selection box keeps the system colour, a device check). (3) Props that take a ColorToken NAME (Text `color`, Icon `color`, Button / Chip / Pill looks, Avatar `ringColor`) need no change: Text, Icon and the kit resolve names through the theme after C0. (4) Module constants that hold colour VALUES become token NAMES resolved at render with useColors(), or move into makeStyles; constants that already hold names stay. (5) Gradients: `washes.x` becomes `const w = useWashes();` then `w.x` (only `deck` differs in dark, but every wash is read through the hook so the final lint guard needs no exception). (6) A helper or module-level `renderItem` that reads `styles` or `colors` moves into the component, becomes a component that calls useStyles(), or takes `styles` / `c` as a parameter; never call a hook outside a component or a custom hook. (7) A Reanimated worklet that needs a colour captures `c.x` from the component and lists it in useAnimatedStyle's dependencies; never call a hook inside a worklet. (8) shadowColor stays shadowInk / shadowBlack: the design keeps every shadow, and a token that flips would glow in dark. (9) Do NOT edit src/ui/** (C0 owned it). If a role needs a token that does not exist, use the closest existing token, add `// PHASE-C-TOKEN: <role>, light <value>, dark <value>, <dark.md pair>` and list it in your report; the orchestrator adds it in the post-wave gate. (10) Owned tests that import `colors` / `washes` switch to `lightColors` / `lightWashes` (same values; the old aliases are deleted at integration), imported from src/test/theme.tsx (which re-exports both palettes) or from src/ui/tokens directly, NEVER from the ui barrel (after C0-theme it no longer exports the palettes). (11) Light must not change: every existing light assertion keeps passing with only that import swap, unless the role audit below changes a token whose LIGHT value is the same. (12) makeStyles, useColors, useWashes and useScheme come from the ui barrel; never import src/ui/theme/* or the palettes directly.",
+      "ROLE AUDIT (do it while converting; each fix is a token-name swap that keeps the light value). textOnBrand only for labels, ticks and initials ON brand, dangerStrong, soldOut or avatar fills; a toast's text is toastText, text on a photo textOnPhoto, text on the deck wash or a banner textOnWash. brand only for fills, borders, spinners, large and empty-state icons; navy TEXT is textBrand, and icons inside pills or rows (Move to closet, filters, an icon beside a link or a row label such as Help's mail icon) are textBrand (dark.md conflict 6: #143A5E stroke > #FFFCE3), whether written color=\"brand\" or color={colors.brand}. background only for screen roots and for things that sit straight on the screen: avatar rings and cover backings on a screen (S-22, S-26, S-27; a ring on a SHEET stays card, as in S-17, and a ring on the members row stays surface) and the S-17 mosaic; cards, sheets, fields, chips, secondary buttons and rows use card; only the tab bar uses tabBar (conflict 1). surfaceSoft only for page grey (Liked, Bag and Stores roots, the bag footer); a soft tile on a sheet or a card on a page uses tile (conflict 10). brandSoft for selected chips and the Default / Delivered / Owner / Move-to-closet pills; the COMING SOON chip uses soonChip with soonChipText (conflicts 11 and 5). danger is text only; borders, warning icons and destructive fills use dangerStrong (conflict 13). textPrimary on gold, on a white chip or on a white circle over a photo is inkFixed (conflict 7). The blocked bar's label is blockedText (conflict 12; Button 'blocked' does it after C0-ui). An Avatar's ringColor is what it sits on: background (screen), card (sheet), surface (members row) (conflict 3). A size guide's photo box is guideBox; the lesson's arrow is lessonArrow; the coin's '?' is coinMark.",
+      "CartScreen and BagCardScreen: toast labels textOnBrand > toastText. The page and footer stay surfaceSoft (#0E0B09 in dark); bag cards card.",
+      "BagItem: the sold-out ring and SOLD OUT pill stay soldOut, the pill label textOnBrand (#17120E on #E8605A in dark, per the verifier); the cover soldOutCover; the Move to closet pill brandSoft with textBrand label and icon.",
+      "BagSizeChip: no token change. The picked chip keeps border brand, fill brandSoft and label textBrand (#FAB62A / #241D19 / #FFFCE3 in dark); held chips surface with textTertiary; the sold-out chip keeps chipBorder DASHED and placeholder text struck (bag.md S-28/S-29: \"1px dashed #D1D1D6, label 14/400 #8A8A90, struck\"; dark pairs #D1D1D6 > #4A3F37 and #8A8A90 > #9A8E80). Never a red border on a sold-out size chip (BagSizeChip.tsx:58/71; it would also turn the light border #C2413B). Only the conversion.",
+      "The checkout bar's blocked state is Button \"blocked\" (its label is blockedText after C0-ui): no change here."
+     ],
+     "tests": [
+      "DARK TESTS: for each screen, keep its light assertions (now through lightColors) and add one render in dark: `renderInScheme(ui, 'dark')`, or `SchemeProvider` from src/test/theme.tsx as an extra wrapper inside the screen's existing harness (same mocks). Assert the dark values listed for that screen with `styleOf(node)` or toHaveStyle. On every dark render also run BOTH sweeps: `expect(findLightOnlyColours(screen.root)).toEqual([])` (catches light-only values such as #F5F5F7, #EFEFF2) and `expect(findUnchangedColours(ui, { allow })).toEqual([])` (renders the same element in light and in dark and reports every colour that is identical in both, which is the only way to catch a missed #FFFFFF card, #111111 text or #143A5E label, because dark keeps those values for photos, the card front and the bag badge); `allow` lists the testIDs of subtrees the design keeps (card front, photo viewer, Welcome) and any per-screen value the spec keeps, each with a comment. To mock the phone's scheme use `mockSystemScheme('dark')` from src/test/theme.tsx (it restores 'light' after each test), never a bare mockReturnValue. A value the design keeps (photos, the card front, Welcome) is asserted EQUAL in both themes.",
+      "CartScreen (dark, S-28/S-29): root and footer #0E0B09; bag card #1A1512; a sold-out piece has a #E8605A ring, a #E8605A SOLD OUT pill with a #17120E label and a rgba(14, 11, 9, 0.62) cover; the Move to closet pill #241D19 with #FFFCE3 text; the blocked bar #241D19 with a #B5AA9C label; the toast rgba(58, 48, 42, 0.96) with #FFFCE3 text. Light: ring and pill #C2413B with a #FFFFFF label, cover rgba(245, 245, 247, 0.7).",
+      "BagSizeChip (dark): picked chip border #FAB62A, fill #241D19, label #FFFCE3; sold-out chip border #4A3F37 dashed with label #9A8E80 struck (line-through); held chip #241D19 with a #B5AA9C label. Light: sold-out border #D1D1D6 dashed, label #8A8A90.",
+      "BagCardScreen (dark, S-30): root #0E0B09; the card front unchanged; Remove #1A1512 / #4A3F37 / #FFFCE3; the primary button #FAB62A / #17120E."
+     ],
+     "acceptance": [
+      "npx jest src/features/cart --ci passes",
+      "npm run typecheck passes (an error in a file you do not own is not yours: report it, do not fix it)",
+      "npx eslint src/features/cart passes",
+      "npx prettier --check --end-of-line auto src/features/cart passes",
+      "grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/cart --include=*.ts --include=*.tsx prints nothing (tests included: they read lightColors / lightWashes now)"
+     ],
+     "fallbacks": [
+      "A colour role no token covers: the closest token plus a PHASE-C-TOKEN comment, reported (the orchestrator adds the token in the gate). A file outside your folders that blocks you (a shared src/test helper, a ui component): report it, do not edit it."
+     ],
+     "openQuestions": [
+      "bag.md did not read the S-28 to S-30 dark boards; every value here follows dark.md's pairs and its S-28 export check. If Penpot is awake during review, the dark S-29 / S-30 boards can confirm the bag card fill (#1A1512 by conflict 1)."
+     ]
+    },
+    {
+     "id": "C1-checkout",
+     "title": "Review, addresses (list, edit, pick) and Order placed on the theme",
+     "screens": [
+      "S-31 Review your order",
+      "S-32 Addresses",
+      "S-33 New address",
+      "S-34 Order placed"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/dark.md conflicts 1 (cards, fields, chips > #1A1512), 5 and 11 (selected chips and the Default pill #241D19 with #FFFCE3 text), 6 (selected borders #FAB62A), 8 (radio dot > #FFFCE3)",
+      "specs/orders-stores.md 11 (radio on #FFFCE3, off #4A3F37; card borders #2E2622; mono number #B5AA9C)",
+      "specs/bag.md S-31 to S-34 (light values; Phase A report: Change is in ink)",
+      "specs/dark.md DARK-MAP CONFLICTS 1-15 (the role rules in the ROLE AUDIT task) and DARK-THEMING PROPOSED ARCHITECTURE 5 (the makeStyles migration)"
+     ],
+     "ownsFiles": [
+      "src/features/checkout/**",
+      "src/features/addresses/**"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/** (C0: the theme, the kit, the tokens; never edit it here)",
+      "src/test/theme.tsx (SchemeProvider, renderInScheme, styleOf, findLightOnlyColours, findUnchangedColours / diffColours, mockSystemScheme, setStoredAppearance; it also re-exports lightColors / darkColors / lightWashes / darkWashes for tests)"
+     ],
+     "dependsOn": [
+      "C0-ui",
+      "C0-shell"
+     ],
+     "tasks": [
+      "DISCOVERY (run first, from app-expo in Git Bash; Phase B changed and added files after this plan was written, so your file list is found here, not given): (a) files to convert: grep -rlE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/checkout src/features/addresses --include=*.ts --include=*.tsx | grep -v __tests__ ; (b) tests that read the static palette: the same grep piped to grep __tests__ ; (c) every sheet: grep -rn \"StyleSheet.create\" src/features/checkout src/features/addresses --include=*.tsx | grep -v __tests__ ; (d) role-audit candidates: grep -rnE 'color=\"(textOnBrand|textPrimary|textSecondary|brand|background|surfaceSoft|viewerText)\"|ringColor=|(colors|c)\\.(toast|surfaceSoft|cardBack|background|brand)\\b' src/features/checkout src/features/addresses --include=*.tsx | grep -v __tests__ (the brand hits include JSX icon props such as color={colors.brand}: an icon in a row or pill moves to textBrand, a spinner or a large empty-state icon stays brand); (e) raw literals, which must print nothing (a hit goes to the orchestrator as a PHASE-C-TOKEN): grep -rnE \"'#[0-9A-Fa-f]{3,8}'|rgba?\\(\" src/features/checkout src/features/addresses --include=*.ts --include=*.tsx | grep -v __tests__ ; (f) raw text inputs: grep -rn \"<TextInput\" src/features/checkout src/features/addresses --include=*.tsx | grep -v __tests__ (each gets the dark cursor of recipe item 2). Grep (a) skips property names such as filters.colors (the feed's GraphQL colour families). Put the lists from (a), (b), (d) and (f) in your report.",
+      "CONVERSION RECIPE (the same in every conversion WP). (1) A module-scope `const styles = StyleSheet.create({ ... colors.x ... })` becomes `const useStyles = makeStyles((c) => ({ ... c.x ... }))`, and EVERY component or sub-component that reads `styles` starts with `const styles = useStyles();`. A sheet with no colour stays a plain StyleSheet.create; a file may keep a static sheet beside the themed one. makeStyles builds the light and the dark sheet once, when the module loads, so nothing is created per render and no useMemo is needed. An EXPORTED sheet that another file imports becomes an exported `useXStyles = makeStyles(...)` hook (for example `cardBackStyles` > `useCardBackStyles`) and every importer calls it inside its component. (2) Colours used in a component body (Ionicons / MaterialCommunityIcons / Feather `color`, ActivityIndicator `color`, `placeholderTextColor`, inline style objects, navigation options): `const c = useColors();` then `c.x`. Every raw `<TextInput>` (and TextField) also gets `cursorColor={scheme === 'dark' ? c.textPrimary : undefined}` and `selectionHandleColor={scheme === 'dark' ? c.brand : undefined}` (`const scheme = useScheme()`; RN 0.88 Android props, TextInput.flow.d.ts:233/240; undefined in light keeps today's native cursor, so light does not change; the selection box keeps the system colour, a device check). (3) Props that take a ColorToken NAME (Text `color`, Icon `color`, Button / Chip / Pill looks, Avatar `ringColor`) need no change: Text, Icon and the kit resolve names through the theme after C0. (4) Module constants that hold colour VALUES become token NAMES resolved at render with useColors(), or move into makeStyles; constants that already hold names stay. (5) Gradients: `washes.x` becomes `const w = useWashes();` then `w.x` (only `deck` differs in dark, but every wash is read through the hook so the final lint guard needs no exception). (6) A helper or module-level `renderItem` that reads `styles` or `colors` moves into the component, becomes a component that calls useStyles(), or takes `styles` / `c` as a parameter; never call a hook outside a component or a custom hook. (7) A Reanimated worklet that needs a colour captures `c.x` from the component and lists it in useAnimatedStyle's dependencies; never call a hook inside a worklet. (8) shadowColor stays shadowInk / shadowBlack: the design keeps every shadow, and a token that flips would glow in dark. (9) Do NOT edit src/ui/** (C0 owned it). If a role needs a token that does not exist, use the closest existing token, add `// PHASE-C-TOKEN: <role>, light <value>, dark <value>, <dark.md pair>` and list it in your report; the orchestrator adds it in the post-wave gate. (10) Owned tests that import `colors` / `washes` switch to `lightColors` / `lightWashes` (same values; the old aliases are deleted at integration), imported from src/test/theme.tsx (which re-exports both palettes) or from src/ui/tokens directly, NEVER from the ui barrel (after C0-theme it no longer exports the palettes). (11) Light must not change: every existing light assertion keeps passing with only that import swap, unless the role audit below changes a token whose LIGHT value is the same. (12) makeStyles, useColors, useWashes and useScheme come from the ui barrel; never import src/ui/theme/* or the palettes directly.",
+      "ROLE AUDIT (do it while converting; each fix is a token-name swap that keeps the light value). textOnBrand only for labels, ticks and initials ON brand, dangerStrong, soldOut or avatar fills; a toast's text is toastText, text on a photo textOnPhoto, text on the deck wash or a banner textOnWash. brand only for fills, borders, spinners, large and empty-state icons; navy TEXT is textBrand, and icons inside pills or rows (Move to closet, filters, an icon beside a link or a row label such as Help's mail icon) are textBrand (dark.md conflict 6: #143A5E stroke > #FFFCE3), whether written color=\"brand\" or color={colors.brand}. background only for screen roots and for things that sit straight on the screen: avatar rings and cover backings on a screen (S-22, S-26, S-27; a ring on a SHEET stays card, as in S-17, and a ring on the members row stays surface) and the S-17 mosaic; cards, sheets, fields, chips, secondary buttons and rows use card; only the tab bar uses tabBar (conflict 1). surfaceSoft only for page grey (Liked, Bag and Stores roots, the bag footer); a soft tile on a sheet or a card on a page uses tile (conflict 10). brandSoft for selected chips and the Default / Delivered / Owner / Move-to-closet pills; the COMING SOON chip uses soonChip with soonChipText (conflicts 11 and 5). danger is text only; borders, warning icons and destructive fills use dangerStrong (conflict 13). textPrimary on gold, on a white chip or on a white circle over a photo is inkFixed (conflict 7). The blocked bar's label is blockedText (conflict 12; Button 'blocked' does it after C0-ui). An Avatar's ringColor is what it sits on: background (screen), card (sheet), surface (members row) (conflict 3). A size guide's photo box is guideBox; the lesson's arrow is lessonArrow; the coin's '?' is coinMark.",
+      "AddressListScreen: the toast label > toastText (it is textOnWash today: same light value); the Default pill stays Pill brand; pick mode's ring stays brand (amber in dark).",
+      "AddressEditScreen: Home / Work / Other chips come from the kit; placeholders surface.",
+      "CheckoutReviewScreen: cards card with border; the Change link textPrimary (ink in light, paper in dark: S-31 draws it in ink); ways to pay through the kit Radio.",
+      "CheckoutResultScreen: the spinner brand through useColors(); the order number mono in textTertiary; the icon circle surface."
+     ],
+     "tests": [
+      "DARK TESTS: for each screen, keep its light assertions (now through lightColors) and add one render in dark: `renderInScheme(ui, 'dark')`, or `SchemeProvider` from src/test/theme.tsx as an extra wrapper inside the screen's existing harness (same mocks). Assert the dark values listed for that screen with `styleOf(node)` or toHaveStyle. On every dark render also run BOTH sweeps: `expect(findLightOnlyColours(screen.root)).toEqual([])` (catches light-only values such as #F5F5F7, #EFEFF2) and `expect(findUnchangedColours(ui, { allow })).toEqual([])` (renders the same element in light and in dark and reports every colour that is identical in both, which is the only way to catch a missed #FFFFFF card, #111111 text or #143A5E label, because dark keeps those values for photos, the card front and the bag badge); `allow` lists the testIDs of subtrees the design keeps (card front, photo viewer, Welcome) and any per-screen value the spec keeps, each with a comment. To mock the phone's scheme use `mockSystemScheme('dark')` from src/test/theme.tsx (it restores 'light' after each test), never a bare mockReturnValue. A value the design keeps (photos, the card front, Welcome) is asserted EQUAL in both themes.",
+      "CheckoutReviewScreen (dark, S-31): root #0E0B09; cards #1A1512 with a #2E2622 border; titles #FFFCE3; secondary #D9CFC2 / #B5AA9C; the picked way to pay ring and dot #FFFCE3; Change #FFFCE3; Place order #FAB62A / #17120E.",
+      "AddressListScreen and AddressEditScreen (dark, S-32/S-33): cards #1A1512 with a #2E2622 border; Default pill #241D19 / #FFFCE3; the picked card ring #FAB62A; selected chip #241D19 with a #FAB62A border and #FFFCE3 label; fields #1A1512 / #4A3F37; the toast text #FFFCE3.",
+      "CheckoutResultScreen (dark, S-34): root #0E0B09; the spinner #FAB62A; the order number #B5AA9C in fontFamily.mono; the status pill #241D19 / #FFFCE3."
+     ],
+     "acceptance": [
+      "npx jest src/features/checkout src/features/addresses --ci passes",
+      "npm run typecheck passes (an error in a file you do not own is not yours: report it, do not fix it)",
+      "npx eslint src/features/checkout src/features/addresses passes",
+      "npx prettier --check --end-of-line auto src/features/checkout src/features/addresses passes",
+      "grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/checkout src/features/addresses --include=*.ts --include=*.tsx prints nothing (tests included: they read lightColors / lightWashes now)"
+     ],
+     "fallbacks": [
+      "A colour role no token covers: the closest token plus a PHASE-C-TOKEN comment, reported (the orchestrator adds the token in the gate). A file outside your folders that blocks you (a shared src/test helper, a ui component): report it, do not edit it."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "C1-liked",
+     "title": "Liked Stuff, a liked piece, the card back's details and reviews on the theme",
+     "screens": [
+      "S-20 Liked Stuff",
+      "S-21 Liked empty",
+      "S-12 Product details (card back body, reviews, photo viewer)"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/liked-closets.md DARK group notes, S-20 and S-21 \"Build: Phase C\" lists",
+      "specs/deck.md S-12 dark card back (card #1A1512; title and headings #FFFCE3; price, paragraphs and review text #D9CFC2; caption #B5AA9C; divider and review-card border #2E2622; review card #1A1512)",
+      "specs/dark.md DARK-MAP CONFLICTS 1-15 (the role rules in the ROLE AUDIT task) and DARK-THEMING PROPOSED ARCHITECTURE 5 (the makeStyles migration)"
+     ],
+     "ownsFiles": [
+      "src/features/liked/**",
+      "src/features/products/**"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/** (C0: the theme, the kit, the tokens; never edit it here)",
+      "src/test/theme.tsx (SchemeProvider, renderInScheme, styleOf, findLightOnlyColours, findUnchangedColours / diffColours, mockSystemScheme, setStoredAppearance; it also re-exports lightColors / darkColors / lightWashes / darkWashes for tests)"
+     ],
+     "dependsOn": [
+      "C0-ui",
+      "C0-shell"
+     ],
+     "tasks": [
+      "DISCOVERY (run first, from app-expo in Git Bash; Phase B changed and added files after this plan was written, so your file list is found here, not given): (a) files to convert: grep -rlE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/liked src/features/products --include=*.ts --include=*.tsx | grep -v __tests__ ; (b) tests that read the static palette: the same grep piped to grep __tests__ ; (c) every sheet: grep -rn \"StyleSheet.create\" src/features/liked src/features/products --include=*.tsx | grep -v __tests__ ; (d) role-audit candidates: grep -rnE 'color=\"(textOnBrand|textPrimary|textSecondary|brand|background|surfaceSoft|viewerText)\"|ringColor=|(colors|c)\\.(toast|surfaceSoft|cardBack|background|brand)\\b' src/features/liked src/features/products --include=*.tsx | grep -v __tests__ (the brand hits include JSX icon props such as color={colors.brand}: an icon in a row or pill moves to textBrand, a spinner or a large empty-state icon stays brand); (e) raw literals, which must print nothing (a hit goes to the orchestrator as a PHASE-C-TOKEN): grep -rnE \"'#[0-9A-Fa-f]{3,8}'|rgba?\\(\" src/features/liked src/features/products --include=*.ts --include=*.tsx | grep -v __tests__ ; (f) raw text inputs: grep -rn \"<TextInput\" src/features/liked src/features/products --include=*.tsx | grep -v __tests__ (each gets the dark cursor of recipe item 2). Grep (a) skips property names such as filters.colors (the feed's GraphQL colour families). Put the lists from (a), (b), (d) and (f) in your report.",
+      "CONVERSION RECIPE (the same in every conversion WP). (1) A module-scope `const styles = StyleSheet.create({ ... colors.x ... })` becomes `const useStyles = makeStyles((c) => ({ ... c.x ... }))`, and EVERY component or sub-component that reads `styles` starts with `const styles = useStyles();`. A sheet with no colour stays a plain StyleSheet.create; a file may keep a static sheet beside the themed one. makeStyles builds the light and the dark sheet once, when the module loads, so nothing is created per render and no useMemo is needed. An EXPORTED sheet that another file imports becomes an exported `useXStyles = makeStyles(...)` hook (for example `cardBackStyles` > `useCardBackStyles`) and every importer calls it inside its component. (2) Colours used in a component body (Ionicons / MaterialCommunityIcons / Feather `color`, ActivityIndicator `color`, `placeholderTextColor`, inline style objects, navigation options): `const c = useColors();` then `c.x`. Every raw `<TextInput>` (and TextField) also gets `cursorColor={scheme === 'dark' ? c.textPrimary : undefined}` and `selectionHandleColor={scheme === 'dark' ? c.brand : undefined}` (`const scheme = useScheme()`; RN 0.88 Android props, TextInput.flow.d.ts:233/240; undefined in light keeps today's native cursor, so light does not change; the selection box keeps the system colour, a device check). (3) Props that take a ColorToken NAME (Text `color`, Icon `color`, Button / Chip / Pill looks, Avatar `ringColor`) need no change: Text, Icon and the kit resolve names through the theme after C0. (4) Module constants that hold colour VALUES become token NAMES resolved at render with useColors(), or move into makeStyles; constants that already hold names stay. (5) Gradients: `washes.x` becomes `const w = useWashes();` then `w.x` (only `deck` differs in dark, but every wash is read through the hook so the final lint guard needs no exception). (6) A helper or module-level `renderItem` that reads `styles` or `colors` moves into the component, becomes a component that calls useStyles(), or takes `styles` / `c` as a parameter; never call a hook outside a component or a custom hook. (7) A Reanimated worklet that needs a colour captures `c.x` from the component and lists it in useAnimatedStyle's dependencies; never call a hook inside a worklet. (8) shadowColor stays shadowInk / shadowBlack: the design keeps every shadow, and a token that flips would glow in dark. (9) Do NOT edit src/ui/** (C0 owned it). If a role needs a token that does not exist, use the closest existing token, add `// PHASE-C-TOKEN: <role>, light <value>, dark <value>, <dark.md pair>` and list it in your report; the orchestrator adds it in the post-wave gate. (10) Owned tests that import `colors` / `washes` switch to `lightColors` / `lightWashes` (same values; the old aliases are deleted at integration), imported from src/test/theme.tsx (which re-exports both palettes) or from src/ui/tokens directly, NEVER from the ui barrel (after C0-theme it no longer exports the palettes). (11) Light must not change: every existing light assertion keeps passing with only that import swap, unless the role audit below changes a token whose LIGHT value is the same. (12) makeStyles, useColors, useWashes and useScheme come from the ui barrel; never import src/ui/theme/* or the palettes directly.",
+      "ROLE AUDIT (do it while converting; each fix is a token-name swap that keeps the light value). textOnBrand only for labels, ticks and initials ON brand, dangerStrong, soldOut or avatar fills; a toast's text is toastText, text on a photo textOnPhoto, text on the deck wash or a banner textOnWash. brand only for fills, borders, spinners, large and empty-state icons; navy TEXT is textBrand, and icons inside pills or rows (Move to closet, filters, an icon beside a link or a row label such as Help's mail icon) are textBrand (dark.md conflict 6: #143A5E stroke > #FFFCE3), whether written color=\"brand\" or color={colors.brand}. background only for screen roots and for things that sit straight on the screen: avatar rings and cover backings on a screen (S-22, S-26, S-27; a ring on a SHEET stays card, as in S-17, and a ring on the members row stays surface) and the S-17 mosaic; cards, sheets, fields, chips, secondary buttons and rows use card; only the tab bar uses tabBar (conflict 1). surfaceSoft only for page grey (Liked, Bag and Stores roots, the bag footer); a soft tile on a sheet or a card on a page uses tile (conflict 10). brandSoft for selected chips and the Default / Delivered / Owner / Move-to-closet pills; the COMING SOON chip uses soonChip with soonChipText (conflicts 11 and 5). danger is text only; borders, warning icons and destructive fills use dangerStrong (conflict 13). textPrimary on gold, on a white chip or on a white circle over a photo is inkFixed (conflict 7). The blocked bar's label is blockedText (conflict 12; Button 'blocked' does it after C0-ui). An Avatar's ringColor is what it sits on: background (screen), card (sheet), surface (members row) (conflict 3). A size guide's photo box is guideBox; the lesson's arrow is lessonArrow; the coin's '?' is coinMark.",
+      "LikedScreen and LikedCardScreen: toast labels > toastText; the page stays surfaceSoft; the empty-state circle surface; spinners through useColors().",
+      "LikedItem: the tile card; circle borders borderButton; photos keep cardPlaceholder; the spinner through useColors().",
+      "ProductDetailsBody (S-12 body): price and paragraphs textSecondary, caption textTertiary, dividers and review cards border / card. ReviewPhotoViewer keeps backgroundInverse and textOnPhoto (a photo viewer is black in both themes)."
+     ],
+     "tests": [
+      "DARK TESTS: for each screen, keep its light assertions (now through lightColors) and add one render in dark: `renderInScheme(ui, 'dark')`, or `SchemeProvider` from src/test/theme.tsx as an extra wrapper inside the screen's existing harness (same mocks). Assert the dark values listed for that screen with `styleOf(node)` or toHaveStyle. On every dark render also run BOTH sweeps: `expect(findLightOnlyColours(screen.root)).toEqual([])` (catches light-only values such as #F5F5F7, #EFEFF2) and `expect(findUnchangedColours(ui, { allow })).toEqual([])` (renders the same element in light and in dark and reports every colour that is identical in both, which is the only way to catch a missed #FFFFFF card, #111111 text or #143A5E label, because dark keeps those values for photos, the card front and the bag badge); `allow` lists the testIDs of subtrees the design keeps (card front, photo viewer, Welcome) and any per-screen value the spec keeps, each with a comment. To mock the phone's scheme use `mockSystemScheme('dark')` from src/test/theme.tsx (it restores 'light' after each test), never a bare mockReturnValue. A value the design keeps (photos, the card front, Welcome) is asserted EQUAL in both themes.",
+      "LikedScreen (dark, S-20): root #0E0B09; tiles #1A1512; brand, price and icons #FFFCE3; name and count #B5AA9C; circle borders #4A3F37; toast text #FFFCE3.",
+      "LikedScreen empty (dark, S-21): circle #241D19 with a #FFFCE3 heart; title #FFFCE3; body #D9CFC2; Start swiping #FAB62A / #17120E.",
+      "ProductDetailsBody (dark, S-12): price and paragraphs #D9CFC2; caption #B5AA9C; divider and review border #2E2622; review card #1A1512. ReviewPhotoViewer: #000000 and #FFFFFF in both themes."
+     ],
+     "acceptance": [
+      "npx jest src/features/liked src/features/products --ci passes",
+      "npm run typecheck passes (an error in a file you do not own is not yours: report it, do not fix it)",
+      "npx eslint src/features/liked src/features/products passes",
+      "npx prettier --check --end-of-line auto src/features/liked src/features/products passes",
+      "grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/liked src/features/products --include=*.ts --include=*.tsx prints nothing (tests included: they read lightColors / lightWashes now)"
+     ],
+     "fallbacks": [
+      "A colour role no token covers: the closest token plus a PHASE-C-TOKEN comment, reported (the orchestrator adds the token in the gate). A file outside your folders that blocks you (a shared src/test helper, a ui component): report it, do not edit it."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "C1-orders",
+     "title": "Your orders, Order details, Return items and Stores on the theme",
+     "screens": [
+      "S-35 Your orders",
+      "S-36 Order details",
+      "S-37 Return items",
+      "S-38 Stores"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/orders-stores.md 11 (dark tokens), the dark board lists for S-35, S-36, S-37 and S-38, and Verifier corrections S-36 (Returnable until #FFFCE3, No returns #B5AA9C, Get help #FFFCE3)",
+      "specs/dark.md DARK-MAP CONFLICTS 1-15 (the role rules in the ROLE AUDIT task) and DARK-THEMING PROPOSED ARCHITECTURE 5 (the makeStyles migration)"
+     ],
+     "ownsFiles": [
+      "src/features/orders/**",
+      "src/features/stores/**"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/** (C0: the theme, the kit, the tokens; never edit it here)",
+      "src/test/theme.tsx (SchemeProvider, renderInScheme, styleOf, findLightOnlyColours, findUnchangedColours / diffColours, mockSystemScheme, setStoredAppearance; it also re-exports lightColors / darkColors / lightWashes / darkWashes for tests)"
+     ],
+     "dependsOn": [
+      "C0-ui",
+      "C0-shell"
+     ],
+     "tasks": [
+      "DISCOVERY (run first, from app-expo in Git Bash; Phase B changed and added files after this plan was written, so your file list is found here, not given): (a) files to convert: grep -rlE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/orders src/features/stores --include=*.ts --include=*.tsx | grep -v __tests__ ; (b) tests that read the static palette: the same grep piped to grep __tests__ ; (c) every sheet: grep -rn \"StyleSheet.create\" src/features/orders src/features/stores --include=*.tsx | grep -v __tests__ ; (d) role-audit candidates: grep -rnE 'color=\"(textOnBrand|textPrimary|textSecondary|brand|background|surfaceSoft|viewerText)\"|ringColor=|(colors|c)\\.(toast|surfaceSoft|cardBack|background|brand)\\b' src/features/orders src/features/stores --include=*.tsx | grep -v __tests__ (the brand hits include JSX icon props such as color={colors.brand}: an icon in a row or pill moves to textBrand, a spinner or a large empty-state icon stays brand); (e) raw literals, which must print nothing (a hit goes to the orchestrator as a PHASE-C-TOKEN): grep -rnE \"'#[0-9A-Fa-f]{3,8}'|rgba?\\(\" src/features/orders src/features/stores --include=*.ts --include=*.tsx | grep -v __tests__ ; (f) raw text inputs: grep -rn \"<TextInput\" src/features/orders src/features/stores --include=*.tsx | grep -v __tests__ (each gets the dark cursor of recipe item 2). Grep (a) skips property names such as filters.colors (the feed's GraphQL colour families). Put the lists from (a), (b), (d) and (f) in your report.",
+      "CONVERSION RECIPE (the same in every conversion WP). (1) A module-scope `const styles = StyleSheet.create({ ... colors.x ... })` becomes `const useStyles = makeStyles((c) => ({ ... c.x ... }))`, and EVERY component or sub-component that reads `styles` starts with `const styles = useStyles();`. A sheet with no colour stays a plain StyleSheet.create; a file may keep a static sheet beside the themed one. makeStyles builds the light and the dark sheet once, when the module loads, so nothing is created per render and no useMemo is needed. An EXPORTED sheet that another file imports becomes an exported `useXStyles = makeStyles(...)` hook (for example `cardBackStyles` > `useCardBackStyles`) and every importer calls it inside its component. (2) Colours used in a component body (Ionicons / MaterialCommunityIcons / Feather `color`, ActivityIndicator `color`, `placeholderTextColor`, inline style objects, navigation options): `const c = useColors();` then `c.x`. Every raw `<TextInput>` (and TextField) also gets `cursorColor={scheme === 'dark' ? c.textPrimary : undefined}` and `selectionHandleColor={scheme === 'dark' ? c.brand : undefined}` (`const scheme = useScheme()`; RN 0.88 Android props, TextInput.flow.d.ts:233/240; undefined in light keeps today's native cursor, so light does not change; the selection box keeps the system colour, a device check). (3) Props that take a ColorToken NAME (Text `color`, Icon `color`, Button / Chip / Pill looks, Avatar `ringColor`) need no change: Text, Icon and the kit resolve names through the theme after C0. (4) Module constants that hold colour VALUES become token NAMES resolved at render with useColors(), or move into makeStyles; constants that already hold names stay. (5) Gradients: `washes.x` becomes `const w = useWashes();` then `w.x` (only `deck` differs in dark, but every wash is read through the hook so the final lint guard needs no exception). (6) A helper or module-level `renderItem` that reads `styles` or `colors` moves into the component, becomes a component that calls useStyles(), or takes `styles` / `c` as a parameter; never call a hook outside a component or a custom hook. (7) A Reanimated worklet that needs a colour captures `c.x` from the component and lists it in useAnimatedStyle's dependencies; never call a hook inside a worklet. (8) shadowColor stays shadowInk / shadowBlack: the design keeps every shadow, and a token that flips would glow in dark. (9) Do NOT edit src/ui/** (C0 owned it). If a role needs a token that does not exist, use the closest existing token, add `// PHASE-C-TOKEN: <role>, light <value>, dark <value>, <dark.md pair>` and list it in your report; the orchestrator adds it in the post-wave gate. (10) Owned tests that import `colors` / `washes` switch to `lightColors` / `lightWashes` (same values; the old aliases are deleted at integration), imported from src/test/theme.tsx (which re-exports both palettes) or from src/ui/tokens directly, NEVER from the ui barrel (after C0-theme it no longer exports the palettes). (11) Light must not change: every existing light assertion keeps passing with only that import swap, unless the role audit below changes a token whose LIGHT value is the same. (12) makeStyles, useColors, useWashes and useScheme come from the ui barrel; never import src/ui/theme/* or the palettes directly.",
+      "ROLE AUDIT (do it while converting; each fix is a token-name swap that keeps the light value). textOnBrand only for labels, ticks and initials ON brand, dangerStrong, soldOut or avatar fills; a toast's text is toastText, text on a photo textOnPhoto, text on the deck wash or a banner textOnWash. brand only for fills, borders, spinners, large and empty-state icons; navy TEXT is textBrand, and icons inside pills or rows (Move to closet, filters, an icon beside a link or a row label such as Help's mail icon) are textBrand (dark.md conflict 6: #143A5E stroke > #FFFCE3), whether written color=\"brand\" or color={colors.brand}. background only for screen roots and for things that sit straight on the screen: avatar rings and cover backings on a screen (S-22, S-26, S-27; a ring on a SHEET stays card, as in S-17, and a ring on the members row stays surface) and the S-17 mosaic; cards, sheets, fields, chips, secondary buttons and rows use card; only the tab bar uses tabBar (conflict 1). surfaceSoft only for page grey (Liked, Bag and Stores roots, the bag footer); a soft tile on a sheet or a card on a page uses tile (conflict 10). brandSoft for selected chips and the Default / Delivered / Owner / Move-to-closet pills; the COMING SOON chip uses soonChip with soonChipText (conflicts 11 and 5). danger is text only; borders, warning icons and destructive fills use dangerStrong (conflict 13). textPrimary on gold, on a white chip or on a white circle over a photo is inkFixed (conflict 7). The blocked bar's label is blockedText (conflict 12; Button 'blocked' does it after C0-ui). An Avatar's ringColor is what it sits on: background (screen), card (sheet), surface (members row) (conflict 3). A size guide's photo box is guideBox; the lesson's arrow is lessonArrow; the coin's '?' is coinMark.",
+      "OrderDetailScreen (S-36): the timeline dots and line stay brand (#FAB62A in dark: \"Timeline dots and line #FAB62A (not navy)\"; no timelineDot token is needed), a not-yet dot borderControl on card; the toast label > toastText; \"Returnable until\" in textBrand (paper in dark), \"No returns\" textTertiary, \"Get help\" textPrimary.",
+      "OrderListScreen (S-35): cards card with border; the number mono textTertiary; spinners through useColors(); status pills through StatusPill (Pill tones).",
+      "ReturnItemsScreen (S-37): checkbox and radio from the kit; dividers border; the CTA primary.",
+      "StoresScreen (S-38): the root stays surfaceSoft (#0E0B09 in dark); the search box and store cards card with no border; placeholders placeholder; skeletons skeletonCard / skeletonBlock; the raw search TextInput gets the dark cursor of recipe item 2."
+     ],
+     "tests": [
+      "DARK TESTS: for each screen, keep its light assertions (now through lightColors) and add one render in dark: `renderInScheme(ui, 'dark')`, or `SchemeProvider` from src/test/theme.tsx as an extra wrapper inside the screen's existing harness (same mocks). Assert the dark values listed for that screen with `styleOf(node)` or toHaveStyle. On every dark render also run BOTH sweeps: `expect(findLightOnlyColours(screen.root)).toEqual([])` (catches light-only values such as #F5F5F7, #EFEFF2) and `expect(findUnchangedColours(ui, { allow })).toEqual([])` (renders the same element in light and in dark and reports every colour that is identical in both, which is the only way to catch a missed #FFFFFF card, #111111 text or #143A5E label, because dark keeps those values for photos, the card front and the bag badge); `allow` lists the testIDs of subtrees the design keeps (card front, photo viewer, Welcome) and any per-screen value the spec keeps, each with a comment. To mock the phone's scheme use `mockSystemScheme('dark')` from src/test/theme.tsx (it restores 'light' after each test), never a bare mockReturnValue. A value the design keeps (photos, the card front, Welcome) is asserted EQUAL in both themes.",
+      "OrderListScreen (dark, S-35): root #0E0B09; cards #1A1512 with a #2E2622 border; title and summary #FFFCE3; number, shop and date #B5AA9C; pills #241D19; the Shipped label and icon #9CC3E6.",
+      "OrderDetailScreen (dark, S-36): cards #1A1512 with a #2E2622 border; done dots and the line #FAB62A; titles #FFFCE3; dates #B5AA9C; pay line and address #D9CFC2; Return items #1A1512 / #4A3F37 / #FFFCE3; Returnable until #FFFCE3; toast text #FFFCE3. Light: dots #143A5E.",
+      "ReturnItemsScreen (dark, S-37): titles #FFFCE3; any return-tone Pill #241D19 with a #FFB08A label; intro #D9CFC2; notes #B5AA9C; checkbox on #FAB62A with a #17120E tick, off #1A1512 / #4A3F37; radio on #FFFCE3, off #4A3F37; divider #2E2622; CTA #FAB62A / #17120E.",
+      "StoresScreen (dark, S-38): root #0E0B09; search box and cards #1A1512 with no border; title and names #FFFCE3; caption, genders and search icon #B5AA9C; placeholder #9A8E80."
+     ],
+     "acceptance": [
+      "npx jest src/features/orders src/features/stores --ci passes",
+      "npm run typecheck passes (an error in a file you do not own is not yours: report it, do not fix it)",
+      "npx eslint src/features/orders src/features/stores passes",
+      "npx prettier --check --end-of-line auto src/features/orders src/features/stores passes",
+      "grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/orders src/features/stores --include=*.ts --include=*.tsx prints nothing (tests included: they read lightColors / lightWashes now)"
+     ],
+     "fallbacks": [
+      "A colour role no token covers: the closest token plus a PHASE-C-TOKEN comment, reported (the orchestrator adds the token in the gate). A file outside your folders that blocks you (a shared src/test helper, a ui component): report it, do not edit it."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "C1-account",
+     "title": "Welcome, sign in and up, Check your inbox, Profile, Feedback, About, Help, Delete account and diagnostics on the theme",
+     "screens": [
+      "S-01 Welcome (unchanged)",
+      "S-06 Sign in",
+      "S-07 Create your account",
+      "S-08 Check your inbox",
+      "Finish sign-up",
+      "S-40 Profile",
+      "S-41 Give your feedback",
+      "S-42 About us",
+      "Help",
+      "S-43 Delete account",
+      "diagnostics (developer screen)"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/start.md 5. DARK MODE and the S-06, S-07, S-08 \"Phase C dark values\"; \"the whole Welcome screen\" is unchanged in dark",
+      "specs/profile.md dark table and the S-40 to S-43 \"Dark values\" lists",
+      "specs/dark.md Verifier corrections (Welcome: gold label stays #111111, outlined button stays white)",
+      "specs/dark.md DARK-MAP CONFLICTS 1-15 (the role rules in the ROLE AUDIT task) and DARK-THEMING PROPOSED ARCHITECTURE 5 (the makeStyles migration)"
+     ],
+     "ownsFiles": [
+      "src/features/account/**",
+      "src/features/diagnostics/**"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/** (C0: the theme, the kit, the tokens; never edit it here)",
+      "src/test/theme.tsx (SchemeProvider, renderInScheme, styleOf, findLightOnlyColours, findUnchangedColours / diffColours, mockSystemScheme, setStoredAppearance; it also re-exports lightColors / darkColors / lightWashes / darkWashes for tests)"
+     ],
+     "dependsOn": [
+      "C0-ui",
+      "C0-shell"
+     ],
+     "tasks": [
+      "DISCOVERY (run first, from app-expo in Git Bash; Phase B changed and added files after this plan was written, so your file list is found here, not given): (a) files to convert: grep -rlE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/account src/features/diagnostics --include=*.ts --include=*.tsx | grep -v __tests__ ; (b) tests that read the static palette: the same grep piped to grep __tests__ ; (c) every sheet: grep -rn \"StyleSheet.create\" src/features/account src/features/diagnostics --include=*.tsx | grep -v __tests__ ; (d) role-audit candidates: grep -rnE 'color=\"(textOnBrand|textPrimary|textSecondary|brand|background|surfaceSoft|viewerText)\"|ringColor=|(colors|c)\\.(toast|surfaceSoft|cardBack|background|brand)\\b' src/features/account src/features/diagnostics --include=*.tsx | grep -v __tests__ (the brand hits include JSX icon props such as color={colors.brand}: an icon in a row or pill moves to textBrand, a spinner or a large empty-state icon stays brand); (e) raw literals, which must print nothing (a hit goes to the orchestrator as a PHASE-C-TOKEN): grep -rnE \"'#[0-9A-Fa-f]{3,8}'|rgba?\\(\" src/features/account src/features/diagnostics --include=*.ts --include=*.tsx | grep -v __tests__ ; (f) raw text inputs: grep -rn \"<TextInput\" src/features/account src/features/diagnostics --include=*.tsx | grep -v __tests__ (each gets the dark cursor of recipe item 2). Grep (a) skips property names such as filters.colors (the feed's GraphQL colour families). Put the lists from (a), (b), (d) and (f) in your report.",
+      "CONVERSION RECIPE (the same in every conversion WP). (1) A module-scope `const styles = StyleSheet.create({ ... colors.x ... })` becomes `const useStyles = makeStyles((c) => ({ ... c.x ... }))`, and EVERY component or sub-component that reads `styles` starts with `const styles = useStyles();`. A sheet with no colour stays a plain StyleSheet.create; a file may keep a static sheet beside the themed one. makeStyles builds the light and the dark sheet once, when the module loads, so nothing is created per render and no useMemo is needed. An EXPORTED sheet that another file imports becomes an exported `useXStyles = makeStyles(...)` hook (for example `cardBackStyles` > `useCardBackStyles`) and every importer calls it inside its component. (2) Colours used in a component body (Ionicons / MaterialCommunityIcons / Feather `color`, ActivityIndicator `color`, `placeholderTextColor`, inline style objects, navigation options): `const c = useColors();` then `c.x`. Every raw `<TextInput>` (and TextField) also gets `cursorColor={scheme === 'dark' ? c.textPrimary : undefined}` and `selectionHandleColor={scheme === 'dark' ? c.brand : undefined}` (`const scheme = useScheme()`; RN 0.88 Android props, TextInput.flow.d.ts:233/240; undefined in light keeps today's native cursor, so light does not change; the selection box keeps the system colour, a device check). (3) Props that take a ColorToken NAME (Text `color`, Icon `color`, Button / Chip / Pill looks, Avatar `ringColor`) need no change: Text, Icon and the kit resolve names through the theme after C0. (4) Module constants that hold colour VALUES become token NAMES resolved at render with useColors(), or move into makeStyles; constants that already hold names stay. (5) Gradients: `washes.x` becomes `const w = useWashes();` then `w.x` (only `deck` differs in dark, but every wash is read through the hook so the final lint guard needs no exception). (6) A helper or module-level `renderItem` that reads `styles` or `colors` moves into the component, becomes a component that calls useStyles(), or takes `styles` / `c` as a parameter; never call a hook outside a component or a custom hook. (7) A Reanimated worklet that needs a colour captures `c.x` from the component and lists it in useAnimatedStyle's dependencies; never call a hook inside a worklet. (8) shadowColor stays shadowInk / shadowBlack: the design keeps every shadow, and a token that flips would glow in dark. (9) Do NOT edit src/ui/** (C0 owned it). If a role needs a token that does not exist, use the closest existing token, add `// PHASE-C-TOKEN: <role>, light <value>, dark <value>, <dark.md pair>` and list it in your report; the orchestrator adds it in the post-wave gate. (10) Owned tests that import `colors` / `washes` switch to `lightColors` / `lightWashes` (same values; the old aliases are deleted at integration), imported from src/test/theme.tsx (which re-exports both palettes) or from src/ui/tokens directly, NEVER from the ui barrel (after C0-theme it no longer exports the palettes). (11) Light must not change: every existing light assertion keeps passing with only that import swap, unless the role audit below changes a token whose LIGHT value is the same. (12) makeStyles, useColors, useWashes and useScheme come from the ui barrel; never import src/ui/theme/* or the palettes directly.",
+      "ROLE AUDIT (do it while converting; each fix is a token-name swap that keeps the light value). textOnBrand only for labels, ticks and initials ON brand, dangerStrong, soldOut or avatar fills; a toast's text is toastText, text on a photo textOnPhoto, text on the deck wash or a banner textOnWash. brand only for fills, borders, spinners, large and empty-state icons; navy TEXT is textBrand, and icons inside pills or rows (Move to closet, filters, an icon beside a link or a row label such as Help's mail icon) are textBrand (dark.md conflict 6: #143A5E stroke > #FFFCE3), whether written color=\"brand\" or color={colors.brand}. background only for screen roots and for things that sit straight on the screen: avatar rings and cover backings on a screen (S-22, S-26, S-27; a ring on a SHEET stays card, as in S-17, and a ring on the members row stays surface) and the S-17 mosaic; cards, sheets, fields, chips, secondary buttons and rows use card; only the tab bar uses tabBar (conflict 1). surfaceSoft only for page grey (Liked, Bag and Stores roots, the bag footer); a soft tile on a sheet or a card on a page uses tile (conflict 10). brandSoft for selected chips and the Default / Delivered / Owner / Move-to-closet pills; the COMING SOON chip uses soonChip with soonChipText (conflicts 11 and 5). danger is text only; borders, warning icons and destructive fills use dangerStrong (conflict 13). textPrimary on gold, on a white chip or on a white circle over a photo is inkFixed (conflict 7). The blocked bar's label is blockedText (conflict 12; Button 'blocked' does it after C0-ui). An Avatar's ringColor is what it sits on: background (screen), card (sheet), surface (members row) (conflict 3). A size guide's photo box is guideBox; the lesson's arrow is lessonArrow; the coin's '?' is coinMark.",
+      "WelcomeScreen (S-01): `useWashes().welcome`; the root stays backgroundInverse; the two buttons are Button gold and outlineLight (fixed tokens). Nothing in Welcome may change in dark; its light status bar is C0-shell's route-level override.",
+      "HelpScreen: the mail icon beside the email link `color={colors.brand}` (HelpScreen.tsx:63) > textBrand (dark.md conflict 6: icons in rows > #FFFCE3; light #143A5E unchanged). The contact card surfaceSoft > tile (dark.md: it must leave surfaceSoft, which is ink in dark; tile is #F5F5F7 in light, unchanged, and #241D19 in dark).",
+      "ProfileScreen (S-40): convert only (C2-appearance adds the Appearance row in the next wave). The avatar avatar / textOnBrand; the card card with border; Delete my account danger.",
+      "AuthParts (S-06/S-07): selected gender stays brand with textOnBrand; fields and the Google button from the kit; hairlines border.",
+      "VerifyEmailScreen (S-08): the mail circle surface; the sent line success (decision D1 proposal in dark).",
+      "FeedbackScreen (S-41), AboutScreen (S-42), DeleteAccountScreen (S-43), FinishSignUpScreen, SignIn / SignUp: convert; the dialog, chips, stars and buttons come from the kit.",
+      "diagnostics (EmailCredentials, SwipeTestCard, SpikeRow): convert; no design, so only the token swap. FeedbackScreen's and EmailCredentials' raw TextInputs get the dark cursor of recipe item 2.",
+      "Do not touch profileScreen.test.tsx's Appearance cases (C2-appearance adds them); convert its colour imports only."
+     ],
+     "tests": [
+      "DARK TESTS: for each screen, keep its light assertions (now through lightColors) and add one render in dark: `renderInScheme(ui, 'dark')`, or `SchemeProvider` from src/test/theme.tsx as an extra wrapper inside the screen's existing harness (same mocks). Assert the dark values listed for that screen with `styleOf(node)` or toHaveStyle. On every dark render also run BOTH sweeps: `expect(findLightOnlyColours(screen.root)).toEqual([])` (catches light-only values such as #F5F5F7, #EFEFF2) and `expect(findUnchangedColours(ui, { allow })).toEqual([])` (renders the same element in light and in dark and reports every colour that is identical in both, which is the only way to catch a missed #FFFFFF card, #111111 text or #143A5E label, because dark keeps those values for photos, the card front and the bag badge); `allow` lists the testIDs of subtrees the design keeps (card front, photo viewer, Welcome) and any per-screen value the spec keeps, each with a comment. To mock the phone's scheme use `mockSystemScheme('dark')` from src/test/theme.tsx (it restores 'light' after each test), never a bare mockReturnValue. A value the design keeps (photos, the card front, Welcome) is asserted EQUAL in both themes.",
+      "WelcomeScreen (dark): root #000000; the shade stops equal to light; Start swiping #F6C752 with a #111111 label; I have an account border rgba(255, 255, 255, 0.6) and #FFFFFF label: EQUAL in both themes, and findLightOnlyColours is empty.",
+      "SignInScreen and SignUpScreen (dark, S-06/S-07): root #0E0B09; title and labels #FFFCE3; subtitle #D9CFC2; divider label #B5AA9C; fields and Google #1A1512 / #4A3F37; error border and icon #E8875A, text #FFB08A; selected gender #FAB62A / #17120E; checkbox #FAB62A with a #17120E tick; the main button #FAB62A / #17120E.",
+      "VerifyEmailScreen (dark, S-08): mail circle #241D19 with a #FFFCE3 icon; body #D9CFC2; hint #B5AA9C; Resend #1A1512 / #4A3F37 / #FFFCE3.",
+      "profileScreen.test.tsx (dark, S-40): root #0E0B09; card #1A1512 with a #2E2622 border; email, detail and version #B5AA9C; avatar #FAB62A with #17120E initials; Sign out #1A1512 / #4A3F37 / #FFFCE3; Delete my account #FFB08A.",
+      "FeedbackScreen (dark, S-41): stars #FAB62A / #4A3F37; selected chip #FAB62A / #17120E; other chips #1A1512 / #4A3F37 / #FFFCE3; message box #1A1512 / #4A3F37 with a #9A8E80 placeholder and cursorColor #FFFCE3; Send #FAB62A / #17120E.",
+      "aboutHelp.test.tsx (dark, S-42 and Help): hairlines #2E2622; story #FFFCE3; paragraphs #D9CFC2; chevrons and the company line #B5AA9C; the logo image unchanged; Help's contact card #241D19 (light #F5F5F7); Help's mail icon #FFFCE3 (light #143A5E).",
+      "deleteAccountScreen.test.tsx (dark, S-43): scrim rgba(0, 0, 0, 0.6); dialog #1A1512; warning circle rgba(232, 135, 90, 0.16) with a #E8875A icon; title #FFFCE3; body #D9CFC2; lock and note #B5AA9C; Delete #E8875A / #17120E; Keep #1A1512 / #4A3F37 / #FFFCE3."
+     ],
+     "acceptance": [
+      "npx jest src/features/account src/features/diagnostics --ci passes",
+      "npm run typecheck passes (an error in a file you do not own is not yours: report it, do not fix it)",
+      "npx eslint src/features/account src/features/diagnostics passes",
+      "npx prettier --check --end-of-line auto src/features/account src/features/diagnostics passes",
+      "grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/features/account src/features/diagnostics --include=*.ts --include=*.tsx prints nothing (tests included: they read lightColors / lightWashes now)"
+     ],
+     "fallbacks": [
+      "A colour role no token covers: the closest token plus a PHASE-C-TOKEN comment, reported (the orchestrator adds the token in the gate). A file outside your folders that blocks you (a shared src/test helper, a ui component): report it, do not edit it."
+     ],
+     "openQuestions": []
+    },
+    {
+     "id": "C1-app",
+     "title": "The routes and application UI (Join Shazlo sheet, account gates) on the theme",
+     "screens": [
+      "S-09 Join Shazlo sheet",
+      "every account gate (RequireAccount)",
+      "any Phase B route file that draws colours"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/start.md S-09 \"Phase C dark values\" (scrim #000000 at 0.60; sheet #1A1512, grabber #4A3F37; icon circle #241D19, bag icon #FFFCE3; title #FFFCE3, body #D9CFC2; Create account #FAB62A / #17120E; Google #1A1512 / #4A3F37 / #FFFCE3)",
+      "specs/dark.md DARK-MAP CONFLICTS 1-15 (the role rules in the ROLE AUDIT task) and DARK-THEMING PROPOSED ARCHITECTURE 5 (the makeStyles migration)"
+     ],
+     "ownsFiles": [
+      "src/app/** except src/app/_layout.tsx, src/app/(tabs)/_layout.tsx and src/app/(onboarding)/welcome.tsx (C0-shell themed them)",
+      "src/application/** except bootstrap.ts, ThemedNavigation.tsx, tabBar.tsx and their tests (C0)"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "src/ui/** (C0: the theme, the kit, the tokens; never edit it here)",
+      "src/test/theme.tsx (SchemeProvider, renderInScheme, styleOf, findLightOnlyColours, findUnchangedColours / diffColours, mockSystemScheme, setStoredAppearance; it also re-exports lightColors / darkColors / lightWashes / darkWashes for tests)"
+     ],
+     "dependsOn": [
+      "C0-ui",
+      "C0-shell"
+     ],
+     "tasks": [
+      "DISCOVERY (run first, from app-expo in Git Bash; Phase B changed and added files after this plan was written, so your file list is found here, not given): (a) files to convert: grep -rlE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/app src/application --include=*.ts --include=*.tsx | grep -v __tests__ ; (b) tests that read the static palette: the same grep piped to grep __tests__ ; (c) every sheet: grep -rn \"StyleSheet.create\" src/app src/application --include=*.tsx | grep -v __tests__ ; (d) role-audit candidates: grep -rnE 'color=\"(textOnBrand|textPrimary|textSecondary|brand|background|surfaceSoft|viewerText)\"|ringColor=|(colors|c)\\.(toast|surfaceSoft|cardBack|background|brand)\\b' src/app src/application --include=*.tsx | grep -v __tests__ (the brand hits include JSX icon props such as color={colors.brand}: an icon in a row or pill moves to textBrand, a spinner or a large empty-state icon stays brand); (e) raw literals, which must print nothing (a hit goes to the orchestrator as a PHASE-C-TOKEN): grep -rnE \"'#[0-9A-Fa-f]{3,8}'|rgba?\\(\" src/app src/application --include=*.ts --include=*.tsx | grep -v __tests__ ; (f) raw text inputs: grep -rn \"<TextInput\" src/app src/application --include=*.tsx | grep -v __tests__ (each gets the dark cursor of recipe item 2). Grep (a) skips property names such as filters.colors (the feed's GraphQL colour families). Put the lists from (a), (b), (d) and (f) in your report.",
+      "CONVERSION RECIPE (the same in every conversion WP). (1) A module-scope `const styles = StyleSheet.create({ ... colors.x ... })` becomes `const useStyles = makeStyles((c) => ({ ... c.x ... }))`, and EVERY component or sub-component that reads `styles` starts with `const styles = useStyles();`. A sheet with no colour stays a plain StyleSheet.create; a file may keep a static sheet beside the themed one. makeStyles builds the light and the dark sheet once, when the module loads, so nothing is created per render and no useMemo is needed. An EXPORTED sheet that another file imports becomes an exported `useXStyles = makeStyles(...)` hook (for example `cardBackStyles` > `useCardBackStyles`) and every importer calls it inside its component. (2) Colours used in a component body (Ionicons / MaterialCommunityIcons / Feather `color`, ActivityIndicator `color`, `placeholderTextColor`, inline style objects, navigation options): `const c = useColors();` then `c.x`. Every raw `<TextInput>` (and TextField) also gets `cursorColor={scheme === 'dark' ? c.textPrimary : undefined}` and `selectionHandleColor={scheme === 'dark' ? c.brand : undefined}` (`const scheme = useScheme()`; RN 0.88 Android props, TextInput.flow.d.ts:233/240; undefined in light keeps today's native cursor, so light does not change; the selection box keeps the system colour, a device check). (3) Props that take a ColorToken NAME (Text `color`, Icon `color`, Button / Chip / Pill looks, Avatar `ringColor`) need no change: Text, Icon and the kit resolve names through the theme after C0. (4) Module constants that hold colour VALUES become token NAMES resolved at render with useColors(), or move into makeStyles; constants that already hold names stay. (5) Gradients: `washes.x` becomes `const w = useWashes();` then `w.x` (only `deck` differs in dark, but every wash is read through the hook so the final lint guard needs no exception). (6) A helper or module-level `renderItem` that reads `styles` or `colors` moves into the component, becomes a component that calls useStyles(), or takes `styles` / `c` as a parameter; never call a hook outside a component or a custom hook. (7) A Reanimated worklet that needs a colour captures `c.x` from the component and lists it in useAnimatedStyle's dependencies; never call a hook inside a worklet. (8) shadowColor stays shadowInk / shadowBlack: the design keeps every shadow, and a token that flips would glow in dark. (9) Do NOT edit src/ui/** (C0 owned it). If a role needs a token that does not exist, use the closest existing token, add `// PHASE-C-TOKEN: <role>, light <value>, dark <value>, <dark.md pair>` and list it in your report; the orchestrator adds it in the post-wave gate. (10) Owned tests that import `colors` / `washes` switch to `lightColors` / `lightWashes` (same values; the old aliases are deleted at integration), imported from src/test/theme.tsx (which re-exports both palettes) or from src/ui/tokens directly, NEVER from the ui barrel (after C0-theme it no longer exports the palettes). (11) Light must not change: every existing light assertion keeps passing with only that import swap, unless the role audit below changes a token whose LIGHT value is the same. (12) makeStyles, useColors, useWashes and useScheme come from the ui barrel; never import src/ui/theme/* or the palettes directly.",
+      "ROLE AUDIT (do it while converting; each fix is a token-name swap that keeps the light value). textOnBrand only for labels, ticks and initials ON brand, dangerStrong, soldOut or avatar fills; a toast's text is toastText, text on a photo textOnPhoto, text on the deck wash or a banner textOnWash. brand only for fills, borders, spinners, large and empty-state icons; navy TEXT is textBrand, and icons inside pills or rows (Move to closet, filters, an icon beside a link or a row label such as Help's mail icon) are textBrand (dark.md conflict 6: #143A5E stroke > #FFFCE3), whether written color=\"brand\" or color={colors.brand}. background only for screen roots and for things that sit straight on the screen: avatar rings and cover backings on a screen (S-22, S-26, S-27; a ring on a SHEET stays card, as in S-17, and a ring on the members row stays surface) and the S-17 mosaic; cards, sheets, fields, chips, secondary buttons and rows use card; only the tab bar uses tabBar (conflict 1). surfaceSoft only for page grey (Liked, Bag and Stores roots, the bag footer); a soft tile on a sheet or a card on a page uses tile (conflict 10). brandSoft for selected chips and the Default / Delivered / Owner / Move-to-closet pills; the COMING SOON chip uses soonChip with soonChipText (conflicts 11 and 5). danger is text only; borders, warning icons and destructive fills use dangerStrong (conflict 13). textPrimary on gold, on a white chip or on a white circle over a photo is inkFixed (conflict 7). The blocked bar's label is blockedText (conflict 12; Button 'blocked' does it after C0-ui). An Avatar's ringColor is what it sits on: background (screen), card (sheet), surface (members row) (conflict 3). A size guide's photo box is guideBox; the lesson's arrow is lessonArrow; the coin's '?' is coinMark.",
+      "JoinSheet (S-09): the icon circle surface; the error line danger; everything else from the kit.",
+      "RequireAccount: the spinner through useColors().",
+      "Route files: grep finds any colour a Phase B route added; convert it the same way. Owned tests (JoinSheet.test.tsx, RequireAccount.test.tsx) switch to lightColors."
+     ],
+     "tests": [
+      "DARK TESTS: for each screen, keep its light assertions (now through lightColors) and add one render in dark: `renderInScheme(ui, 'dark')`, or `SchemeProvider` from src/test/theme.tsx as an extra wrapper inside the screen's existing harness (same mocks). Assert the dark values listed for that screen with `styleOf(node)` or toHaveStyle. On every dark render also run BOTH sweeps: `expect(findLightOnlyColours(screen.root)).toEqual([])` (catches light-only values such as #F5F5F7, #EFEFF2) and `expect(findUnchangedColours(ui, { allow })).toEqual([])` (renders the same element in light and in dark and reports every colour that is identical in both, which is the only way to catch a missed #FFFFFF card, #111111 text or #143A5E label, because dark keeps those values for photos, the card front and the bag badge); `allow` lists the testIDs of subtrees the design keeps (card front, photo viewer, Welcome) and any per-screen value the spec keeps, each with a comment. To mock the phone's scheme use `mockSystemScheme('dark')` from src/test/theme.tsx (it restores 'light' after each test), never a bare mockReturnValue. A value the design keeps (photos, the card front, Welcome) is asserted EQUAL in both themes.",
+      "JoinSheet.test.tsx (dark, S-09): scrim rgba(0, 0, 0, 0.6); sheet #1A1512; grabber #4A3F37; icon circle #241D19 with a #FFFCE3 bag; title #FFFCE3; body #D9CFC2; Create account #FAB62A / #17120E; Google #1A1512 / #4A3F37 / #FFFCE3.",
+      "RequireAccount.test.tsx (dark): the spinner #FAB62A; the gate root #0E0B09."
+     ],
+     "acceptance": [
+      "npx jest src/app src/application --ci passes",
+      "npm run typecheck passes (an error in a file you do not own is not yours: report it, do not fix it)",
+      "npx eslint src/app src/application passes",
+      "npx prettier --check --end-of-line auto src/app src/application passes",
+      "grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src/app src/application --include=*.ts --include=*.tsx prints nothing (tests included: they read lightColors / lightWashes now)"
+     ],
+     "fallbacks": [
+      "A colour role no token covers: the closest token plus a PHASE-C-TOKEN comment, reported (the orchestrator adds the token in the gate). A file outside your folders that blocks you (a shared src/test helper, a ui component): report it, do not edit it."
+     ],
+     "openQuestions": []
+    }
+   ]
+  },
+  {
+   "wave": 4,
+   "name": "C2 · what tokens cannot do",
+   "purpose": "The two dark specifics that are not token roles: the Appearance row in Profile (a row and sheet the design does not draw, with new strings) and the dark Discover tab tile (an image asset). Every other dark specific from dark.md is a token value (C0-tokens), a kit look (C0-ui), the shell (C0-shell) or a role swap in its area (C1).",
+   "wps": [
+    {
+     "id": "C2-appearance",
+     "title": "The Appearance row in Profile: Light / Dark / System in a sheet, saved on the phone",
+     "screens": [
+      "S-40 Profile (a row the design does not draw)"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/profile.md \"Appearance choice (Light / Dark / System), which the design does not show\": a 7th row after Addresses, icon contrast-outline 22, label Appearance, detail System / Light / Dark (14/400 #6B6B72), chevron; a bottom sheet with three radio rows; stored in local prefs; shown to guests too",
+      "specs/profile.md S-40 dark table (rows on #1A1512 with #2E2622 dividers; detail #B5AA9C)",
+      "docs/redesign/README.md Decisions (dark mode follows the phone, with a Light / Dark / System choice in Profile)"
+     ],
+     "ownsFiles": [
+      "src/features/account/screens/ProfileScreen.tsx",
+      "src/features/account/components/AppearanceSheet.tsx (new)",
+      "src/features/account/__tests__/profileScreen.test.tsx",
+      "src/features/account/__tests__/appearanceSheet.test.tsx (new)",
+      "src/lib/i18n/en.json (through the i18n tool only: profile.appearance*, appearance.*)"
+     ],
+     "i18nSections": [
+      "profile (appearance, appearanceHint)",
+      "appearance (new: title, light, dark, system)"
+     ],
+     "readsOnly": [
+      "src/ui/theme/** (useAppearance, APPEARANCE_PREFERENCES), src/ui/patterns/BottomSheet.tsx, src/ui/primitives/Radio.tsx (RadioRow), src/ui/primitives/Icon.tsx (the contrast glyph C0-theme added)",
+      "ProfileScreen's Terms and privacy sheet (the BottomSheet pattern to copy)",
+      "src/test/theme.tsx (renderWithAppearance)"
+     ],
+     "dependsOn": [
+      "C1-account"
+     ],
+     "tasks": [
+      "Strings (decision D3 copy): `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/i18n-set.mjs\" \"C:/Users/Aryan's LOQ/Desktop/Projects/App/app-expo/src/lib/i18n/en.json\" '<json patch>' (for copy with an apostrophe, write the patch to a file in the scratchpad and pass '@<that file>')` with {\"profile.appearance\": \"Appearance\", \"profile.appearanceHint\": \"Choose light, dark, or your phone's setting\", \"appearance.title\": \"Appearance\", \"appearance.light\": \"Light\", \"appearance.dark\": \"Dark\", \"appearance.system\": \"System\"}. The hint has an apostrophe: use the @file form.",
+      "AppearanceSheet.tsx (new): `AppearanceSheet({ visible, onClose })` reads `useAppearance()`; a BottomSheet (accessibilityLabel t('appearance.title'), testID \"appearance-sheet\") with a heading t('appearance.title') and three RadioRow in APPEARANCE_PREFERENCES order (Light, Dark, System; profile.md), each `checked={preference === p}`, label t(`appearance.${p}`); pressing one calls setPreference(p) and then onClose() (decision D3: applies at once and closes). The sheet is drawn by the kit, so it is themed.",
+      "ProfileScreen.tsx: `const { preference } = useAppearance();` and `const [appearanceOpen, setAppearanceOpen] = useState(false);`; add `<Row icon=\"contrast\" label={t('profile.appearance')} detail={t(`appearance.${preference}`)} hint={t('profile.appearanceHint')} onPress={() => setAppearanceOpen(true)} />` right after the Addresses row, for guests and customers alike; render `<AppearanceSheet visible={appearanceOpen} onClose={() => setAppearanceOpen(false)} />` beside the Terms sheet. No new route prop: the choice lives in the theme. The card grows by one row (profile.md: the bottom block does not move)."
+     ],
+     "tests": [
+      "appearanceSheet.test.tsx: renderWithAppearance(<AppearanceSheet visible onClose={jest.fn()} />, 'system'): three radios in the order Light, Dark, System with System checked; pressing Dark writes 'dark' to the store, calls applyScheme('dark'), calls onClose, and the sheet re-renders dark (sheet #1A1512); pressing System afterwards writes 'system' and calls applyScheme('auto').",
+      "profileScreen.test.tsx: the Appearance row shows for a guest and for a customer, right after Addresses, with detail 'System' by default (accessibility label 'Appearance, System'); tapping it opens the sheet; choosing Dark makes the detail 'Dark' and the screen dark (root #0E0B09, card #1A1512, avatar #FAB62A); choosing Light gives a #FFFFFF root even when useColorScheme is mocked 'dark'. Existing Profile cases keep passing.",
+      "A routes-level case in appearanceSheet.test.tsx or profileScreen.test.tsx is not needed: C0-shell's themeShell.test already proves a stored preference reaches the app."
+     ],
+     "acceptance": [
+      "npx jest src/features/account --ci passes",
+      "npm run typecheck and npx eslint src/features/account pass",
+      "npx prettier --check --end-of-line auto src/features/account src/lib/i18n/en.json passes",
+      "node -e \"const e=require('./src/lib/i18n/en.json'); for (const k of ['light','dark','system','title']) if (!e.appearance[k]) process.exit(1); if (!e.profile.appearance) process.exit(1)\" exits 0"
+     ],
+     "fallbacks": [
+      "If RadioRow cannot carry the sheet's layout, use Radio inside a Pressable row, as ReturnItemsScreen does; record it."
+     ],
+     "openQuestions": [
+      "Decision D3 (copy, order, closing on choice, guests included) ships as described unless the user changes it."
+     ]
+    },
+    {
+     "id": "C2-discover-tile",
+     "title": "The dark Discover tab tile: #241D19 with a paper S (inactive) and an amber S (active)",
+     "screens": [
+      "every tab screen (S-09 to S-40 tab bar)",
+      "S-39 (Discover tile active)"
+     ],
+     "changes": [
+      4
+     ],
+     "specRefs": [
+      "specs/dark.md DARK-MAP Other differences 'Discover S tile' (dark: a #241D19 tile in both states, amber glyph 'sglyph_a' when active, paper glyph 'sglyph_c' when not) and IMAGES (two new PNGs, exported from the dark S-20 and S-10 'S tile' boards, or drawn as a tile with a tinted glyph)",
+      "specs/profile.md Verifier corrections S-40 (dark shared tab bar: the S tile needs new images; a colour token will not change it)",
+      "specs/liked-closets.md Verifier corrections S-20/S-22 (the Discover S tile is #241D19 in dark)"
+     ],
+     "ownsFiles": [
+      "assets/design/tab-discover-dark.png (new)",
+      "assets/design/tab-discover-active-dark.png (new)",
+      "src/application/tabBar.tsx (DiscoverIcon only)",
+      "src/application/__tests__/tabBar.test.tsx (the Discover tile cases)"
+     ],
+     "i18nSections": [],
+     "readsOnly": [
+      "assets/design/tab-discover.png and tab-discover-active.png (200x200 RGB: a textured black tile with a white serif S; a textured navy tile with a gold S)",
+      "Penpot file \"Shazlo app — new design\", page \"02 · Dark mode\" (S-10 and S-20 dark boards; shapes named \"S tile\", glyph images \"sglyph_a\" and \"sglyph_c\")"
+     ],
+     "dependsOn": [
+      "C0-shell"
+     ],
+     "tasks": [
+      "ASSET, attempt 1 (Penpot, ONE try). mcp__penpot__export_shape cannot do this step: its only inputs are shapeId, format (png | svg), mode (shape | fill) and sessionId, with no scale, and it returns the image inline to the agent instead of writing a file. So: call mcp__penpot__high_level_overview, then ONE mcp__penpot__execute_code that (i) finds, on page '02 · Dark mode', the 'S tile' board inside the 'S-10 · Discover · Women' board (active: amber glyph 'sglyph_a') and the one inside 'S-20 · Liked Stuff' (inactive: paper glyph 'sglyph_c'); (ii) runs `await tile.export({ type: 'png', scale: 7 })` on each (Penpot plugin API: Shape.export returns a Uint8Array; the tile is 30 dp, so scale 7 gives 210 px); (iii) returns both as base64 strings with the tiles' ids and sizes; and (iv) in the same call lists the shapes on page 02 whose fill or stroke is #6E6253 (name, parent board, fill or stroke), the role kit.md:106 lists among page 02's most-used colours but none of dark.md's 116 pairs maps (decision D5 relies on it). Decode the base64 with a node script in the scratchpad, resize to 200x200 (Python PIL 13.0.0 is installed; scratch scripts stay in the scratchpad), view both, and copy them to assets/design/tab-discover-active-dark.png and tab-discover-dark.png. export_shape on the tile ids may be used once as a visual check only. If the plugin is asleep or execute_code fails once (it often reports 'tab suspended' for the first minutes), do not retry: go to attempt 2, and record the #6E6253 query as an open item in the report (never invent a mapping).",
+      "ASSET, attempt 2 (generated): with a scratch script (Python PIL, or node with node_modules/pngjs), read assets/design/tab-discover.png, take the glyph mask from its luminance (alpha = clamp((L - 60) / 170, 0, 1), which drops the tile's texture), and composite it on a flat #241D19 200x200 tile in #FFFCE3 (tab-discover-dark.png) and in #FAB62A (tab-discover-active-dark.png). View both PNGs (Read tool) and compare with the light tiles: the S must keep its shape and position, with no texture speckle.",
+      "Record in your report which attempt produced the PNGs (decision D6), and the #6E6253 findings (or that the query could not run).",
+      "tabBar.tsx DiscoverIcon: `const scheme = useScheme();` and pick `DISCOVER_TILES[scheme][focused ? 'active' : 'idle']`, where DISCOVER_TILES = { light: { active: require('…/tab-discover-active.png'), idle: require('…/tab-discover.png') }, dark: { active: require('…/tab-discover-active-dark.png'), idle: require('…/tab-discover-dark.png') } } (module-level requires). The light tiles stay exactly as they are."
+     ],
+     "tests": [
+      "src/application/__tests__/tabBar.test.tsx: DiscoverIcon in light uses tab-discover(-active).png and in dark tab-discover(-active)-dark.png (compare `image.props.source` with the required modules), for focused and not focused.",
+      "A node check in the test or the acceptance: both new PNGs are 200x200 (read the IHDR bytes 16-24)."
+     ],
+     "acceptance": [
+      "npx jest src/application --ci passes",
+      "npm run typecheck, npx eslint src/application and npx prettier --check --end-of-line auto src/application pass",
+      "both PNGs exist, are 200x200, and were viewed (or the code-drawn fallback is in place and recorded)"
+     ],
+     "fallbacks": [
+      "Verified while planning: Python PIL 13.0.0 and node_modules/pngjs 3.4.0 are both present, so attempt 2 is expected to work. If it still cannot produce clean PNGs, the last fallback needs no image work: DiscoverIcon draws, in dark only, a View #241D19 (30x30, radius 5) holding a Text \"S\" in the serif closest to the glyph (Platform serif), coloured c.tabIcon / c.tabIconActive, centred; record it as a deviation (D6). Light keeps its PNGs."
+     ],
+     "openQuestions": [
+      "Decision D6: a generated tile is a close copy of the design's glyph, not the exported art."
+     ]
+    }
+   ]
+  }
+ ],
+ "integration": [
+  "Precondition: Phase B is finished and its integration has passed (typecheck, lint, jest, prettier) before C0 starts. C0-tokens re-reads colors.ts as Phase B left it; every C1 builder discovers its files at build time.",
+  "This phase adds no GraphQL; nobody runs codegen. If a WP ever needs it: `node \"C:/Users/Aryan's LOQ/AppData/Local/Temp/claude/s/823745875645/scratchpad/redesign-tools/withlock.mjs\" codegen npm run codegen`.",
+  "Post-wave gate (orchestrator, not a WP): npm run typecheck, npm run lint, npx jest --ci, npx prettier --check --end-of-line auto . ; a failure goes back to the WP that owns the failing file; PHASE-C-TOKEN comments are resolved here (token added to both palettes with its dark.md pair, the comment's file switched to it, tokens.test updated). Run after each of the five waves (C0a, C0b, C0c, C1, C2).",
+  "After C1: `grep -rnE \"(^|[^.[:alnum:]_])(colors|washes)(\\.|\\[)\" src --include=*.ts --include=*.tsx | grep -v \"src/ui/tokens/\"` prints nothing (tests included). Then DELETE the deprecated aliases: `colors` from colors.ts, `washes` from washes.ts, both from tokens/index.ts and both from the src/ui/index.ts explicit token re-export list (and from the expected list in barrel.test.ts). `npm run typecheck` must pass: any leftover import is a file someone missed; convert it in the gate and tell its owner in the report.",
+  "Remove tokens that are still unused after C1. For each key run `grep -rwnE \"c\\.KEY|colors\\.KEY|['\"]KEY['\"]\" src --include=*.ts --include=*.tsx | grep -v __tests__ | grep -v src/ui/tokens/` (a plain word grep over-counts, `divider` matches the Divider component, and misses names passed as strings such as color=\"divider\"): today divider, textDisabled, soldOutTextDeep and onAccent have no use. Delete a dead key from BOTH palettes and from tokens.test's pinned objects.",
+  "ESLint guard in eslint.config.js (only the theme reads the static palettes): add `const STATIC_PALETTES = { regex: '(^|/)(ui|tokens)(/(index|colors|washes))?$|^\\\\.{1,2}/(colors|washes)$', importNames: ['lightColors', 'darkColors', 'palettes', 'lightWashes', 'darkWashes', 'washPalettes', 'colors', 'washes'], message: 'Read colours through useColors(), makeStyles() or useWashes() from ui, so they follow the theme (Phase C).' };` and a config block `{ files: ['src/**/*.ts', 'src/**/*.tsx'], ignores: ['src/ui/tokens/**', 'src/ui/theme/**', 'src/**/__tests__/**', 'src/test/**'], rules: { 'no-restricted-imports': ['error', { patterns: [STATIC_PALETTES] }] } }` BEFORE the domain block. Flat config replaces a rule's options for matching files, and the schema does not allow string and object patterns in one array, so rewrite the domain block's patterns as `[{ group: ['react', 'react-native', 'react-native-*', 'expo', 'expo-*', '@apollo/*', '@react-native-firebase/*'], message: 'Pure business rules: no React, React Native, Expo or I/O (rule 7).' }, STATIC_PALETTES]`. ESLint 9.39.5's no-restricted-imports supports `regex` and `importNames` in patterns (node_modules/eslint/lib/rules/no-restricted-imports.js:81-139).",
+  "Prove the guard: `npx eslint src/ui/index.ts src/ui/tokens src/ui/theme` passes (the barrel re-exports tokens explicitly since C0-theme, without the palettes; an `export *` would be reported as patternAndEverything); `echo \"import { lightColors } from '../../ui'; export const x = lightColors.brand;\" | npx eslint --stdin --stdin-filename src/features/cart/probe.ts` exits 1 with the guard's message; the same text with `--stdin-filename src/ui/theme/probe.ts` and with `src/features/cart/__tests__/probe.test.ts` reports no no-restricted-imports error; a domain file (`src/features/cart/domain/probe.ts`) importing 'react' still fails.",
+  "Full dark smoke test, src/test/darkRoutes.test.tsx (new; one owner, the orchestrator): setStoredAppearance('dark') and renderRouter each route of routes.test (/, /stores, /liked, /cart, /closets, /profile, /welcome, /sign-in, /sign-up, /verify-email, /finish-sign-up, /about, /help, /feedback, /filters, /orders, /addresses, /checkout/review, /settings/delete-account, a store deck); for each, `findLightOnlyColours(screen.root)` is empty; `diffColours(lightTree, darkTree, { allow })` over a light pass and a dark pass of the same route is empty, with `allow.testIDs` limited to the subtrees the design keeps (card front, photo viewer, Welcome, LessonCard) so a missed #FFFFFF card, #111111 text or #143A5E label is caught (findLightOnlyColours alone cannot see them: dark keeps those values for photos, the card front and the bag badge); and the first themed root has backgroundColor #0E0B09 (#000000 on /welcome; /profile is the check moved here from C0-shell). A hit goes back to the area's owner as a gate fix.",
+  "tokens.test.ts stays the \"every darkColors key exists and differs where dark.md says\" test: confirm it lists every token added in the gates (with its dark.md pair) and SAME_IN_BOTH is still exactly 21 keys plus any decided additions.",
+  "Remove the leftover \"Phase C\" comments (typography.ts mono, CheckoutResultScreen and OrderListScreen monospace notes, colors.ts \"Phase C adds a dark palette\", Pill's dark-border note).",
+  "Amend docs/architecture.md: section 4 (expo-system-ui, expo-splash-screen if D4, @expo-google-fonts/roboto-mono; userInterfaceStyle automatic); section 5 (only src/ui/tokens and src/ui/theme read the static palettes, enforced by the no-restricted-imports guard; components use useColors / makeStyles / useWashes); section 6 folder tree (ui/theme/, application/ThemedNavigation.tsx and tabBar.tsx, the dark Discover tiles); section 7 (prefs key appearance.colorScheme: a device setting, not personal data, kept across sign-out); section 20 (Phase C changes native code: a new development build, and the fingerprint runtimeVersion means no OTA update can carry it); change log.",
+  "Amend docs/redesign/README.md: Phase C built, with the defaults taken for this plan's decisionsNeeded (or the user's answers); keep the \"needs a new development build\" line. Write docs/redesign/phase-c-report.md in the Phase A report's shape (what was built, checks, found on the way, decisions, what is not verified, known gaps).",
+  "Device checks for the report (a phone with the NEW development build: `npx expo run:android` or `eas build --profile development --platform android`; nothing here can run them): (1) the app follows the phone's dark setting with Appearance on System, including a change while the app is open; (2) Light and Dark in Profile switch at once and survive a restart, with no white first frame; (3) the activity is not recreated by a switch (a half-typed field keeps its text; configChanges includes uiMode); (4) status-bar icons light on ink and on Welcome, dark on white, inside BottomSheet and the S-43 dialog too, and readable over the lilac wash (#5F5770 top) on Discover, the store deck and the lesson in LIGHT mode (C0-shell open question: a light override there if not); (5) the navigation bar with 3-button and gesture navigation after an in-app switch (C0-native open question: expo-navigation-bar if wrong); (6) Alert dialogs and the keyboard follow the in-app choice; (7) order numbers and the version line in Roboto Mono; (8) the dark splash on a preview build (D4); (9) no white flash between screens or behind the keyboard; (10) the dark Discover tile on a #17120E bar; (11) the splash wordmark is not clipped by the Android 12+ circular icon mask (imageWidth 150); (12) text-field cursor and selection handles visible on #1A1512 fields in dark, and the system selection box readable (no selectionColor is set).",
+  "Final gate: npm run typecheck, npm run lint, npx prettier --check --end-of-line auto ., npx jest --ci (with the coverage summary for the report), npx expo install --check. Then the adversarial review per area, as in Phases A and B."
+ ],
+ "decisionsNeeded": [
+  "D1 Dark values the design does not draw (each is a proposal from the design's own rules): (a) cardPlaceholder #241D19 (the design keeps #EDEDF0 under photos, but a light block on ink would flash while a photo loads); this also covers the swipe lesson's demo card, whose placeholder sits under a bundled photo and never shows, although start.md says the lesson card is unchanged; (b) toast rgba(58, 48, 42, 0.96) with #FFFCE3 text; (c) status pills the dark boards do not draw (sold out, return, viewer): fill #241D19 like every drawn dark pill (S-35 \"Every pill fill #241D19\", S-26 Owner / Editor), with the label keeping its hue (#FF9A94, #FFB08A, #FAB62A); this needs one new token, viewerPill (light #FFF4CC / dark #241D19), because viewerSoft is also the coin halo (#FAB62A at 16%, drawn); the alternative is the 16% tint (rgba(232, 96, 90, 0.16), rgba(232, 135, 90, 0.16), and the halo tint for the viewer pill, no new token); (d) viewerText #FAB62A; (e) success (the Verify email \"sent\" line) #81C784; (f) the loading deck #1A1512 / #241D19; (g) Help's contact card #241D19. Default: ship them as proposed, with (c) as #241D19 fills.",
+  "D2 The Appearance choice is a phone setting: it stays after sign-out and applies to whoever uses the phone next, like the phone's own dark mode. Default: yes (kept; it is not personal data).",
+  "D3 The Appearance row: Profile, right after Addresses, for guests and customers; label \"Appearance\" with the current choice on the right (\"System\", \"Light\", \"Dark\"); it opens a sheet with three choices in the order Light, Dark, System; a tap applies at once and closes the sheet; System is the default. Default: as described.",
+  "D4 Launch screen: today there is none configured, so a dark phone may flash white before the first screen. Options: (A) white in light and ink #0E0B09 in dark, following the theme of the first app screen a returning user sees; (B) #000000 in both themes, matching S-01 Welcome (the first screen a new user sees; backgroundInverse). Either way the amber Shazlo wordmark (assets/design/logo.png) 150 wide, so the Android 12+ circular icon mask does not clip it; on white the amber wordmark is only about 1.75:1 (decorative). No splash board exists in the design. Default: add it, option A. (The app icon is still Expo's template art; that is outside this phase.)",
+  "D5 Field and outlined-button borders in dark are #4A3F37 as drawn: 1.8:1 on the #1A1512 fields, below the 3:1 that WCAG 1.4.11 asks for (the light design's #C7C7CC on white is 1.7:1). Default: keep the design's value; raising it to #6E6253 (listed among page 02's most-used colours in kit.md:106, but mapped by none of dark.md's 116 pairs; C2-discover-tile queries its role) would reach 3.05:1 (3.048).",
+  "D6 The dark Discover tab tile: exported from Penpot if the plugin answers; otherwise generated from today's tile (the same S on a flat #241D19 tile, paper when idle and amber when active). Default: accept the generated tile if the export fails."
+ ]
+}

@@ -37,7 +37,12 @@ export type SessionEvent =
   | { type: 'upgrade_abandoned' }
   | { type: 'leave_requested'; reason: LeaveReason }
   /** The leaving sequence reached its end. */
-  | { type: 'leave_finished' };
+  | { type: 'leave_finished' }
+  /**
+   * An account deletion that did not happen: the person cancelled, or Core refused before anything
+   * changed. The same person is a customer again, on the same uid.
+   */
+  | { type: 'leave_aborted' };
 
 /**
  * - `moved`: the state changed.
@@ -128,6 +133,10 @@ function fromLeaving(state: Extract<SessionState, { status: 'leaving' }>, event:
     // Concurrent requests can all fail `revoked`; the first reason decides and the rest are repeats.
     case 'leave_requested':
       return { outcome: 'ignored', state };
+    // Only a deletion can be called off: every other leave has already let go of the identity.
+    // Deletion is entered only from `customer` (the lifecycle's `beginDeletion`), so that is where it returns.
+    case 'leave_aborted':
+      return state.reason === 'deletion' ? moved({ status: 'customer', uid: state.uid }) : refused(state);
     default:
       return refused(state);
   }

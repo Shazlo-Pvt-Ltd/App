@@ -1,33 +1,36 @@
-import type { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useTranslation } from '../lib/i18n';
 import { accountAccess } from '../session/domain/session';
 import { useSessionState } from '../session/SessionProvider';
-import { colors, JoinGate, Screen } from '../ui';
+import { JoinGate, Screen, useColors, type IconName, type IoniconName } from '../ui';
+import { useJoinSheet } from './JoinSheet';
 
 /** The parts of the app that need an account. Each has its own line on the join gate. */
 export type AccountArea = 'bag' | 'orders' | 'addresses' | 'checkout' | 'closets';
 
-const ICONS: Record<AccountArea, ComponentProps<typeof Ionicons>['name']> = {
-  bag: 'bag-outline',
+/** Kit icons where the kit has one; orders and checkout keep their Ionicons glyphs. */
+const ICONS: Record<AccountArea, IconName | IoniconName> = {
+  bag: 'bag',
   orders: 'receipt-outline',
-  addresses: 'location-outline',
+  addresses: 'pin',
   checkout: 'card-outline',
-  closets: 'bookmark-outline',
+  closets: 'bookmark',
 };
 
 /**
  * Wraps a route that needs an account (section 9, guest gating). A customer sees the screen; a
- * guest sees the join gate, whose buttons open the sign-up and sign-in flows; while the session is
- * starting or changing identity, a loading state. Core still enforces every rule: this only decides
- * what to show.
+ * guest sees the join gate, whose Join Shazlo opens the Join Shazlo sheet and whose "I have an
+ * account" opens Sign in; while the session is starting or changing identity, a loading state. Core
+ * still enforces every rule: this only decides what to show.
  */
 export function RequireAccount({ area, children }: { area: AccountArea; children: ReactNode }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const joinSheet = useJoinSheet();
+  const c = useColors();
   const access = accountAccess(useSessionState());
 
   if (access === 'allowed') return <>{children}</>;
@@ -36,7 +39,7 @@ export function RequireAccount({ area, children }: { area: AccountArea; children
     return (
       <Screen>
         <View style={styles.center}>
-          <ActivityIndicator color={colors.brand} accessibilityLabel={t('joinGate.loading')} />
+          <ActivityIndicator color={c.brand} accessibilityLabel={t('joinGate.loading')} />
         </View>
       </Screen>
     );
@@ -47,9 +50,9 @@ export function RequireAccount({ area, children }: { area: AccountArea; children
       icon={ICONS[area]}
       title={t(`joinGate.${area}.title`)}
       body={t(`joinGate.${area}.body`)}
-      joinLabel={t('joinGate.join')}
+      joinLabel={t('joinGate.joinShazlo')}
       signInLabel={t('joinGate.haveAccount')}
-      onJoin={() => router.push('/sign-up')}
+      onJoin={joinSheet.open}
       onSignIn={() => router.push('/sign-in')}
     />
   );

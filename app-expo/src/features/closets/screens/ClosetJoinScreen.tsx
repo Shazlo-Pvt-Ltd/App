@@ -1,44 +1,43 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { toAppError } from '../../../infrastructure/graphql/apolloErrors';
 import { useTranslation } from '../../../lib/i18n';
 import { accountAccess } from '../../../session/domain/session';
 import { useSessionState } from '../../../session/SessionProvider';
-import { Button, colors, fontFamily, Text } from '../../../ui';
+import { Avatar, Button, Icon, makeStyles, MIN_TOUCH_TARGET_DP, radii, Text, useColors } from '../../../ui';
 import { CLOSETS_MAX } from '../api/closets';
 import { useClosetInvite, useClosetJoin } from '../api/join';
-import { initial } from '../domain/closetCard';
 
 export interface ClosetJoinScreenProps {
   token: string;
   /** Opened the closet once joined. */
   onJoined: (closetId: string) => void;
-  /** A guest: sign up or sign in first, then come back here. */
+  /** A guest: join Shazlo first (the Join Shazlo sheet), then join here. */
   onJoin: () => void;
   /** Close and Not now. */
   onClose: () => void;
 }
 
-const CLOSE_ICON_DP = 24;
-const TILE_ICON_DP = 22;
 const NOTICE_MS = 4_000;
 const MEMBERS_MAX = 20;
 
 /**
- * A closet invite, opened from its link (design screen "ClosetJoin"): the closet's cover with
- * the inviter's initial, "{name} invited you!", the closet's name, its items and people, then
- * Join closet and Not now. Anyone can see this; joining needs an account, so a guest joins
- * Shazlo first and comes back here, the link's token still in the address.
+ * A closet invite, opened from its link (S-27): the closet's cover with the inviter's face,
+ * "{name} invited you!", the closet's name, its items and people, then Join closet and Not now.
+ * Anyone can see this; joining needs an account, so a guest joins Shazlo first and comes back
+ * here, the link's token still in the address.
  *
- * Left out of the design on purpose: the row of members' initials, as Core shows no one's
- * details but the inviter's first name before joining.
+ * Left out of the design on purpose: the row of members' faces before the items and people. Core
+ * shows no one's details but the inviter's first name before joining, and the design file draws
+ * that row off the screen.
  */
 export function ClosetJoinScreen({ token, onJoined, onJoin, onClose }: ClosetJoinScreenProps) {
   const { t } = useTranslation();
+  const styles = useStyles();
+  const c = useColors();
   const state = useClosetInvite(token);
   const join = useClosetJoin();
   const access = accountAccess(useSessionState());
@@ -72,7 +71,7 @@ export function ClosetJoinScreen({ token, onJoined, onJoin, onClose }: ClosetJoi
     if (state.kind === 'loading') {
       return (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.brand} testID="closet-join-loading" />
+          <ActivityIndicator color={c.brand} testID="closet-join-loading" />
         </View>
       );
     }
@@ -83,7 +82,7 @@ export function ClosetJoinScreen({ token, onJoined, onJoin, onClose }: ClosetJoi
             {t(state.kind === 'gone' ? 'closetJoin.goneTitle' : 'closetJoin.loadFailed')}
           </Text>
           {state.kind === 'gone' ? (
-            <Text variant="bodyLarge" color="textSecondary" style={styles.centered}>
+            <Text color="textSecondary" style={styles.centered}>
               {t('closetJoin.gone')}
             </Text>
           ) : null}
@@ -100,43 +99,48 @@ export function ClosetJoinScreen({ token, onJoined, onJoin, onClose }: ClosetJoi
     const tiles = Array.from({ length: 4 }, (_, index) => invite.previews[index] ?? null);
     return (
       <>
-        <View style={styles.center}>
-          <View>
-            <View style={styles.cover}>
+        <ScrollView style={styles.flex} contentContainerStyle={styles.scroll}>
+          <View style={styles.aboveCover} />
+          <View style={styles.coverBox}>
+            <View
+              style={styles.cover}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              testID="closet-join-cover"
+            >
               {tiles.map((url, index) =>
                 url ? (
                   <Image key={index} source={{ uri: url }} contentFit="cover" style={styles.tile} />
                 ) : (
                   <View key={index} style={[styles.tile, styles.blank]}>
-                    <Ionicons name="image-outline" size={TILE_ICON_DP} color={colors.textTertiary} />
+                    <Icon name="image" size={TILE_ICON_DP} color="textTertiary" />
                   </View>
                 ),
               )}
             </View>
             {invite.inviterFirstName ? (
-              <View style={styles.inviter} accessible={false}>
-                <NativeText style={styles.inviterText}>{initial(invite.inviterFirstName)}</NativeText>
-              </View>
+              <Avatar name={invite.inviterFirstName} size={54} ringColor="background" style={styles.inviter} />
             ) : null}
           </View>
-          <NativeText style={styles.invited}>
+          <Text variant="title" style={[styles.centered, styles.invited]}>
             {invite.inviterFirstName
               ? t('closetJoin.invited', { name: invite.inviterFirstName })
               : t('closetJoin.invitedNoName')}
-          </NativeText>
-          <NativeText style={styles.name} accessibilityRole="header" numberOfLines={2}>
+          </Text>
+          <Text variant="headline" accessibilityRole="header" numberOfLines={2} style={[styles.centered, styles.name]}>
             {invite.closetName}
-          </NativeText>
-          <NativeText style={styles.meta}>
+          </Text>
+          <Text color="textSecondary" style={[styles.centered, styles.meta]} testID="closet-join-meta">
             {t('closetJoin.meta', {
               items: t('closetJoin.items', { count: invite.itemCount }),
               people: t('closetJoin.people', { count: invite.memberCount }),
             })}
-          </NativeText>
-          <NativeText style={styles.body}>
+          </Text>
+          <Text color="textSecondary" style={[styles.centered, styles.body]}>
             {t(invite.role === 'VIEWER' ? 'closetJoin.bodyView' : 'closetJoin.bodyEdit')}
-          </NativeText>
-        </View>
+          </Text>
+          <View style={styles.belowBody} />
+        </ScrollView>
         <View style={styles.buttons}>
           <Button
             label={t(access === 'join' ? 'closetJoin.joinAsGuest' : 'closetJoin.join')}
@@ -145,7 +149,7 @@ export function ClosetJoinScreen({ token, onJoined, onJoin, onClose }: ClosetJoi
             onPress={() => void onJoinPress()}
           />
           <Pressable accessibilityRole="button" onPress={onClose} style={styles.notNow}>
-            <NativeText style={styles.notNowText}>{t('closetJoin.notNow')}</NativeText>
+            <Text variant="buttonSmall">{t('closetJoin.notNow')}</Text>
           </Pressable>
         </View>
       </>
@@ -159,15 +163,16 @@ export function ClosetJoinScreen({ token, onJoined, onJoin, onClose }: ClosetJoi
           accessibilityRole="button"
           accessibilityLabel={t('closetJoin.close')}
           onPress={onClose}
+          hitSlop={(MIN_TOUCH_TARGET_DP - CLOSE_BOX_DP) / 2}
           style={styles.close}
         >
-          <Ionicons name="close" size={CLOSE_ICON_DP} color={colors.textPrimary} />
+          <Icon name="x" size={24} />
         </Pressable>
       </View>
-      <View style={styles.content}>{body()}</View>
+      {body()}
       {notice ? (
         <View style={styles.notice} pointerEvents="none" accessibilityLiveRegion="polite">
-          <Text variant="caption" color="textOnBrand" style={styles.centered}>
+          <Text variant="caption" color="toastText" style={styles.centered}>
             {notice}
           </Text>
         </View>
@@ -176,72 +181,75 @@ export function ClosetJoinScreen({ token, onJoined, onJoin, onClose }: ClosetJoi
   );
 }
 
-// As in the screen: a 200 cover of four 98.5 tiles with 3 between and 20 corners, empty ones
-// #F2F2F4 with a photo icon; the inviter's 56 navy circle with a white 2 ring at its bottom
-// right; "{name} invited you!" 26/700 16 below; the name 30/600; items and people 14; the
-// body 14 at 1.45, at most 300 wide; Join closet a 52 navy button; Not now 44 high, 14/600.
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingTop: 12, paddingRight: 8, paddingLeft: 4 },
-  close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  content: { flex: 1, paddingHorizontal: 16, paddingBottom: 28, gap: 16 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
-  cover: {
-    width: 200,
-    height: 200,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 3,
-    borderRadius: 20,
-    overflow: 'hidden',
-    backgroundColor: colors.background,
-  },
-  tile: { width: 98.5, height: 98.5 },
-  blank: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  inviter: {
+const CLOSE_BOX_DP = 40;
+const CLOSE_TOP_DP = 18;
+const COVER_DP = 200;
+const TILE_GAP_DP = 3;
+const TILE_ICON_DP = 22;
+/** Below the 58 header, the cover's top sits at y168 on the design's screen. */
+const ABOVE_COVER_DP = 110;
+/** From the body's last line to Join closet on the design's screen. */
+const BELOW_BODY_DP = 123;
+/** Not now's line (15/600, 18 high) sits in the middle of a 48 touch target, 24 below Join. */
+const NOT_NOW_TEXT_DP = 18;
+const NOT_NOW_SLACK_DP = (MIN_TOUCH_TARGET_DP - NOT_NOW_TEXT_DP) / 2;
+/** From Not now's line to the bottom of the design's screen (y804 to 844). */
+const BELOW_NOT_NOW_DP = 40;
+
+// S-27: a 40 close box at (8,18); a 200 cover with 18 corners at y168, four 98.5 tiles 3 apart; the
+// inviter's 54 face with a 3 ring, 9 past the cover's right edge and 12 below it; "{name} invited
+// you!" 24/700 30 below the cover; the name 28/700 9 below; items and people 15/400 14 below; the
+// body 15/400 at 1.4, at most 310 wide, 16 below; Join closet a 54 button at y708, then Not now
+// 15/600 24 below it. On a taller screen the cover stays at y168; on a shorter one the gaps above
+// the cover and below the body give way first, then the text scrolls.
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.background },
+  flex: { flex: 1 },
+  header: { height: CLOSE_TOP_DP + CLOSE_BOX_DP },
+  close: {
     position: 'absolute',
-    right: -10,
-    bottom: -10,
-    width: 56,
-    height: 56,
-    borderRadius: 999,
-    borderWidth: 2,
-    borderColor: colors.background,
-    backgroundColor: colors.brand,
+    top: CLOSE_TOP_DP,
+    left: 8,
+    width: CLOSE_BOX_DP,
+    height: CLOSE_BOX_DP,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  inviterText: { color: colors.textOnBrand, fontFamily: fontFamily.semibold, fontSize: 18 },
-  invited: {
-    marginTop: 16,
-    color: colors.textPrimary,
-    fontFamily: fontFamily.bold,
-    fontSize: 26,
-    letterSpacing: -0.5,
-    textAlign: 'center',
+  scroll: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 16 },
+  aboveCover: { flexGrow: ABOVE_COVER_DP, maxHeight: ABOVE_COVER_DP },
+  belowBody: { flexGrow: BELOW_BODY_DP },
+  coverBox: { width: COVER_DP, height: COVER_DP },
+  cover: {
+    width: COVER_DP,
+    height: COVER_DP,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: TILE_GAP_DP,
+    borderRadius: radii.tile,
+    overflow: 'hidden',
+    backgroundColor: c.background,
   },
-  name: {
-    color: colors.textPrimary,
-    fontFamily: fontFamily.semibold,
-    fontSize: 30,
-    letterSpacing: -0.4,
-    textAlign: 'center',
-  },
-  meta: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 14 },
-  body: {
-    marginTop: 4,
-    maxWidth: 300,
-    color: colors.textSecondary,
-    fontFamily: fontFamily.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-  },
-  buttons: { gap: 10 },
-  actions: { alignSelf: 'stretch', gap: 10, marginTop: 8 },
-  notNow: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  notNowText: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 14 },
+  tile: { width: (COVER_DP - TILE_GAP_DP) / 2, height: (COVER_DP - TILE_GAP_DP) / 2 },
+  blank: { backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+  inviter: { position: 'absolute', right: -9, bottom: -12 },
   centered: { textAlign: 'center' },
+  // The design's invited line has no tracking, unlike the screen titles.
+  invited: { marginTop: 30, letterSpacing: 0 },
+  name: { marginTop: 9 },
+  // The design's items and people line is 22 high.
+  meta: { marginTop: 14, lineHeight: 22 },
+  body: { marginTop: 16, maxWidth: 310 },
+  buttons: { paddingHorizontal: 16, paddingBottom: BELOW_NOT_NOW_DP - NOT_NOW_SLACK_DP },
+  notNow: {
+    marginTop: 24 - NOT_NOW_SLACK_DP,
+    minHeight: MIN_TOUCH_TARGET_DP,
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 16 },
+  actions: { alignSelf: 'stretch', gap: 10, marginTop: 8 },
   notice: {
     position: 'absolute',
     left: 32,
@@ -249,7 +257,7 @@ const styles = StyleSheet.create({
     bottom: 40,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: 'rgba(17, 17, 17, 0.86)',
+    borderRadius: radii.pill,
+    backgroundColor: c.toast,
   },
-});
+}));

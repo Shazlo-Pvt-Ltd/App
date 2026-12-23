@@ -73,6 +73,15 @@ async function until(engine: CheckoutEngine, phase: string): Promise<void> {
   throw new Error(`still ${engine.getState().phase}, never ${phase}`);
 }
 
+/** Waits until the engine has set a backoff timer again (its requests run on real timers). */
+async function untilWaiting(): Promise<void> {
+  for (let i = 0; i < 200; i += 1) {
+    if (timers.size > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  throw new Error('never set a backoff timer');
+}
+
 /** Fires the engine's pending backoff timers, as time passing would. */
 function tick(): void {
   const due = [...timers.values()];
@@ -151,8 +160,9 @@ describe('T2: the answer to Place order is lost', () => {
 
     // Core says open, the confirm is sent again and is cut off again: no tight loop, a new wait.
     tick();
-    await until(engine, 'reconciling');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The engine is done with this round once it waits again, however slow the machine.
+    await untilWaiting();
+    expect(engine.getState().phase).toBe('reconciling');
     expect(count('CheckoutConfirm')).toBe(sent * 2);
     expect(timers.size).toBe(1);
     expect(sim.orders).toHaveLength(0);
@@ -364,6 +374,31 @@ describe('the other rules of the gate', () => {
     expect(engine.getState().phase).toBe('idle');
     expect(engine.getState().failure?.code).toBe('cart_empty');
     expect(store.read()).toBeNull();
+  });
+
+  it('keeps what the review asked from with what it asked for, through a refusal, and never sends it', async () => {
+    const sent: string[] = [];
+    const engine = engineFor({
+      ...sim,
+      fetch: ((url: string, init?: RequestInit) => {
+        sent.push(String(init?.body));
+        return sim.fetch(url, init);
+      }) as typeof fetch,
+    });
+    await engine.start(COD, 'home as it was');
+    expect(engine.getState()).toMatchObject({ phase: 'open', requested: COD, requestedFrom: 'home as it was' });
+    expect(sent.join()).not.toContain('home as it was');
+
+    // A new request replaces both; one without a record keeps none.
+    await engine.start(UPI);
+    expect(engine.getState()).toMatchObject({ phase: 'open', requested: UPI, requestedFrom: null });
+
+    // Refused: both kept, so the same request is not made again by itself; forgotten together.
+    sim.cart = [];
+    await engine.start(COD, 'home as it was');
+    expect(engine.getState()).toMatchObject({ phase: 'idle', requested: COD, requestedFrom: 'home as it was' });
+    engine.dismissFailure();
+    expect(engine.getState()).toMatchObject({ requested: null, requestedFrom: null });
   });
 
   it('finds the attempt by its key when the answer to a start was lost', async () => {

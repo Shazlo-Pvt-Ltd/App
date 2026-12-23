@@ -9,7 +9,7 @@ import type { ClosetsQuery } from '../../../infrastructure/graphql/gql/graphql';
 /**
  * The person's closets, with what a card shows: the name, how many pieces, who is in it, and the
  * newest pieces' photos for the cover. Core has no cover field, so the photos come from the
- * pieces themselves (Core loads them all for each closet anyway).
+ * pieces themselves (Core loads them all for each closet anyway) until it has one (core-asks P3 #11).
  */
 export const CLOSETS = graphql(`
   query Closets {

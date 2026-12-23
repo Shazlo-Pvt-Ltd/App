@@ -8,6 +8,8 @@ import { ClosetsScreen } from '../../features/closets';
 export default function ClosetsRoute() {
   const router = useRouter();
   const [visit, setVisit] = useState(0);
+  // Stable, so the grid's cells are not drawn again on every render.
+  const open = useCallback((id: string) => router.push({ pathname: '/closets/[id]', params: { id } }), [router]);
   useFocusEffect(
     useCallback(() => {
       setVisit((count) => count + 1);
@@ -15,7 +17,7 @@ export default function ClosetsRoute() {
   );
   return (
     <RequireAccount area="closets">
-      <ClosetsScreen visit={visit} onOpen={(id) => router.push({ pathname: '/closets/[id]', params: { id } })} />
+      <ClosetsScreen visit={visit} onOpen={open} />
     </RequireAccount>
   );
 }

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, spacing } from '../tokens';
+import { makeStyles } from '../theme';
+import { spacing } from '../tokens';
 
 export interface ScreenProps {
   children: ReactNode;
@@ -12,6 +13,7 @@ export interface ScreenProps {
 
 /** The root of every screen: safe areas (Android is edge-to-edge) and the page background. */
 export function Screen({ children, scroll = false }: ScreenProps) {
+  const styles = useStyles();
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       {scroll ? (
@@ -23,7 +25,7 @@ export function Screen({ children, scroll = false }: ScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.background },
   content: { flexGrow: 1, padding: spacing.lg },
-});
+}));

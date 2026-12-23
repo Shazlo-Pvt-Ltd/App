@@ -8,7 +8,7 @@ export interface DeckMessageProps {
   action?: { label: string; onPress: () => void };
 }
 
-/** A centred message where the deck would be: saving swipes, or the feed failing. */
+/** A centred message where the deck would be: saving swipes, no network, or the feed failing. */
 export function DeckMessage({ title, body, action }: DeckMessageProps) {
   return (
     <View style={styles.root}>

@@ -34,6 +34,8 @@ interface SimAttempt {
   reason: string | null;
   method: string;
   addressId: string;
+  /** Core's copy of the address, taken when the attempt was made; a later edit does not change it. */
+  deliveryAddress: Record<string, string>;
   lines: SimLine[];
   expired: boolean;
   orderIds: string[];
@@ -114,6 +116,10 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
   const network = { down: false };
   const cut = new Set<string>();
   const addresses = new Set(Object.keys(ADDRESS_BOOK));
+  /** This person's saved addresses as Core holds them now; `editAddress` changes them. */
+  const book = new Map(Object.entries(ADDRESS_BOOK).map(([id, address]) => [id, { ...address }]));
+  /** The copy Core puts in an attempt made now. */
+  const snapshotOf = (addressId: string) => ({ ...(book.get(addressId) ?? book.get('address-1')!) });
   /** Saved addresses whose pincode Core does not deliver to. */
   const unserved = new Set<string>();
   let ids = 0;
@@ -163,7 +169,7 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
         lineTotalPaise: item.unitPricePaise * item.quantity,
       })),
       groups,
-      deliveryAddress: ADDRESS_BOOK[attempt.addressId] ?? ADDRESS_BOOK['address-1'],
+      deliveryAddress: attempt.deliveryAddress,
       orders: attempt.orderIds.map((orderId) => {
         const order = orders.find((candidate) => candidate.id === orderId)!;
         return {
@@ -228,6 +234,7 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
         reason: null,
         method: input.paymentMethod,
         addressId: input.addressId,
+        deliveryAddress: snapshotOf(input.addressId),
         lines: cart.map((item) => ({ ...item })),
         expired: false,
         orderIds: [],
@@ -345,6 +352,15 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
     serve(addressId: string) {
       unserved.delete(addressId);
     },
+    /**
+     * The person edits a saved address on Core (addressSave). Attempts made from now on carry the
+     * new copy; each attempt made before keeps the copy it was made with. A blank field is ''.
+     */
+    editAddress(addressId: string, fields: Record<string, string | null>) {
+      const address = book.get(addressId);
+      if (!address) throw new Error(`No saved address ${addressId}`);
+      for (const [field, value] of Object.entries(fields)) address[field] = value ?? '';
+    },
     cutOff(op: string) {
       cut.add(op);
     },
@@ -369,6 +385,7 @@ export function createB21Simulator(initialCart: SimLine[] = [line('a')]) {
         reason: null,
         method: 'COD',
         addressId: 'address-1',
+        deliveryAddress: snapshotOf('address-1'),
         lines: cart.map((item) => ({ ...item })),
         expired: false,
         orderIds: [],
