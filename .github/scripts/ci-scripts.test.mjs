@@ -115,6 +115,13 @@ test('audit gate: the allow-list matches id and package and caps the severity', 
   assert.equal(gate({ ...a, vulnerabilities: { other, ...first } }).code, 1);
 });
 
+// GHSA-m9gg-hp2v-232j was accepted only while app/ could not move off grpc-js 1.9. The override in
+// app/package.json fixes it, so a lockfile that falls back to an old grpc-js must fail the job.
+test('audit gate: the grpc-js advisory fixed in app/ is no longer accepted', () => {
+  const grpc = adv({ name: '@grpc/grpc-js', url: url('GHSA-m9gg-hp2v-232j') });
+  assert.equal(gate(audit({ '@grpc/grpc-js': entry([grpc]) })).code, 1);
+});
+
 test('audit gate: one advisory reported twice keeps the highest severity, in either order', () => {
   const lowHigh = { a: entry([adv({ severity: 'low' })]), b: entry([adv({ severity: 'high' })]) };
   const highLow = { a: entry([adv({ severity: 'high' })]), b: entry([adv({ severity: 'low' })]) };
