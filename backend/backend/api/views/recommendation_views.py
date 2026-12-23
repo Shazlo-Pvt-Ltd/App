@@ -6,6 +6,8 @@ import os
 import re
 import tempfile
 import traceback
+from django.core.exceptions import ValidationError
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 import joblib
 import random
@@ -14,12 +16,15 @@ import requests
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.exceptions import APIException
 from sklearn.metrics.pairwise import cosine_similarity
 from django.db.models import Count
 
 from django.db import models
 
+from ..services.ids import parse_uuid
 from ..utils.item_cache import get_all_items_cached
+from ..utils.request_input import is_vector
 from ..models.items_model import Item
 from ..models.action_model import Action
 from ..models.action_model import User
@@ -119,12 +124,24 @@ def get_recommendations(request):
     brands = request.data.get('brands')  # array of strings
     gender=request.data.get('gender')
     products = request.data.get('products') 
-    exclude_ids = set(str(i) for i in (request.data.get('exclude_ids') or []) if i)
+    exclude_ids = request.data.get('exclude_ids')
     # "Start swiping again" after the user has seen everything: serve items
     # they have already swiped, still skipping the ones in their deck now.
     include_seen = bool(request.data.get('include_seen'))
-    min_price = float(min_price) if min_price else None
-    max_price = float(max_price) if max_price else None
+    if user_id and parse_uuid(user_id) is None:
+        return Response({'error': 'userid must be a user id'}, status=400)
+    if preference_vector and not is_vector(preference_vector):
+        return Response({'error': 'preference_vector must be a list of numbers'}, status=400)
+    if any(value and not isinstance(value, list) for value in (brands, products, exclude_ids)):
+        return Response({'error': 'brands, products and exclude_ids must be lists'}, status=400)
+    if gender and not isinstance(gender, str):
+        return Response({'error': 'gender must be text'}, status=400)
+    try:
+        min_price = float(min_price) if min_price else None
+        max_price = float(max_price) if max_price else None
+    except (TypeError, ValueError, OverflowError):
+        return Response({'error': 'min_price and max_price must be numbers'}, status=400)
+    exclude_ids = set(str(i) for i in (exclude_ids or []) if i)
 
     # print(preference_vector)
     try:
@@ -135,7 +152,7 @@ def get_recommendations(request):
             seen_ids = set()
         else:
             # An unknown user has no seen list; .first() is None then.
-            stored_seen = User.objects.filter(user_id=user_id).values_list("seen_items", flat=True).first()
+            stored_seen = User.objects.filter(user_id=user_id or None).values_list("seen_items", flat=True).first()
             seen_ids = set(str(i) for i in (stored_seen or []))
         # seen_ids = set(user.seen_items or [])
         # print("seen="+seen_ids)
@@ -145,7 +162,7 @@ def get_recommendations(request):
         brand_set = set(
     b.lower() for b in brands if b and isinstance(b, str)
 ) if brands else None
-        product_set = set(p.lower() for p in products) if products else None
+        product_set = set(p.lower() for p in products if isinstance(p, str)) if products else None
 
         wants_coord = False
         if product_set:
@@ -198,6 +215,8 @@ def get_recommendations(request):
             # Nothing left for these filters: an empty list (not a 500 from
             # scoring zero items) lets the app show "You have seen it all".
             return Response([], status=200)
+        if preference_vector and len(preference_vector) != len(all_items[0].embedding):
+            return Response({'error': 'preference_vector has the wrong length'}, status=400)
         t2 = time.time()
         use_model = False
         # model_path=download_model_from_url(SUPABASE_MODEL, save_to_path=MODEL_PATH)
@@ -353,9 +372,12 @@ def time_decay_weight(like_status, action_time):
 def recalculateuservector(request):
     user_id = request.data.get("user_id")
     prev_vector = request.data.get("preference_vector")
-    print(user_id)
     if not user_id:
         return Response({"error": "user_id required"}, status=400)
+    if parse_uuid(user_id) is None:
+        return Response({"error": "user_id must be a user id"}, status=400)
+    if prev_vector and not is_vector(prev_vector):
+        return Response({"error": "preference_vector must be a list of numbers"}, status=400)
 
     try:
         user = User.objects.get(user_id=user_id)
@@ -370,7 +392,12 @@ def recalculateuservector(request):
         if not actions:
             return Response({"error": "No actions found"}, status=404)
 
-        dim = len(actions[0].item.embedding)
+        # Items can be liked before they have an embedding.
+        dim = next((len(act.item.embedding) for act in actions if act.item.embedding), None)
+        if dim is None:
+            return Response({"error": "No weighted signals"}, status=400)
+        if prev_vector and len(prev_vector) != dim:
+            return Response({"error": "preference_vector has the wrong length"}, status=400)
 
         vec = np.zeros(dim)
         total_weight = 0.0
@@ -455,16 +482,18 @@ def discover_similar(request):
     Works purely on embedding similarity (no compatibility matrix).
     Excludes: items already in the closet + items user has already seen.
     """
+    # Read outside the try below: a body that is too large is the caller's mistake, not a 500.
+    user_id = request.data.get('user_id')
+    closet_id = request.data.get("closet_id")
     try:
-        user_id = request.data.get('user_id')
-        closet_id = request.data.get("closet_id")
 
         if not user_id or not closet_id:
             return Response({"error": "user_id and closet_id are required"}, status=400)
 
         # ---- 1️⃣ Fetch user and seen items
         user = get_object_or_404(User, user_id=user_id)
-        seen_ids = set(user.seen_items or [])
+        # Older requests could store ids that are not UUIDs, which the filter below rejects.
+        seen_ids = set(filter(None, map(parse_uuid, user.seen_items or [])))
 
         # ---- 2️⃣ Fetch closet and items
         closet = get_object_or_404(Closet, closet_id=closet_id)
@@ -546,6 +575,8 @@ def discover_similar(request):
         # ---- 8️⃣ Return serialized response
         return Response([serialize_item(i) for i in selected_items], status=200)
 
+    except (Http404, APIException, ValidationError):
+        raise  # answered with a 4xx
     except Exception as e:
         print("⚠️ Error in discover_similar:", e)
         return Response({"error": str(e)}, status=500)

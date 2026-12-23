@@ -110,7 +110,7 @@ class LikedItemsTests(ApiTestCase):
     def test_no_likes_is_an_empty_list(self):
         self.assertEqual(self.liked_ids(make_guest()), [])
 
-    @mock.patch("api.views.action_views.update_model")
+    @mock.patch("api.views.action_views.train_model")
     def test_remove_hides_the_item_until_liked_again(self, update_model):
         user = make_guest()
         item = make_item()
@@ -139,7 +139,7 @@ class LikedItemsTests(ApiTestCase):
         Action.objects.create(user=other, item=make_item(), like_status="True")
         self.assertEqual(self.liked_ids(user), [])
 
-    @mock.patch("api.views.action_views.update_model")
+    @mock.patch("api.views.action_views.train_model")
     def test_removing_twice_counts_once(self, update_model):
         user = make_guest()
         item = make_item()

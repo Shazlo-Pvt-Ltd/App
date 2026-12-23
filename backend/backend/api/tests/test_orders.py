@@ -22,7 +22,7 @@ ADDRESS = {
 }
 
 
-@mock.patch("api.views.cart_views.update_model")
+@mock.patch("api.views.cart_views.train_model")
 class BagSizeTests(ApiTestCase):
     def test_bag_offers_standard_sizes_and_stores_the_pick(self, _update_model):
         user = make_guest()

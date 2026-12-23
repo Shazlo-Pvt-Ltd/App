@@ -3,7 +3,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 
-from model.recommendation_model import update_model
+from ..utils.model_training import train_model
 from ..models.cart_model import Cart
 from ..models.user_model import User
 from ..models.items_model import Item
@@ -12,7 +12,12 @@ from ..services.ids import parse_uuid
 from ..services.interactions import ADD_TO_BAG
 from ..services.prices import item_unit_price
 from ..services.sizes import available_sizes
+from django.db import transaction
 from django.shortcuts import get_object_or_404
+
+# Views that read the bag and write it back lock the user's row until commit. Two requests
+# would otherwise each save their own copy of the items and lose the other's change. NO KEY,
+# so that rows referring to the user can still be inserted meanwhile.
 
 
 def _bag_item(item, entry):
@@ -36,16 +41,20 @@ def _bag_item(item, entry):
 
 
 @api_view(['POST'])
+@transaction.atomic
 def add_to_cart(request):
     user_id = request.data.get('user_id')
     item_id = request.data.get('item_id')
-    quantity = int(request.data.get('quantity', 1))
+    try:
+        quantity = int(request.data.get('quantity', 1))
+    except (TypeError, ValueError):
+        return Response({"error": "quantity must be a whole number."}, status=status.HTTP_400_BAD_REQUEST)
     size = request.data.get('size')
 
     if parse_uuid(user_id) is None or parse_uuid(item_id) is None:
         return Response({"error": "user_id and item_id are required."}, status=status.HTTP_400_BAD_REQUEST)
 
-    user = get_object_or_404(User, user_id=user_id)
+    user = get_object_or_404(User.objects.select_for_update(no_key=True), user_id=user_id)
     item = get_object_or_404(Item, item_id=item_id)
     cart, _ = Cart.objects.get_or_create(user=user)
 
@@ -76,20 +85,17 @@ def add_to_cart(request):
         if str(item_id) not in seen:
             seen.append(str(item_id))
             User.objects.filter(user_id=user_id).update(seen_items=seen)
-        if user.preference_vector and item.embedding:
-            try:
-                update_model(user.preference_vector, item.embedding, 2)
-            except Exception as exc:  # the model file is shared; never fail the request on it
-                print(f"⚠️ Model update after add to bag failed: {exc}")
+        train_model(user.preference_vector, item.embedding, 2)
 
     cart.items = new_items
     cart.save()
 
-    entry = next(e for e in new_items if e['item_id'] == str(item_id))
+    entry = next(e for e in new_items if e.get('item_id') == str(item_id))
     return Response({"item": _bag_item(item, entry)}, status=status.HTTP_200_OK)
 
 
 @api_view(['POST'])
+@transaction.atomic
 def set_cart_item_size(request):
     """Store the size picked on a bag card; Buy needs one for every item."""
     user_id = parse_uuid(request.data.get('user_id'))
@@ -98,7 +104,7 @@ def set_cart_item_size(request):
     if user_id is None or item_id is None or not size:
         return Response({"error": "user_id, item_id and size are required."}, status=status.HTTP_400_BAD_REQUEST)
 
-    user = get_object_or_404(User, user_id=user_id)
+    user = get_object_or_404(User.objects.select_for_update(no_key=True), user_id=user_id)
     item = get_object_or_404(Item, item_id=item_id)
     if size not in available_sizes(item):
         return Response({"error": f"{size} is not a size of this item."}, status=status.HTTP_400_BAD_REQUEST)
@@ -120,13 +126,14 @@ def set_cart_item_size(request):
 
 
 @api_view(['POST'])
+@transaction.atomic
 def remove_from_cart(request):
     user_id = request.data.get('user_id')
     item_id = request.data.get('item_id')
     if parse_uuid(user_id) is None:
         return Response({"error": "user_id is required."}, status=status.HTTP_400_BAD_REQUEST)
 
-    user = get_object_or_404(User, user_id=user_id)
+    user = get_object_or_404(User.objects.select_for_update(no_key=True), user_id=user_id)
     cart = get_object_or_404(Cart, user=user)
 
     # Build new list excluding the removed item

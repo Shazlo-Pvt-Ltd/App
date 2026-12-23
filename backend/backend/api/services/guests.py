@@ -68,7 +68,9 @@ def merge_guest_into(guest_user_id, account):
         guest = User.objects.select_for_update().filter(user_id=guest_id).first()
         if guest is None or not is_guest(guest):
             return False
-        account = User.objects.select_for_update().get(user_id=account.user_id)
+        # NO KEY: an order being placed for this account holds its bag and still has to insert
+        # rows that refer to it. A full row lock here deadlocked with that.
+        account = User.objects.select_for_update(no_key=True).get(user_id=account.user_id)
 
         Action.objects.filter(user=guest).update(user=account)
         Address.objects.filter(user=guest).update(user=account)

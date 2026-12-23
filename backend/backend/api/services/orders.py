@@ -1,8 +1,10 @@
 """Placing a cash-on-delivery order: one order, and one email, per store."""
 import uuid
 from collections import OrderedDict
+from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -10,6 +12,7 @@ from ..models.action_model import Action
 from ..models.cart_model import Cart
 from ..models.items_model import Item
 from ..models.order_model import Order
+from ..models.user_model import User
 from .ids import parse_uuid
 from .interactions import PURCHASE
 from .order_email import send_order_email
@@ -87,6 +90,8 @@ def place_cod_order(*, user, name, phone, address, raw_lines):
         # Placing an order empties those lines, so a retry after a timeout
         # (the order went through, the app never heard back) is refused
         # instead of placing and emailing everything a second time.
+        # The user's row first, as every writer of the bag does.
+        User.objects.select_for_update(no_key=True).filter(pk=user.pk).first()
         cart = Cart.objects.select_for_update().filter(user=user).first()
         in_bag = {entry.get('item_id') for entry in (cart.items if cart else [])}
         if any(item_id not in in_bag for item_id in wanted):
@@ -94,6 +99,15 @@ def place_cod_order(*, user, name, phone, address, raw_lines):
                 "These items are no longer in your bag. If you just placed this order, it went through.",
                 status=409,
             )
+
+        # Each order emails a brand, who then phones the customer. Requests are not
+        # authenticated, so cap what one account can send. Counted under the user's lock.
+        recent = Order.objects.filter(
+            user_id=user.user_id, payment_method=Order.PAYMENT_COD,
+            created_at__gte=timezone.now() - timedelta(days=1),
+        ).count()
+        if recent + len(by_store) > settings.COD_ORDERS_PER_DAY:
+            raise OrderError("You have reached today's order limit. Try again tomorrow.", status=429)
 
         for store, picks in by_store.items():
             lines = []

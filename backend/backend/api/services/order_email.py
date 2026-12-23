@@ -9,7 +9,11 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 INDIA = ZoneInfo("Asia/Kolkata")
-CONSOLE_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+# Backends that accept a message without sending it: the order stays "not notified".
+NOT_SENDING_BACKENDS = {
+    'django.core.mail.backends.console.EmailBackend',
+    'django.core.mail.backends.dummy.EmailBackend',
+}
 
 
 def recipient_for(order):
@@ -35,11 +39,16 @@ def rupees(amount):
     return f"₹{amount:,.2f}"
 
 
+def one_line(value):
+    """Customer text on one line, so that it cannot add lines of its own to the email."""
+    return ' '.join(str(value or '').split())
+
+
 def build_message(order):
     to_email, is_fallback = recipient_for(order)
     placed = timezone.localtime(order.created_at, INDIA).strftime('%d %b %Y, %I:%M %p IST')
     address_parts = [order.address_line, order.landmark, order.city, order.state, order.pincode]
-    address = ', '.join(part.strip() for part in address_parts if part and str(part).strip())
+    address = ', '.join(filter(None, map(one_line, address_parts)))
 
     lines = []
     for number, line in enumerate(order.lines or [], start=1):
@@ -67,8 +76,8 @@ def build_message(order):
         f"Placed: {placed}",
         "",
         "Customer",
-        f"  Name: {order.user_name}",
-        f"  Phone: {order.phone}",
+        f"  Name: {one_line(order.user_name)}",
+        f"  Phone: {one_line(order.phone)}",
         f"  Address: {address}",
         "",
         "Items",
@@ -110,9 +119,9 @@ def send_order_email(order):
         logger.exception("Order email for %s failed", order.order_number)
         return False
 
-    if settings.EMAIL_BACKEND == CONSOLE_BACKEND:
+    if settings.EMAIL_BACKEND in NOT_SENDING_BACKENDS:
         logger.warning(
-            "EMAIL_HOST is not set: the email for order %s was printed, not sent", order.order_number
+            "EMAIL_HOST is not set: the email for order %s was not sent", order.order_number
         )
         return False
 
