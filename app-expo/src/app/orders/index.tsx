@@ -19,7 +19,8 @@ export default function OrdersRoute() {
         visit={visit}
         onBack={() => router.back()}
         onOpen={(id) => router.push({ pathname: '/orders/[id]', params: { id } })}
-        onStartSwiping={() => router.navigate('/')}
+        // Back down to the tabs, on Discover: pushing '/' would stack a second tab bar and deck.
+        onStartSwiping={() => router.dismissTo('/')}
       />
     </RequireAccount>
   );

@@ -1,14 +1,24 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text as NativeText, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, Text as NativeText, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTranslation } from '../../../lib/i18n';
-import { Button, colors, fontFamily, Text } from '../../../ui';
+import {
+  AvatarStack,
+  Button,
+  fontFamily,
+  Icon,
+  makeStyles,
+  Masonry,
+  masonryColumnWidth,
+  radii,
+  Text,
+  type MasonryItemInfo,
+} from '../../../ui';
 import { CLOSETS_MAX, useClosets, type ClosetSummary } from '../api/closets';
 import { NewClosetSheet } from '../components/NewClosetSheet';
-import { coverPhotos, initial, isShared } from '../domain/closetCard';
+import { COVER_TILE_GAP, coverLayout, coverPhotos, isShared } from '../domain/closetCard';
 
 export interface ClosetsScreenProps {
   /** Counts each time the tab comes into view; the list is asked for again then. */
@@ -17,25 +27,27 @@ export interface ClosetsScreenProps {
 }
 
 const PAD = 16;
-const GAP = 12;
-const TILE_GAP = 3;
-const AVATARS_SHOWN = 3;
-const NEW_ICON_DP = 18;
+const COLUMN_GAP = 12;
+const ROW_GAP = 20;
+const PLUS_DP = 16;
 const LOCK_DP = 14;
 const NO_PHOTO_DP = 18;
+const EMPTY_ICON_DP = 48;
+/** The 40-high New closet button keeps the 48 touch target. */
+const NEW_SLOP = { top: 4, bottom: 4 };
 
 /**
- * My Closets (design screen "Closets"): how many, New closet, and a two-column grid of covers
- * (the newest pieces' photos), each with its name and, for a shared closet, who is in it.
+ * My Closets (S-22): the title, how many with New closet beside it, and two staggered columns of
+ * covers (change 10). Each cover is four of the newest pieces' photos, with the closet's name and,
+ * for a shared closet, who is in it.
  *
  * Not in the design: the loading, empty and failed states, and the 50-closet limit.
  */
 export function ClosetsScreen({ visit, onOpen }: ClosetsScreenProps) {
   const { t } = useTranslation();
+  const styles = useStyles();
   const { state, refresh } = useClosets();
   const [creating, setCreating] = useState(false);
-  const { width } = useWindowDimensions();
-  const cover = Math.floor((width - PAD * 2 - GAP) / 2);
 
   // Asked for again each time the tab comes into view; the first visit is the query's own load.
   useEffect(() => {
@@ -45,8 +57,15 @@ export function ClosetsScreen({ visit, onOpen }: ClosetsScreenProps) {
   const closets = state.kind === 'ready' ? state.closets : [];
   const full = closets.length >= CLOSETS_MAX;
 
+  const renderItem = useCallback(
+    ({ item, index, columnWidth }: MasonryItemInfo<ClosetSummary>) => (
+      <ClosetCard closet={item} index={index} width={columnWidth} onPress={() => onOpen(item.id)} />
+    ),
+    [onOpen],
+  );
+
   function body() {
-    if (state.kind === 'loading') return <View style={styles.placeholder} testID="closets-loading" />;
+    if (state.kind === 'loading') return <Loading />;
     if (state.kind === 'failed') {
       return (
         <View style={styles.message}>
@@ -60,7 +79,9 @@ export function ClosetsScreen({ visit, onOpen }: ClosetsScreenProps) {
     if (closets.length === 0) {
       return (
         <View style={styles.message}>
-          <Ionicons name="bookmark-outline" size={48} color={colors.brand} style={styles.centeredIcon} />
+          <View style={styles.centeredIcon}>
+            <Icon name="bookmark" size={EMPTY_ICON_DP} color="brand" />
+          </View>
           <Text variant="title" style={styles.centered}>
             {t('closets.emptyTitle')}
           </Text>
@@ -71,13 +92,16 @@ export function ClosetsScreen({ visit, onOpen }: ClosetsScreenProps) {
       );
     }
     return (
-      <FlatList
+      <Masonry
         data={closets}
         keyExtractor={(closet) => closet.id}
-        numColumns={2}
-        columnWrapperStyle={styles.row}
+        renderItem={renderItem}
+        placement="parity"
+        sidePadding={PAD}
+        columnGap={COLUMN_GAP}
+        rowGap={ROW_GAP}
         contentContainerStyle={styles.grid}
-        renderItem={({ item }) => <ClosetCard closet={item} size={cover} onPress={() => onOpen(item.id)} />}
+        testID="closets-list"
       />
     );
   }
@@ -85,25 +109,28 @@ export function ClosetsScreen({ visit, onOpen }: ClosetsScreenProps) {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
-        <View style={styles.heading}>
-          <NativeText style={styles.title} accessibilityRole="header">
-            {t('closets.title')}
-          </NativeText>
+        <Text variant="display" accessibilityRole="header">
+          {t('closets.title')}
+        </Text>
+        <View style={styles.countRow}>
           {state.kind === 'ready' ? (
-            <NativeText style={styles.count}>{t('closets.count', { count: closets.length })}</NativeText>
+            <Text variant="bodySmall" color="textTertiary" style={styles.count}>
+              {t('closets.count', { count: closets.length })}
+            </Text>
+          ) : null}
+          {state.kind === 'ready' && !full ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('closets.new')}
+              onPress={() => setCreating(true)}
+              hitSlop={NEW_SLOP}
+              style={({ pressed }) => [styles.newButton, pressed ? styles.pressed : null]}
+            >
+              <Icon name="plus" size={PLUS_DP} color="textPrimary" />
+              <Text variant="label">{t('closets.new')}</Text>
+            </Pressable>
           ) : null}
         </View>
-        {state.kind === 'ready' && !full ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('closets.new')}
-            onPress={() => setCreating(true)}
-            style={({ pressed }) => [styles.newButton, pressed ? styles.pressed : null]}
-          >
-            <Ionicons name="add" size={NEW_ICON_DP} color={colors.textPrimary} />
-            <NativeText style={styles.newText}>{t('closets.new')}</NativeText>
-          </Pressable>
-        ) : null}
       </View>
       {full ? (
         <Text variant="caption" color="textSecondary" style={styles.limit}>
@@ -125,9 +152,32 @@ export function ClosetsScreen({ visit, onOpen }: ClosetsScreenProps) {
   );
 }
 
-function ClosetCard({ closet, size, onPress }: { closet: ClosetSummary; size: number; onPress: () => void }) {
+/** Two grey covers where the first two closets will be. */
+function Loading() {
+  const styles = useStyles();
+  const { width } = useWindowDimensions();
+  const column = masonryColumnWidth(width, PAD, COLUMN_GAP);
+  return (
+    <View style={[styles.grid, styles.loading]} testID="closets-loading">
+      {[0, 1].map((index) => (
+        <View key={index} style={[styles.loadingCover, { width: column, height: coverLayout(index, column).height }]} />
+      ))}
+    </View>
+  );
+}
+
+interface ClosetCardProps {
+  closet: ClosetSummary;
+  /** Its place in the list, which sets the cover's height. */
+  index: number;
+  width: number;
+  onPress: () => void;
+}
+
+function ClosetCard({ closet, index, width, onPress }: ClosetCardProps) {
   const { t } = useTranslation();
-  const tile = (size - TILE_GAP) / 2;
+  const styles = useStyles();
+  const layout = coverLayout(index, width);
   const photos = coverPhotos(closet.items);
   const shared = isShared(closet.members);
   return (
@@ -135,103 +185,112 @@ function ClosetCard({ closet, size, onPress }: { closet: ClosetSummary; size: nu
       accessibilityRole="button"
       accessibilityLabel={t('closets.open', { name: closet.name })}
       onPress={onPress}
-      style={({ pressed }) => [{ width: size }, styles.card, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [{ width }, pressed ? styles.pressed : null]}
     >
-      <View style={[styles.cover, { width: size, height: size }]}>
-        {photos.map((url, index) =>
-          url ? (
-            <Image key={index} source={{ uri: url }} contentFit="cover" style={{ width: tile, height: tile }} />
-          ) : (
-            <View key={index} style={[styles.blank, { width: tile, height: tile }]}>
-              <Ionicons name="image-outline" size={NO_PHOTO_DP} color={colors.textTertiary} />
-            </View>
-          ),
-        )}
+      <View style={[styles.cover, { height: layout.height }]} testID={`closet-cover-${closet.id}`}>
+        <View style={[styles.coverRow, { height: layout.topRow }]}>
+          <Tile url={photos[0]} />
+          <Tile url={photos[1]} />
+        </View>
+        <View style={[styles.coverRow, { height: layout.bottomRow }]}>
+          <Tile url={photos[2]} />
+          <Tile url={photos[3]} />
+        </View>
       </View>
       <NativeText style={styles.name} numberOfLines={1}>
         {closet.name}
       </NativeText>
       <View style={styles.meta}>
         {shared ? (
-          <View style={styles.avatars}>
-            {closet.members.slice(0, AVATARS_SHOWN).map((member, index) => (
-              <View
-                key={member.id}
-                style={[
-                  styles.avatar,
-                  index === 0 ? styles.avatarFirst : null,
-                  index > 0 ? styles.avatarOverlap : null,
-                ]}
-              >
-                <NativeText style={styles.avatarText}>{initial(member.firstName)}</NativeText>
-              </View>
-            ))}
-          </View>
+          <AvatarStack
+            names={closet.members.map((member) => member.firstName)}
+            size={22}
+            step={16}
+            ringColor="background"
+            max={3}
+          />
         ) : (
-          <Ionicons name="lock-closed-outline" size={LOCK_DP} color={colors.textTertiary} />
+          <Icon name="lock" size={LOCK_DP} color="textTertiary" />
         )}
-        <NativeText style={styles.metaText} numberOfLines={1}>
+        <Text variant="bodySmall" color="textTertiary" numberOfLines={1} style={styles.metaText}>
           {t(shared ? 'closets.meta.shared' : 'closets.meta.private', { count: closet.itemCount })}
-        </NativeText>
+        </Text>
       </View>
     </Pressable>
   );
 }
 
-// As in the screen: the title 30/700 with the count 13 below; New closet outlined, 40 high, 12
-// corners, 13/600; two columns 12 apart with 20 between rows; covers square with 12 corners, four
-// tiles 3 apart; the name 15/600; the meta 13; avatars 22 across, initials 10/600, overlapping 5.
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  header: {
+/**
+ * One photo of the cover, or a grey tile with an image icon while the closet has fewer than four.
+ * Keyed to the photo: a recycled cover shows nothing, not another closet's photo, until it loads.
+ */
+function Tile({ url }: { url: string | null | undefined }) {
+  const styles = useStyles();
+  if (url) return <Image source={{ uri: url }} recyclingKey={url} contentFit="cover" style={styles.tile} />;
+  return (
+    <View style={[styles.tile, styles.blank]} testID="closet-cover-blank">
+      <Icon name="image" size={NO_PHOTO_DP} color="textTertiary" />
+    </View>
+  );
+}
+
+// As in S-22: the title 30/700 26 below the top; under it the count 14/400 on the left, centred
+// on New closet (40 high, a 1dp grey line, 12 corners, the plus 10 in and the label 14/600 at 32,
+// 10 at the end); the grid 14 below, two columns 12 apart with 20 between covers. A cover has 12
+// corners and four tiles 3 apart; the name 16/600 sits 10 below it and the meta row, 22 high,
+// 2 below that.
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.background },
+  header: { paddingTop: 26, paddingHorizontal: PAD },
+  countRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 12,
-    paddingHorizontal: PAD,
+    minHeight: 40,
+    marginTop: 12,
     gap: 12,
   },
-  heading: { flex: 1, gap: 2 },
-  title: { color: colors.textPrimary, fontFamily: fontFamily.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
-  count: { color: colors.textTertiary, fontFamily: fontFamily.regular, fontSize: 13 },
+  count: { flexShrink: 1, lineHeight: 17 },
   newButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
     minHeight: 40,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    // The design's stroke sits inside the box: the padding gives the 1dp border back.
+    paddingLeft: 9,
+    paddingRight: 9,
+    marginLeft: 'auto',
+    borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.borderButton,
+    borderColor: c.borderButton,
+    backgroundColor: c.card,
   },
-  newText: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 13 },
   pressed: { opacity: 0.85 },
   limit: { paddingHorizontal: PAD, paddingTop: 8 },
   body: { flex: 1 },
-  grid: { paddingTop: 16, paddingHorizontal: PAD, paddingBottom: 24, gap: 20 },
-  row: { gap: GAP },
-  card: { gap: 6 },
-  cover: { flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP, borderRadius: 12, overflow: 'hidden' },
-  blank: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  name: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 15 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  avatars: { flexDirection: 'row' },
-  avatar: {
-    width: 22,
-    height: 22,
-    borderRadius: 999,
-    borderWidth: 2,
-    borderColor: colors.background,
-    backgroundColor: colors.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
+  grid: { paddingTop: 14, paddingBottom: 4 },
+  loading: { flexDirection: 'row', gap: COLUMN_GAP, paddingHorizontal: PAD },
+  loadingCover: { borderRadius: radii.md, backgroundColor: c.surface },
+  // The 3dp gaps between the tiles show the screen behind them (S-22: #0E0B09 in dark).
+  cover: {
+    gap: COVER_TILE_GAP,
+    borderRadius: radii.md,
+    overflow: 'hidden',
+    backgroundColor: c.background,
   },
-  avatarFirst: { backgroundColor: colors.brandDeep },
-  avatarOverlap: { marginLeft: -5 },
-  avatarText: { color: colors.textOnBrand, fontFamily: fontFamily.semibold, fontSize: 10 },
-  metaText: { flex: 1, color: colors.textTertiary, fontFamily: fontFamily.regular, fontSize: 13 },
-  placeholder: { height: 200, margin: PAD, borderRadius: 12, backgroundColor: colors.surface },
+  coverRow: { flexDirection: 'row', gap: COVER_TILE_GAP },
+  tile: { flex: 1, height: '100%' },
+  blank: { backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+  name: {
+    marginTop: 10,
+    color: c.textPrimary,
+    fontFamily: fontFamily.semibold,
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 22, marginTop: 2 },
+  metaText: { flexShrink: 1, lineHeight: 17 },
   message: { flex: 1, justifyContent: 'center', gap: 12, paddingHorizontal: 32 },
   centered: { textAlign: 'center' },
   centeredIcon: { alignSelf: 'center' },
-});
+}));

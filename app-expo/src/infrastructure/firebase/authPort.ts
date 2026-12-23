@@ -14,12 +14,25 @@ export interface FirebaseAuthDeps {
   getIdToken(forceRefresh: boolean): Promise<string>;
   /** An App Check token from the configured provider. */
   getAppCheckToken(): Promise<string>;
+  /** Firebase's `sendPasswordResetEmail(auth, email)`. Throws Firebase's `auth/...` errors as they are. */
+  sendPasswordResetEmail(email: string): Promise<void>;
+}
+
+/**
+ * The link chain's port, plus the one Firebase call that needs no signed-in user: the email with a
+ * link to set a new password (Sign in's "Forgot password?"). Firebase sends it, not Core.
+ */
+export interface FirebaseAuthPort extends AuthPort {
+  sendPasswordResetEmail(email: string): Promise<void>;
 }
 
 /** App Check must never hold a request up (it is not enforced until B7b, section 14). */
 export const APP_CHECK_TIMEOUT_MS = 3_000;
 
-export function createFirebaseAuthPort(deps: FirebaseAuthDeps, appCheckTimeoutMs = APP_CHECK_TIMEOUT_MS): AuthPort {
+export function createFirebaseAuthPort(
+  deps: FirebaseAuthDeps,
+  appCheckTimeoutMs = APP_CHECK_TIMEOUT_MS,
+): FirebaseAuthPort {
   let refreshing: Promise<void> | null = null;
   let appCheckFailureLogged = false;
 
@@ -57,5 +70,7 @@ export function createFirebaseAuthPort(deps: FirebaseAuthDeps, appCheckTimeoutMs
         clearTimeout(timer);
       }
     },
+
+    sendPasswordResetEmail: (email) => deps.sendPasswordResetEmail(email),
   };
 }

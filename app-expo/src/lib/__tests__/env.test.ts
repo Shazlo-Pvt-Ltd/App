@@ -9,8 +9,26 @@ describe('parseEnv', () => {
       appVersion: '4.0.0',
       sentryDsn: null,
       googleWebClientId: null,
+      features: { mysteryCoins: false },
     });
   });
+
+  it('reads features.mysteryCoins', () => {
+    const base = { variant: 'production', apiUrl: 'https://api.shazlo.store' };
+    expect(parseEnv({ ...base, features: { mysteryCoins: true } }, '1').features).toEqual({ mysteryCoins: true });
+    expect(parseEnv({ ...base, features: { mysteryCoins: false } }, '1').features).toEqual({ mysteryCoins: false });
+    // A build whose config has no features turns them all off.
+    expect(parseEnv(base, '1').features).toEqual({ mysteryCoins: false });
+  });
+
+  it.each([{}, { mysteryCoins: null }, { mysteryCoins: 'true' }, { mysteryCoins: 1 }, 'on', true])(
+    'refuses a non-boolean mysteryCoins (features %p)',
+    (features) => {
+      // A null in the config reaches the app as {}: that must stop the app, not turn coins off.
+      const base = { variant: 'production', apiUrl: 'https://api.shazlo.store' };
+      expect(() => parseEnv({ ...base, features }, '1')).toThrow('Invalid features in app config');
+    },
+  );
 
   it('accepts a Google OAuth web client id and refuses anything else', () => {
     const base = { variant: 'production', apiUrl: 'https://api.shazlo.store' };

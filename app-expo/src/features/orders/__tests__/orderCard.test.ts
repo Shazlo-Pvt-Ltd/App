@@ -1,4 +1,4 @@
-import { cancellable, cardLine, payment, pieceCount, pillLook, timeline } from '../domain/orderCard';
+import { cancellable, cardLine, lastDone, payment, pieceCount, pillLook, timeline } from '../domain/orderCard';
 
 const placedAt = '2026-11-01T10:00:00Z';
 
@@ -75,5 +75,13 @@ describe('order details', () => {
       { status: 'PLACED', at: placedAt },
       { status: 'CANCELLED', at: '2026-11-02T09:00:00Z' },
     ]);
+  });
+
+  it("ends the timeline's line at the last step done", () => {
+    expect(lastDone([{ at: placedAt }, { at: placedAt }, { at: null }, { at: null }])).toBe(1);
+    expect(lastDone([{ at: placedAt }, { at: null }, { at: placedAt }, { at: null }])).toBe(2);
+    expect(lastDone([{ at: placedAt }])).toBe(0);
+    expect(lastDone([{ at: null }])).toBe(-1);
+    expect(lastDone([])).toBe(-1);
   });
 });

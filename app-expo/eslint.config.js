@@ -24,6 +24,26 @@ const crossFeatureZones = FEATURES.map((feature) => ({
   message: 'Features never import each other; compose them in a route or an application use case.',
 }));
 
+/**
+ * Only the theme reads the static palettes. Everything else reads colours through useColors(), makeStyles() or
+ * useWashes() from ui, so they follow the Light / Dark / System choice (docs/architecture.md section 5). The
+ * regex matches imports of the ui barrel, the tokens folder, or its colors and washes files.
+ */
+const STATIC_PALETTES = {
+  regex: '(^|/)(ui|tokens)(/(index|colors|washes))?$|^\\.{1,2}/(colors|washes)$',
+  importNames: [
+    'lightColors',
+    'darkColors',
+    'palettes',
+    'lightWashes',
+    'darkWashes',
+    'washPalettes',
+    'colors',
+    'washes',
+  ],
+  message: 'Read colours through useColors(), makeStyles() or useWashes() from ui, so they follow the theme (Phase C).',
+};
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -73,20 +93,34 @@ module.exports = defineConfig([
     },
   },
   {
+    // Only src/ui/tokens and src/ui/theme read the static palettes; tests may, to pin values.
+    files: ['src/**/*.ts', 'src/**/*.tsx'],
+    ignores: ['src/ui/tokens/**', 'src/ui/theme/**', 'src/**/__tests__/**', 'src/test/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [STATIC_PALETTES] }] },
+  },
+  {
     // Pure business rules: no React, React Native, Expo or I/O (rule 7).
     files: ['src/features/*/domain/**', 'src/session/domain/**'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
+          // Flat config replaces this rule's options for these files, and the schema does not mix string and
+          // object patterns, so the domain list is an object pattern and the palette guard is repeated.
           patterns: [
-            'react',
-            'react-native',
-            'react-native-*',
-            'expo',
-            'expo-*',
-            '@apollo/*',
-            '@react-native-firebase/*',
+            {
+              group: [
+                'react',
+                'react-native',
+                'react-native-*',
+                'expo',
+                'expo-*',
+                '@apollo/*',
+                '@react-native-firebase/*',
+              ],
+              message: 'Pure business rules: no React, React Native, Expo or I/O (rule 7).',
+            },
+            STATIC_PALETTES,
           ],
         },
       ],

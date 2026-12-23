@@ -43,6 +43,13 @@ describe('decodeGraphQLErrors', () => {
     expect(error.code).toBe('brand_new_code');
     expect(error.isKnown()).toBe(false);
   });
+
+  it('knows the closet and return codes', () => {
+    for (const code of ['return_not_allowed', 'not_owner', 'closet_read_only', 'closet_limit']) {
+      expect(decodeGraphQLErrors([{ message: 'm', extensions: { code } }]).isKnown()).toBe(true);
+    }
+    expect(new AppError({ kind: 'core', code: 'return_not_allowed', message: 'm' }).isKnown()).toBe(true);
+  });
 });
 
 describe('retryable', () => {

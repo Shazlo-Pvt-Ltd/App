@@ -12,7 +12,9 @@ import { createMMKV } from 'react-native-mmkv';
 
 import {
   createAuthPort,
+  currentFirebaseEmail,
   currentFirebaseUid,
+  currentSignInMethods,
   initFirebase,
   linkEmailPassword,
   linkGoogleIdToken,
@@ -36,20 +38,23 @@ import {
 } from '../features/checkout';
 import { createSwipeFlusher, createSwipeRepository, sendSwipeEvents } from '../features/feed';
 import { createApolloClient } from '../infrastructure/graphql/client';
-import type { SessionCallbacks } from '../infrastructure/graphql/links';
 import { logger } from '../infrastructure/monitoring/logger';
 import { initMonitoring } from '../infrastructure/monitoring/sentry';
-import { openPrefs, type Prefs } from '../infrastructure/storage/prefs';
-import { openUserDb } from '../infrastructure/storage/userDb';
+import { openPrefs, PREF_KEYS, type Prefs } from '../infrastructure/storage/prefs';
+import { destroyUserDb, openUserDb } from '../infrastructure/storage/userDb';
 import { expoUserDbPlatform } from '../infrastructure/storage/userDbPlatform';
 import { env } from '../lib/env';
 import { newId } from '../lib/uuid';
 import { createAccountActions, type AccountActions } from '../session/accountActions';
+import { runAccountDelete, runAccountProbe } from '../session/api/accountDelete';
+import { runHasOpenOrders } from '../session/api/openOrders';
 import { runCompleteSignUp } from '../session/api/completeSignUp';
 import { runStartSession } from '../session/api/startSession';
 import { classifyBootFailure } from '../session/bootFailure';
+import { fetchConsentVersions } from '../session/consent';
 import { createSessionLifecycle, type SessionLifecycle } from '../session/sessionLifecycle';
 import { createSignUpActions, type SignUpActions } from '../session/signUpActions';
+import { parseAppearancePreference, type AppearanceStore } from '../ui/theme';
 import { runLegacyCleanup } from './legacyCleanup';
 import { flushWhenBackgrounded } from './backgroundFlush';
 import { createCheckoutHost, type CheckoutHost } from './checkoutHost';
@@ -68,6 +73,8 @@ export interface AppServices {
   swipeQueue: SwipeQueueHost;
   checkout: CheckoutHost;
   prefs: Prefs;
+  /** The Appearance choice (Light, Dark or System), kept in prefs; AppThemeProvider reads and writes it. */
+  appearance: AppearanceStore;
   monitoringOn: boolean;
 }
 
@@ -82,34 +89,40 @@ export function createAppServices(): AppServices {
   initFirebase({ appCheckProvider: settings.variant === 'development' ? 'debug' : 'playIntegrity' });
   if (settings.googleWebClientId) configureGoogleSignIn(settings.googleWebClientId);
   const auth = createAuthPort();
-  // Core's refusals reach the lifecycle through these; it is assigned just below, before any request.
-  const callbacks: SessionCallbacks = {
-    ensureSession: () => lifecycle.ensureSession(),
-    onSignedOut: (reason) => {
-      if (reason === 'revoked' || reason === 'account_deleted') void lifecycle.leave(reason);
-    },
-  };
-  const lifecycle = createSessionLifecycle<ApolloClient>({
+  const prefs = openPrefs();
+  // Typed here because each client's callbacks refer back to it.
+  const lifecycle: SessionLifecycle<ApolloClient> = createSessionLifecycle<ApolloClient>({
     currentUid: currentFirebaseUid,
     signInAnonymously,
-    signOut: async () => {
-      await signOutOfGoogle();
-      await signOutOfFirebase();
-    },
-    // One client per identity (section 9): it refuses to send as anyone but `uid`.
+    // Every way out of an identity (sign-out, revoked, deleted) passes here.
+    signOut: () => signOutOfDevice(prefs, { google: signOutOfGoogle, firebase: signOutOfFirebase }, logger),
+    // One client per identity (section 9): it refuses to send as anyone but `uid`. Core's refusals
+    // reach the lifecycle through its own callbacks, which name that identity, so a late refusal for
+    // a deleted identity cannot sign out whoever came after it.
     createClient: (uid) =>
       createApolloClient({
         uri: settings.graphqlUrl,
         expectedUid: uid,
         appVersion: settings.appVersion,
         auth,
-        session: callbacks,
+        session: {
+          ensureSession: () => lifecycle.ensureSession(),
+          onSignedOut: (reason) => {
+            if (reason === 'revoked' || reason === 'account_deleted') void lifecycle.leave(reason, uid);
+          },
+        },
         newRequestId: newId,
       }),
     startSession: runStartSession,
     classifyFailure: classifyBootFailure,
     // Assigned just below, before anyone can leave.
     beforeLeave: () => swipeQueue.flush(),
+    // An identity that is gone for good (section 7): its database file and key. The lifecycle has
+    // already signed it out, and signOutOfDevice dropped its remembered Discover collection then.
+    // The Apollo cache is memory-only and went with its client.
+    destroyUserData: async (uid) => {
+      await destroyUserDb(expoUserDbPlatform, await expoUserDbPlatform.sha256Hex(uid));
+    },
     log: logger,
   });
   // One checkout engine per identity, on its database (section 11.2).
@@ -153,7 +166,22 @@ export function createAppServices(): AppServices {
     log: logger,
   });
   flushWhenBackgrounded(AppState, swipeQueue, logger);
-  const actions = createAccountActions(lifecycle, { signInWithEmail });
+  const actions = createAccountActions(lifecycle, {
+    signInWithEmail,
+    sendPasswordResetEmail: (email) => auth.sendPasswordResetEmail(email),
+    deletion: {
+      signInMethods: currentSignInMethods,
+      currentEmail: currentFirebaseEmail,
+      reauthenticateWithPassword,
+      getGoogleAccount,
+      reauthenticateWithGoogle: reauthenticateWithGoogleIdToken,
+      refreshIdToken: refreshFirebaseIdToken,
+      hasOpenOrders: runHasOpenOrders,
+      accountDelete: runAccountDelete,
+      probeIdentity: runAccountProbe,
+      log: logger,
+    },
+  });
   const signUp = createSignUpActions(lifecycle, {
     getGoogleAccount,
     signInWithGoogleIdToken,
@@ -166,10 +194,56 @@ export function createAppServices(): AppServices {
     reauthenticateWithGoogle: reauthenticateWithGoogleIdToken,
     refreshIdToken: refreshFirebaseIdToken,
     // The same client the person is using: the uid does not change when a guest signs up.
+    consentVersions: () => fetchConsentVersions(lifecycle.getSnapshot().client),
     completeSignUp: (input) => runCompleteSignUp(lifecycle.getSnapshot().client, input),
     log: logger,
   });
-  return { lifecycle, actions, signUp, swipeQueue, checkout, prefs: openPrefs(), monitoringOn };
+  return {
+    lifecycle,
+    actions,
+    signUp,
+    swipeQueue,
+    checkout,
+    prefs,
+    appearance: appearanceStoreOver(prefs),
+    monitoringOn,
+  };
+}
+
+/**
+ * The Appearance choice in the unencrypted prefs. A missing or unknown value reads as System. It is a
+ * phone setting, not personal data, so signOutOfDevice leaves it (decision D2).
+ */
+export function appearanceStoreOver(prefs: Pick<Prefs, 'getString' | 'setString'>): AppearanceStore {
+  return {
+    read: () => parseAppearancePreference(prefs.getString(PREF_KEYS.appearance)),
+    write: (preference) => prefs.setString(PREF_KEYS.appearance, preference),
+  };
+}
+
+/**
+ * Section 9, sign-out steps 6 and 7, for every way out of an identity: drops what the phone kept
+ * for the person in the unencrypted prefs, then signs out of Google and Firebase. The last
+ * Discover collection goes first: it can follow the gender the person gave. The Appearance choice
+ * stays: it belongs to the phone, like the phone's own dark mode (decision D2).
+ *
+ * Firebase holds the identity, so its sign-out runs even when Google's fails (a phone without Play
+ * services, or with outdated ones, fails it). Otherwise a deleted or revoked identity would stay
+ * signed in, and every start would be refused again. Google's failure is only logged; a Firebase
+ * failure is passed on.
+ */
+export async function signOutOfDevice(
+  prefs: Pick<Prefs, 'remove'>,
+  signOuts: { google: () => Promise<unknown>; firebase: () => Promise<unknown> },
+  log: Pick<typeof logger, 'warn'>,
+): Promise<void> {
+  prefs.remove(PREF_KEYS.deckCollection);
+  try {
+    await signOuts.google();
+  } catch (error) {
+    log.warn('Google sign-out failed', { message: error instanceof Error ? error.message : 'unknown' });
+  }
+  await signOuts.firebase();
 }
 
 /** Runs once per device, before any sign-in (section 13). Failures are reported, never fatal. */

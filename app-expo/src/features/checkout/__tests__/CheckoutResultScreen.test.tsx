@@ -1,9 +1,20 @@
 /** After Place order, with the real checkout engine against the pretend Core (`b21Simulator`). */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import type { ColorScheme } from '../../../ui';
 
 import { initI18n } from '../../../lib/i18n';
+import { fontFamily, typography } from '../../../ui';
 import { line, type SimLine } from '../../../test/b21Simulator';
 import { createCheckoutHarness } from '../../../test/checkoutHarness';
+import {
+  diffColours,
+  findLightOnlyColours,
+  lightColors,
+  renderInScheme,
+  styleOf,
+  type HostNode,
+  type HostTree,
+} from '../../../test/theme';
 import { CheckoutProvider } from '../CheckoutContext';
 import { CheckoutResultScreen } from '../screens/CheckoutResultScreen';
 
@@ -61,6 +72,31 @@ describe('Order placed', () => {
     await view.unmount();
     expect(harness.engine.getState().phase).toBe('idle');
     expect(harness.store.read()).toBeNull();
+  });
+
+  it('shows the Placed pill, the number in mono and the timeline as designed, and both buttons still lead on', async () => {
+    await placed();
+    await open();
+    const pill = screen.getByTestId('order-status');
+    expect(pill).toHaveStyle({ backgroundColor: lightColors.surface, minHeight: 22 });
+    expect(within(pill).getByText('Placed')).toHaveStyle({ fontSize: 13 });
+    expect(screen.getByText('SHZ-2026-000001')).toHaveStyle({
+      fontFamily: typography.mono.fontFamily,
+      fontSize: 13,
+      color: lightColors.textTertiary,
+    });
+    expect(screen.getByTestId('order-placed-mark')).toHaveStyle({ width: 88, backgroundColor: lightColors.surface });
+    expect(screen.getByRole('header', { name: 'Your order is placed!' })).toHaveStyle({ fontSize: 26 });
+    expect(screen.getByText('Confirmed by the shop')).toHaveStyle({ fontSize: 15, color: lightColors.textSecondary });
+
+    const orders = screen.getByRole('button', { name: 'View my orders' });
+    const swiping = screen.getByRole('button', { name: 'Keep swiping' });
+    expect(orders).toHaveStyle({ minHeight: 54, backgroundColor: lightColors.brand });
+    expect(swiping).toHaveStyle({ minHeight: 52, borderColor: lightColors.borderButton });
+    await fireEvent.press(orders);
+    expect(handlers.onViewOrders).toHaveBeenCalledTimes(1);
+    await fireEvent.press(swiping);
+    expect(handlers.onKeepSwiping).toHaveBeenCalledTimes(1);
   });
 
   it('says UPI when it is paid by UPI on delivery', async () => {
@@ -144,5 +180,90 @@ describe('nothing to show', () => {
     expect(screen.getByRole('header', { name: 'There is no order on its way.' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Back to bag' }));
     expect(handlers.onBackToBag).toHaveBeenCalled();
+  });
+});
+
+describe('in dark (S-34)', () => {
+  const screenUi = () => (
+    <CheckoutProvider hub={harness.hub}>
+      <CheckoutResultScreen {...handlers} />
+    </CheckoutProvider>
+  );
+
+  /** Sets up `before` and draws the screen in `scheme`; the tree is captured before it unmounts. */
+  async function drawn(before: () => Promise<void>, scheme: ColorScheme) {
+    await before();
+    const view = await renderInScheme(screenUi(), scheme);
+    return view.toJSON() as HostTree;
+  }
+
+  /**
+   * Both sweeps. Leaving the screen ends a placed checkout, so the light and the dark pass each get
+   * their own harness (findUnchangedColours would draw the dark pass with nothing left to show).
+   */
+  async function sweeps(before: () => Promise<void>) {
+    const light = await drawn(before, 'light');
+    await screen.unmount();
+    const dark = await drawn(before, 'dark');
+    expect(findLightOnlyColours(dark)).toEqual([]);
+    return diffColours(light, dark);
+  }
+
+  it('draws Order placed on ink: the mark circle raised, the number #B5AA9C in mono, the pill #241D19', async () => {
+    const tree = await drawn(placed, 'dark');
+    expect(styleOf(tree as HostNode).backgroundColor).toBe('#0E0B09');
+    expect(screen.getByTestId('order-placed-mark')).toHaveStyle({ backgroundColor: '#241D19' });
+    expect(screen.getByRole('header', { name: 'Your order is placed!' })).toHaveStyle({ color: '#FFFCE3' });
+    expect(screen.getByText('Kalki Studio will confirm it soon. Pay ₹999 in cash when it arrives.')).toHaveStyle({
+      color: '#D9CFC2',
+    });
+    expect(screen.getByText('SHZ-2026-000001')).toHaveStyle({
+      fontFamily: fontFamily.mono,
+      fontSize: 13,
+      color: '#B5AA9C',
+    });
+    const pill = screen.getByTestId('order-status');
+    expect(pill).toHaveStyle({ backgroundColor: '#241D19' });
+    expect(within(pill).getByText('Placed')).toHaveStyle({ color: '#FFFCE3' });
+    expect(screen.getByText('Confirmed by the shop')).toHaveStyle({ color: '#D9CFC2' });
+    expect(screen.getByRole('button', { name: 'View my orders' })).toHaveStyle({ backgroundColor: '#FAB62A' });
+    expect(screen.getByText('View my orders')).toHaveStyle({ color: '#17120E' });
+  });
+
+  it('draws the order card on #1A1512 with a #2E2622 line, the done dot amber and later dots on the card', async () => {
+    await drawn(placed, 'dark');
+    const card = screen.getByTestId('order-status').parent?.parent;
+    expect(card).toHaveStyle({ backgroundColor: '#1A1512', borderColor: '#2E2622' });
+    const dots = screen.container.queryAll(
+      (node) => node.type === 'View' && styleOf(node).width === 12 && styleOf(node).height === 12,
+    );
+    expect(dots.map((dot) => styleOf(dot).backgroundColor)).toEqual(['#FAB62A', '#1A1512', '#1A1512', '#1A1512']);
+    expect(styleOf(dots[1]!).borderColor).toBe('#4A3F37');
+  });
+
+  it('leaves no light colour on Order placed', async () => {
+    expect(await sweeps(placed)).toEqual([]);
+  });
+
+  it('turns the Finishing spinner amber, and leaves no light colour there', async () => {
+    await drawn(() => unanswered('request'), 'dark');
+    const [spinner] = screen.container.queryAll((node) => node.type === 'ActivityIndicator');
+    expect(spinner?.props.color).toBe('#FAB62A');
+    await screen.unmount();
+    expect(await sweeps(() => unanswered('request'))).toEqual([]);
+  });
+
+  it('leaves no light colour when nothing is on its way', async () => {
+    expect(
+      await sweeps(async () => {
+        harness = createCheckoutHarness();
+      }),
+    ).toEqual([]);
+  });
+
+  it('keeps the light spinner navy', async () => {
+    await drawn(() => unanswered('request'), 'light');
+    const [spinner] = screen.container.queryAll((node) => node.type === 'ActivityIndicator');
+    expect(spinner?.props.color).toBe(lightColors.brand);
   });
 });

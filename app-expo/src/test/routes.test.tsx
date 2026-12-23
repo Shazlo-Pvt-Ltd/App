@@ -15,6 +15,22 @@ function routeFiles(dir: string): string[] {
   });
 }
 
+/** The images the Discover tab draws (the navigator draws the icon twice, focused and not). */
+function discoverTiles(): string[] {
+  interface Node {
+    props?: { source?: { testUri?: string } };
+    children?: readonly (Node | string)[];
+  }
+  const found: string[] = [];
+  const walk = (node: Node | string) => {
+    if (typeof node === 'string') return;
+    if (node.props?.source?.testUri) found.push(node.props.source.testUri);
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(screen.getByLabelText(/^Discover/) as unknown as Node);
+  return found;
+}
+
 // Each case mounts the whole app (router, Apollo, Sentry, gestures).
 jest.setTimeout(30_000);
 
@@ -43,7 +59,7 @@ describe('route tree', () => {
     ['/closets', 'Closets live in your account'],
     ['/profile', 'Profile'],
     ['/welcome', 'Shazlo'],
-    ['/how-it-works', 'How it works'],
+    ['/how-it-works', 'Swipe right to like'],
     ['/sign-in', 'Sign in to Shazlo'],
     ['/sign-up', 'Create your account'],
     ['/verify-email', 'Check your inbox!'],
@@ -54,17 +70,42 @@ describe('route tree', () => {
     ['/checkout/result', 'Checking out needs an account'],
     ['/orders', 'Your orders live in your account'],
     ['/orders/6f3b2a10', 'Your orders live in your account'],
+    ['/orders/6f3b2a10/return', 'Your orders live in your account'],
     ['/addresses', 'Addresses live in your account'],
     ['/addresses/edit', 'Addresses live in your account'],
     ['/closets/9a1b2c3d', 'Closets live in your account'],
     ['/closets/9a1b2c3d/share', 'Closets live in your account'],
-    ['/settings/delete-account', 'Delete account'],
+    // The delete dialog is for customers (deleteAccountScreen.test.tsx); a guest is sent back to Profile.
+    ['/settings/delete-account', 'Profile'],
     ['/about', 'About us'],
     ['/help', 'Help and support'],
+    ['/feedback', 'Give your feedback'],
+    ['/filters', 'Filters'],
     ['/diagnostics', 'Diagnostics'],
   ])('%s shows "%s"', async (url, title) => {
     await renderRouter(APP_DIR, { initialUrl: url });
     expect(await screen.findByRole('header', { name: title })).toBeTruthy();
+  });
+
+  it("a store link opens that store's deck, headed with its name (S-39)", async () => {
+    await renderRouter(APP_DIR, { initialUrl: '/store?kind=LABEL&id=Zara&name=Zara' });
+    expect(await screen.findByRole('header', { name: 'Zara' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Price' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Shops' })).toBeNull();
+    // The Discover tile is the active one, as S-39 draws it, though the store's deck is not a tab.
+    expect(discoverTiles().length).toBeGreaterThan(0);
+    expect(discoverTiles().every((uri) => uri.endsWith('tab-discover-active.png'))).toBe(true);
+    // A screen reader hears the same: Discover is the selected tab, not none of them.
+    expect(screen.getByLabelText(/^Discover/)).toBeSelected();
+    expect(screen.getByLabelText(/^Stores/)).not.toBeSelected();
+  });
+
+  it('Stores shows the Discover tile idle, so the store case above means something', async () => {
+    await renderRouter(APP_DIR, { initialUrl: '/stores' });
+    expect(await screen.findByRole('header', { name: 'Stores' })).toBeTruthy();
+    expect(discoverTiles().some((uri) => uri.endsWith('tab-discover.png'))).toBe(true);
+    expect(screen.getByLabelText(/^Discover/)).not.toBeSelected();
+    expect(screen.getByLabelText(/^Stores/)).toBeSelected();
   });
 
   it('a closet invite link opens the invite, for a guest too (P4b)', async () => {

@@ -8,7 +8,8 @@ export default function HelpRoute() {
     <HelpScreen
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
       onOrders={() => router.push('/orders')}
-      onClosets={() => router.navigate('/closets')}
+      // Back down to the tabs, on Closets: pushing '/closets' would stack a second tab bar over Help.
+      onClosets={() => router.dismissTo('/closets')}
     />
   );
 }

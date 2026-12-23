@@ -41,7 +41,10 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   DiagnosticsStartSession: SAFE_MUTATION,
   // completeSignUp answers already_signed_up on a repeat, which the client treats as success.
   CompleteSignUp: SAFE_MUTATION,
-  // accountDelete is not repeatable: a second call fails with account_deleted.
+  // accountDelete is not repeatable: a repeat with the same token is normally refused
+  // unauthenticated `revoked` (Core's revocation floor, set as a best effort after the commit), one
+  // with a newer token `account_deleted`; the app treats both as deleted. A lost answer is settled
+  // by AccountProbe, never by a resend.
   AccountDelete: UNSAFE_MUTATION,
   // cartAdd adds to the quantity (shazlo/orders/services.py), so a resend after an unknown
   // outcome could add twice; a rate-limit refusal ran nothing and may be resent.
@@ -71,6 +74,10 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   // orderCancel moves the order to cancelled once; a resend after a lost answer is refused as
   // not_cancellable, which would mislead. Sent once; the screen reads the order again instead.
   OrderCancel: UNSAFE_MUTATION,
+  // returnRequest moves the order to return_requested once; a resend after a lost answer is refused
+  // invalid_transition, which would mislead. Sent once; the screen reads the order again, as for
+  // OrderCancel.
+  ReturnRequest: UNSAFE_MUTATION,
   // closetCreate makes a new closet each time: a resend after a lost answer could make two.
   ClosetCreate: UNSAFE_MUTATION,
   // closetAddItem: adding a piece that is already in a closet is fine (shazlo/closets/services.py).
@@ -88,6 +95,11 @@ export const MUTATION_POLICIES: Readonly<Record<string, OperationPolicy>> = {
   ClosetInviteRevoke: SAFE_MUTATION,
   // closetJoin gives an existing member the closet back without using a place: safe to resend.
   ClosetJoin: SAFE_MUTATION,
+  // closetRename sets the name absolutely (shazlo/closets/services.py), so a repeat changes nothing.
+  ClosetRename: SAFE_MUTATION,
+  // closetDelete: deleting a closet that is already gone, or one you are not in, does nothing and
+  // answers true (shazlo/closets/services.py).
+  ClosetDelete: SAFE_MUTATION,
 };
 
 /** Mutations the swipe flusher sends; registered separately so the intent is visible. */

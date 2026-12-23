@@ -23,17 +23,18 @@ export interface GradientProps {
   children?: ReactNode;
 }
 
-export function Gradient({ colors, locations, start, end, style, pointerEvents, children }: GradientProps) {
+// The prop keeps its name for callers; inside it is `stops`, so nothing here reads like the static palette.
+export function Gradient({ colors: stops, locations, start, end, style, pointerEvents, children }: GradientProps) {
   if (!NATIVE_GRADIENT_AVAILABLE) {
     return (
-      <View style={[{ backgroundColor: colors[0] }, style]} pointerEvents={pointerEvents}>
+      <View style={[{ backgroundColor: stops[0] }, style]} pointerEvents={pointerEvents}>
         {children}
       </View>
     );
   }
   return (
     <LinearGradient
-      colors={colors}
+      colors={stops}
       locations={locations}
       start={start}
       end={end}

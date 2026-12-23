@@ -4,6 +4,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
+import {
+  diffColours,
+  findLightOnlyColours,
+  findUnchangedColours,
+  lightColors,
+  renderInScheme,
+  styleOf,
+  type HostNode,
+  type HostTree,
+} from '../../../test/theme';
+import type { ColorScheme } from '../../../ui';
 import { ADDRESS_CREATE, ADDRESS_UPDATE, ADDRESSES, SERVICEABILITY } from '../api/addresses';
 import { AddressEditScreen } from '../screens/AddressEditScreen';
 
@@ -63,12 +74,14 @@ const refused = (code: string, extra: Record<string, unknown> = {}) => ({
 });
 
 const handlers = { onBack: jest.fn(), onSaved: jest.fn() };
-const open = (addressId: string | null, mocks: MockedResponse[]) =>
-  render(
-    <MockedProvider mocks={mocks} cache={createCache()}>
-      <AddressEditScreen addressId={addressId} {...handlers} />
-    </MockedProvider>,
-  );
+const screenUi = (addressId: string | null, mocks: MockedResponse[]) => (
+  <MockedProvider mocks={mocks} cache={createCache()}>
+    <AddressEditScreen addressId={addressId} {...handlers} />
+  </MockedProvider>
+);
+/** Without a scheme it draws outside any theme provider (light), as before the themes. */
+const open = (addressId: string | null, mocks: MockedResponse[], scheme?: ColorScheme) =>
+  scheme ? renderInScheme(screenUi(addressId, mocks), scheme) : render(screenUi(addressId, mocks));
 
 async function type(label: string, text: string) {
   await fireEvent.changeText(screen.getByLabelText(label), text);
@@ -116,6 +129,26 @@ describe('New address', () => {
 
     await save();
     await waitFor(() => expect(handlers.onSaved).toHaveBeenCalledTimes(1));
+  });
+
+  it('sets the label with the Save as chips, ticks the default box, and says we deliver in navy', async () => {
+    await open(null, [list([home]), delivers('380054', true)]);
+    await formReady();
+    const other = screen.getByRole('radio', { name: 'Other' });
+    expect(other).toHaveStyle({ backgroundColor: lightColors.brandSoft, borderColor: lightColors.brand });
+    await fireEvent.press(screen.getByRole('radio', { name: 'Home' }));
+    expect(screen.getByRole('radio', { name: 'Home' }).props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByRole('radio', { name: 'Other' }).props.accessibilityState).toMatchObject({ checked: false });
+    expect(screen.getByRole('radio', { name: 'Other' })).toHaveStyle({ backgroundColor: lightColors.card });
+
+    const box = screen.getByRole('checkbox', { name: 'Use as my default address' });
+    await fireEvent.press(box);
+    expect(box.props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByText('Use as my default address')).toHaveStyle({ fontSize: 15 });
+
+    await type('Pincode', '380054');
+    expect(await screen.findByText('We deliver here')).toHaveStyle({ fontSize: 14, color: lightColors.textBrand });
+    expect(screen.getByTestId('delivery-line')).toHaveStyle({ marginTop: 8 });
   });
 
   it('says when we do not deliver to the pincode, and does not ask about an incomplete one', async () => {
@@ -242,5 +275,121 @@ describe('Edit address', () => {
     expect(await screen.findByText('This address is no longer saved.')).toBeTruthy();
     await fireEvent.press(screen.getAllByRole('button', { name: 'Back to addresses' }).at(-1)!);
     expect(handlers.onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('New address and Edit address in dark (S-33)', () => {
+  /** The first child element of a node. */
+  function firstChild(node: { children: (unknown | string)[] } | null | undefined) {
+    const child = node?.children[0];
+    if (child === undefined || typeof child === 'string') throw new Error('no child');
+    return child as ReturnType<typeof screen.getByRole>;
+  }
+
+  /**
+   * Draws the form in light, then in dark, each waited on until `ready` resolves; returns the dark tree
+   * and what did not change. The form shows once the addresses arrive, after the first render, so
+   * findUnchangedColours (which captures at once) would only see the placeholder.
+   */
+  async function sweeps(addressId: string | null, mocks: () => MockedResponse[], ready: () => Promise<unknown>) {
+    await open(addressId, mocks(), 'light');
+    await ready();
+    const light = screen.toJSON() as HostTree;
+    await screen.unmount();
+    await open(addressId, mocks(), 'dark');
+    await ready();
+    const dark = screen.toJSON() as HostTree;
+    return { dark, unchanged: diffColours(light, dark) };
+  }
+
+  it('draws #1A1512 fields with a #4A3F37 line, the picked chip #241D19 ringed amber, and paper text', async () => {
+    await open(null, [list([home]), delivers('380054', true)], 'dark');
+    await formReady();
+    expect(styleOf(screen.toJSON() as HostNode).backgroundColor).toBe('#0E0B09');
+    expect(screen.getByRole('header', { name: 'New address' })).toHaveStyle({ color: '#FFFCE3' });
+    const name = screen.getByLabelText('Full name');
+    expect(name).toHaveStyle({ backgroundColor: '#1A1512', borderColor: '#4A3F37', color: '#FFFCE3' });
+    expect(name.props.cursorColor).toBe('#FFFCE3');
+    expect(screen.getByText('Full name')).toHaveStyle({ color: '#FFFCE3' });
+
+    const other = screen.getByRole('radio', { name: 'Other' });
+    expect(other).toHaveStyle({ backgroundColor: '#241D19', borderColor: '#FAB62A' });
+    expect(screen.getByText('Other')).toHaveStyle({ color: '#FFFCE3' });
+    expect(screen.getByRole('radio', { name: 'Home' })).toHaveStyle({
+      backgroundColor: '#1A1512',
+      borderColor: '#4A3F37',
+    });
+    expect(firstChild(screen.getByRole('checkbox', { name: 'Use as my default address' }))).toHaveStyle({
+      backgroundColor: '#1A1512',
+      borderColor: '#4A3F37',
+    });
+    expect(screen.getByText('Use as my default address')).toHaveStyle({ color: '#FFFCE3' });
+
+    await type('Pincode', '380054');
+    expect(await screen.findByText('We deliver here')).toHaveStyle({ color: '#FFFCE3' });
+    expect(screen.getByRole('button', { name: 'Save address' })).toHaveStyle({ backgroundColor: '#FAB62A' });
+  });
+
+  it('draws the field messages in rust, and leaves no light colour on them', async () => {
+    const ready = async () => {
+      await formReady();
+      await type('Phone', '12345');
+      await save();
+    };
+    const { dark, unchanged } = await sweeps(null, () => [list([home])], ready);
+    expect(screen.getByText('Some details need a look.')).toHaveStyle({ color: '#FFB08A' });
+    expect(screen.getByText('Enter a 10-digit mobile number.')).toHaveStyle({ color: '#FFB08A' });
+    expect(screen.getByLabelText('Phone')).toHaveStyle({ borderColor: '#E8875A' });
+    expect(findLightOnlyColours(dark)).toEqual([]);
+    expect(unchanged).toEqual([]);
+  });
+
+  it('leaves no light colour on a new address', async () => {
+    const ready = async () => {
+      await formReady();
+      await type('Pincode', '380054');
+      await screen.findByText('We deliver here');
+    };
+    const { dark, unchanged } = await sweeps(null, () => [list([home]), delivers('380054', true)], ready);
+    expect(findLightOnlyColours(dark)).toEqual([]);
+    expect(unchanged).toEqual([]);
+  });
+
+  it('leaves no light colour on the default address, its box ticked and locked', async () => {
+    const { dark, unchanged } = await sweeps(
+      '12',
+      () => [list([home, work]), delivers('380015', true)],
+      () => screen.findByText('We deliver here'),
+    );
+    expect(findLightOnlyColours(dark)).toEqual([]);
+    expect(unchanged).toEqual([]);
+    expect(firstChild(screen.getByRole('checkbox', { name: 'Use as my default address' }))).toHaveStyle({
+      backgroundColor: '#FAB62A',
+    });
+  });
+
+  it('leaves no light colour when the address is no longer saved', async () => {
+    const { dark, unchanged } = await sweeps(
+      'gone',
+      () => [list([home])],
+      () => screen.findByText('This address is no longer saved.'),
+    );
+    expect(findLightOnlyColours(dark)).toEqual([]);
+    expect(unchanged).toEqual([]);
+  });
+
+  it('leaves no light colour on the loading placeholder', async () => {
+    // Drawn at once, before the addresses arrive: the one state findUnchangedColours can capture.
+    expect(await findUnchangedColours(screenUi(null, [list([home])]))).toEqual([]);
+    const result = await renderInScheme(screenUi(null, [list([home])]), 'dark');
+    expect(screen.getByTestId('address-loading')).toHaveStyle({ backgroundColor: '#241D19' });
+    expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
+  });
+
+  it('keeps the light cursor native', async () => {
+    await open(null, [list([home])]);
+    await formReady();
+    expect(screen.getByLabelText('Full name').props.cursorColor).toBeUndefined();
+    expect(screen.getByLabelText('Full name')).toHaveStyle({ backgroundColor: lightColors.card });
   });
 });

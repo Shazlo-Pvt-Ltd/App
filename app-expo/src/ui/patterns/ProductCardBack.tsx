@@ -1,11 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
+import { Pressable, Text as NativeText, View } from 'react-native';
 
 import { useTranslation } from '../../lib/i18n';
 import { formatPaise } from '../../lib/money';
-import { colors, fontFamily } from '../tokens';
-import { brandLine, priceLine, type CardProduct } from './productDisplay';
+import { Icon } from '../primitives/Icon';
+import { makeStyles } from '../theme';
+import { fontFamily, radii } from '../tokens';
+import { priceLine, type CardProduct } from './productDisplay';
 
 export interface ProductCardBackProps {
   product: CardProduct;
@@ -16,46 +17,33 @@ export interface ProductCardBackProps {
 }
 
 const CLOSE_ICON_DP = 24;
+/** The backs are 600 high in the design, shorter than the front, and sit at the top of the deck area. */
+export const CARD_BACK_MAX_HEIGHT_DP = 600;
 
 /**
- * The back of a product card (design screen "Product"): brand, title and the same price as the
- * front, the button that turns it back, and the product's sections below.
+ * The back of a product card (S-12, the card flipped): the title and the price of the size picked
+ * (the same as the front's), the button that turns it back, a line, and the product's sections below.
  */
 export function ProductCardBack({ product, pickedVariantId, onFlipBack, children }: ProductCardBackProps) {
   const { t } = useTranslation();
+  const cardBackStyles = useCardBackStyles();
+  const styles = useStyles();
   const price = priceLine(product, pickedVariantId);
   return (
-    <View style={styles.card}>
-      <View style={styles.header}>
-        <View style={styles.names}>
-          <NativeText style={styles.brand} numberOfLines={1}>
-            {brandLine(product)}
-          </NativeText>
-          <NativeText style={styles.title} accessibilityRole="header">
-            {product.title}
-          </NativeText>
-          <View style={styles.prices}>
-            <NativeText style={styles.price}>{formatPaise(price.pricePaise)}</NativeText>
-            {price.mrpPaise ? (
-              <>
-                <NativeText
-                  style={styles.mrp}
-                  accessibilityLabel={t('card.mrp', { price: formatPaise(price.mrpPaise) })}
-                >
-                  {formatPaise(price.mrpPaise)}
-                </NativeText>
-                <NativeText style={styles.off}>{t('card.percentOff', { percent: price.discountPercent })}</NativeText>
-              </>
-            ) : null}
-          </View>
-        </View>
+    <View style={cardBackStyles.card}>
+      <View style={[cardBackStyles.header, styles.headerLine]}>
+        <NativeText style={cardBackStyles.title} accessibilityRole="header">
+          {product.title}
+        </NativeText>
+        <NativeText style={cardBackStyles.subtitle}>{formatPaise(price.pricePaise)}</NativeText>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('card.flipBack')}
           onPress={onFlipBack}
-          style={styles.close}
+          hitSlop={CLOSE_HIT_SLOP}
+          style={cardBackStyles.close}
         >
-          <Ionicons name="close" size={CLOSE_ICON_DP} color={colors.textPrimary} />
+          <Icon name="x" size={CLOSE_ICON_DP} />
         </Pressable>
       </View>
       <View style={styles.body}>{children}</View>
@@ -63,44 +51,49 @@ export function ProductCardBack({ product, pickedVariantId, onFlipBack, children
   );
 }
 
-// Exactly as in the screen: 22 corners on #F4F4F6; the header padded 18 10 12 20 over a 1dp line;
-// brand 12/700 uppercase, title 18/600, price 15/700, MRP 13 struck, % off 13/700.
-const styles = StyleSheet.create({
+/** The close box is 40 in the design; this makes its target 44. */
+export const CLOSE_HIT_SLOP = 2;
+
+/**
+ * The card and header both backs share (S-12, S-13), exactly as in the screens: a white card with 22
+ * corners, at most 600 high; the title 18/600 at (20, 24), the subtitle 15/400 at (20, 52), the close
+ * box 40 at (306, 22). The details back draws a 1dp line at 84; the size guide does not.
+ * Dark (S-12): the card #1A1512, the title paper, the subtitle #D9CFC2; the shadow stays ink.
+ */
+export const useCardBackStyles = makeStyles((c) => ({
   card: {
     flex: 1,
-    borderRadius: 22,
+    maxHeight: CARD_BACK_MAX_HEIGHT_DP,
+    borderRadius: radii.xl,
     overflow: 'hidden',
-    backgroundColor: colors.cardBack,
-    shadowColor: '#111111',
+    backgroundColor: c.cardBack,
+    shadowColor: c.shadowInk,
     shadowOpacity: 0.12,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 10 },
     elevation: 6,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    paddingTop: 18,
-    paddingRight: 10,
-    paddingBottom: 12,
-    paddingLeft: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
+  header: { paddingTop: 24, paddingLeft: 20, paddingRight: 60, paddingBottom: 14 },
+  title: { color: c.textPrimary, fontFamily: fontFamily.semibold, fontSize: 18, lineHeight: 22 },
+  subtitle: {
+    marginTop: 6,
+    color: c.textSecondary,
+    fontFamily: fontFamily.regular,
+    fontSize: 15,
+    lineHeight: 18,
   },
-  names: { flex: 1, gap: 4, paddingTop: 4 },
-  brand: {
-    color: colors.textTertiary,
-    fontFamily: fontFamily.bold,
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
+  close: {
+    position: 'absolute',
+    top: 22,
+    right: 12,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  title: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 18, letterSpacing: -0.2 },
-  prices: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  price: { color: colors.textPrimary, fontFamily: fontFamily.bold, fontSize: 15 },
-  mrp: { color: colors.placeholder, fontFamily: fontFamily.regular, fontSize: 13, textDecorationLine: 'line-through' },
-  off: { color: colors.discountText, fontFamily: fontFamily.bold, fontSize: 13 },
-  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+}));
+
+const useStyles = makeStyles((c) => ({
+  headerLine: { borderBottomWidth: 1, borderBottomColor: c.border },
   body: { flex: 1, minHeight: 0 },
-});
+}));
