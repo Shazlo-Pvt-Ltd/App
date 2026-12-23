@@ -6,7 +6,12 @@ from typing import Any
 import pytest
 from django.test import Client
 
-from shazlo.api.tests.internal_support import SECRET, sign_on_send
+from shazlo.api.tests.internal_support import (
+    PUBLISHING_KEY_ID,
+    PUBLISHING_SECRET,
+    SECRET,
+    sign_on_send,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +29,9 @@ def _sign_requests_when_they_are_sent(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def internal_secret(settings: Any) -> None:
-    """The secret the vendor-admin service signs with, as Core is configured to expect it."""
+    """The secrets the vendor-admin service signs with, as Core is configured to expect them: the
+    command secret, and the publishing key its events are signed with."""
     settings.INTERNAL_HMAC_SECRET_INBOUND = SECRET
     settings.INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS = ""
     settings.INTERNAL_HMAC_MAX_SKEW_SECONDS = 60
+    settings.VENDOR_PUBLISHING_KEYS = {PUBLISHING_KEY_ID: PUBLISHING_SECRET}

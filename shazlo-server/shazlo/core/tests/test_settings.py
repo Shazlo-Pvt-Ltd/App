@@ -13,6 +13,7 @@ def test_firebase_defaults_are_safe() -> None:
     assert settings.FIREBASE_MAX_SIGN_IN_AGE_SECONDS == 300
     assert settings.AUTH_REVOCATION_FLOOR_SECONDS > 3600  # outlives the longest ID token
     assert settings.FIREBASE_CERTS_URL.startswith("https://")
+    assert settings.FIREBASE_APP_CHECK_JWKS_URL.startswith("https://")
 
 
 def test_internal_defaults_are_safe() -> None:
@@ -28,17 +29,19 @@ OTHER_STRONG_SECRET = "y" * 40
 GOOD_PRODUCTION_ENV = {
     "INTERNAL_HMAC_SECRET_INBOUND": STRONG_SECRET,
     "INTERNAL_HMAC_SECRET_OUTBOUND": OTHER_STRONG_SECRET,
+    "VENDOR_PUBLISHING_KEYS": "k1=" + "p" * 40,
     "DJANGO_ALLOWED_HOSTS": "api.shazlo.store",
     "FIREBASE_PROJECT_ID": "some-project",
+    "FIREBASE_PROJECT_NUMBER": "123456789012",
     "CLIENT_IP_HEADER": "CF-Connecting-IP",
 }
 
 
-def import_production(monkeypatch: pytest.MonkeyPatch, **changes: str) -> ModuleType:
-    """Import the production settings as if the server were starting with this environment.
+def forget_settings(monkeypatch: pytest.MonkeyPatch, **changes: str) -> None:
+    """Set this environment and drop the cached settings modules, so the next import reads it.
 
-    The settings modules read the environment when first imported, so the cached ones are
-    dropped to force a fresh read. monkeypatch puts everything back afterwards."""
+    The settings modules read the environment when first imported. monkeypatch puts everything
+    back afterwards."""
     for key, value in {**GOOD_PRODUCTION_ENV, **changes}.items():
         monkeypatch.setenv(key, value)
     for name in (
@@ -49,6 +52,11 @@ def import_production(monkeypatch: pytest.MonkeyPatch, **changes: str) -> Module
         "config.settings.rate_limit",
     ):
         monkeypatch.delitem(sys.modules, name, raising=False)
+
+
+def import_production(monkeypatch: pytest.MonkeyPatch, **changes: str) -> ModuleType:
+    """Import the production settings as if the server were starting with this environment."""
+    forget_settings(monkeypatch, **changes)
     return importlib.import_module("config.django.production")
 
 
@@ -103,11 +111,45 @@ def test_production_refuses_a_retired_secret_that_is_a_current_one(
         import_production(monkeypatch, INTERNAL_HMAC_SECRET_INBOUND_PREVIOUS=current)
 
 
+def test_production_starts_with_two_publishing_keys_during_a_rotation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = import_production(monkeypatch, VENDOR_PUBLISHING_KEYS=f"k1={'p' * 40},k2={'q' * 40}")
+    assert module.VENDOR_PUBLISHING_KEYS == {"k1": "p" * 40, "k2": "q" * 40}  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        "",  # none at all: every published event would be refused
+        "k1=short",
+        f"k1={'p' * 40},k2=short",  # every key, not only the first
+        f"k1={STRONG_SECRET}",  # the same as the inbound command secret
+        f"k1={OTHER_STRONG_SECRET}",  # the same as the outbound secret
+    ],
+)
+def test_production_refuses_missing_weak_or_reused_publishing_keys(
+    monkeypatch: pytest.MonkeyPatch, keys: str
+) -> None:
+    with pytest.raises(ImproperlyConfigured, match="VENDOR_PUBLISHING_KEYS"):
+        import_production(monkeypatch, VENDOR_PUBLISHING_KEYS=keys)
+
+
 def test_production_refuses_to_start_without_a_firebase_project(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with pytest.raises(ImproperlyConfigured, match="FIREBASE_PROJECT_ID"):
         import_production(monkeypatch, FIREBASE_PROJECT_ID="")
+
+
+@pytest.mark.parametrize("number", ["", "some-project", "12 34"])
+def test_production_refuses_to_start_without_a_numeric_firebase_project_number(
+    monkeypatch: pytest.MonkeyPatch, number: str
+) -> None:
+    """App Check tokens name the project by number. Without it nothing can be measured, and the
+    project id pasted by mistake would count every genuine token as invalid."""
+    with pytest.raises(ImproperlyConfigured, match="FIREBASE_PROJECT_NUMBER"):
+        import_production(monkeypatch, FIREBASE_PROJECT_NUMBER=number)
 
 
 @pytest.mark.parametrize("blank", ["", "   "])
@@ -133,3 +175,40 @@ def test_production_accepts_any_named_header(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_the_client_ip_header_is_empty_by_default_for_local_development() -> None:
     assert settings.CLIENT_IP_HEADER == ""
+
+
+def test_production_runs_persisted_queries_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = import_production(monkeypatch)
+    assert module.GRAPHQL_PERSISTED_QUERIES_ONLY is True  # type: ignore[attr-defined]
+
+
+def test_production_refuses_to_start_accepting_query_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The switch reads no environment variable; this is the guard against someone turning it
+    off in base.py."""
+    forget_settings(monkeypatch)
+    base = importlib.import_module("config.django.base")
+    monkeypatch.setattr(base, "GRAPHQL_PERSISTED_QUERIES_ONLY", False)
+    with pytest.raises(ImproperlyConfigured, match="persisted queries"):
+        importlib.import_module("config.django.production")
+
+
+def test_development_and_tests_accept_query_text() -> None:
+    assert settings.GRAPHQL_PERSISTED_QUERIES_ONLY is False
+
+
+def test_events_are_not_sent_to_vendor_admin_unless_switched_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Until a receiver exists, sending would only fail every event after 15 hours of retries."""
+    monkeypatch.delenv("OUTBOX_PUBLISHING_ENABLED", raising=False)
+    assert import_production(monkeypatch).OUTBOX_PUBLISHING_ENABLED is False  # type: ignore[attr-defined]
+    assert (
+        import_production(monkeypatch, OUTBOX_PUBLISHING_ENABLED="true").OUTBOX_PUBLISHING_ENABLED
+        is True
+    )  # type: ignore[attr-defined]
+
+
+def test_tests_do_not_send_events_unless_a_test_switches_it_on() -> None:
+    assert settings.OUTBOX_PUBLISHING_ENABLED is False

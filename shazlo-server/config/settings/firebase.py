@@ -35,6 +35,15 @@ FIREBASE_CERTS_URL = env(
 FIREBASE_KEY_MIN_REFETCH_SECONDS = env.int("FIREBASE_KEY_MIN_REFETCH_SECONDS", default=30)
 FIREBASE_KEY_MAX_STALE_SECONDS = env.int("FIREBASE_KEY_MAX_STALE_SECONDS", default=6 * 3600)
 
+# App Check (B7a, monitor mode): the app sends an X-Firebase-AppCheck token proving the request
+# comes from our genuine, unmodified app. Core checks it, counts the outcome and logs failures,
+# and refuses nothing yet. App Check tokens name the project by its number (Project settings,
+# General), not its id. Empty turns the check off; production refuses to start without it.
+FIREBASE_PROJECT_NUMBER = env("FIREBASE_PROJECT_NUMBER", default="")
+FIREBASE_APP_CHECK_JWKS_URL = env(
+    "FIREBASE_APP_CHECK_JWKS_URL", default="https://firebaseappcheck.googleapis.com/v1/jwks"
+)
+
 # Who a token belongs to is cached in Redis (rebuildable from Postgres). A role change or a
 # deletion drops the entry at once; this is only the longest a stale entry could survive if
 # that drop failed.

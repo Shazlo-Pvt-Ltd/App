@@ -1,0 +1,7 @@
+node_modules
+docs
+.expo
+dist
+src/infrastructure/graphql/gql
+*.log
+coverage

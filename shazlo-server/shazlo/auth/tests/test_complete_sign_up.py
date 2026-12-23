@@ -3,18 +3,24 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from django.conf import settings
 from django.db import connection
+from django.utils import timezone
 
 from shazlo.auth.services import complete_sign_up
 from shazlo.auth.tests.firebase_support import identity, new_uid
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.redis import cache_
-from shazlo.users.models import Consent, User
+from shazlo.users.models import Consent, Gender, User, UserProfile
 from shazlo.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
 
-TERMS = {"terms_version": "2026-10", "privacy_version": "2026-10"}
+TERMS: dict[str, Any] = {
+    "terms_version": settings.LEGAL_TERMS_VERSION,
+    "privacy_version": settings.LEGAL_PRIVACY_VERSION,
+    "birth_year": 1995,
+}
 
 
 def guest(uid: str, **fields: Any) -> User:
@@ -55,14 +61,35 @@ def test_the_first_name_is_saved_and_trimmed() -> None:
     assert result.first_name == "Asha"
 
 
-def test_both_consents_are_recorded_with_the_accepted_versions() -> None:
+def test_both_consents_are_recorded_with_the_accepted_versions(
+    settings: Any,
+) -> None:
+    settings.LEGAL_TERMS_VERSION, settings.LEGAL_PRIVACY_VERSION = "t1", "p1"
     uid = new_uid()
     user = guest(uid)
-    complete_sign_up(identity(uid=uid), user.id, terms_version=" t1 ", privacy_version="p1")
+    padded = {**TERMS, "terms_version": " t1 ", "privacy_version": "p1"}
+    complete_sign_up(identity(uid=uid), user.id, **padded)
     assert {c.kind: c.version for c in Consent.objects.filter(user=user)} == {
         "terms": "t1",
         "privacy": "p1",
     }
+
+
+def test_the_gender_and_birth_year_are_saved_on_the_profile() -> None:
+    uid = new_uid()
+    user = guest(uid)
+    UserProfile.objects.create(user=user)
+    complete_sign_up(identity(uid=uid), user.id, **{**TERMS, "gender": Gender.WOMEN})
+    profile = UserProfile.objects.get(user=user)
+    assert (profile.gender, profile.birth_year) == ("women", 1995)
+
+
+def test_a_guest_without_a_profile_row_gets_one_at_sign_up() -> None:
+    uid = new_uid()
+    user = guest(uid)
+    complete_sign_up(identity(uid=uid), user.id, **TERMS)
+    profile = UserProfile.objects.get(user=user)
+    assert (profile.gender, profile.birth_year) == ("unspecified", 1995)
 
 
 def test_the_cached_guest_role_is_dropped_so_the_next_request_sees_a_customer() -> None:
@@ -139,6 +166,48 @@ def test_missing_or_oversized_consent_is_refused(versions: dict[str, str]) -> No
     assert refused(identity(uid=uid), user, **versions).extra["code"] == "consent_required"
     user.refresh_from_db()
     assert user.is_guest is True
+
+
+@pytest.mark.parametrize("versions", [{"terms_version": "2026-10"}, {"privacy_version": "old"}])
+def test_consent_to_an_older_text_is_refused_and_changes_nothing(versions: dict[str, str]) -> None:
+    uid = new_uid()
+    user = guest(uid)
+    assert refused(identity(uid=uid), user, **versions).extra["code"] == "consent_outdated"
+    user.refresh_from_db()
+    assert user.is_guest is True
+    assert not Consent.objects.filter(user=user).exists()
+
+
+def test_someone_who_may_still_be_under_13_is_refused_and_stays_a_guest() -> None:
+    uid = new_uid()
+    user = guest(uid)
+    may_be_12 = timezone.localdate().year - 13
+    error = refused(identity(uid=uid), user, birth_year=may_be_12)
+    assert error.extra["code"] == "age_below_minimum"
+    user.refresh_from_db()
+    assert user.is_guest is True
+    assert not UserProfile.objects.filter(user=user, birth_year__isnull=False).exists()
+
+
+def test_someone_13_all_this_year_may_sign_up() -> None:
+    uid = new_uid()
+    user = guest(uid)
+    surely_13 = timezone.localdate().year - 14
+    assert complete_sign_up(identity(uid=uid), user.id, **{**TERMS, "birth_year": surely_13})
+
+
+@pytest.mark.parametrize("year_offset", [1, -200, None])
+def test_a_missing_or_impossible_birth_year_is_refused_with_the_field_named(
+    year_offset: int | None,
+) -> None:
+    uid = new_uid()
+    user = guest(uid)
+    birth_year = None if year_offset is None else timezone.localdate().year + year_offset
+    error = refused(identity(uid=uid), user, birth_year=birth_year)
+    assert error.extra == {
+        "code": "validation_error",
+        "fields": {"birthYear": "Enter the year you were born"},
+    }
 
 
 def test_a_phone_already_belonging_to_someone_else_is_refused() -> None:

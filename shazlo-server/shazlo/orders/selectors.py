@@ -17,7 +17,7 @@ from django.db import models
 from shazlo.catalog.graphql import Variant, variants_of
 from shazlo.catalog.models import CatalogItem
 from shazlo.core.exceptions import ApplicationError
-from shazlo.orders.models import CartItem, Inventory, Order
+from shazlo.orders.models import CartItem, CheckoutAttempt, Inventory, Order, OrderItem
 from shazlo.users.models import User
 
 
@@ -33,11 +33,6 @@ class CartLineView:
 class CartView:
     lines: list[CartLineView]
     subtotal_paise: int
-
-
-def is_buyable(product: CatalogItem) -> bool:
-    """Only vendor items can be bought here; scraped items link out to the original shop."""
-    return product.source == CatalogItem.Source.VENDOR and product.vendor_id is not None
 
 
 def cart_get(user: User) -> CartView:
@@ -76,6 +71,31 @@ def order_get(user: User, order_id: uuid.UUID) -> Order | None:
 def order_list_by_ids(user: User, ids: list[uuid.UUID]) -> list[Order]:
     """These orders of the person, with their items and history loaded."""
     return list(_orders().filter(customer=user, pk__in=ids))
+
+
+def order_list_by_group(user: User, checkout_group_id: uuid.UUID) -> list[Order]:
+    """The orders one checkout made, with their items and history loaded."""
+    return list(
+        _orders().filter(customer=user, checkout_group_id=checkout_group_id).order_by("number")
+    )
+
+
+def reviewable_product(user: User, order_item_id: uuid.UUID) -> uuid.UUID:
+    """The product of one of the person's order items, if they may review it: its order has been
+    delivered, even if it was returned or refunded afterwards (docs/b23-reviews-plan.md).
+    Someone else's item looks exactly like a missing one."""
+    item = (
+        OrderItem.objects.filter(pk=order_item_id, order__customer=user)
+        .select_related("order")
+        .first()
+    )
+    if item is None:
+        raise ApplicationError("Not found", {"code": "not_found"})
+    if item.order.delivered_at is None:
+        raise ApplicationError(
+            "You can review an item once it has been delivered", {"code": "review_not_allowed"}
+        )
+    return item.product_id
 
 
 def order_cursor(order: Order) -> str:
@@ -178,3 +198,15 @@ def versions_page(kinds: Sequence[str], *, after: VersionCursor | None, limit: i
         items = items[:limit]
         return VersionsPage(items, VersionCursor(items[-1].kind, items[-1].id))
     return VersionsPage(items, None)
+
+
+def checkout_attempt_get(user: User, attempt_id: uuid.UUID) -> CheckoutAttempt | None:
+    """The person's own attempt; None for one that does not exist or is someone else's."""
+    return CheckoutAttempt.objects.filter(pk=attempt_id, customer=user).first()
+
+
+def checkout_attempt_by_key(user: User, idempotency_key: str) -> CheckoutAttempt | None:
+    """The attempt the person's start with this key made, if it got that far."""
+    return CheckoutAttempt.objects.filter(
+        customer=user, idempotency_key=idempotency_key.strip()
+    ).first()

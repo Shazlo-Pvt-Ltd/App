@@ -1,20 +1,26 @@
-"""Feed reads: a person's taste and the catalog's average embedding."""
+"""Feed reads: a person's taste, their Liked list and the catalog's average embedding."""
 
+import base64
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
 
 from django.db.models import Aggregate, Exists, OuterRef, QuerySet
 from pgvector.django import CosineDistance, VectorField
 
 from shazlo.catalog.models import EMBEDDING_DIMENSIONS, CatalogItem, ProductEmbedding
-from shazlo.catalog.selectors import ProductFilters, product_list
+from shazlo.catalog.selectors import ProductFilters, product_list, products_visible
+from shazlo.core.exceptions import ApplicationError
 from shazlo.feed.models import SwipeEvent, UserTasteCluster
 from shazlo.feed.taste import Vector
-from shazlo.users.models import User
+from shazlo.users.models import User, UserProfile
 
 MAIN_CLUSTER = 0
 POOL_SIZE = 60  # nearest candidates fetched and re-ranked to fill a slate of 10
 EXPLORE_POOL = 20  # nearest candidates from outside the strongest category, for the "3 others"
+DEFAULT_LIKED_PAGE = 20
+MAX_LIKED_PAGE = 50
 
 
 class VectorAvg(Aggregate):
@@ -29,6 +35,61 @@ def swipe_client_ids_recorded(user: User, client_event_ids: Sequence[uuid.UUID])
     """Which of these client event ids this person's swipes already carry (one query)."""
     found = SwipeEvent.objects.filter(user=user, client_event_id__in=client_event_ids)
     return {event_id for event_id in found.values_list("client_event_id", flat=True) if event_id}
+
+
+@dataclass(frozen=True)
+class Liked:
+    product: CatalogItem
+    liked_at: datetime
+    cursor: str  # pass it back to get the likes after this one
+
+
+def _liked_cursor(event_id: int) -> str:
+    return base64.urlsafe_b64encode(f"like|{event_id}".encode()).decode()
+
+
+def _parse_liked_cursor(cursor: str) -> int:
+    try:
+        kind, event_id = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
+        if kind != "like":
+            raise ValueError(kind)
+        return int(event_id)
+    except (ValueError, UnicodeDecodeError):
+        raise ApplicationError(
+            "Invalid cursor",
+            {"code": "validation_error", "fields": {"cursor": "Not a valid cursor"}},
+        ) from None
+
+
+def liked_products(
+    user: User, *, cursor: str | None = None, limit: int | None = None
+) -> list[Liked]:
+    """The person's Liked list: products whose latest action by them is a like, most recently
+    liked first, one page at a time.
+
+    "Latest" matters: a like taken back (likeRemove) or followed by another action leaves the
+    list, and a product liked again comes back once, at its newest like. Only products a shopper
+    may see are listed; a sold-out one stays (its sizes show as sold out). Paged by the like's
+    own id, so a like recorded while someone pages never shifts what they have not seen yet.
+    """
+    size = DEFAULT_LIKED_PAGE if limit is None else limit
+    if not 1 <= size <= MAX_LIKED_PAGE:
+        raise ApplicationError(
+            "Invalid page size",
+            {"code": "validation_error", "fields": {"limit": f"Use 1 to {MAX_LIKED_PAGE}"}},
+        )
+    later = SwipeEvent.objects.filter(user=user, product=OuterRef("product"), pk__gt=OuterRef("pk"))
+    likes = (
+        SwipeEvent.objects.filter(user=user, action=SwipeEvent.Action.LIKE)
+        .filter(~Exists(later), product__in=products_visible())
+        .select_related("product")
+    )
+    if cursor:
+        likes = likes.filter(pk__lt=_parse_liked_cursor(cursor))
+    return [
+        Liked(product=like.product, liked_at=like.created_at, cursor=_liked_cursor(like.pk))
+        for like in likes.order_by("-pk")[:size]
+    ]
 
 
 def taste_get(user: User) -> tuple[Vector, int] | None:
@@ -70,8 +131,16 @@ def candidates_random(
 
 
 def _unseen(user: User, filters: ProductFilters) -> QuerySet[CatalogItem]:
-    """Feed-eligible products matching the filters that the person has never swiped on."""
+    """Feed-eligible products matching the filters that the person has not swiped on since they
+    last chose "Start swiping again" (or ever, if they never did)."""
     swiped = SwipeEvent.objects.filter(user=user, product=OuterRef("pk"))
+    restarted_after = (
+        UserProfile.objects.filter(user=user)
+        .values_list("feed_restart_after_swipe_id", flat=True)
+        .first()
+    )
+    if restarted_after is not None:
+        swiped = swiped.filter(pk__gt=restarted_after)
     return product_list(filters).filter(~Exists(swiped))
 
 

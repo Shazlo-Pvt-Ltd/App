@@ -1,4 +1,4 @@
-"""Closet writes: create, add and remove items, invite, join, leave.
+"""Closet writes: create, rename, delete, add and remove items, invite, join, leave.
 
 Rules that differ from the old backend, on purpose:
 - Only members can see or change a closet. The old API let anyone with a closet id do anything.
@@ -6,6 +6,8 @@ Rules that differ from the old backend, on purpose:
 - Adding an item does not train anyone's taste here. The app records a `save` swipe for the
   person who added it, once. The old code trained the model once per collaborator.
 - Sizes are capped, so one closet cannot grow without limit.
+- A viewer sees the closet and may buy from it (closetAddToCart reads it) and leave it, but
+  cannot change its items or invite anyone.
 """
 
 import secrets
@@ -54,12 +56,28 @@ def _lock_member_closets(user: User, closet_ids: Sequence[uuid.UUID]) -> list[Cl
     return closets
 
 
-def _active_members(closet: Closet) -> int:
-    return ClosetMember.objects.filter(closet=closet, user__deleted_at__isnull=True).count()
+def _lock_editable_closets(user: User, closet_ids: Sequence[uuid.UUID]) -> list[Closet]:
+    """Like _lock_member_closets, and the user must also be allowed to change every one of them.
+
+    A viewer gets closet_read_only rather than not_found: they can already see the closet, so
+    nothing is revealed by saying why the change is refused.
+    """
+    closets = _lock_member_closets(user, closet_ids)
+    if ClosetMember.objects.filter(
+        closet__in=closets, user=user, role=ClosetMember.Role.VIEWER
+    ).exists():
+        raise ApplicationError("You can only view this closet", {"code": "closet_read_only"})
+    return closets
 
 
-@transaction.atomic
-def closet_create(user: User, name: str) -> Closet:
+def _require_owner(closet: Closet, user: User) -> None:
+    if not ClosetMember.objects.filter(
+        closet=closet, user=user, role=ClosetMember.Role.OWNER
+    ).exists():
+        raise ApplicationError("Only the owner can do this", {"code": "not_owner"})
+
+
+def _clean_name(name: str) -> str:
     cleaned = name.strip()
     if not cleaned or len(cleaned) > MAX_NAME_LENGTH:
         raise ApplicationError(
@@ -69,6 +87,16 @@ def closet_create(user: User, name: str) -> Closet:
                 "fields": {"name": f"Use 1 to {MAX_NAME_LENGTH} characters"},
             },
         )
+    return cleaned
+
+
+def _active_members(closet: Closet) -> int:
+    return ClosetMember.objects.filter(closet=closet, user__deleted_at__isnull=True).count()
+
+
+@transaction.atomic
+def closet_create(user: User, name: str) -> Closet:
+    cleaned = _clean_name(name)
     # Lock the person's row so two requests cannot both pass the limit.
     User.objects.select_for_update().get(pk=user.pk)
     if ClosetMember.objects.filter(user=user).count() >= MAX_CLOSETS_PER_USER:
@@ -79,6 +107,32 @@ def closet_create(user: User, name: str) -> Closet:
     closet = Closet.objects.create(name=cleaned, created_by=user)
     ClosetMember.objects.create(closet=closet, user=user, role=ClosetMember.Role.OWNER)
     return closet
+
+
+@transaction.atomic
+def closet_rename(user: User, closet_id: uuid.UUID, name: str) -> None:
+    """Give a closet a new name, which every member sees. The owner and editors may; viewers
+    may not."""
+    cleaned = _clean_name(name)
+    (closet,) = _lock_editable_closets(user, [closet_id])
+    closet.name = cleaned
+    closet.save(update_fields=["name", "updated_at"])
+
+
+@transaction.atomic
+def closet_delete(user: User, closet_id: uuid.UUID) -> None:
+    """Delete a closet for every member, with its items and invite links. Only the owner may.
+    Deleting one that is already gone, or that you are not in, does nothing, as leaving does: a
+    retry after a lost answer succeeds, and nothing is revealed about other people's closets."""
+    closet = (
+        Closet.objects.select_for_update(of=("self",))
+        .filter(pk=closet_id, memberships__user=user)
+        .first()
+    )
+    if closet is None:
+        return
+    _require_owner(closet, user)
+    closet.delete()  # members, items and invites go with it
 
 
 @transaction.atomic
@@ -95,7 +149,7 @@ def closet_add_item(user: User, closet_ids: Sequence[uuid.UUID], product_id: uui
     product = product_get(product_id)
     if product is None:
         raise _not_found()
-    for closet in _lock_member_closets(user, ids):
+    for closet in _lock_editable_closets(user, ids):
         if ClosetItem.objects.filter(closet=closet, product=product).exists():
             continue
         if ClosetItem.objects.filter(closet=closet).count() >= MAX_ITEMS_PER_CLOSET:
@@ -110,15 +164,23 @@ def closet_add_item(user: User, closet_ids: Sequence[uuid.UUID], product_id: uui
 def closet_remove_item(user: User, closet_id: uuid.UUID, product_id: uuid.UUID) -> None:
     """Take a product out of a closet. Removing one that is not there is fine, so a retry
     after a dropped connection succeeds."""
-    (closet,) = _lock_member_closets(user, [closet_id])
+    (closet,) = _lock_editable_closets(user, [closet_id])
     ClosetItem.objects.filter(closet=closet, product_id=product_id).delete()
 
 
 @transaction.atomic
-def closet_invite(user: User, closet_id: uuid.UUID) -> str:
-    """Make a share token for the closet. Any member may. The token is returned once and only
-    its hash is stored, so it cannot be looked up again."""
-    (closet,) = _lock_member_closets(user, [closet_id])
+def closet_invite(
+    user: User, closet_id: uuid.UUID, role: ClosetMember.Role = ClosetMember.Role.EDITOR
+) -> str:
+    """Make a share token that lets people join as `role` (editor or viewer). The owner and
+    editors may; viewers may not. The token is returned once and only its hash is stored, so it
+    cannot be looked up again."""
+    if role == ClosetMember.Role.OWNER:
+        raise ApplicationError(
+            "An invite makes editors or viewers",
+            {"code": "validation_error", "fields": {"role": "Use EDITOR or VIEWER"}},
+        )
+    (closet,) = _lock_editable_closets(user, [closet_id])
     now = timezone.now()
     active = ClosetInvite.objects.filter(
         closet=closet, revoked_at__isnull=True, expires_at__gt=now, uses__lt=F("max_uses")
@@ -135,6 +197,7 @@ def closet_invite(user: User, closet_id: uuid.UUID) -> str:
         created_by=user,
         expires_at=now + INVITE_LIFETIME,
         max_uses=INVITE_MAX_USES,
+        role=role,
     )
     return token
 
@@ -143,10 +206,7 @@ def closet_invite(user: User, closet_id: uuid.UUID) -> str:
 def closet_invite_revoke(user: User, closet_id: uuid.UUID) -> int:
     """Switch off every live invite of a closet. Only the owner may. Returns how many."""
     (closet,) = _lock_member_closets(user, [closet_id])
-    if not ClosetMember.objects.filter(
-        closet=closet, user=user, role=ClosetMember.Role.OWNER
-    ).exists():
-        raise ApplicationError("Only the owner can do this", {"code": "not_owner"})
+    _require_owner(closet, user)
     return ClosetInvite.objects.filter(closet=closet, revoked_at__isnull=True).update(
         revoked_at=timezone.now()
     )
@@ -154,20 +214,27 @@ def closet_invite_revoke(user: User, closet_id: uuid.UUID) -> int:
 
 @transaction.atomic
 def closet_join(user: User, token: str) -> uuid.UUID:
-    """Join a closet with an invite token. Returns the closet's id.
+    """Join a closet with an invite token, in the role the invite gives. Returns the closet's id.
 
     A revoked, expired, used-up or unknown token all give the same not_found. Someone who is
-    already in the closet gets it back without using up one of the invite's places.
+    already in the closet gets it back without using up one of the invite's places, except a
+    viewer opening an editor invite: they become an editor, which uses a place.
     """
     candidate = ClosetInvite.objects.filter(token_hash=token_hash(token)).first()
     if candidate is None:
         raise _not_found()
     # Closet first, then the invite: the same order every closet change uses.
-    closet = Closet.objects.select_for_update().get(pk=candidate.closet_id)
+    closet = Closet.objects.select_for_update().filter(pk=candidate.closet_id).first()
+    if closet is None:  # deleted after the invite was found; its invites went with it
+        raise _not_found()
     invite = ClosetInvite.objects.select_for_update().get(pk=candidate.pk)
     if not invite_is_usable(invite):
         raise _not_found()
-    if ClosetMember.objects.filter(closet=closet, user=user).exists():
+    existing = ClosetMember.objects.filter(closet=closet, user=user).first()
+    if existing is not None:
+        if existing.role == ClosetMember.Role.VIEWER and invite.role == ClosetMember.Role.EDITOR:
+            ClosetMember.objects.filter(pk=existing.pk).update(role=ClosetMember.Role.EDITOR)
+            ClosetInvite.objects.filter(pk=invite.pk).update(uses=F("uses") + 1)
         return closet.pk
     if _active_members(closet) >= MAX_MEMBERS:
         raise ApplicationError("This closet is full", {"code": "closet_full", "max": MAX_MEMBERS})
@@ -177,16 +244,18 @@ def closet_join(user: User, token: str) -> uuid.UUID:
             "You have reached the closet limit",
             {"code": "closet_limit", "max": MAX_CLOSETS_PER_USER},
         )
-    ClosetMember.objects.create(closet=closet, user=user, role=ClosetMember.Role.EDITOR)
+    ClosetMember.objects.create(closet=closet, user=user, role=invite.role)
     ClosetInvite.objects.filter(pk=invite.pk).update(uses=F("uses") + 1)
     return closet.pk
 
 
 @transaction.atomic
 def closet_leave(user: User, closet_id: uuid.UUID) -> None:
-    """Leave a closet. The last person out deletes it. If the owner leaves, the member who
-    joined earliest becomes the owner. Leaving a closet you are not in does nothing, so a retry
-    succeeds and nothing is revealed about other people's closets."""
+    """Leave a closet. The last person out deletes it. If the owner leaves, the editor who
+    joined earliest becomes the owner; a viewer never does, so if only viewers are left the
+    closet has no owner, its links are revoked and it stays as it is, read-only. Leaving a
+    closet you are not in does nothing, so a retry succeeds and nothing is revealed about other
+    people's closets."""
     closet = (
         Closet.objects.select_for_update(of=("self",))
         .filter(pk=closet_id, memberships__user=user)
@@ -200,8 +269,15 @@ def closet_leave(user: User, closet_id: uuid.UUID) -> None:
     remaining = ClosetMember.objects.filter(closet=closet, user__deleted_at__isnull=True).order_by(
         "joined_at", "id"
     )
-    successor = remaining.first()
-    if successor is None:
+    if not remaining.exists():
         closet.delete()  # items, invites and any members who deleted their account go with it
-    elif was_owner:
+        return
+    successor = remaining.filter(role=ClosetMember.Role.EDITOR).first()
+    if was_owner and successor is not None:
         ClosetMember.objects.filter(pk=successor.pk).update(role=ClosetMember.Role.OWNER)
+    elif was_owner:
+        # Only an owner may revoke a link, and none is left: an edit link still going round
+        # would make editors in a closet that nobody could lock down again.
+        ClosetInvite.objects.filter(closet=closet, revoked_at__isnull=True).update(
+            revoked_at=timezone.now()
+        )

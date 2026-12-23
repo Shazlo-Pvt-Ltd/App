@@ -15,6 +15,7 @@ from shazlo.auth.firebase import FetchedKeys, GoogleKeySource, get_verifier
 from shazlo.auth.tests import firebase_support
 from shazlo.core.observability import logging as obs_logging
 from shazlo.core.redis import state
+from shazlo.integrations.tests.fake_r2 import FakePhotoStore
 from shazlo.orders.tests.fake_fcm import FakeFcm
 from shazlo.orders.tests.fake_razorpay import KEY_ID, WEBHOOK_SECRET, FakeRazorpay
 
@@ -86,6 +87,14 @@ def graphql(client: Client) -> GraphQL:
         return body
 
     return run
+
+
+@pytest.fixture
+def photo_store(monkeypatch: pytest.MonkeyPatch) -> FakePhotoStore:
+    """R2 switched on, with an in-memory store in place of the real bucket."""
+    fake = FakePhotoStore()
+    monkeypatch.setattr("shazlo.integrations.r2.photo_store", lambda: fake)
+    return fake
 
 
 @pytest.fixture
