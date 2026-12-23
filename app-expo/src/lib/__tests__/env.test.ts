@@ -9,8 +9,16 @@ describe('parseEnv', () => {
       appVersion: '4.0.0',
       sentryDsn: null,
       googleWebClientId: null,
+      persistedQueries: true,
       features: { mysteryCoins: false },
     });
+  });
+
+  it('sends query ids everywhere but development, whose Core does not have the list (ADR 0011)', () => {
+    const persisted = (variant: string) => parseEnv({ variant, apiUrl: 'https://x.test' }, '1').persistedQueries;
+    expect(persisted('production')).toBe(true);
+    expect(persisted('preview')).toBe(true);
+    expect(persisted('development')).toBe(false);
   });
 
   it('reads features.mysteryCoins', () => {

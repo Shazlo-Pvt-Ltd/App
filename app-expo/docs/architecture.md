@@ -77,7 +77,7 @@ Principles:
   - `orderPlace` 10/min;
   - order writes 30/min;
   - `startSession` 30/hour per IP and 10/min per uid.
-- Depth limit 10, alias limit 15, introspection off in production. **Persisted queries are not implemented.** [Verified]
+- Depth limit 10, alias limit 15, introspection off in production. Persisted queries only, in staging and production (Core ADR 0011). (Amended 2026-12-22: Core's half was built in #116, the app's half follows it.) [Verified]
 
 **Auth**
 - Requests carry a Firebase ID token, verified locally. The allowed providers are anonymous, google.com and password. [Verified]
@@ -415,7 +415,8 @@ Verified Apollo Client 4 behaviour (source and docs; not yet run on Hermes):
 | 3 | `retry` (RetryLink) | follows `operationPolicies[name]`. Delay: `extra.retry_after` for `rate_limited`, otherwise full-jitter exponential `min(8000, 500·2^n)`; capped at 30 s |
 | 4 | `errorsAsFailures` | turns retryable codes (`rate_limited`, `service_unavailable`) into failures, and parses non-2xx GraphQL bodies |
 | 5 | `headers` | First checks that `auth().currentUser.uid` equals this client's `expectedUid`. If not, it fails locally with `identity_changed` and sends nothing. Then sets `Authorization`, `X-Request-Id`, `X-App-Version`, `X-Firebase-AppCheck`. Re-runs on every attempt, so a refreshed token is used |
-| 6 | `HttpLink` | in production, sends persisted document ids (B8) |
+| 6 | `persistedQuery` (PersistedQueryLink) | Preview and production only (`env().persistedQueries`): sends the document's id, never its text, also after a miss. A document with no id fails locally with `document_not_listed` and sends nothing. (Amended 2026-12-22, B8) |
+| 7 | `HttpLink` | one POST per attempt |
 
 **Operation policy registry:** every generated operation has `{unknownOutcomeRetry, maxAttempts}`, and a CI test fails if any mutation lacks an entry.
 
@@ -745,7 +746,7 @@ Post-MVP phases, in priority order: P6 push, deep links beyond closet invites, f
 | B1 | `publicConfig`: `paymentMethods`, `minAppVersion`, `termsVersion`, `privacyVersion` (`onlinePaymentsEnabled` too) | review screen offers only accepted methods; forced update; consent versions | only `signInMethods` | P1 (consent; hard-coded until then), P4, P5 |
 | B7a | App Check verification, monitor mode | measure before enforcing | no | before closed testing |
 | B7b | App Check enforcement on `startSession` and mutations | abuse control | no | before rollout passes 10% |
-| B8 | Persisted-query allow-list in production, plus a body size limit | `docs/05` requirement; GraphQL surface reduction | stub | P5 |
+| B8 | Persisted-query allow-list in production, plus a body size limit | `docs/05` requirement; GraphQL surface reduction | Core's half built (#116, ADR 0011); the app sends ids since 2026-12-22. Each release still copies its list into Core first (section 20) | P5 |
 | B22 | Rate limits: `feed` per IP; B21 operations per uid | abuse control on new and anonymous paths | partial | P5 |
 | B9 | Guest deletion with an old `auth_time` (only if P1 confirms the problem) | Play requires working account deletion | `require_recent_sign_in` applies to everyone | P1 |
 | B17 | Legacy user and data import (only if U12 says real users must keep data) | account continuity | no | before cutover |
@@ -803,6 +804,11 @@ B18 is part of B21; B15 is closed.
 Release rules:
 - **versionCode:** stored remotely, set above the Play maximum (U1). versionName is `4.0.0`.
 - **Binary vs OTA:** a binary release is needed for any native change. EAS Update is for JavaScript and assets only, and `runtimeVersion` uses the fingerprint policy.
+- **Persisted documents, before every release** (added 2026-12-22, Core ADR 0011): a store build, or an EAS Update that changes any GraphQL document, works only once Core has its list. In this order:
+  1. Copy `app-expo/src/infrastructure/graphql/gql/persisted-documents.json` to `shazlo-server/shazlo/api/persisted_documents/app-<version>-<label>.json`, where the label is `build<versionCode>` or `update-<git short sha>`. Add a new file; never change or remove an old one, because installed apps still send its ids.
+  2. Merge it (Core's CI checks every document against the schema and production's limits) and deploy Core.
+  3. Once Core is healthy, submit the build or publish the update.
+  A forgotten step shows as `persisted_query_not_found` on that release's new operations; deploying the list fixes it, with no new build.
 - **Redesign Phase C (2026-12-22) changes native code:** `userInterfaceStyle: 'automatic'`, `expo-system-ui`, `expo-splash-screen` and the embedded Roboto Mono. It needs a new development build (`npx expo run:android`, or `eas build --profile development --platform android`), and the splash is checked on a preview or release build. The fingerprint `runtimeVersion` changes, so no OTA update can carry it to an older binary. An older binary ignores the phone's dark setting, shows no splash and draws order numbers in the default font.
 - **Rollback:** republish the previous update. A binary fault means halting the rollout and fixing forward.
 - **Keys:** the keystore stays in the team password manager. Every SHA-1 and SHA-256 is registered in Firebase.

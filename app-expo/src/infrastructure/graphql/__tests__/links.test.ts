@@ -7,12 +7,14 @@ import { gql } from '@apollo/client';
 
 import { toAppError } from '../apolloErrors';
 import { createApolloClient } from '../client';
+import { StartSessionDocument } from '../gql/graphql';
 import type { AuthPort, SessionCallbacks } from '../links';
 
 /** HttpLink sends header names in lower case (HTTP header names are case-insensitive). */
 interface Sent {
   operationName: string;
   headers: Record<string, string>;
+  body: Record<string, unknown>;
 }
 
 type Reply = { status?: number; body: unknown } | 'network-failure';
@@ -21,7 +23,7 @@ function fakeCore(replies: Reply[]) {
   const sent: Sent[] = [];
   const fetchFn = jest.fn(async (_url: unknown, init?: { body?: unknown; headers?: unknown }) => {
     const body = JSON.parse(String(init?.body)) as { operationName: string };
-    sent.push({ operationName: body.operationName, headers: { ...(init?.headers as Record<string, string>) } });
+    sent.push({ operationName: body.operationName, headers: { ...(init?.headers as Record<string, string>) }, body });
     const reply = replies.shift();
     if (reply === undefined) throw new Error('fake Core: no reply left');
     if (reply === 'network-failure') throw new TypeError('Network request failed');
@@ -59,7 +61,7 @@ function fakeAuth(uid = 'uid-A') {
 
 function setup(
   replies: Reply[],
-  options: { auth?: ReturnType<typeof fakeAuth>; session?: Partial<SessionCallbacks> } = {},
+  options: { auth?: ReturnType<typeof fakeAuth>; session?: Partial<SessionCallbacks>; persistedQueries?: boolean } = {},
 ) {
   const core = fakeCore(replies);
   const auth = options.auth ?? fakeAuth();
@@ -75,6 +77,7 @@ function setup(
     auth,
     session,
     newRequestId: () => `req-${++ids}`,
+    persistedQueries: options.persistedQueries ?? false,
     fetch: core.fetchFn as unknown as typeof fetch,
     random: () => 0,
   });
@@ -253,5 +256,61 @@ describe('retries', () => {
     ]);
     const error = await errorOf(client.query({ query: ME }));
     expect(error.code).toBe('signup_required');
+  });
+});
+
+describe('persisted queries (ADR 0011)', () => {
+  const started = { __typename: 'Mutation', startSession: { __typename: 'Me', id: 'm1', role: 'GUEST' } };
+  const startSessionId = (StartSessionDocument as { __meta__?: { hash?: string } }).__meta__?.hash;
+  const on = { persistedQueries: true };
+
+  it("sends the document's id and never its text", async () => {
+    const { client, core } = setup([ok(started)], on);
+    const result = await client.mutate({ mutation: StartSessionDocument });
+    expect(result.data).toEqual(started);
+    expect(startSessionId).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(core.sent[0]?.body).toMatchObject({
+      operationName: 'StartSession',
+      extensions: { persistedQuery: { version: 1, sha256Hash: startSessionId } },
+    });
+    expect(core.sent[0]?.body).not.toHaveProperty('query');
+  });
+
+  it('sends the text and no id when they are off, for a Core that does not have the list', async () => {
+    const { client, core } = setup([ok(started)]);
+    await client.mutate({ mutation: StartSessionDocument });
+    expect(core.sent[0]?.body.query).toContain('mutation StartSession');
+    expect(core.sent[0]?.body).not.toHaveProperty('extensions.persistedQuery');
+  });
+
+  it('sends the id again on a retry, still without the text', async () => {
+    const { client, core } = setup(['network-failure', ok(started)], on);
+    await client.mutate({ mutation: StartSessionDocument });
+    expect(core.sent).toHaveLength(2);
+    expect(core.sent[1]?.body).toMatchObject({ extensions: { persistedQuery: { sha256Hash: startSessionId } } });
+    expect(core.sent[1]?.body).not.toHaveProperty('query');
+  });
+
+  it.each([
+    'persisted_query_not_found',
+    // The codes Apollo's link answers by sending the text: this app must not.
+    'PERSISTED_QUERY_NOT_FOUND',
+    'PERSISTED_QUERY_NOT_SUPPORTED',
+  ])('fails on %s without asking again or falling back to the text', async (code) => {
+    const { client, core } = setup([coreError(code), ok(started), ok(started)], on);
+    const error = await errorOf(client.mutate({ mutation: StartSessionDocument }));
+    expect(error.code).toBe(code);
+    expect(core.sent).toHaveLength(1);
+
+    // And ids stay on for the next request.
+    await client.mutate({ mutation: StartSessionDocument });
+    expect(core.sent[1]?.body).not.toHaveProperty('query');
+  });
+
+  it('refuses to send a document that is not on the list, on the phone', async () => {
+    const { client, core } = setup([ok(meData)], on);
+    const error = await errorOf(client.query({ query: ME }));
+    expect(error).toMatchObject({ kind: 'local', code: 'document_not_listed' });
+    expect(core.fetchFn).not.toHaveBeenCalled();
   });
 });
