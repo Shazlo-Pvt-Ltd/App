@@ -73,6 +73,12 @@ updates:
       # later need React Native 0.81. Releases 4.12 to 4.18 stay allowed.
       - dependency-name: react-native-screens
         versions: [">=4.19.0"]
+      # @react-native-community/checkbox 0.6.0 declares New Architecture codegen in its package.json
+      # but its android/build.gradle never applies the React Native plugin that generates it, so
+      # autolinking points CMake at a folder that is never created and every Android build fails
+      # (configureCMakeDebug: "react_codegen_RNCCheckboxSpec ... is not built by this project").
+      - dependency-name: "@react-native-community/checkbox"
+        versions: [">=0.6.0"]
 
   # The pinned action commits in .github/workflows.
   - package-ecosystem: github-actions

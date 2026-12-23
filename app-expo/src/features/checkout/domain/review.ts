@@ -4,22 +4,70 @@
  */
 import type { AttemptReason, AttemptStatus } from './checkoutRules';
 
-export interface SnapshotAddress {
+/** Every field Core copies from a saved address into a quote (shazlo/orders/checkout.py, address_snapshot). */
+export interface AddressFields {
   recipientName: string;
   phone: string;
   line1: string;
-  line2: string;
-  landmark: string;
+  /** A blank line2 or landmark is null on a saved address and '' in Core's copy. */
+  line2: string | null;
+  landmark: string | null;
   city: string;
+  state: string;
   pincode: string;
 }
 
-export interface SavedAddress {
+/** Core's copy of the address in a quote, taken when the quote was asked for. */
+export interface SnapshotAddress extends AddressFields {
+  line2: string;
+  landmark: string;
+}
+
+export interface SavedAddress extends AddressFields {
   id: string;
-  recipientName: string;
-  line1: string;
-  pincode: string;
   isDefault: boolean;
+}
+
+const COPIED_FIELDS = [
+  'recipientName',
+  'phone',
+  'line1',
+  'line2',
+  'landmark',
+  'city',
+  'state',
+  'pincode',
+] as const satisfies readonly (keyof AddressFields)[];
+
+/** An address as Core copies it into a quote, every field (blanks as ''): an edit to any changes it. */
+export function addressFingerprint(address: AddressFields): string {
+  return JSON.stringify(COPIED_FIELDS.map((field) => address[field] ?? ''));
+}
+
+/** The fingerprint of the saved address `addressId` as it is now; null when it is not saved. */
+export function fingerprintOf(addressId: string, saved: readonly SavedAddress[]): string | null {
+  const address = saved.find((candidate) => candidate.id === addressId);
+  return address ? addressFingerprint(address) : null;
+}
+
+/**
+ * Whether the saved address `addressId` was edited since a quote was asked for it. `askedFrom` is
+ * its fingerprint then (null when not known). Only the saved address is compared, never Core's copy:
+ * a copy that reads differently (spelled the way Core keeps it, say) can then never ask again and
+ * again. A deleted address is not "edited": another one is quoted instead.
+ */
+export function editedSince(addressId: string, askedFrom: string | null, saved: readonly SavedAddress[]): boolean {
+  const now = fingerprintOf(addressId, saved);
+  return askedFrom !== null && now !== null && now !== askedFrom;
+}
+
+/**
+ * Whether Core's copy in a quote reads as the saved address `addressId` does now, every field. Only
+ * for a quote with no record of the address as it was when asked for (one resumed from an earlier
+ * run of the app): once asked for again, `editedSince` decides.
+ */
+export function copyIsCurrent(snapshot: SnapshotAddress, addressId: string, saved: readonly SavedAddress[]): boolean {
+  return fingerprintOf(addressId, saved) === addressFingerprint(snapshot);
 }
 
 /** "12 Satellite Road, Ahmedabad 380015" (the design's second line). */

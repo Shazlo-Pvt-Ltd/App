@@ -1,13 +1,22 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
+import { Linking, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppError } from '../../../infrastructure/graphql/errors';
 import { useTranslation } from '../../../lib/i18n';
-import { bagActionFor, Button, colors, FlippableProductCard, fontFamily, Text } from '../../../ui';
+import {
+  bagActionFor,
+  Button,
+  FlippableProductCard,
+  makeStyles,
+  radii,
+  ScreenHeader,
+  sizeOptions,
+  Text,
+  type CardFace,
+} from '../../../ui';
 import { useCloset, useClosetChanges } from '../api/closet';
-import { canEdit, myRole } from '../domain/closetDetail';
+import { canEdit, myRole, pieceCardSize } from '../domain/closetDetail';
 
 export interface ClosetPieceScreenProps {
   closetId: string;
@@ -15,29 +24,51 @@ export interface ClosetPieceScreenProps {
   onBack: () => void;
   /** Adds one of this size to the bag (the cart feature's, given by the route). */
   addVariant: (variantId: string) => Promise<{ ok: boolean; message: string }>;
+  /** It went in the bag: the route goes to it (S-28). */
+  onAddedToBag: () => void;
+  /** The sizes already in the person's bag (the cart feature's, given by the route). One line per size. */
+  bagVariantIds: ReadonlySet<string>;
   /** The sections on the back of the card (the products feature's, given by the route). */
   renderDetails: (productId: string) => ReactNode;
 }
 
-const BACK_ICON_DP = 24;
-const BUTTON_ICON_DP = 20;
 const NOTICE_MS = 3_000;
+/** The card sits 16 below the header (y72), the buttons 15 below the card, 46 high. */
+const CARD_TOP_DP = 16;
+const BUTTONS_GAP_DP = 15;
+const BUTTONS_DP = 46;
+const BOTTOM_DP = 15;
 
 /**
- * A piece in a closet on its own card (design screen "ClosetCard"): the card, which turns over
- * for its details, with its sizes to pick, Share, Remove (owners and editors) and Add to bag.
- * A piece sold on the label's own site gets "Buy on the label's site", as on Liked.
+ * A piece in a closet on its own card (S-25): the card with its short photo over a dark base, which
+ * turns over for its details (S-12) or its size guide (S-13), with its sizes to pick, Share, Remove
+ * (owners and editors) and Add to bag, which goes on to the bag. The bag holds one line per size, so
+ * a size already in it is refused. A piece sold on the label's own site gets "Buy on the label's
+ * site", as on Liked.
  *
- * Left out as elsewhere: the Size guide link and the rating line.
+ * The design draws the tab bar under the card; this page stays a pushed page without it, and keeps
+ * the card's dark segments and icons (both the plan's defaults).
  */
-export function ClosetPieceScreen({ closetId, productId, onBack, addVariant, renderDetails }: ClosetPieceScreenProps) {
+export function ClosetPieceScreen({
+  closetId,
+  productId,
+  onBack,
+  addVariant,
+  onAddedToBag,
+  bagVariantIds,
+  renderDetails,
+}: ClosetPieceScreenProps) {
   const { t } = useTranslation();
+  const styles = useStyles();
   const { state } = useCloset(closetId);
   const changes = useClosetChanges();
+  const { width } = useWindowDimensions();
   const [picked, setPicked] = useState<string | null>(null);
-  const [flipped, setFlipped] = useState(false);
+  const [face, setFace] = useState<CardFace>('front');
   const [busy, setBusy] = useState<'add' | 'remove' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The height the card can have once the header and the buttons are placed; null until measured.
+  const [room, setRoom] = useState<number | null>(null);
 
   useEffect(() => {
     if (!notice) return;
@@ -48,6 +79,7 @@ export function ClosetPieceScreen({ closetId, productId, onBack, addVariant, ren
   const closet = state.kind === 'ready' ? state.closet : null;
   const product = closet?.entries.find((entry) => entry.product.id === productId)?.product ?? null;
   const editor = closet && state.kind === 'ready' ? canEdit(myRole(closet.members, state.meId)) : false;
+  const card = pieceCardSize(width, room);
 
   function add(): void {
     if (!product) return;
@@ -58,10 +90,19 @@ export function ClosetPieceScreen({ closetId, productId, onBack, addVariant, ren
     }
     if (action.kind === 'sold_out') return setNotice(t('closetPiece.soldOut'));
     if (action.kind === 'pick_size') return setNotice(t('closetPiece.pickSize'));
+    if (bagVariantIds.has(action.variantId)) {
+      const size = sizeOptions(product).find((option) => option.variantId === action.variantId);
+      return setNotice(
+        size
+          ? t('closetDetail.alreadyInBag', { size: size.label, title: product.title })
+          : t('closetDetail.alreadyInBagOneSize', { title: product.title }),
+      );
+    }
     setBusy('add');
     void addVariant(action.variantId).then((result) => {
       setBusy(null);
-      setNotice(result.message);
+      if (result.ok) onAddedToBag();
+      else setNotice(result.message);
     });
   }
 
@@ -86,7 +127,7 @@ export function ClosetPieceScreen({ closetId, productId, onBack, addVariant, ren
     if (state.kind === 'failed') {
       return (
         <View style={styles.message}>
-          <Text variant="bodyLarge" color="textSecondary" style={styles.centered}>
+          <Text color="textSecondary" style={styles.centered}>
             {t(state.offline ? 'closetDetail.offline' : 'closetDetail.loadFailed')}
           </Text>
           <Button label={t('closetDetail.tryAgain')} variant="secondary" onPress={state.retry} />
@@ -96,7 +137,7 @@ export function ClosetPieceScreen({ closetId, productId, onBack, addVariant, ren
     if (!product) {
       return (
         <View style={styles.message}>
-          <Text variant="bodyLarge" color="textSecondary" style={styles.centered}>
+          <Text color="textSecondary" style={styles.centered}>
             {t(state.kind === 'gone' ? 'closetDetail.gone' : 'closetPiece.gone')}
           </Text>
         </View>
@@ -104,85 +145,58 @@ export function ClosetPieceScreen({ closetId, productId, onBack, addVariant, ren
     }
     const external = !product.buyable && Boolean(product.externalUrl);
     return (
-      <>
-        <View style={styles.cardArea}>
+      <View
+        style={styles.stage}
+        onLayout={(event) =>
+          setRoom(event.nativeEvent.layout.height - CARD_TOP_DP - BUTTONS_GAP_DP - BUTTONS_DP - BOTTOM_DP)
+        }
+      >
+        <View style={{ width: card.width, height: card.height }} testID="closet-piece-card">
           <FlippableProductCard
             product={product}
             pickedVariantId={picked}
             onPickSize={setPicked}
-            flipped={flipped}
-            onFlip={setFlipped}
+            face={face}
+            onFace={setFace}
             details={renderDetails(product.id)}
             sizeHint={false}
+            photoLayout="short"
           />
         </View>
-        <View style={styles.actions}>
+        <View style={[styles.actions, { width: card.width }]}>
           {editor ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('closetPiece.remove')}
-              accessibilityState={{ busy: busy === 'remove', disabled: busy !== null }}
+            <Button
+              label={t('closetPiece.remove')}
+              variant="secondary"
+              size="xsmall"
+              icon="x"
+              busy={busy === 'remove'}
               disabled={busy !== null}
               onPress={remove}
-              style={({ pressed }) => [styles.button, styles.outline, pressed ? styles.pressed : null]}
-            >
-              {busy === 'remove' ? (
-                <ActivityIndicator color={colors.textPrimary} />
-              ) : (
-                <>
-                  <Ionicons name="close" size={BUTTON_ICON_DP} color={colors.textPrimary} />
-                  <NativeText style={styles.outlineText}>{t('closetPiece.remove')}</NativeText>
-                </>
-              )}
-            </Pressable>
+              style={styles.action}
+            />
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t(external ? 'closetPiece.buyOnSite' : 'closetPiece.addToBag')}
-            accessibilityState={{ busy: busy === 'add', disabled: busy !== null }}
+          <Button
+            label={t(external ? 'closetPiece.buyOnSite' : 'closetPiece.addToBag')}
+            size="xsmall"
+            icon={external ? 'open-outline' : 'bag'}
+            busy={busy === 'add'}
             disabled={busy !== null}
             onPress={add}
-            style={({ pressed }) => [styles.button, styles.solid, pressed ? styles.pressed : null]}
-          >
-            {busy === 'add' ? (
-              <ActivityIndicator color={colors.textOnBrand} />
-            ) : (
-              <>
-                <Ionicons
-                  name={external ? 'open-outline' : 'bag-outline'}
-                  size={BUTTON_ICON_DP}
-                  color={colors.textOnBrand}
-                />
-                <NativeText style={styles.solidText}>
-                  {t(external ? 'closetPiece.buyOnSite' : 'closetPiece.addToBag')}
-                </NativeText>
-              </>
-            )}
-          </Pressable>
+            style={styles.action}
+          />
         </View>
-      </>
+      </View>
     );
   }
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
-      <View style={styles.bar}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('closetPiece.back', { name: closet?.name ?? t('closetDetail.title') })}
-          onPress={onBack}
-          style={styles.back}
-        >
-          <Ionicons name="chevron-back" size={BACK_ICON_DP} color={colors.textPrimary} />
-        </Pressable>
-        <NativeText style={styles.barTitle} numberOfLines={1}>
-          {closet?.name ?? ''}
-        </NativeText>
-      </View>
+      <ScreenHeader title={closet?.name ?? ''} onBack={onBack} titleVariant="cardTitle" />
       {body()}
       {notice ? (
         <View style={styles.notice} pointerEvents="none" accessibilityLiveRegion="polite">
-          <Text variant="caption" color="textOnBrand" style={styles.centered}>
+          <Text variant="caption" color="toastText" style={styles.centered}>
             {notice}
           </Text>
         </View>
@@ -191,31 +205,22 @@ export function ClosetPieceScreen({ closetId, productId, onBack, addVariant, ren
   );
 }
 
-// As in the screen: the bar 60 high with a 44 back button and the closet name 17/600; the card
-// padded 0 16; the two buttons side by side, 48 high, 14 corners, 15/600, Remove outlined and Add
-// to bag navy.
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  bar: { height: 60, flexDirection: 'row', alignItems: 'center', gap: 2, paddingTop: 8, paddingHorizontal: 4 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  barTitle: { flex: 1, color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 17 },
-  cardArea: { flex: 1, paddingHorizontal: 16 },
-  actions: { flexDirection: 'row', gap: 10, paddingTop: 14, paddingHorizontal: 16, paddingBottom: 12 },
-  button: {
+// As in S-25: the closet name 18/600 at x46 y22 with the back box at (8,16); the card 358 by 624 at
+// y72, 16 from the sides, smaller and the same shape where the screen is shorter; 15 below it the two
+// 46-high buttons, 10 apart, Remove outlined and Add to bag navy.
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.background },
+  stage: { flex: 1, alignItems: 'center', paddingTop: CARD_TOP_DP },
+  actions: { flexDirection: 'row', gap: 10, marginTop: BUTTONS_GAP_DP },
+  action: { flex: 1, paddingHorizontal: 12 },
+  placeholder: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: 14,
-    flexDirection: 'row',
-    gap: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginTop: CARD_TOP_DP,
+    marginHorizontal: 16,
+    marginBottom: BUTTONS_GAP_DP + BUTTONS_DP + BOTTOM_DP,
+    borderRadius: radii.xl,
+    backgroundColor: c.surface,
   },
-  outline: { borderWidth: 1, borderColor: colors.borderButton, backgroundColor: colors.background },
-  solid: { backgroundColor: colors.brand },
-  pressed: { opacity: 0.85 },
-  outlineText: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 15 },
-  solidText: { color: colors.textOnBrand, fontFamily: fontFamily.semibold, fontSize: 15 },
-  placeholder: { flex: 1, marginHorizontal: 16, marginBottom: 74, borderRadius: 22, backgroundColor: colors.surface },
   message: { flex: 1, justifyContent: 'center', gap: 16, paddingHorizontal: 32 },
   centered: { textAlign: 'center' },
   notice: {
@@ -225,7 +230,7 @@ const styles = StyleSheet.create({
     bottom: 88,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: 'rgba(17, 17, 17, 0.86)',
+    borderRadius: radii.pill,
+    backgroundColor: c.toast,
   },
-});
+}));

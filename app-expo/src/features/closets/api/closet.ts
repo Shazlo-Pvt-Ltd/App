@@ -51,6 +51,20 @@ export const CLOSET = graphql(`
           buyable
           externalUrl
           shareUrl
+          rating {
+            average
+            count
+          }
+          sizeChart {
+            sizeGroup
+            unit
+            columns
+            rows {
+              size
+              values
+            }
+            photoUrl
+          }
         }
       }
     }

@@ -14,13 +14,21 @@ export const CHECKOUT_OPTIONS = graphql(`
   }
 `);
 
-/** The saved addresses, as far as checkout needs them: which is the default, and how to recognise one. */
+/**
+ * The saved addresses, as far as checkout needs them: which is the default, and every field Core
+ * copies into a quote, so an edit since the quote was asked for is seen (domain/review.ts).
+ */
 export const CHECKOUT_ADDRESSES = graphql(`
   query CheckoutAddresses {
     addresses {
       id
       recipientName
+      phone
       line1
+      line2
+      landmark
+      city
+      state
       pincode
       isDefault
     }
@@ -34,7 +42,10 @@ export type AddressChoices =
   | { kind: 'failed'; retry: () => void }
   | { kind: 'ready'; addresses: readonly CheckoutAddressChoice[] };
 
-/** Shares the cached `addresses` list with the Addresses screens, so a new address shows here too. */
+/**
+ * Shares the cached `addresses` list with the Addresses screens, so a new address shows here too,
+ * and an edited one: addressSave answers with the whole Address, which updates it in the cache.
+ */
 export function useCheckoutAddresses(): AddressChoices {
   const { data, error, refetch } = useQuery(CHECKOUT_ADDRESSES, { fetchPolicy: 'cache-and-network' });
   if (data) return { kind: 'ready', addresses: data.addresses };

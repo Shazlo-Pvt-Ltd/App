@@ -1,11 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import type { ComponentProps } from 'react';
-import { Linking, Modal, Pressable, Share, StyleSheet, Text as NativeText, View } from 'react-native';
+import { Linking, Pressable, Share, Text as NativeText, View } from 'react-native';
 
 import { useTranslation } from '../../lib/i18n';
 import { formatPaise } from '../../lib/money';
-import { colors, fontFamily } from '../tokens';
+import { Icon, isIconName, type IconName, type IoniconName } from '../primitives/Icon';
+import { makeStyles, useColors } from '../theme';
+import { fontFamily } from '../tokens';
+import { BottomSheet } from './BottomSheet';
 import { photoUrls, priceLine, type CardProduct } from './productDisplay';
 
 export interface ShareSheetProps {
@@ -18,7 +20,8 @@ export interface ShareSheetProps {
   onClose: () => void;
 }
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
+/** A kit icon (Instagram, the chat bubble for Messages, More), or an Ionicons glyph the kit lacks. */
+type TargetIcon = IconName | IoniconName;
 
 const ICON_DP = 26;
 const CLOSE_DP = 22;
@@ -42,6 +45,8 @@ async function openOrShare(appUrl: string, message: string): Promise<void> {
  */
 export function ShareSheet({ product, url, pickedVariantId, visible, onClose }: ShareSheetProps) {
   const { t } = useTranslation();
+  const styles = useStyles();
+  const c = useColors();
   const photo = photoUrls(product)[0];
   const price = priceLine(product, pickedVariantId);
   const message = t('share.message', { title: product.title, url });
@@ -52,7 +57,7 @@ export function ShareSheet({ product, url, pickedVariantId, visible, onClose }: 
     void action().catch(() => undefined);
   }
 
-  const targets: { key: string; icon: IconName; label: string; a11y: string; action: () => Promise<unknown> }[] = [
+  const targets: { key: string; icon: TargetIcon; label: string; a11y: string; action: () => Promise<unknown> }[] = [
     {
       key: 'whatsapp',
       icon: 'logo-whatsapp',
@@ -62,14 +67,14 @@ export function ShareSheet({ product, url, pickedVariantId, visible, onClose }: 
     },
     {
       key: 'instagram',
-      icon: 'logo-instagram',
+      icon: 'insta',
       label: t('share.instagram'),
       a11y: t('share.instagramLabel'),
       action: () => Share.share({ message }),
     },
     {
       key: 'messages',
-      icon: 'chatbubble-outline',
+      icon: 'chat',
       label: t('share.messages'),
       a11y: t('share.messagesLabel'),
       action: () => openOrShare(`sms:?body=${encoded}`, message),
@@ -83,7 +88,7 @@ export function ShareSheet({ product, url, pickedVariantId, visible, onClose }: 
     },
     {
       key: 'more',
-      icon: 'ellipsis-horizontal',
+      icon: 'more',
       label: t('share.more'),
       a11y: t('share.moreLabel'),
       action: () => Share.share({ message }),
@@ -91,98 +96,85 @@ export function ShareSheet({ product, url, pickedVariantId, visible, onClose }: 
   ];
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.root}>
-        <Pressable
-          style={styles.backdrop}
-          onPress={onClose}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-        <View style={styles.sheet} accessibilityViewIsModal accessibilityLabel={t('share.dialog')}>
-          <View style={styles.handle} />
-          <View style={styles.header}>
-            <NativeText style={styles.title} accessibilityRole="header">
-              {t('share.title')}
+    <BottomSheet visible={visible} onClose={onClose} accessibilityLabel={t('share.dialog')} testID="share-sheet">
+      <View style={styles.content}>
+        <View style={styles.header}>
+          <NativeText style={styles.title} accessibilityRole="header">
+            {t('share.title')}
+          </NativeText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('share.close')}
+            onPress={onClose}
+            style={styles.close}
+          >
+            <Ionicons name="close" size={CLOSE_DP} color={c.textPrimary} />
+          </Pressable>
+        </View>
+        <View style={styles.piece}>
+          {photo ? (
+            <Image source={{ uri: photo }} contentFit="cover" style={styles.photo} accessibilityIgnoresInvertColors />
+          ) : (
+            <View style={styles.photo} />
+          )}
+          <View style={styles.pieceText}>
+            <NativeText style={styles.pieceTitle} numberOfLines={1}>
+              {product.title}
             </NativeText>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('share.close')}
-              onPress={onClose}
-              style={styles.close}
-            >
-              <Ionicons name="close" size={CLOSE_DP} color={colors.textPrimary} />
-            </Pressable>
-          </View>
-          <View style={styles.piece}>
-            {photo ? (
-              <Image source={{ uri: photo }} contentFit="cover" style={styles.photo} accessibilityIgnoresInvertColors />
-            ) : (
-              <View style={styles.photo} />
-            )}
-            <View style={styles.pieceText}>
-              <NativeText style={styles.pieceTitle} numberOfLines={1}>
-                {product.title}
-              </NativeText>
-              <View style={styles.prices}>
-                <NativeText style={styles.price}>{formatPaise(price.pricePaise)}</NativeText>
-                {price.mrpPaise ? (
-                  <>
-                    <NativeText style={styles.mrp}>{formatPaise(price.mrpPaise)}</NativeText>
+            <View style={styles.prices}>
+              <NativeText style={styles.price}>{formatPaise(price.pricePaise)}</NativeText>
+              {price.mrpPaise ? (
+                <>
+                  <NativeText style={styles.mrp}>{formatPaise(price.mrpPaise)}</NativeText>
+                  {price.discountPercent != null ? (
                     <NativeText style={styles.off}>
                       {t('card.percentOff', { percent: price.discountPercent })}
                     </NativeText>
-                  </>
-                ) : null}
-              </View>
-              <NativeText style={styles.link} numberOfLines={1}>
-                {url.replace(/^https?:\/\/(www\.)?/, '')}
-              </NativeText>
+                  ) : null}
+                </>
+              ) : null}
             </View>
+            <NativeText style={styles.link} numberOfLines={1}>
+              {url.replace(/^https?:\/\/(www\.)?/, '')}
+            </NativeText>
           </View>
-          <View style={styles.targets}>
-            {targets.map((target) => (
-              <Pressable
-                key={target.key}
-                accessibilityRole="button"
-                accessibilityLabel={target.a11y}
-                onPress={() => run(target.action)}
-                style={styles.target}
-              >
-                <View style={styles.tile}>
-                  <Ionicons name={target.icon} size={ICON_DP} color={colors.textPrimary} />
-                </View>
-                <NativeText style={styles.targetText} numberOfLines={1}>
-                  {target.label}
-                </NativeText>
-              </Pressable>
-            ))}
-          </View>
-          <NativeText style={styles.note}>{t('share.note')}</NativeText>
         </View>
+        <View style={styles.targets}>
+          {targets.map((target) => (
+            <Pressable
+              key={target.key}
+              accessibilityRole="button"
+              accessibilityLabel={target.a11y}
+              onPress={() => run(target.action)}
+              style={styles.target}
+            >
+              <View style={styles.tile}>
+                {isIconName(target.icon) ? (
+                  <Icon name={target.icon} size={ICON_DP} />
+                ) : (
+                  <Ionicons name={target.icon} size={ICON_DP} color={c.textPrimary} />
+                )}
+              </View>
+              <NativeText style={styles.targetText} numberOfLines={1}>
+                {target.label}
+              </NativeText>
+            </Pressable>
+          ))}
+        </View>
+        <NativeText style={styles.note}>{t('share.note')}</NativeText>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 }
 
-// As in the screen: the backdrop black at 42%; the sheet white with 24 top corners, padded 10 20 34
-// with 18 between rows; a 40 by 5 handle; "Share" 20/700 and a 40 close; the piece in a 1dp box of
-// 16 corners padded 10, its photo 64 by 80 with 10 corners; tiles 56 square, 16 corners, 62 apart.
-const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0, 0, 0, 0.42)' },
-  sheet: {
-    backgroundColor: colors.background,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 10,
-    paddingHorizontal: 20,
-    paddingBottom: 34,
-    gap: 18,
-  },
-  handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 999, backgroundColor: colors.sheetHandle },
+// As in the screen, on the shared sheet (scrim, corners and grabber): below the grabber, padded 18 20 34
+// with 18 between rows; "Share" 20/700 and a 40 close; the piece in a 1dp box of 16 corners padded 10,
+// its photo 64 by 80 with 10 corners; tiles 56 square, 16 corners, 62 apart.
+// Dark: the sheet #1A1512 (BottomSheet), icons paper, the tiles #241D19 and % off amber.
+const useStyles = makeStyles((c) => ({
+  content: { paddingTop: 18, paddingHorizontal: 20, paddingBottom: 34, gap: 18 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: colors.textPrimary, fontFamily: fontFamily.bold, fontSize: 20, letterSpacing: -0.3 },
+  title: { color: c.textPrimary, fontFamily: fontFamily.bold, fontSize: 20, letterSpacing: -0.3 },
   close: { width: 40, height: 40, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
   piece: {
     flexDirection: 'row',
@@ -191,32 +183,32 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: c.border,
   },
-  photo: { width: 64, height: 80, borderRadius: 10, backgroundColor: colors.cardPlaceholder },
+  photo: { width: 64, height: 80, borderRadius: 10, backgroundColor: c.cardPlaceholder },
   pieceText: { flex: 1, minWidth: 0, gap: 4 },
-  pieceTitle: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 15 },
+  pieceTitle: { color: c.textPrimary, fontFamily: fontFamily.semibold, fontSize: 15 },
   prices: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  price: { color: colors.brand, fontFamily: fontFamily.bold, fontSize: 15 },
-  mrp: { color: colors.placeholder, fontFamily: fontFamily.regular, fontSize: 12, textDecorationLine: 'line-through' },
-  off: { color: colors.discountText, fontFamily: fontFamily.bold, fontSize: 12 },
-  link: { color: colors.textTertiary, fontFamily: fontFamily.regular, fontSize: 12.5 },
+  price: { color: c.textBrand, fontFamily: fontFamily.bold, fontSize: 15 },
+  mrp: { color: c.placeholder, fontFamily: fontFamily.regular, fontSize: 12, textDecorationLine: 'line-through' },
+  off: { color: c.discountText, fontFamily: fontFamily.bold, fontSize: 12 },
+  link: { color: c.textTertiary, fontFamily: fontFamily.regular, fontSize: 12.5 },
   targets: { flexDirection: 'row', justifyContent: 'space-between' },
   target: { width: 62, alignItems: 'center', gap: 7 },
   tile: {
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  targetText: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 11.5 },
+  targetText: { color: c.textSecondary, fontFamily: fontFamily.regular, fontSize: 11.5 },
   note: {
-    color: colors.textTertiary,
+    color: c.textTertiary,
     fontFamily: fontFamily.regular,
     fontSize: 13,
     lineHeight: 19,
     textAlign: 'center',
   },
-});
+}));

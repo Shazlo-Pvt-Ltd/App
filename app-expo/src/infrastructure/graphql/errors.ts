@@ -16,6 +16,8 @@ export const KNOWN_CODES = [
   'email_not_verified',
   'verification_required',
   'consent_required',
+  'consent_outdated',
+  'age_below_minimum',
   'already_signed_up',
   'email_taken',
   'phone_taken',
@@ -43,6 +45,11 @@ export const KNOWN_CODES = [
   'invalid_transition',
   'online_payments_disabled',
   'payment_unavailable',
+  // closets and returns
+  'return_not_allowed',
+  'not_owner',
+  'closet_read_only',
+  'closet_limit',
   // only on the unmerged Phase 6 branch today (B10)
   'vendor_not_approved',
   // proposed by B21, not in Core yet
@@ -186,6 +193,15 @@ export function decodeServerResponse(statusCode: number, bodyText: string): AppE
 export function networkError(cause: unknown): AppError {
   const message = cause instanceof Error ? cause.message : 'Network request failed';
   return new AppError({ kind: 'network', code: 'network', message });
+}
+
+/** The document has no id, so Core's list cannot hold it: written without codegen's `graphql()`. */
+export function documentNotListedError(operationName: string): AppError {
+  return new AppError({
+    kind: 'local',
+    code: 'document_not_listed',
+    message: `${operationName} is not a persisted document; the request was not sent`,
+  });
 }
 
 /** The signed-in Firebase user is not the one this client was created for (section 9). */

@@ -1,11 +1,21 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text as NativeText, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, Text as NativeText, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppError } from '../../../infrastructure/graphql/errors';
 import { useTranslation } from '../../../lib/i18n';
-import { Button, Checkbox, colors, fontFamily, Text, TextField } from '../../../ui';
+import {
+  Button,
+  Checkbox,
+  Chip,
+  fontFamily,
+  Icon,
+  makeStyles,
+  radii,
+  ScreenHeader,
+  Text,
+  TextField,
+} from '../../../ui';
 import { ADDRESSES_MAX, useAddressSave, useAddresses, useServiceability, type Address } from '../api/addresses';
 import {
   ADDRESS_LABELS,
@@ -28,18 +38,22 @@ export interface AddressEditScreenProps {
   onSaved: () => void;
 }
 
-const BACK_ICON_DP = 24;
 const STATUS_ICON_DP = 14;
+/** The checkbox's 48 touch target centres its 22 box, so the row starts 13 left of the box. */
+const CHECKBOX_OVERHANG_DP = (48 - 22) / 2;
+/** The default box's label starts 12 right of the box. */
+const CHECKBOX_LABEL_GAP_DP = 12;
 
 /**
- * New address / Edit address (design screen "AddressForm"). The address comes from the list already
- * loaded for Addresses, since Core has no single-address query.
+ * New address / Edit address (S-33). The address comes from the list already loaded for Addresses,
+ * since Core has no single-address query.
  *
  * Not in the design: the Home / Work / Other choice (agreed for P3), the field messages, and the line
  * under the default box when it cannot be unticked.
  */
 export function AddressEditScreen({ addressId, onBack, onSaved }: AddressEditScreenProps) {
   const { t } = useTranslation();
+  const styles = useStyles();
   const state = useAddresses();
 
   function body(): ReactNode {
@@ -47,7 +61,7 @@ export function AddressEditScreen({ addressId, onBack, onSaved }: AddressEditScr
     if (state.kind === 'failed') {
       return (
         <Message text={t(state.offline ? 'addressForm.offline' : 'addressForm.loadFailed')}>
-          <Button label={t('addressForm.tryAgain')} variant="secondary" onPress={state.retry} />
+          <Button label={t('addressForm.tryAgain')} variant="secondary" size="medium" onPress={state.retry} />
         </Message>
       );
     }
@@ -58,7 +72,7 @@ export function AddressEditScreen({ addressId, onBack, onSaved }: AddressEditScr
     if (!address) {
       return (
         <Message text={t('addressForm.gone')}>
-          <Button label={t('addressForm.back')} variant="secondary" onPress={onBack} />
+          <Button label={t('addressForm.back')} variant="secondary" size="medium" onPress={onBack} />
         </Message>
       );
     }
@@ -67,28 +81,21 @@ export function AddressEditScreen({ addressId, onBack, onSaved }: AddressEditScr
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('addressForm.back')}
-          onPress={onBack}
-          style={styles.back}
-        >
-          <Ionicons name="chevron-back" size={BACK_ICON_DP} color={colors.textPrimary} />
-        </Pressable>
-        <Text variant="title" accessibilityRole="header" numberOfLines={1} style={styles.title}>
-          {t(addressId === null ? 'addressForm.newTitle' : 'addressForm.editTitle')}
-        </Text>
-      </View>
+      <ScreenHeader
+        title={t(addressId === null ? 'addressForm.newTitle' : 'addressForm.editTitle')}
+        titleVariant="headlineSmall"
+        onBack={onBack}
+      />
       <View style={styles.body}>{body()}</View>
     </SafeAreaView>
   );
 }
 
 function Message({ text, children }: { text: string; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.message}>
-      <Text variant="bodyLarge" color="textSecondary" style={styles.centered}>
+      <Text color="textSecondary" style={styles.centered}>
         {text}
       </Text>
       {children}
@@ -106,6 +113,7 @@ function AddressForm({
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
+  const styles = useStyles();
   const save = useAddressSave();
   // Core makes a first address the default, and has no way to leave someone without one: the box
   // stays ticked for both.
@@ -255,28 +263,21 @@ function AddressForm({
             />
           </View>
         </View>
-        <View style={styles.labels}>
-          <Text variant="label">{t('addressForm.saveAs')}</Text>
+        <View>
+          <Text variant="label" style={styles.saveAs}>
+            {t('addressForm.saveAs')}
+          </Text>
           <View style={styles.chips} accessibilityRole="radiogroup">
-            {ADDRESS_LABELS.map((label) => {
-              const selected = draft.label === label;
-              return (
-                <Pressable
-                  key={label}
-                  accessibilityRole="radio"
-                  accessibilityLabel={t(`addresses.label.${label}`)}
-                  accessibilityState={{ checked: selected, disabled: busy }}
-                  disabled={busy}
-                  onPress={() => set('label', label)}
-                  hitSlop={4}
-                  style={[styles.chip, selected ? styles.chipSelected : null]}
-                >
-                  <NativeText style={[styles.chipText, selected ? styles.chipTextSelected : null]}>
-                    {t(`addresses.label.${label}`)}
-                  </NativeText>
-                </Pressable>
-              );
-            })}
+            {ADDRESS_LABELS.map((label) => (
+              <Chip
+                key={label}
+                label={t(`addresses.label.${label}`)}
+                kind={draft.label === label ? 'selected' : 'default'}
+                role="radio"
+                disabled={busy}
+                onPress={() => set('label', label)}
+              />
+            ))}
           </View>
         </View>
         <View>
@@ -287,10 +288,10 @@ function AddressForm({
               accessibilityLabel={t('addressForm.makeDefault')}
               disabled={busy || defaultLocked}
             />
-            <Text variant="body">{t('addressForm.makeDefault')}</Text>
+            <Text style={styles.defaultLabel}>{t('addressForm.makeDefault')}</Text>
           </View>
           {defaultLocked ? (
-            <Text variant="caption" color="textTertiary">
+            <Text variant="caption" color="textTertiary" style={styles.defaultNote}>
               {t(address ? 'addressForm.defaultAlready' : 'addressForm.defaultFirst')}
             </Text>
           ) : null}
@@ -311,22 +312,19 @@ function AddressForm({
 /** Under the pincode: whether we deliver there. Saving is allowed either way. */
 function DeliveryLine({ serviceability }: { serviceability: ReturnType<typeof useServiceability> }) {
   const { t } = useTranslation();
+  const styles = useStyles();
   if (serviceability === 'unknown') return null;
   if (serviceability === 'checking') {
     return (
-      <Text variant="caption" color="textTertiary" style={styles.status} accessibilityLiveRegion="polite">
+      <NativeText style={[styles.status, styles.statusText]} accessibilityLiveRegion="polite">
         {t('addressForm.checking')}
-      </Text>
+      </NativeText>
     );
   }
   const delivers = serviceability === 'yes';
   return (
-    <View style={styles.statusRow} accessibilityLiveRegion="polite">
-      <Ionicons
-        name={delivers ? 'checkmark' : 'alert-circle-outline'}
-        size={STATUS_ICON_DP}
-        color={delivers ? colors.brandDeep : colors.textSecondary}
-      />
+    <View style={[styles.status, styles.statusRow]} accessibilityLiveRegion="polite" testID="delivery-line">
+      <Icon name={delivers ? 'check' : 'info'} size={STATUS_ICON_DP} color={delivers ? 'textBrand' : 'textSecondary'} />
       <NativeText style={[styles.statusText, delivers ? styles.delivers : null]}>
         {t(delivers ? 'addressForm.delivers' : 'addressForm.noDelivery')}
       </NativeText>
@@ -334,46 +332,36 @@ function DeliveryLine({ serviceability }: { serviceability: ReturnType<typeof us
   );
 }
 
-// As in the screen: the header padded 12 8 0 4 with a 48 back button and the title at 24/600; the
-// form padded 12 16 16 with 14 between fields and 12 between the two of a row; the delivery line
-// 13 in deep navy; the footer padded 12 16 24 over a 1dp line, its button navy.
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 12, paddingRight: 8, paddingLeft: 4 },
-  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1 },
+// As in S-33, measured from the top of the safe area: the header ends at 58 and the first label sits
+// at 72; 16 from a field to the next label, and 13 between the two fields of a row. The delivery line
+// sits 8 under the pincode field, its tick and text navy and 4 apart; the next label follows 13 below
+// it, as drawn. The default box sits at x16 in its 48 touch target, its label 12 to the right. The
+// footer has no line and keeps Save address 24 above the bottom.
+// Dark (S-33): the kit fields, chips and checkbox; the delivery line in textBrand (paper).
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.background },
   body: { flex: 1 },
-  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 16, gap: 14 },
-  row: { flexDirection: 'row', gap: 12 },
-  cell: { flex: 1, minWidth: 0, gap: 6 },
-  status: { marginTop: -2 },
+  content: { paddingTop: 14, paddingHorizontal: 16, paddingBottom: 16, gap: 16 },
+  row: { flexDirection: 'row', gap: 13 },
+  cell: { flex: 1, minWidth: 0 },
+  status: { marginTop: 8, marginBottom: -3 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  statusText: { flex: 1, color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 13 },
-  delivers: { color: colors.brandDeep },
-  labels: { gap: 8 },
-  chips: { flexDirection: 'row', gap: 8 },
-  chip: {
-    minHeight: 40,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.borderControl,
-    backgroundColor: colors.background,
+  statusText: {
+    flexShrink: 1,
+    color: c.textTertiary,
+    fontFamily: fontFamily.regular,
+    fontSize: 14,
+    lineHeight: 17,
   },
-  chipSelected: { borderColor: colors.brand, backgroundColor: colors.brand },
-  chipText: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 14 },
-  chipTextSelected: { color: colors.textOnBrand },
-  defaultRow: { flexDirection: 'row', alignItems: 'center', marginLeft: -13 },
-  placeholder: { height: 300, margin: 16, borderRadius: 12, backgroundColor: colors.surface },
+  delivers: { color: c.textBrand },
+  saveAs: { marginBottom: 5 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  defaultRow: { flexDirection: 'row', alignItems: 'center', marginLeft: -CHECKBOX_OVERHANG_DP },
+  defaultLabel: { flexShrink: 1, marginLeft: CHECKBOX_LABEL_GAP_DP - CHECKBOX_OVERHANG_DP },
+  // Lined up with the box's label.
+  defaultNote: { marginLeft: 22 + CHECKBOX_LABEL_GAP_DP },
+  placeholder: { height: 300, margin: 16, borderRadius: radii.md, backgroundColor: c.surface },
   message: { flex: 1, justifyContent: 'center', gap: 12, paddingHorizontal: 32 },
   centered: { textAlign: 'center' },
-  footer: {
-    paddingTop: 12,
-    paddingHorizontal: 16,
-    paddingBottom: 24,
-    gap: 8,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-});
+  footer: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, gap: 8 },
+}));

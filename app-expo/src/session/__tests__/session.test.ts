@@ -125,6 +125,51 @@ describe('leaving an identity', () => {
   });
 });
 
+describe('deleting the account', () => {
+  const deleting: SessionState = { status: 'leaving', uid: 'u1', reason: 'deletion' };
+
+  it('goes from customer to leaving for the deletion', () => {
+    expect(transition(customer, { type: 'leave_requested', reason: 'deletion' })).toEqual({
+      outcome: 'moved',
+      state: deleting,
+    });
+  });
+
+  it('returns to the same customer when the deletion is called off', () => {
+    expect(transition(deleting, { type: 'leave_aborted' })).toEqual({ outcome: 'moved', state: customer });
+  });
+
+  it.each<LeaveReason>(['sign_out', 'account_switch', 'revoked', 'account_deleted'])(
+    'cannot call off a leave for %s',
+    (reason) => {
+      const leaving: SessionState = { status: 'leaving', uid: 'u1', reason };
+      expect(transition(leaving, { type: 'leave_aborted' })).toEqual({ outcome: 'refused', state: leaving });
+    },
+  );
+
+  it.each([
+    ['customer', customer],
+    ['guest', guest],
+    ['initializing', INITIAL_STATE],
+  ])('has nothing to call off while %s', (_name, state) => {
+    expect(transition(state, { type: 'leave_aborted' })).toEqual({ outcome: 'refused', state });
+  });
+
+  it('keeps the deletion when Core then refuses a request that was in flight', () => {
+    expect(transition(deleting, { type: 'leave_requested', reason: 'revoked' })).toEqual({
+      outcome: 'ignored',
+      state: deleting,
+    });
+  });
+
+  it('ends signed out once the deletion is done', () => {
+    expect(transition(deleting, { type: 'leave_finished' })).toEqual({
+      outcome: 'moved',
+      state: { status: 'unauthenticated' },
+    });
+  });
+});
+
 describe('what the screens may do', () => {
   it.each([
     [INITIAL_STATE, false],

@@ -13,9 +13,9 @@ function clientWithDiagnostics(serverVersion: string): ApolloClient {
   const client = new ApolloClient({ cache: createCache(), link: ApolloLink.empty() });
   // Core's answer carries __typename (Apollo asks for it), so the saved snapshot does too.
   const answer = {
-    __typename: 'Query',
+    __typename: 'Query' as const,
     serverVersion,
-    publicConfig: { __typename: 'PublicConfig', signInMethods: ['GUEST' as const] },
+    publicConfig: { __typename: 'PublicConfig' as const, signInMethods: ['GUEST' as const] },
   };
   client.writeQuery({ query: DIAGNOSTICS_QUERY, data: answer });
   return client;

@@ -22,6 +22,7 @@ export default function CartRoute() {
         onCheckout={() => router.push('/checkout/review')}
         onStartSwiping={() => router.navigate('/')}
         onOpen={(lineId) => router.push({ pathname: '/bag/[lineId]', params: { lineId } })}
+        onSizeGuide={(lineId) => router.push({ pathname: '/bag/[lineId]', params: { lineId, face: 'sizeGuide' } })}
         onMoveToCloset={(line) => saveToCloset.ask({ ...line.product, variants: [line.variant] })}
       />
       {saveToCloset.sheet}

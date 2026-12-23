@@ -1,13 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useEffect } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text as NativeText, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { dayLabel } from '../../../lib/dates';
 import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
-import { Button, colors, fontFamily, Text } from '../../../ui';
+import { Button, fontFamily, Icon, makeStyles, radii, ScreenHeader, Text, useColors } from '../../../ui';
 import { useOrders, type OrderSummary } from '../api/orders';
 import { StatusPill } from '../components/StatusPill';
 import { cardLine, pieceCount } from '../domain/orderCard';
@@ -20,19 +19,24 @@ export interface OrderListScreenProps {
   onStartSwiping: () => void;
 }
 
-const BACK_ICON_DP = 24;
 const CHEVRON_DP = 20;
 const NO_PHOTO_DP = 18;
+/** The card's 1px line is drawn inside it, so each padding gives that pixel back. */
+const CARD_BORDER_DP = 1;
 
 /**
- * Your orders (design screen "Orders"): newest first, each with its number and status, the first
- * piece's photo, the shop, how many pieces and the total, and when it was placed and how it is
- * paid (or how it was cancelled or returned). More load as the list is scrolled.
+ * Your orders (S-35): newest first, each with its number and status, the first piece's photo, the
+ * shop, how many pieces and the total, and when it was placed and how it is paid (or how it was
+ * cancelled or returned). More load as the list is scrolled.
  *
+ * Left out: the tab bar under the list. Your orders stays a page pushed from Profile, Help and
+ * checkout. A cancelled order reads "Cancelled", as Core does not say who cancelled it.
  * Not in the design: the loading, empty and failed states.
  */
 export function OrderListScreen({ visit, onBack, onOpen, onStartSwiping }: OrderListScreenProps) {
   const { t } = useTranslation();
+  const styles = useStyles();
+  const c = useColors();
   const { state, refresh } = useOrders();
 
   // Asked for again each time the screen comes into view; the first visit is the query's own load.
@@ -45,7 +49,7 @@ export function OrderListScreen({ visit, onBack, onOpen, onStartSwiping }: Order
     if (state.kind === 'failed') {
       return (
         <View style={styles.message}>
-          <Text variant="bodyLarge" color="textSecondary" style={styles.centered}>
+          <Text variant="body" color="textSecondary" style={styles.centered}>
             {t(state.offline ? 'orders.offline' : 'orders.loadFailed')}
           </Text>
           <Button label={t('orders.tryAgain')} variant="secondary" onPress={state.retry} />
@@ -76,7 +80,7 @@ export function OrderListScreen({ visit, onBack, onOpen, onStartSwiping }: Order
         onEndReachedThreshold={0.5}
         ListFooterComponent={
           state.complete ? undefined : (
-            <ActivityIndicator color={colors.textTertiary} style={styles.more} testID="orders-more" />
+            <ActivityIndicator color={c.textTertiary} style={styles.more} testID="orders-more" />
           )
         }
       />
@@ -85,19 +89,7 @@ export function OrderListScreen({ visit, onBack, onOpen, onStartSwiping }: Order
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('orders.back')}
-          onPress={onBack}
-          style={styles.back}
-        >
-          <Ionicons name="chevron-back" size={BACK_ICON_DP} color={colors.textPrimary} />
-        </Pressable>
-        <NativeText style={styles.title} accessibilityRole="header" numberOfLines={1}>
-          {t('orders.title')}
-        </NativeText>
-      </View>
+      <ScreenHeader title={t('orders.title')} titleVariant="headline" onBack={onBack} />
       <View style={styles.body}>{body()}</View>
     </SafeAreaView>
   );
@@ -105,6 +97,7 @@ export function OrderListScreen({ visit, onBack, onOpen, onStartSwiping }: Order
 
 function OrderCard({ order, onPress }: { order: OrderSummary; onPress: () => void }) {
   const { t } = useTranslation();
+  const styles = useStyles();
   const status = t(`orders.status.${order.status}`);
   const photo = order.items.find((item) => item.imageUrl)?.imageUrl ?? null;
   const line = cardLine(order);
@@ -114,65 +107,78 @@ function OrderCard({ order, onPress }: { order: OrderSummary; onPress: () => voi
       accessibilityRole="button"
       accessibilityLabel={t('orders.open', { number: order.number, shop: order.vendor.name, status })}
       onPress={onPress}
+      testID={`order-${order.id}`}
       style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}
     >
       <View style={styles.cardHead}>
-        <NativeText style={styles.number}>{order.number}</NativeText>
-        <StatusPill status={order.status} />
+        <Text variant="mono" color="textTertiary" numberOfLines={1} style={styles.number}>
+          {order.number}
+        </Text>
+        <StatusPill status={order.status} testID={`order-${order.id}-status`} />
       </View>
       <View style={styles.row}>
         {photo ? (
           <Image source={{ uri: photo }} contentFit="cover" style={styles.photo} accessibilityIgnoresInvertColors />
         ) : (
           <View style={[styles.photo, styles.noPhoto]}>
-            <Ionicons name="image-outline" size={NO_PHOTO_DP} color={colors.textTertiary} />
+            <Icon name="image" size={NO_PHOTO_DP} color="textTertiary" />
           </View>
         )}
         <View style={styles.text}>
-          <NativeText style={styles.shop}>{order.vendor.name}</NativeText>
-          <NativeText style={styles.summary}>
+          <Text variant="fine" color="textTertiary" numberOfLines={1} style={styles.shop}>
+            {order.vendor.name}
+          </Text>
+          <Text numberOfLines={1} style={styles.summary}>
             {t('orders.pieces', { count: pieceCount(order.items), total: formatPaise(order.totalPaise) })}
-          </NativeText>
-          <NativeText style={styles.line}>
+          </Text>
+          <Text variant="bodySmall" color="textTertiary" numberOfLines={1} style={styles.line}>
             {t(`orders.line.${line.key}`, { day, method: t(`orders.method.${order.paymentMethod}`) })}
-          </NativeText>
+          </Text>
         </View>
-        <Ionicons name="chevron-forward" size={CHEVRON_DP} color={colors.textTertiary} />
+        <Icon name="chevR" size={CHEVRON_DP} testID={`order-${order.id}-chevron`} />
       </View>
     </Pressable>
   );
 }
 
-// As in the screen: the header padded 12 16 0 4 with a 48 back button and the title at 30/700; the
-// list padded 12 16 16, cards 10 apart, each padded 16 with 12 corners and a 1dp line; the number
-// 12 in monospace (JetBrains Mono is not bundled); photos 48 by 64 with 12 corners.
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 12, paddingRight: 16, paddingLeft: 4 },
-  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  title: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontFamily: fontFamily.bold,
-    fontSize: 30,
-    lineHeight: 36,
-    letterSpacing: -0.6,
-  },
+// As in S-35: the list starts at y72, 14 below the header; cards are 358 wide, 14 apart, at least 126
+// high, padded 20 above the pill row, 16 each side and 18 below the photo. The number is 13 in
+// Roboto Mono (typography.mono). The photo is 48 by 56 with 8 corners, 52 below the
+// card's top; the text beside it is the shop 12/600, 2 below it the summary 17/600, then 1 below the
+// date line 14/400, which fits the photo's 56.
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.background },
   body: { flex: 1 },
-  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 16, gap: 10 },
-  placeholder: { height: 132, margin: 16, borderRadius: 12, backgroundColor: colors.surface },
-  card: { gap: 10, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+  content: { paddingTop: 14, paddingHorizontal: 16, paddingBottom: 16, gap: 14 },
+  placeholder: {
+    height: 126,
+    marginTop: 14,
+    marginHorizontal: 16,
+    borderRadius: radii.md,
+    backgroundColor: c.surface,
+  },
+  card: {
+    minHeight: 126,
+    gap: 10,
+    paddingTop: 20 - CARD_BORDER_DP,
+    paddingHorizontal: 16 - CARD_BORDER_DP,
+    paddingBottom: 18 - CARD_BORDER_DP,
+    borderRadius: radii.md,
+    borderWidth: CARD_BORDER_DP,
+    borderColor: c.border,
+    backgroundColor: c.card,
+  },
   pressed: { opacity: 0.85 },
-  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  number: { color: colors.textSecondary, fontFamily: 'monospace', fontSize: 12 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  number: { flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  photo: { width: 48, height: 64, borderRadius: 12, backgroundColor: colors.surface },
+  photo: { width: 48, height: 56, borderRadius: radii.size, backgroundColor: c.surface },
   noPhoto: { alignItems: 'center', justifyContent: 'center' },
-  text: { flex: 1, minWidth: 0, gap: 2 },
-  shop: { color: colors.textTertiary, fontFamily: fontFamily.bold, fontSize: 11, letterSpacing: 0.2 },
-  summary: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 15 },
-  line: { color: colors.textTertiary, fontFamily: fontFamily.regular, fontSize: 13 },
+  text: { flex: 1, minWidth: 0 },
+  shop: { fontFamily: fontFamily.semibold, lineHeight: 15 },
+  summary: { fontFamily: fontFamily.semibold, fontSize: 17, lineHeight: 20, marginTop: 2 },
+  line: { lineHeight: 17, marginTop: 1 },
   more: { marginVertical: 16 },
   message: { flex: 1, justifyContent: 'center', gap: 12, paddingHorizontal: 32 },
   centered: { textAlign: 'center' },
-});
+}));

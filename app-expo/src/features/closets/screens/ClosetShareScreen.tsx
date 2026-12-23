@@ -1,16 +1,28 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Text as NativeText, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { toAppError } from '../../../infrastructure/graphql/apolloErrors';
 import { AppError } from '../../../infrastructure/graphql/errors';
 import { useTranslation } from '../../../lib/i18n';
-import { Button, colors, fontFamily, Text } from '../../../ui';
+import {
+  Avatar,
+  Button,
+  Divider,
+  fontFamily,
+  makeStyles,
+  MIN_TOUCH_TARGET_DP,
+  Pill,
+  radii,
+  RadioRow,
+  ScreenHeader,
+  Text,
+  type PillTone,
+} from '../../../ui';
 import { CLOSET_INVITE, CLOSET_INVITE_REVOKE, SHARE_CONFIG, useCloset } from '../api/closet';
-import { coverPhotos, initial } from '../domain/closetCard';
+import { coverPhotos } from '../domain/closetCard';
 import { canEdit, myRole, type ClosetRole } from '../domain/closetDetail';
 
 export interface ClosetShareScreenProps {
@@ -18,23 +30,47 @@ export interface ClosetShareScreenProps {
   onBack: () => void;
 }
 
-const BACK_ICON_DP = 24;
 const NOTICE_MS = 3_000;
 const INVITES_MAX = 10;
 
 type JoinRole = 'EDITOR' | 'VIEWER';
 
+/** Each role's pill: the owner's in the brand tint, an editor's grey, a viewer's gold with an eye. */
+const PILLS: Record<ClosetRole, { tone: PillTone; icon?: 'eye' }> = {
+  OWNER: { tone: 'brand' },
+  EDITOR: { tone: 'neutral' },
+  VIEWER: { tone: 'viewer', icon: 'eye' },
+};
+
+/** Stands in for the closet's name while the body's bold markup is split, so no name can break it. */
+const NAME_SLOT = '\u0000name\u0000';
+
 /**
- * Share closet (design screen "ClosetShare"): the cover, who may do what once they join (Edit or
- * View), Share invite link (a new link from Core, through the phone's share menu), the people in
- * it with their roles, and Turn off invite links (the design's "Turn off this link": it turns off
- * every live link of the closet, so it is named for what it does).
+ * A translated sentence cut at its `<b>…</b>` marks, each part with whether it is bold. Pure.
+ * The name goes in after the cut, so a closet called "<b>" stays plain text.
+ */
+function boldParts(sentence: string, name: string): { text: string; bold: boolean }[] {
+  return sentence
+    .split(/<b>(.*?)<\/b>/)
+    .map((text, index) => ({ text: text.split(NAME_SLOT).join(name), bold: index % 2 === 1 }))
+    .filter((part) => part.text !== '');
+}
+
+/**
+ * Share closet (S-26): the cover, "Shop together!" and what joining allows, who may do what once
+ * they join (Edit or View), Share invite link (a new link from Core, through the phone's share
+ * menu), the people in it with their roles, and Turn off invite links (the design's "Turn off this
+ * link": it turns off every live link of the closet, so it is named for what it does).
+ *
+ * The design has one link that lets people edit. The Edit / View choice stays, so a view-only link
+ * can still be made, and the body always says what the chosen role allows.
  *
  * Owners and editors make links; only the owner turns them off; a viewer sees the people only.
  * The link's token is never logged.
  */
 export function ClosetShareScreen({ closetId, onBack }: ClosetShareScreenProps) {
   const { t } = useTranslation();
+  const styles = useStyles();
   const client = useApolloClient();
   const { state } = useCloset(closetId);
   const config = useQuery(SHARE_CONFIG);
@@ -94,16 +130,22 @@ export function ClosetShareScreen({ closetId, onBack }: ClosetShareScreenProps) 
     if (!closet) {
       return (
         <View style={styles.message}>
-          <Text variant="bodyLarge" color="textSecondary" style={styles.centered}>
+          <Text color="textSecondary" style={styles.centered}>
             {t(state.kind === 'gone' ? 'closetDetail.gone' : 'closetDetail.loadFailed')}
           </Text>
         </View>
       );
     }
     const photos = coverPhotos(closet.entries.map((entry) => entry.product));
+    const sentence = t(role === 'EDITOR' ? 'closetShare.bodyEdit' : 'closetShare.bodyView', { name: NAME_SLOT });
     return (
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.cover}>
+        <View
+          style={styles.cover}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID="closet-share-cover"
+        >
           {photos.map((url, index) =>
             url ? (
               <Image key={index} source={{ uri: url }} contentFit="cover" style={styles.tile} />
@@ -115,70 +157,102 @@ export function ClosetShareScreen({ closetId, onBack }: ClosetShareScreenProps) 
 
         {canEdit(mine) ? (
           <>
-            <NativeText style={styles.heading} accessibilityRole="header">
+            <Text variant="title" accessibilityRole="header" style={[styles.centered, styles.heading]}>
               {t('closetShare.heading')}
-            </NativeText>
-            <NativeText style={styles.body}>
-              {t(role === 'EDITOR' ? 'closetShare.bodyEdit' : 'closetShare.bodyView', { name: closet.name })}
-            </NativeText>
-            <NativeText style={styles.label}>{t('closetShare.peopleCan')}</NativeText>
+            </Text>
+            <Text color="textSecondary" style={[styles.centered, styles.body]}>
+              {boldParts(sentence, closet.name).map((part, index) =>
+                part.bold ? (
+                  <Text key={index} color="textSecondary" style={styles.bold}>
+                    {part.text}
+                  </Text>
+                ) : (
+                  part.text
+                ),
+              )}
+            </Text>
+            <Text variant="label" style={[styles.centered, styles.label]}>
+              {t('closetShare.peopleCan')}
+            </Text>
             <View
-              style={styles.segments}
+              style={styles.choice}
               accessibilityRole="radiogroup"
               accessibilityLabel={t('closetShare.accessLabel')}
             >
-              {(['EDITOR', 'VIEWER'] as const).map((option) => {
-                const on = role === option;
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: on }}
-                    onPress={() => setRole(option)}
-                    style={[styles.segment, on ? styles.segmentOn : null]}
-                  >
-                    <NativeText style={[styles.segmentText, on ? styles.segmentTextOn : null]}>
-                      {t(option === 'EDITOR' ? 'closetShare.edit' : 'closetShare.view')}
-                    </NativeText>
-                  </Pressable>
-                );
-              })}
+              {(['EDITOR', 'VIEWER'] as const).map((option) => (
+                <RadioRow
+                  key={option}
+                  label={t(option === 'EDITOR' ? 'closetShare.edit' : 'closetShare.view')}
+                  checked={role === option}
+                  onPress={() => setRole(option)}
+                />
+              ))}
             </View>
             <Button
               label={t('closetShare.share')}
-              icon="paper-plane-outline"
+              icon="send"
               busy={busy}
               disabled={busy || !webBase}
               onPress={() => void share()}
+              style={styles.shareButton}
             />
-            <NativeText style={styles.help}>{t('closetShare.shareHelp')}</NativeText>
+            <Text variant="caption" color="textTertiary" style={[styles.centered, styles.help]}>
+              {t('closetShare.shareHelp')}
+            </Text>
           </>
         ) : (
-          <NativeText style={styles.help}>{t('closetShare.viewerNote')}</NativeText>
+          <Text variant="caption" color="textTertiary" style={[styles.centered, styles.viewerNote]}>
+            {t('closetShare.viewerNote')}
+          </Text>
         )}
 
-        <NativeText style={styles.peopleTitle} accessibilityRole="header">
+        <Text variant="cardTitle" accessibilityRole="header" style={styles.peopleTitle}>
           {t('closetShare.people', { count: closet.members.length })}
-        </NativeText>
-        <View>
-          {closet.members.map((member) => (
-            <View key={member.id} style={styles.person}>
-              <View style={[styles.avatar, member.role === 'VIEWER' ? styles.avatarViewer : null]}>
-                <NativeText style={[styles.avatarText, member.role === 'VIEWER' ? styles.avatarTextViewer : null]}>
-                  {initial(member.firstName)}
-                </NativeText>
+        </Text>
+        {closet.members.map((member) => {
+          const you = member.id === meId;
+          const roleLabel = t(`closetShare.role.${member.role}`);
+          const pill = PILLS[member.role];
+          return (
+            <View
+              key={member.id}
+              style={styles.person}
+              accessible
+              accessibilityLabel={t('closetShare.member', {
+                name: you ? t('closetShare.you', { name: member.firstName }) : member.firstName,
+                role: roleLabel,
+              })}
+            >
+              <View style={styles.personLine}>
+                <Avatar name={member.firstName} size={36} ringColor="background" />
+                <View style={styles.names}>
+                  <Text numberOfLines={1} style={[styles.personName, styles.shrink]}>
+                    {member.firstName}
+                  </Text>
+                  {you ? (
+                    <Text color="textTertiary" style={[styles.personName, styles.youTag]}>
+                      {t('closetShare.youTag')}
+                    </Text>
+                  ) : null}
+                </View>
+                <Pill
+                  label={roleLabel}
+                  tone={pill.tone}
+                  icon={pill.icon}
+                  style={styles.pill}
+                  testID={`closet-share-role-${member.id}`}
+                />
               </View>
-              <NativeText style={styles.personName} numberOfLines={1}>
-                {member.id === meId ? t('closetShare.you', { name: member.firstName }) : member.firstName}
-              </NativeText>
-              <RolePill role={member.role} />
+              <Divider style={styles.divider} />
             </View>
-          ))}
-        </View>
+          );
+        })}
 
         {mine === 'OWNER' ? (
           <Pressable accessibilityRole="button" onPress={turnOff} style={styles.turnOff}>
-            <NativeText style={styles.turnOffText}>{t('closetShare.turnOff')}</NativeText>
+            <Text variant="buttonSmall" color="danger">
+              {t('closetShare.turnOff')}
+            </Text>
           </Pressable>
         ) : null}
       </ScrollView>
@@ -187,23 +261,11 @@ export function ClosetShareScreen({ closetId, onBack }: ClosetShareScreenProps) 
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('closetShare.back')}
-          onPress={onBack}
-          style={styles.back}
-        >
-          <Ionicons name="chevron-back" size={BACK_ICON_DP} color={colors.textPrimary} />
-        </Pressable>
-        <Text variant="title" accessibilityRole="header" numberOfLines={1} style={styles.title}>
-          {t('closetShare.title')}
-        </Text>
-      </View>
+      <ScreenHeader title={t('closetShare.title')} onBack={onBack} />
       <View style={styles.flex}>{body()}</View>
       {notice ? (
         <View style={styles.notice} pointerEvents="none" accessibilityLiveRegion="polite">
-          <Text variant="caption" color="textOnBrand" style={styles.centered}>
+          <Text variant="caption" color="toastText" style={styles.centered}>
             {notice}
           </Text>
         </View>
@@ -212,110 +274,63 @@ export function ClosetShareScreen({ closetId, onBack }: ClosetShareScreenProps) 
   );
 }
 
-function RolePill({ role }: { role: ClosetRole }) {
-  const { t } = useTranslation();
-  const look =
-    role === 'OWNER'
-      ? { background: colors.brandSoft, color: colors.brandDeep }
-      : role === 'EDITOR'
-        ? { background: colors.surface, color: colors.textSecondary }
-        : { background: colors.viewerSoft, color: colors.returnText };
-  return (
-    <View style={[styles.pill, { backgroundColor: look.background }]}>
-      {role === 'VIEWER' ? <Ionicons name="eye-outline" size={13} color={look.color} /> : null}
-      <NativeText style={[styles.pillText, { color: look.color }]}>{t(`closetShare.role.${role}`)}</NativeText>
-    </View>
-  );
-}
+const COVER_DP = 120;
+const TILE_GAP_DP = 3;
+/** The Turn off text's line (15/600, 18 high) sits in the middle of a 48 touch target. */
+const TURN_OFF_TEXT_DP = 18;
+const TURN_OFF_GAP_DP = 21;
 
-// As in the screen: a 96 cover centred; "Shop together!" 24/700; the body 14; Edit / View a
-// segmented control on #F2F2F4 with 12 corners, 40 high, the chosen one white; Share a 52 navy
-// button; the help 13; "N people" 19/600; rows 50 high with 40 avatars and role pills 12/600;
-// Turn off 14/600 in red.
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
+// S-26, below the 58 header: a 120 cover with 14 corners 22 down (y80), four 58.5 tiles 3 apart;
+// "Shop together!" 24/700 16 below; the body 15/400 at 1.4, at most 320 wide, 9 below; the
+// choice; Share a 54 button 13 below; the help 13/400 at 1.4, at most 340 wide, 8 below;
+// "N people" 18/700 11 below; rows every 57: 8, a 36 avatar, 12, a 1px line; Turn off 15/600
+// in rust, its text 21 below the last line.
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.background },
   flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 12, paddingRight: 8, paddingLeft: 4 },
-  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1 },
-  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, gap: 14 },
+  content: { paddingTop: 22, paddingHorizontal: 16, paddingBottom: 24 },
   cover: {
     alignSelf: 'center',
-    width: 96,
-    height: 96,
+    width: COVER_DP,
+    height: COVER_DP,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 3,
-    borderRadius: 12,
+    gap: TILE_GAP_DP,
+    borderRadius: radii.lg,
     overflow: 'hidden',
+    backgroundColor: c.background,
   },
-  tile: { width: 46.5, height: 46.5 },
-  blank: { backgroundColor: colors.surface },
-  heading: {
-    color: colors.textPrimary,
-    fontFamily: fontFamily.bold,
-    fontSize: 24,
-    textAlign: 'center',
-  },
-  body: {
+  tile: { width: (COVER_DP - TILE_GAP_DP) / 2, height: (COVER_DP - TILE_GAP_DP) / 2 },
+  blank: { backgroundColor: c.surface },
+  centered: { textAlign: 'center' },
+  // The design's "Shop together!" has no tracking, unlike the screen titles.
+  heading: { marginTop: 16, letterSpacing: 0 },
+  body: { marginTop: 9, alignSelf: 'center', maxWidth: 320 },
+  bold: { fontFamily: fontFamily.bold },
+  label: { marginTop: 16 },
+  choice: { flexDirection: 'row', justifyContent: 'center', gap: 32 },
+  shareButton: { marginTop: 13 },
+  help: { marginTop: 8, alignSelf: 'center', maxWidth: 340 },
+  viewerNote: { marginTop: 16, alignSelf: 'center', maxWidth: 340 },
+  peopleTitle: { marginTop: 11, marginBottom: 8, fontFamily: fontFamily.bold },
+  person: { paddingTop: 8 },
+  personLine: { flexDirection: 'row', alignItems: 'center', minHeight: 36 },
+  names: { flex: 1, flexDirection: 'row', alignItems: 'center', marginLeft: 10, marginRight: 12 },
+  personName: { fontSize: 16, lineHeight: 20 },
+  shrink: { flexShrink: 1 },
+  youTag: { marginLeft: 9 },
+  pill: { alignSelf: 'center' },
+  divider: { marginTop: 12 },
+  turnOff: {
+    marginTop: TURN_OFF_GAP_DP - (MIN_TOUCH_TARGET_DP - TURN_OFF_TEXT_DP) / 2,
+    minHeight: MIN_TOUCH_TARGET_DP,
     alignSelf: 'center',
-    maxWidth: 320,
-    color: colors.textSecondary,
-    fontFamily: fontFamily.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-  },
-  label: { color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 13 },
-  segments: { flexDirection: 'row', padding: 3, borderRadius: 12, backgroundColor: colors.surface },
-  segment: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  segmentOn: {
-    backgroundColor: colors.background,
-    shadowColor: '#000000',
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-  segmentText: { color: colors.textSecondary, fontFamily: fontFamily.semibold, fontSize: 14 },
-  segmentTextOn: { color: colors.brand },
-  help: { color: colors.textTertiary, fontFamily: fontFamily.regular, fontSize: 13, textAlign: 'center' },
-  peopleTitle: { marginTop: 8, color: colors.textPrimary, fontFamily: fontFamily.semibold, fontSize: 19 },
-  person: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 50,
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 999,
-    backgroundColor: colors.brand,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 12,
   },
-  avatarViewer: { backgroundColor: colors.accent },
-  avatarText: { color: colors.textOnBrand, fontFamily: fontFamily.semibold, fontSize: 13 },
-  avatarTextViewer: { color: colors.brand },
-  personName: { flex: 1, color: colors.textPrimary, fontFamily: fontFamily.regular, fontSize: 15 },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 3,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-  },
-  pillText: { fontFamily: fontFamily.semibold, fontSize: 12 },
-  turnOff: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  turnOffText: { color: colors.danger, fontFamily: fontFamily.semibold, fontSize: 14 },
-  placeholder: { height: 260, margin: 16, borderRadius: 12, backgroundColor: colors.surface },
+  placeholder: { height: 260, margin: 16, borderRadius: radii.md, backgroundColor: c.surface },
   message: { flex: 1, justifyContent: 'center', paddingHorizontal: 32 },
-  centered: { textAlign: 'center' },
   notice: {
     position: 'absolute',
     left: 32,
@@ -323,7 +338,7 @@ const styles = StyleSheet.create({
     bottom: 40,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: 'rgba(17, 17, 17, 0.86)',
+    borderRadius: radii.pill,
+    backgroundColor: c.toast,
   },
-});
+}));

@@ -46,3 +46,32 @@ export function classifySwipe(release: Release): SwipeAction | null {
   if (!far && !fast) return null;
   return dx > 0 ? 'LIKE' : 'DISLIKE';
 }
+
+/**
+ * Which way a card held at this offset leans while the finger is still down: the same split as
+ * classifySwipe (up and down win only when the drag is more vertical than horizontal), with no
+ * distance or speed needed. null at rest. A worklet, for the drag feedback (book A-SW-06 and
+ * A-SW-07, option 1).
+ */
+export function leanOf(dx: number, dy: number): SwipeAction | null {
+  'worklet';
+  if (dx === 0 && dy === 0) return null;
+  if (Math.abs(dy) > Math.abs(dx)) return dy < 0 ? 'CART' : 'SAVE';
+  return dx > 0 ? 'LIKE' : 'DISLIKE';
+}
+
+/**
+ * How far a held card is toward counting by distance: 0 at rest, 1 at classifySwipe's threshold
+ * for the way it leans (a share of the card's width sideways, of its height up or down), and no
+ * more beyond it. A worklet, so the drag feedback follows the finger on the UI thread.
+ */
+export function leanProgress(dx: number, dy: number, width: number, height: number): number {
+  'worklet';
+  const lean = leanOf(dx, dy);
+  if (lean === null) return 0;
+  const vertical = lean === 'CART' || lean === 'SAVE';
+  const distance = vertical ? Math.abs(dy) : Math.abs(dx);
+  const threshold = vertical ? height * UP_DISTANCE_SHARE : width * SIDE_DISTANCE_SHARE;
+  if (threshold <= 0) return 0;
+  return Math.min(1, distance / threshold);
+}

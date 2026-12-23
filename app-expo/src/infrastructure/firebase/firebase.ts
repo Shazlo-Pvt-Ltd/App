@@ -21,6 +21,7 @@ import {
   reauthenticateWithCredential,
   reload,
   sendEmailVerification as firebaseSendEmailVerification,
+  sendPasswordResetEmail as firebaseSendPasswordResetEmail,
   signInAnonymously as firebaseSignInAnonymously,
   signInWithCredential,
   signInWithEmailAndPassword,
@@ -28,8 +29,7 @@ import {
   unlink,
 } from '@react-native-firebase/auth';
 
-import type { AuthPort } from '../graphql/links';
-import { createFirebaseAuthPort } from './authPort';
+import { createFirebaseAuthPort, type FirebaseAuthPort } from './authPort';
 import { logger } from '../monitoring/logger';
 import { describeIdToken } from './tokenClaims';
 
@@ -48,7 +48,7 @@ export function initFirebase(config: FirebaseConfig): void {
   appCheck = initializeAppCheck(getApp(), { provider, isTokenAutoRefreshEnabled: true });
 }
 
-export function createAuthPort(): AuthPort {
+export function createAuthPort(): FirebaseAuthPort {
   const auth = getAuth();
   return createFirebaseAuthPort({
     currentUid: () => auth.currentUser?.uid ?? null,
@@ -61,12 +61,23 @@ export function createAuthPort(): AuthPort {
       if (!appCheck) throw new Error('App Check not initialised');
       return (await getAppCheckTokenResult(appCheck)).token;
     },
+    sendPasswordResetEmail: (email) => firebaseSendPasswordResetEmail(auth, email),
   });
 }
 
 /** The uid signed in now, or null. */
 export function currentFirebaseUid(): string | null {
   return getAuth().currentUser?.uid ?? null;
+}
+
+/** How the signed-in user can sign in again: provider ids such as `password` and `google.com`. */
+export function currentSignInMethods(): string[] {
+  return getAuth().currentUser?.providerData.map((provider) => provider.providerId) ?? [];
+}
+
+/** The email of the signed-in user, or null (an anonymous guest has none). */
+export function currentFirebaseEmail(): string | null {
+  return getAuth().currentUser?.email ?? null;
 }
 
 /** Anonymous sign-in, the start of every guest (section 9). Returns the uid. */
