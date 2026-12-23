@@ -1,0 +1,2 @@
+# serve.sh runs inside a Linux container: a Windows checkout must not give it CRLF line endings.
+*.sh text eol=lf

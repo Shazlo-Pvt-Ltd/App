@@ -1,0 +1,36 @@
+# First launch: continue without login, step through the tutorial, wait for the first card.
+appId: com.shazlo.mobile
+---
+- runFlow: launch-fresh.yaml
+# A debug build loads its JavaScript from Metro; the first load can take a while.
+- extendedWaitUntil:
+    visible:
+      id: continue-as-guest
+    timeout: 180000
+- runFlow:
+    when:
+      visible: Notifications Disabled
+    commands:
+      - tapOn: OK
+- tapOn:
+    id: continue-as-guest
+- extendedWaitUntil:
+    visible:
+      id: tutorial-next
+    timeout: 30000
+- repeat:
+    times: 12
+    while:
+      notVisible:
+        id: tutorial-done
+    commands:
+      - tapOn:
+          id: tutorial-next
+- tapOn:
+    id: tutorial-done
+# Every card comes from the test API's seed data: production has no "Women Look 01".
+- extendedWaitUntil:
+    visible:
+      id: swipe-card-title
+      text: '(Women Look \d+|Liked Pick [A-C]|Bag Pick [12])'
+    timeout: 60000

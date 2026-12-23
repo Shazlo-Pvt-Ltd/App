@@ -218,10 +218,6 @@ def add_item_to_closets(request):
                 "closet_id": {"type": "string"},
                 "name": {"type": "string"},
                 "already_member": {"type": "string"},
-                "collaborators": {
-                    "type": "array",
-                    "items": {"type": "string"}
-                },
                 "items": {
                     "type": "array",
                     "items": CLOSET_ITEM_SCHEMA
@@ -259,11 +255,12 @@ def add_collaborator(request):
         # fetch all items in this closet
         items = closet.items.all()
 
-        # build closet data (same format as get_user_closets)
+        # build closet data (same format as get_user_closets). Members' user_ids are
+        # deliberately left out: anyone with the closet's invite link can call this, and a
+        # user_id is enough to act as that user (AUTH-FINDINGS.md B4).
         closet_data = {
             "closet_id": str(closet.closet_id),
             "name": closet.name,
-            "collaborators": [str(u.user_id) for u in closet.users.all()],
             "items": [
                 {
                     "item_id": str(item.item_id),
@@ -297,11 +294,7 @@ def add_collaborator(request):
         200: {
             "type": "object",
             "properties": {
-                "message": {"type": "string"},
-                "remaining_users": {
-                    "type": "array",
-                    "items": {"type": "string"}
-                }
+                "message": {"type": "string"}
             }
         },
         400: ERROR_SCHEMA
@@ -338,10 +331,10 @@ def delete_closet(request):
                 "message": f"Closet {closet_id} deleted as last user removed."
             }, status=status.HTTP_200_OK)
 
-        # otherwise just confirm removal
+        # otherwise just confirm removal. The other members' user_ids are not returned: joining
+        # through add-collab and then leaving would otherwise list them (AUTH-FINDINGS.md B4).
         return Response({
-            "message": f"User {user_id} removed from closet {closet_id}.",
-            "remaining_users": [str(u.user_id) for u in closet.users.all()]
+            "message": f"User {user_id} removed from closet {closet_id}."
         }, status=status.HTTP_200_OK)
 
     except Exception as e:

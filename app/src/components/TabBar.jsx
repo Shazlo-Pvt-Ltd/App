@@ -20,7 +20,7 @@ import { finishCartUpdate } from '../store/cartSlice';
 import { useNavigation } from '@react-navigation/native';
 // import { useCart } from '../CartUtility/useCart';
 
-const AnimatedTabButton = ({ children, onPress, style }) => {
+const AnimatedTabButton = ({ children, onPress, style, testID }) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -43,6 +43,7 @@ const AnimatedTabButton = ({ children, onPress, style }) => {
 
   return (
     <TouchableOpacity
+      testID={testID}
       style={style}
       onPress={onPress}
       onPressIn={handlePressIn}
@@ -108,6 +109,7 @@ const TabBar = ({ activeScreen, handleScreenChange }) => {
     >
      
 <AnimatedTabButton 
+        testID="tab-home"
         style={[styles.iconButton,
           // {width:40, height:40, padding:0}
 
@@ -130,6 +132,7 @@ const TabBar = ({ activeScreen, handleScreenChange }) => {
         />
       </AnimatedTabButton>
       <AnimatedTabButton 
+        testID="tab-closets"
         style={styles.iconButton}
         onPress={() => {
           handleScreenChange('Campus');
@@ -147,6 +150,7 @@ const TabBar = ({ activeScreen, handleScreenChange }) => {
       </AnimatedTabButton>
 
       <AnimatedTabButton 
+        testID="tab-search"
         style={styles.iconButton}
         onPress={() => {
           handleScreenChange('List');
@@ -166,6 +170,7 @@ const TabBar = ({ activeScreen, handleScreenChange }) => {
        
       
      <AnimatedTabButton
+  testID="tab-liked"
   style={styles.iconButton}
   onPress={() => {
     handleScreenChange('Liked');
@@ -185,7 +190,9 @@ const TabBar = ({ activeScreen, handleScreenChange }) => {
       iconSource={require('../assets/images/heart.png')}
       onPress={() => navigation.navigate('Liked')}
     /> */}
-      {/* <AnimatedTabButton 
+      {/* My Bag is back now that orders can be placed (cash on delivery). */}
+      <AnimatedTabButton
+        testID="tab-bag"
         style={styles.iconButton}
         onPress={() => {
           handleScreenChange('Cart');
@@ -208,12 +215,12 @@ const TabBar = ({ activeScreen, handleScreenChange }) => {
     ) : (
       cartcount > 0 && (
         <Animated.View style={[styles.badge, { transform: [{ scale: badgeScale }] }]}>
-          <Text style={styles.badgeText}>{cartcount}</Text>
+          <Text testID="tab-bag-count" style={styles.badgeText}>{cartcount}</Text>
         </Animated.View>
       )
     )}
         </View>
-      </AnimatedTabButton> */}
+      </AnimatedTabButton>
 
       {/* <AnimatedTabButton 
         style={styles.iconButton}

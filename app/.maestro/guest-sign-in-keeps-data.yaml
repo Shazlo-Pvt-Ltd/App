@@ -1,0 +1,51 @@
+# Use the app as a guest, then sign in to an existing account (seed: merge@shazlo.test,
+# which starts empty): the guest's like and bag move into the account.
+appId: com.shazlo.mobile
+tags: [guest, account]
+env:
+  API_URL: http://localhost:8000
+---
+- runFlow: subflows/start-as-guest.yaml
+- copyTextFrom:
+    id: swipe-card-title
+- evalScript: ${output.liked = maestro.copiedText}
+- swipe:
+    from:
+      id: swipe-card
+    direction: RIGHT
+- assertNotVisible:
+    id: swipe-card-title
+    text: ${output.liked}
+- copyTextFrom:
+    id: swipe-card-title
+- evalScript: ${output.bagged = maestro.copiedText}
+- swipe:
+    from:
+      id: swipe-card
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: tab-bag-count
+      text: "1"
+    timeout: 15000
+
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: merge@shazlo.test
+      PASSWORD: shazlo-device-test
+
+- tapOn:
+    id: tab-liked
+- assertVisible:
+    id: liked-card-title
+    text: ${output.liked}
+- takeScreenshot: guest-sign-in-01-liked
+- tapOn:
+    id: tab-bag
+- assertVisible:
+    id: bag-item-title
+    text: ${output.bagged}
+# Signed in now: the bag asks for a size instead of a sign-in.
+- assertVisible: Pick a size for 1 item
+- takeScreenshot: guest-sign-in-02-bag

@@ -4,11 +4,11 @@ Images and variants are stored as JSON lists that are checked when items are wri
 is forgiving anyway: one malformed entry is skipped, it does not break the whole product.
 """
 
-import logging
 import uuid
 from typing import Any
 
 import strawberry
+import structlog
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from strawberry.dataloader import DataLoader
@@ -28,7 +28,8 @@ from shazlo.catalog.selectors import (
     variants_in_stock,
 )
 
-logger = logging.getLogger(__name__)
+# structlog, not logging: production's JSON formatter drops stdlib `extra=` fields.
+logger = structlog.get_logger(__name__)
 
 
 @strawberry.type
@@ -77,7 +78,7 @@ def images_of(item: CatalogItem) -> list[ProductImage]:
     images = []
     for position, raw in enumerate(item.images if isinstance(item.images, list) else []):
         if not isinstance(raw, dict) or not isinstance(raw.get("url"), str) or not raw["url"]:
-            logger.warning("skipping a malformed image", extra={"product_id": str(item.pk)})
+            logger.warning("skipping a malformed image", product_id=str(item.pk))
             continue
         number = raw.get("position")
         images.append(
@@ -115,7 +116,7 @@ def variants_of(item: CatalogItem) -> list[Variant]:
     for raw in item.variants if isinstance(item.variants, list) else []:
         variant = _variant(raw, stock_tracked=_is_vendor_item(item))
         if variant is None:
-            logger.warning("skipping a malformed variant", extra={"product_id": str(item.pk)})
+            logger.warning("skipping a malformed variant", product_id=str(item.pk))
         else:
             variants.append(variant)
     return variants
