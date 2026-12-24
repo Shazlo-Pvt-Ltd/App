@@ -448,6 +448,25 @@ step "The next deploy replaces web, and says what to go back to"
 WEB_MEMORY=900m "$work/deploy.sh" "$IMAGE_TAG" 2>&1 | tail -n 1
 [ "$(docker inspect -f '{{.HostConfig.Memory}}' "$(compose ps -q web)")" = "$((900 * 1024 * 1024))" ]
 [ "$(wc -l <"$work/releases.log")" = 2 ]
+# compose runs the migrations again before it starts the rest. If web is only replaced after that,
+# nothing serves in the meantime.
+started() { date -d "$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -aq "$1")")" +%s%N; }
+[ "$(started web)" -lt "$(started migrate)" ] || { echo "web was away during the migrations" >&2; exit 1; }
+
+step "A deploy with a worker that keeps crashing fails, and says so"
+cat >"$work/crash.yml" <<'EOF2'
+services:
+  worker: { command: ["sh", "-c", "sleep 2; exit 1"] }
+EOF2
+if COMPOSE_FILE="$COMPOSE_FILE:$work/crash.yml" WEB_MEMORY=900m "$work/deploy.sh" "$IMAGE_TAG" \
+  >"$work/crash.log" 2>&1; then
+  tail -n 3 "$work/crash.log"
+  echo "the deploy went through although the worker keeps crashing" >&2
+  exit 1
+fi
+grep -q '^worker keeps crashing' "$work/crash.log" || { tail -n 20 "$work/crash.log" >&2; exit 1; }
+[ "$(wc -l <"$work/releases.log")" = 2 ]
+WEB_MEMORY=900m "$work/deploy.sh" "$IMAGE_TAG" 2>&1 | tail -n 1
 
 step "Every process is still running and never restarted"
 sleep 10  # give a crash loop time to show
