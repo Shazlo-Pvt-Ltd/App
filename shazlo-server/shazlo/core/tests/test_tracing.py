@@ -70,7 +70,7 @@ def test_each_web_request_is_one_trace_named_after_its_operation() -> None:
     assert "graphql ServerVersion" in result["requests"], result
     assert len(result["requests"]) == 12
     assert result["orphans"] == []  # a query belongs to the request that made it
-    assert any(name.startswith("http.server") for name in result["metrics"])
+    assert "http.server.request.duration" in result["metrics"]
     assert "graphql.operation.duration" in result["metrics"]
     # Each new label is a new series to store and pay for, so an address that someone made up
     # must not become one. Known routes are told apart.

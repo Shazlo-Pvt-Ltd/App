@@ -32,6 +32,11 @@ def operation(name: str, outcome: str) -> str:
     )
 
 
+def web(route: str, status: int) -> str:
+    labels = f'{ENV},http_route="{route}",http_response_status_code="{status}"'
+    return f"http_server_request_duration_seconds_count{{{labels}}}"
+
+
 def feed_bucket(le: str) -> str:
     labels = f'{ENV},operation="Feed",outcome="ok",le="{le}"'
     return f"graphql_operation_duration_seconds_bucket{{{labels}}}"
@@ -65,6 +70,9 @@ HEALTHY = {
     feed_bucket("0.8"): GROWS.format(30),
     feed_bucket("1.5"): GROWS.format(30),
     feed_bucket("+Inf"): GROWS.format(30),
+    web("graphql", 200): GROWS.format(40),
+    web("api/v1/public/products/<product_id>", 404): GROWS.format(5),
+    web("internal/v1/orders/<order_id>/confirm", 500): FLAT.format(9),  # it was repaired
     UNKNOWN_QUERY: "0+1x3 " + FLAT.format(3),
     run("publish_outbox", "succeeded"): GROWS.format(1),
     run("embed_product", "retry"): GROWS.format(1),
@@ -88,7 +96,11 @@ HEALTHY = {
 GONE = "_x" + str(MINUTES)
 # What goes wrong, the series that change, the alerts that must be ringing a day later.
 FAULTS: list[tuple[str, dict[str, str], set[str]]] = [
-    ("the API is not ready", {READY: GONE}, {"CoreNotReady"}),
+    (
+        "the API is not ready",
+        {READY: GONE, web("readyz", 503): GROWS.format(2)},  # asked every 30 seconds
+        {"CoreNotReady"},
+    ),
     ("the VM is gone", dict.fromkeys(HEALTHY, GONE), {"NothingReported", "SchedulerStopped"}),
     (
         "beat has stopped",
@@ -125,6 +137,26 @@ FAULTS: list[tuple[str, dict[str, str], set[str]]] = [
         {"WorkersStopped"},
     ),
     ("a bug", {operation("Feed", "internal_error"): GROWS.format(1)}, {"ServerErrors"}),
+    (
+        "vendor-admin cannot confirm orders",
+        {web("internal/v1/orders/<order_id>/confirm", 500): GROWS.format(1)},
+        {"ServerErrors"},
+    ),
+    (
+        # Six in the first minute: the counter starts at 6 and stays there.
+        "a new process fails from its first request",
+        {web("api/v1/webhooks/razorpay", 500): f"_x{MINUTES - 5} 6x5"},
+        {"ServerErrors"},
+    ),
+    (
+        "four failures of one kind and one of another",
+        {
+            web("api/v1/webhooks/razorpay", 500): f"_x{MINUTES - 5} 4x5",
+            operation("Feed", "internal_error"): f"_x{MINUTES - 3} 1x3",
+        },
+        {"ServerErrors"},
+    ),
+    ("one failure in a day", {web("api/v1/webhooks/razorpay", 500): f"_x{MINUTES - 5} 1x5"}, set()),
     (
         "checkout is broken",
         {operation("CheckoutStart", "internal_error"): "0+0.1x" + str(MINUTES)},
