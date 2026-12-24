@@ -1,0 +1,2028 @@
+{
+ "uid": "shazlo-core",
+ "title": "Shazlo Core",
+ "tags": [
+  "shazlo"
+ ],
+ "description": "What production is doing. Alerts on the same numbers: deploy/monitoring/alerts.yaml",
+ "schemaVersion": 39,
+ "editable": true,
+ "graphTooltip": 1,
+ "refresh": "1m",
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timezone": "browser",
+ "templating": {
+  "list": [
+   {
+    "name": "metrics",
+    "label": "Metrics",
+    "type": "datasource",
+    "query": "prometheus",
+    "current": {},
+    "hide": 0,
+    "refresh": 1,
+    "options": [],
+    "regex": "",
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "logs",
+    "label": "Logs",
+    "type": "datasource",
+    "query": "loki",
+    "current": {},
+    "hide": 0,
+    "refresh": 1,
+    "options": [],
+    "regex": "",
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "env",
+    "label": "Environment",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${metrics}"
+    },
+    "query": {
+     "query": "label_values(httpcheck_status, deployment_environment)",
+     "refId": "env"
+    },
+    "definition": "label_values(httpcheck_status, deployment_environment)",
+    "refresh": 2,
+    "sort": 1,
+    "current": {},
+    "options": [],
+    "multi": false,
+    "includeAll": false,
+    "hide": 0,
+    "regex": ""
+   }
+  ]
+ },
+ "annotations": {
+  "list": [
+   {
+    "name": "New version",
+    "enable": true,
+    "datasource": {
+     "type": "prometheus",
+     "uid": "${metrics}"
+    },
+    "iconColor": "#338ced",
+    "expr": "count by (service_version) (target_info{service_name=\"shazlo-web\",deployment_environment=\"$env\"}) unless on (service_version) count by (service_version) (target_info{service_name=\"shazlo-web\",deployment_environment=\"$env\"} offset 1m)",
+    "titleFormat": "{{service_version}}",
+    "step": "60s"
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "row",
+   "title": "Is anything wrong now?",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "API",
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 6,
+    "h": 3
+   },
+   "description": "Asked every 30 seconds through Caddy, with Postgres and Redis",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(httpcheck_status{deployment_environment=\"$env\",http_status_class=\"2xx\"})",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 1
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "DOWN",
+         "index": 0
+        },
+        "1": {
+         "text": "up",
+         "index": 1
+        }
+       }
+      }
+     ],
+     "noValue": "no data"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background_solid",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Failed requests, 1 h",
+   "gridPos": {
+    "x": 6,
+    "y": 1,
+    "w": 6,
+    "h": 3
+   },
+   "description": "Answers with \"Unexpected error\": a bug or an outage",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(increase(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome=\"internal_error\"}[1h])) or vector(0)",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       },
+       {
+        "color": "red",
+        "value": 5
+       }
+      ]
+     },
+     "mappings": [],
+     "noValue": "no data",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background_solid",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Failed checkouts, 24 h",
+   "gridPos": {
+    "x": 12,
+    "y": 1,
+    "w": 6,
+    "h": 3
+   },
+   "description": "Checkouts that broke. A product that sold out does not count",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(increase(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",operation=~\"Checkout.*\",outcome=~\"internal_error|payment_unavailable\"}[24h])) or vector(0)",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "mappings": [],
+     "noValue": "no data",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background_solid",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Money to look at",
+   "gridPos": {
+    "x": 18,
+    "y": 1,
+    "w": 6,
+    "h": 3
+   },
+   "description": "Payments of the last week that match no order, and refunds that are stuck",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(payments_unreconciled{deployment_environment=\"$env\"}) + max(refunds_stuck{deployment_environment=\"$env\"})",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "mappings": [],
+     "noValue": "no data",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background_solid",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Longest wait for a vendor",
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 6,
+    "h": 3
+   },
+   "description": "Reminder at 12 h, cancelled at 48 h",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(orders_unconfirmed_oldest_age_seconds{deployment_environment=\"$env\"})",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 129600
+       },
+       {
+        "color": "red",
+        "value": 176400
+       }
+      ]
+     },
+     "mappings": [],
+     "noValue": "no data",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background_solid",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 7,
+   "type": "stat",
+   "title": "Events given up on",
+   "gridPos": {
+    "x": 6,
+    "y": 4,
+    "w": 6,
+    "h": 3
+   },
+   "description": "To vendor-admin. Send them again in the Django admin, Outbox events",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(outbox_failed{deployment_environment=\"$env\"})",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       }
+      ]
+     },
+     "mappings": [],
+     "noValue": "no data",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background_solid",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 8,
+   "type": "stat",
+   "title": "Disk used",
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 6,
+    "h": 3
+   },
+   "description": "Redis and Postgres stop writing when it is full",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(system_filesystem_utilization_ratio{deployment_environment=\"$env\"})",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0.8
+       },
+       {
+        "color": "red",
+        "value": 0.92
+       }
+      ]
+     },
+     "mappings": [],
+     "noValue": "no data",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background_solid",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 9,
+   "type": "stat",
+   "title": "Certificate left",
+   "gridPos": {
+    "x": 18,
+    "y": 4,
+    "w": 6,
+    "h": 3
+   },
+   "description": "The Cloudflare origin certificate on this VM",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "min(tlscheck_time_left_seconds{deployment_environment=\"$env\"})",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 86400
+       },
+       {
+        "color": "green",
+        "value": 1209600
+       }
+      ]
+     },
+     "mappings": [],
+     "noValue": "no data",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background_solid",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 10,
+   "type": "row",
+   "title": "Customers",
+   "gridPos": {
+    "x": 0,
+    "y": 7,
+    "w": 24,
+    "h": 1
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 11,
+   "type": "timeseries",
+   "title": "Requests a minute",
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "description": "Refused: a deliberate answer, such as \"sold out\" or \"sign in again\". Failed: a bug or an outage",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "60 * sum(rate(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome=\"ok\"}[5m]))",
+     "legendFormat": "answered",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "60 * (sum(rate(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome!~\"ok|internal_error\"}[5m])) or vector(0))",
+     "legendFormat": "refused",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    },
+    {
+     "refId": "C",
+     "expr": "60 * (sum(rate(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome=\"internal_error\"}[5m])) or vector(0))",
+     "legendFormat": "failed",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false
+     },
+     "noValue": "nothing yet"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "answered"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "refused"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "failed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 12,
+   "type": "timeseries",
+   "title": "Time the slowest 5% take",
+   "gridPos": {
+    "x": 12,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "description": "95th percentile. The dashed line is the limit for the feed, 0.8 s",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(graphql_operation_duration_seconds_bucket{deployment_environment=\"$env\",operation=\"Feed\"}[5m])))",
+     "legendFormat": "feed",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(graphql_operation_duration_seconds_bucket{deployment_environment=\"$env\",operation=~\"Checkout.*\"}[5m])))",
+     "legendFormat": "checkout",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    },
+    {
+     "refId": "C",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(graphql_operation_duration_seconds_bucket{deployment_environment=\"$env\",operation!~\"Feed|Checkout.*\"}[5m])))",
+     "legendFormat": "everything else",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      },
+      "axisSoftMax": 0.8800000000000001
+     },
+     "noValue": "nothing yet",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 0.8
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "feed"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "checkout"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "everything else"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 13,
+   "type": "table",
+   "title": "What was refused or failed",
+   "gridPos": {
+    "x": 0,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "description": "In the time shown above. internal_error is a bug or an outage; the rest are deliberate answers",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "round(sum by (operation, outcome) (increase(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome!=\"ok\"}[$__range]))) > 0",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "decimals": 0,
+     "noValue": "none",
+     "custom": {
+      "align": "auto"
+     }
+    },
+    "overrides": []
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "operation": "Operation",
+       "outcome": "Answer",
+       "Value": "Times"
+      }
+     }
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Times",
+      "desc": true
+     }
+    ]
+   }
+  },
+  {
+   "id": 14,
+   "type": "timeseries",
+   "title": "Queries this Core does not know, a minute",
+   "gridPos": {
+    "x": 12,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "description": "Rises when an app release goes out before the Core version that carries its queries (ADR 0011)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "60 * (sum(rate(graphql_refused_total{deployment_environment=\"$env\",code=\"persisted_query_not_found\"}[5m])) or vector(0))",
+     "legendFormat": "unknown queries",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false
+     },
+     "noValue": "nothing yet"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "unknown queries"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 15,
+   "type": "row",
+   "title": "Orders, vendors and products",
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 24,
+    "h": 1
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 16,
+   "type": "timeseries",
+   "title": "Waiting for a vendor to confirm",
+   "gridPos": {
+    "x": 0,
+    "y": 25,
+    "w": 6,
+    "h": 6
+   },
+   "description": "Dashed: past 48 h the order should have been cancelled",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(orders_unconfirmed_oldest_age_seconds{deployment_environment=\"$env\"})",
+     "legendFormat": "oldest",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      },
+      "axisSoftMax": 190080.00000000003
+     },
+     "noValue": "nothing yet",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 172800
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "oldest"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 17,
+   "type": "timeseries",
+   "title": "Online order not paid",
+   "gridPos": {
+    "x": 6,
+    "y": 25,
+    "w": 6,
+    "h": 6
+   },
+   "description": "Cancelled after 15 minutes; dashed: 1 h",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(orders_unpaid_online_oldest_age_seconds{deployment_environment=\"$env\"})",
+     "legendFormat": "oldest",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      },
+      "axisSoftMax": 3960.0000000000005
+     },
+     "noValue": "nothing yet",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 3600
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "oldest"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 18,
+   "type": "timeseries",
+   "title": "Event not sent to vendor-admin",
+   "gridPos": {
+    "x": 12,
+    "y": 25,
+    "w": 6,
+    "h": 6
+   },
+   "description": "Dashed: 30 minutes",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(outbox_waiting_oldest_age_seconds{deployment_environment=\"$env\"})",
+     "legendFormat": "oldest",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      },
+      "axisSoftMax": 1980.0000000000002
+     },
+     "noValue": "nothing yet",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1800
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "oldest"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 19,
+   "type": "timeseries",
+   "title": "Product not in the feed yet",
+   "gridPos": {
+    "x": 18,
+    "y": 25,
+    "w": 6,
+    "h": 6
+   },
+   "description": "Approved, but without an embedding. Dashed: 2 h",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(embeddings_waiting_oldest_age_seconds{deployment_environment=\"$env\"})",
+     "legendFormat": "oldest",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      },
+      "axisSoftMax": 7920.000000000001
+     },
+     "noValue": "nothing yet",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 7200
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "oldest"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 20,
+   "type": "row",
+   "title": "Background work",
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 24,
+    "h": 1
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 21,
+   "type": "timeseries",
+   "title": "Tasks waiting",
+   "gridPos": {
+    "x": 0,
+    "y": 32,
+    "w": 8,
+    "h": 7
+   },
+   "description": "Per Celery queue",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (queue) (tasks_queued{deployment_environment=\"$env\"})",
+     "legendFormat": "{{queue}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false
+     },
+     "noValue": "nothing yet"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "default"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "notifications"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "embeddings"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 22,
+   "type": "timeseries",
+   "title": "Deleted account still in Firebase",
+   "gridPos": {
+    "x": 8,
+    "y": 32,
+    "w": 8,
+    "h": 7
+   },
+   "description": "The oldest. Dashed: 1 h",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(firebase_deletions_oldest_age_seconds{deployment_environment=\"$env\"})",
+     "legendFormat": "oldest",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      },
+      "axisSoftMax": 3960.0000000000005
+     },
+     "noValue": "nothing yet",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 3600
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "oldest"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 23,
+   "type": "table",
+   "title": "Tasks that failed",
+   "gridPos": {
+    "x": 16,
+    "y": 32,
+    "w": 8,
+    "h": 7
+   },
+   "description": "In the time shown above",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "round(sum by (task, outcome) (increase(tasks_runs_total{deployment_environment=\"$env\",outcome!=\"succeeded\"}[$__range]))) > 0",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "decimals": 0,
+     "noValue": "none",
+     "custom": {
+      "align": "auto"
+     }
+    },
+    "overrides": []
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true
+      },
+      "renameByName": {
+       "task": "Task",
+       "outcome": "Result",
+       "Value": "Times"
+      }
+     }
+    }
+   ],
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Times",
+      "desc": true
+     }
+    ]
+   }
+  },
+  {
+   "id": 24,
+   "type": "row",
+   "title": "Machine",
+   "gridPos": {
+    "x": 0,
+    "y": 39,
+    "w": 24,
+    "h": 1
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 25,
+   "type": "timeseries",
+   "title": "CPU",
+   "gridPos": {
+    "x": 0,
+    "y": 40,
+    "w": 8,
+    "h": 6
+   },
+   "description": "Share of all CPUs in use",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "1 - sum(rate(system_cpu_time_seconds_total{deployment_environment=\"$env\",state=\"idle\"}[5m])) / sum(rate(system_cpu_time_seconds_total{deployment_environment=\"$env\"}[5m]))",
+     "legendFormat": "in use",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false
+     },
+     "noValue": "nothing yet",
+     "max": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "in use"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 26,
+   "type": "timeseries",
+   "title": "Memory",
+   "gridPos": {
+    "x": 8,
+    "y": 40,
+    "w": 8,
+    "h": 6
+   },
+   "description": "Share in use, without what Linux only uses as a cache",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(system_memory_utilization_ratio{deployment_environment=\"$env\",state=\"used\"})",
+     "legendFormat": "in use",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      },
+      "axisSoftMax": 0.9900000000000001
+     },
+     "noValue": "nothing yet",
+     "max": 1,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 0.9
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "in use"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 27,
+   "type": "timeseries",
+   "title": "Disk",
+   "gridPos": {
+    "x": 16,
+    "y": 40,
+    "w": 8,
+    "h": 6
+   },
+   "description": "Dashed: 80%",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(system_filesystem_utilization_ratio{deployment_environment=\"$env\"})",
+     "legendFormat": "in use",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 180000,
+      "axisBorderShow": false,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      },
+      "axisSoftMax": 0.8800000000000001
+     },
+     "noValue": "nothing yet",
+     "max": 1,
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 0.8
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "in use"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 28,
+   "type": "row",
+   "title": "Errors in the logs",
+   "gridPos": {
+    "x": 0,
+    "y": 46,
+    "w": 24,
+    "h": 1
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 29,
+   "type": "logs",
+   "title": "Errors, newest first",
+   "gridPos": {
+    "x": 0,
+    "y": 47,
+    "w": 24,
+    "h": 10
+   },
+   "description": "From every container",
+   "datasource": {
+    "type": "loki",
+    "uid": "${logs}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "${logs}"
+     },
+     "expr": "{service_name=~\".+\", deployment_environment=\"$env\"} | severity_text=~\"(?i)error|critical|fatal\" | line_format \"{{.service_name}}  {{or .event .msg __line__}}\"",
+     "maxLines": 200
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "wrapLogMessage": true,
+    "sortOrder": "Descending",
+    "enableLogDetails": true,
+    "showLabels": false,
+    "showLogAttributes": false,
+    "dedupStrategy": "none",
+    "prettifyLogMessage": false
+   }
+  }
+ ]
+}

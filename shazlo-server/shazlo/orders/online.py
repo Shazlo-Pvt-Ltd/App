@@ -28,7 +28,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
@@ -422,6 +422,29 @@ def webhook_handle(event_id: str, payload: dict[str, Any]) -> str:
 # --- sweeps: what must happen, even if a message was lost ---------------------------------
 
 
+def refunds_overdue(now: datetime) -> QuerySet[Refund]:
+    """Online refunds Razorpay has not finished within a day."""
+    return Refund.objects.filter(
+        payment__provider=PROVIDER,
+        status=RefundStatus.PENDING.value,
+        created_at__lt=now - timedelta(days=1),
+    )
+
+
+def refunds_failed() -> QuerySet[Refund]:
+    """Online refunds that failed. Each needs a person until a later refund of at least its amount
+    replaces it."""
+    replaced = Refund.objects.filter(
+        payment=OuterRef("payment"),
+        created_at__gt=OuterRef("created_at"),
+        status__in=[RefundStatus.PENDING.value, RefundStatus.PROCESSED.value],
+        amount_paise__gte=OuterRef("amount_paise"),
+    )
+    return Refund.objects.filter(
+        payment__provider=PROVIDER, status=RefundStatus.FAILED.value
+    ).exclude(Exists(replaced))
+
+
 def resend_pending_refunds(now: datetime | None = None) -> int:
     """Send online refunds that were asked for but never reached Razorpay: the broker was down
     when the commit happened, the task ran out of retries, or a worker died. Returns how many
@@ -446,18 +469,7 @@ def resend_pending_refunds(now: datetime | None = None) -> int:
             online_refund_send(refund_id, now)
         except Exception:
             logger.warning("refund %s still cannot be sent", refund_id, exc_info=True)
-    online = Refund.objects.filter(payment__provider=PROVIDER)
-    pending = online.filter(
-        status=RefundStatus.PENDING.value, created_at__lt=now - timedelta(days=1)
-    ).count()
-    # A failed refund needs a person until a later refund of at least its amount replaces it.
-    replaced = Refund.objects.filter(
-        payment=OuterRef("payment"),
-        created_at__gt=OuterRef("created_at"),
-        status__in=[RefundStatus.PENDING.value, RefundStatus.PROCESSED.value],
-        amount_paise__gte=OuterRef("amount_paise"),
-    )
-    failed = online.filter(status=RefundStatus.FAILED.value).exclude(Exists(replaced)).count()
+    pending, failed = refunds_overdue(now).count(), refunds_failed().count()
     if pending or failed:
         logger.error(
             "online refunds need a person: %d pending for over a day, %d failed and not replaced",

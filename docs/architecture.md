@@ -449,7 +449,7 @@ Both services and Postgres share one VM at launch: one failure takes everything 
 | Event backlog | Order status late in portal | Late vendor view | Alert on backlog; resync |
 
 ### 9.4 Monitoring and alerts
-Metrics, logs and traces share `request_id` across both services. Alerts: `readyz` failing, error rate, checkout failures, GraphQL refusals with `persisted_query_not_found` (the metric `graphql.refused`) rising after an app release, event outbox backlog or failed events, orders unconfirmed too long, unpaid online orders, embedding backlog, disk over 80%, backup not completed, certificate expiry. `/readyz` does not fail just because the other service is down.
+Metrics, logs and traces share `request_id` across both services. The alerts are in `shazlo-server/deploy/monitoring/alerts.yaml` and what to do about each in `docs/runbooks/monitoring.md`: `readyz` failing, error rate, checkout failures, GraphQL refusals with `persisted_query_not_found` (the metric `graphql.refused`) rising after an app release, event outbox backlog or failed events, orders unconfirmed too long, unpaid online orders, embedding backlog, disk over 80%, backup not completed, certificate expiry. `/readyz` does not fail just because the other service is down.
 
 ### 9.5 Runbooks (to be written before launch)
 Deploy and rollback per service; restore both databases; rebuild the VM; rotate a leaked secret or the internal HMAC secret; replay or resync events; fix a payment or order mismatch; handle a vendor dispute; turn the payments switch on or off.

@@ -102,6 +102,9 @@ jobs:
           VENDOR_PUBLISHING_KEYS: k1=ci-only-publishing-0123456789-0123456789
         run: uv run python manage.py check --deploy --fail-level WARNING
 
+      - name: Alert rules (each one rings when it should, and only then)
+        run: uv run python deploy/monitoring/check_alerts.py
+
       - name: Record tested source and environment
         run: |
           mkdir -p reports

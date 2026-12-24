@@ -23,6 +23,7 @@ dependencies = [
     "razorpay",
     "opentelemetry-sdk",
     "opentelemetry-exporter-otlp-proto-http",
+    "opentelemetry-instrumentation-asgi",  # without it Django requests under ASGI are not traced
     "opentelemetry-instrumentation-django",
     "opentelemetry-instrumentation-psycopg",
     "opentelemetry-instrumentation-redis",
