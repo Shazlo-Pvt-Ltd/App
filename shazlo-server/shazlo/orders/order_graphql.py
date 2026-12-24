@@ -87,6 +87,18 @@ class StatusStep:
 
 
 @strawberry.type
+class CheckoutAddress:
+    recipient_name: str
+    phone: str
+    line1: str
+    line2: str
+    landmark: str
+    city: str
+    state: str
+    pincode: str
+
+
+@strawberry.type
 class Order:
     id: uuid.UUID
     number: str
@@ -103,6 +115,9 @@ class Order:
     payment_due_at: datetime.datetime | None
     eta: datetime.datetime | None  # no estimate is made yet
     history: list[StatusStep]
+    # Where it was to go when it was placed, whatever has been done to the saved address since.
+    # Null once the account is erased.
+    delivery_address: CheckoutAddress | None
     # Pass to `orders(cursor:)` to get the orders after this one.
     cursor: str
 
@@ -137,8 +152,14 @@ class Order:
                 StatusStep(status=OrderStatusType(e.to_status), at=e.created_at)
                 for e in order.events.all()
             ],
+            delivery_address=_delivery_address(order.address_snapshot),
             cursor=order_cursor(order),
         )
+
+
+def _delivery_address(snapshot: dict[str, str]) -> CheckoutAddress | None:
+    """The order's own copy of the address. Erasure keeps the keys and empties them."""
+    return CheckoutAddress(**snapshot) if snapshot.get("line1") else None
 
 
 def _list(user: User, cursor: str | None, limit: int | None) -> list[Order]:
