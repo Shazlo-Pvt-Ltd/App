@@ -204,13 +204,15 @@ const GameTutorialOverlay = ({ children }) => {
     }
   }, [stepConfig]);
 
-  if (!tutorialActive) return children;
  const isIntro = stepConfig.intro === true;
  const isFilter = stepConfig.filter === true;
+  // `children` keeps its place in the tree whether the tutorial is on or not. Anywhere else, React
+  // would make a new home screen, which loads the feed again and loses a swipe on the old one.
   return (
    <View style={styles.container}>
   {children}
 
+  {tutorialActive && (<>
   {/* Background overlay at zIndex: 0 */}
   <View style={[styles.darkOverlay, { zIndex: isIntro || isFilter ? 2 : 0 }]} />
 
@@ -290,6 +292,7 @@ const GameTutorialOverlay = ({ children }) => {
       </View>
     )}
   </View>
+  </>)}
 </View>
 
   );
