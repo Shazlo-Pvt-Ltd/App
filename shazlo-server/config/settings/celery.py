@@ -114,6 +114,14 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 300.0,
         "options": {"expires": 300.0},
     },
+    # Passes a closet on when its owner's account is gone: to the longest-standing editor, or
+    # deletes it if no one is left. Account deletion relies on it, since users cannot reach
+    # closets. shazlo/closets/services.py.
+    "settle-closet-ownership": {
+        "task": "shazlo.closets.tasks.settle_closet_ownership",
+        "schedule": 300.0,
+        "options": {"expires": 300.0},
+    },
     # Deletes review photos no review needs: unused uploads after a day, rejected reviews' after
     # 30 days, and every photo of an author who deleted their account. shazlo/reviews/photos.py.
     "sweep-review-photos": {

@@ -31,7 +31,7 @@ MAX_PROBLEMS = 20
 _MAX_PROBLEM_LENGTH = 200
 
 
-def _text_problem(text: str) -> str | None:
+def text_problem(text: str) -> str | None:
     """Why the database or the UTF-8 codec would refuse this text, or None if they would not."""
     if "\x00" in text:
         return "must not contain the NUL character"
@@ -45,7 +45,7 @@ def _text_problem(text: str) -> str | None:
 
 def storable_text(value: str) -> str:
     """The text unchanged, or ValueError if a database or the UTF-8 codec would refuse it."""
-    problem = _text_problem(value)
+    problem = text_problem(value)
     if problem is not None:
         raise ValueError(problem)
     return value
@@ -74,6 +74,14 @@ def storable_moment(value: datetime) -> datetime:
 Moment = Annotated[datetime, AfterValidator(storable_moment)]
 
 
+class NotStorable(ValueError):
+    """A value inside parsed JSON that cannot be stored: where it is and what is wrong with it."""
+
+    def __init__(self, where: str, problem: str) -> None:
+        self.where, self.problem = where, problem
+        super().__init__(f"{where}: {problem}")
+
+
 # Where a value is, as a chain of (parent, key) links: cheap to extend for every node, and only
 # turned into text ("payload.attributes.care.1") when there is something to report.
 _Link = tuple["_Link | None", str | int]
@@ -81,7 +89,8 @@ _Link = tuple["_Link | None", str | int]
 
 def check_json_shape(value: object, *, max_depth: int, name: str = "value") -> None:
     """Refuse parsed JSON that is too deeply nested, or holds a string or a number that cannot be
-    stored. Raises ValueError saying where, e.g. "payload.attributes.fit: ..." (`name` is the root).
+    stored. Raises NotStorable saying where, e.g. "payload.attributes.fit: ..." (`name` is the
+    root).
 
     Walks with a stack and never calls itself, so a hostile document cannot make the walk fail
     with a RecursionError: the depth check is what stops it. The root counts as depth 1, and only
@@ -96,12 +105,12 @@ def check_json_shape(value: object, *, max_depth: int, name: str = "value") -> N
     while stack:
         node, depth, link = stack.pop()
         if depth > max_depth:
-            raise ValueError(f"{_where(link)}: nested more than {max_depth} levels deep")
+            raise NotStorable(_where(link), f"nested more than {max_depth} levels deep")
         if isinstance(node, dict):
             for key, child in node.items():
-                problem = _text_problem(key)
+                problem = text_problem(key)
                 if problem is not None:
-                    raise ValueError(f"{_where((link, '(key)'))}: {problem}")
+                    raise NotStorable(_where((link, "(key)")), problem)
                 if isinstance(child, dict | list):
                     stack.append((child, depth + 1, (link, key)))
                 else:
@@ -116,11 +125,11 @@ def check_json_shape(value: object, *, max_depth: int, name: str = "value") -> N
 
 def _check_scalar(value: object, link: _Link) -> None:
     if isinstance(value, str):
-        problem = _text_problem(value)
+        problem = text_problem(value)
         if problem is not None:
-            raise ValueError(f"{_where(link)}: {problem}")
+            raise NotStorable(_where(link), problem)
     elif isinstance(value, float) and not math.isfinite(value):
-        raise ValueError(f"{_where(link)}: NaN and infinity are not allowed")
+        raise NotStorable(_where(link), "NaN and infinity are not allowed")
 
 
 def _where(link: _Link) -> str:
