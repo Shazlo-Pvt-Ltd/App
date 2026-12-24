@@ -143,7 +143,7 @@ export function ClosetPieceScreen({
         </View>
       );
     }
-    const external = !product.buyable && Boolean(product.externalUrl);
+    const external = bagActionFor(product, picked).kind === 'external';
     return (
       <View
         style={styles.stage}

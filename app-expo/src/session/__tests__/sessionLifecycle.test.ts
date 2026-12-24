@@ -146,6 +146,72 @@ describe('when starting fails', () => {
   });
 });
 
+describe('retrying a start that failed', () => {
+  /** Core refuses to start a session until the test says it is up. */
+  function setupDown() {
+    const core = { up: false };
+    const context = setup({
+      startSession: async (client) => {
+        context.calls.push(`startSession:${client.uid ?? 'none'}`);
+        if (!core.up) throw new Error('no network');
+        return 'GUEST';
+      },
+      classifyFailure: () => 'offline',
+    });
+    return { ...context, core };
+  }
+
+  it('starts over from the error state, one run at a time', async () => {
+    const { lifecycle, calls, core } = setupDown();
+    await lifecycle.start();
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'error', failure: 'offline' });
+
+    core.up = true;
+    calls.length = 0;
+    await Promise.all([lifecycle.retryStart(), lifecycle.retryStart(), lifecycle.start()]);
+    expect(calls).toEqual(['createClient:guest-1', 'startSession:guest-1']);
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+  });
+
+  it('asks Core once per retry and then waits for the next one, still in the error state', async () => {
+    const { lifecycle, calls } = setupDown();
+    await lifecycle.start();
+    calls.length = 0;
+    await lifecycle.retryStart();
+    expect(calls.filter((call) => call.startsWith('startSession'))).toHaveLength(1);
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'error', failure: 'offline' });
+  });
+
+  it('does nothing once a session runs', async () => {
+    const { lifecycle, calls } = setup();
+    await lifecycle.start();
+    calls.length = 0;
+    await lifecycle.retryStart();
+    expect(calls).toEqual([]);
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+  });
+
+  it("does not start a guest while a deleted identity's data is still being removed", async () => {
+    let removed: () => void = () => undefined;
+    const { lifecycle, fake, calls } = setup({
+      destroyUserData: () => new Promise<void>((resolve) => (removed = resolve)),
+    });
+    fake.uid = 'u1';
+    fake.role = 'CUSTOMER';
+    await lifecycle.start();
+    const leaving = lifecycle.leave('revoked');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'unauthenticated' });
+
+    await lifecycle.retryStart();
+    expect(calls).not.toContain('signInAnonymously');
+    fake.role = 'GUEST';
+    removed();
+    await leaving;
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+  });
+});
+
 describe('ensuring the session', () => {
   it('runs startSession again for the current client, and shares one call', async () => {
     const { lifecycle, fake, calls } = setup();

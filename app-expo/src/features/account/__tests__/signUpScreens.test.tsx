@@ -47,6 +47,7 @@ function signUpReturning(
     continueWithGoogle: jest.fn(async () => google),
     pendingGoogleFirstName: jest.fn(() => pendingGoogleFirstName),
     finishGoogleSignUp: jest.fn(async () => outcome),
+    abandonEmailSignUp: jest.fn(),
     abandonGoogleSignUp: jest.fn(),
   };
 }
@@ -335,6 +336,13 @@ describe('VerifyEmailScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Use a different email' }));
     await waitFor(() => expect(onChangeEmail).toHaveBeenCalledTimes(1));
     expect(mockSignUp.changeEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the waiting sign-up when the person leaves the screen, so Sign in opens again', async () => {
+    const { unmount } = await open();
+    expect(mockSignUp.abandonEmailSignUp).not.toHaveBeenCalled();
+    await unmount();
+    expect(mockSignUp.abandonEmailSignUp).toHaveBeenCalledTimes(1);
   });
 
   describe('when the terms changed after the person accepted them', () => {

@@ -1,5 +1,6 @@
+import { NetworkStatus } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { toAppError } from '../../../infrastructure/graphql/apolloErrors';
 import type { AppError } from '../../../infrastructure/graphql/errors';
@@ -56,41 +57,69 @@ export type OrdersState =
  * cached list (refreshAfterCheckout).
  */
 export function useOrders(): { state: OrdersState; refresh: () => void } {
-  const { data, error, refetch, fetchMore } = useQuery(ORDERS, {
+  const { data, error, networkStatus, refetch, client } = useQuery(ORDERS, {
     variables: { limit: ORDERS_PAGE },
     fetchPolicy: 'cache-and-network',
   });
-  /** A page shorter than asked was the last one. */
-  const [exhausted, setExhausted] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  /** Core's newest page was shorter than asked, so it was the last; null before any answer. */
+  const [shortPage, setShortPage] = useState<boolean | null>(null);
+  /** The next page being loaded, if any. Forgotten, its answer is not used and another may be asked for. */
+  const nextPage = useRef<object | null>(null);
+  const endReached = useRef(false);
   const orders = data?.orders;
 
+  /** Page one is on its way: the first load, or a refresh. Its answer replaces every page shown. */
+  const refreshing = networkStatus === NetworkStatus.loading || networkStatus === NetworkStatus.refetch;
+  const [wasRefreshing, setWasRefreshing] = useState(refreshing);
+  if (refreshing !== wasRefreshing) {
+    setWasRefreshing(refreshing);
+    // Just landed, the list is exactly Core's answer. After a failure it, and what is known of it, stand.
+    if (!refreshing && orders && networkStatus !== NetworkStatus.error) setShortPage(orders.length < ORDERS_PAGE);
+  }
+
   const refresh = useCallback(() => {
-    setExhausted(false);
     void refetch().catch(() => undefined);
   }, [refetch]);
 
+  const complete = shortPage ?? (orders !== undefined && orders.length < ORDERS_PAGE);
+  const last = orders?.at(-1);
+  const loadMore = () => {
+    if (complete || nextPage.current || !last) return;
+    if (refreshing) {
+      endReached.current = true;
+      return;
+    }
+    const request = (nextPage.current = {});
+    const variables = { cursor: last.cursor, limit: ORDERS_PAGE };
+    // Not `fetchMore`, which always adds its answer to the list. Never joined to an earlier request
+    // for the same page, which may be one that will not answer.
+    client
+      .query({ query: ORDERS, variables, fetchPolicy: 'no-cache', context: { queryDeduplication: false } })
+      .then(({ data: page }) => {
+        if (nextPage.current !== request || !page) return;
+        client.writeQuery({ query: ORDERS, variables, data: page });
+        setShortPage(page.orders.length < ORDERS_PAGE);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (nextPage.current === request) nextPage.current = null;
+      });
+  };
+
+  useEffect(() => {
+    if (refreshing) {
+      // Added after page one is replaced, a page asked for before it would leave a gap: ask again then.
+      if (nextPage.current) endReached.current = true;
+      nextPage.current = null;
+    } else if (endReached.current) {
+      // The end was reached before the refresh answered: FlatList may not say so again, so load the page now.
+      endReached.current = false;
+      loadMore();
+    }
+  });
+
   if (orders) {
-    const complete = exhausted || orders.length < ORDERS_PAGE;
-    const last = orders.at(-1);
-    return {
-      refresh,
-      state: {
-        kind: 'ready',
-        orders,
-        complete,
-        loadMore: () => {
-          if (complete || loadingMore || !last) return;
-          setLoadingMore(true);
-          fetchMore({ variables: { cursor: last.cursor, limit: ORDERS_PAGE } })
-            .then((page) => {
-              if ((page.data?.orders.length ?? 0) < ORDERS_PAGE) setExhausted(true);
-            })
-            .catch(() => undefined)
-            .finally(() => setLoadingMore(false));
-        },
-      },
-    };
+    return { refresh, state: { kind: 'ready', orders, complete, loadMore } };
   }
   if (error) {
     const offline = (toAppError(error) as Partial<AppError>).kind === 'network';

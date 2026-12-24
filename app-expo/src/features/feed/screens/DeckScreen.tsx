@@ -58,6 +58,8 @@ export interface DeckScreenProps {
   onOpenFilters: (section: FilterSection) => void;
   /** A store's deck: WOMEN or MEN was tapped, after the collection changed. The route leaves for Discover. */
   onCollectionPicked?: () => void;
+  /** Try again when the session itself could not start: the deck cannot load until it has. */
+  onRetrySession: () => void;
 }
 
 const NOTICE_MS = 3_000;
@@ -88,6 +90,7 @@ export function DeckScreen({
   store = null,
   onOpenFilters,
   onCollectionPicked,
+  onRetrySession,
 }: DeckScreenProps) {
   const { t } = useTranslation();
   const styles = useStyles();
@@ -305,7 +308,10 @@ export function DeckScreen({
         />
       );
     }
-    switch (deck.status) {
+    // Without a session the swipe queue never opens, and the deck itself would wait on its skeleton for good.
+    const sessionFailure = session.status === 'error' ? (session.failure === 'offline' ? 'offline' : 'error') : null;
+    const retry = sessionFailure ? onRetrySession : deck.retry;
+    switch (sessionFailure ?? deck.status) {
       case 'seen_all':
         return (
           <SeenAll
@@ -322,7 +328,7 @@ export function DeckScreen({
           <DeckMessage
             title={t('deck.offlineEmptyTitle')}
             body={t('deck.offlineEmptyBody')}
-            action={{ label: t('deck.tryAgain'), onPress: deck.retry }}
+            action={{ label: t('deck.tryAgain'), onPress: retry }}
           />
         );
       case 'error':
@@ -330,7 +336,7 @@ export function DeckScreen({
           <DeckMessage
             title={t('deck.errorTitle')}
             body={t('deck.errorBody')}
-            action={{ label: t('deck.tryAgain'), onPress: deck.retry }}
+            action={{ label: t('deck.tryAgain'), onPress: retry }}
           />
         );
       default:

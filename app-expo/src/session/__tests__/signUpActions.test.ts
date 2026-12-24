@@ -1,4 +1,5 @@
 import { AppError } from '../../infrastructure/graphql/errors';
+import { createAccountActions } from '../accountActions';
 import type { Role } from '../domain/session';
 import { createSessionLifecycle } from '../sessionLifecycle';
 import { createSignUpActions, type SignUpDeps } from '../signUpActions';
@@ -82,7 +83,23 @@ async function setup(overrides: Partial<SignUpDeps> | ((calls: string[], fake: F
   };
   const actions = createSignUpActions(lifecycle, deps);
   const status = () => lifecycle.getSnapshot().state.status;
-  return { actions, lifecycle, calls, status, log };
+  return { actions, lifecycle, calls, status, log, fake };
+}
+
+/** The same, with Sign in beside it: `signInAs` signs in as Firebase's uid, or with a wrong password (null). */
+async function setupWithSignIn(overrides?: Parameters<typeof setup>[0]) {
+  const context = await setup(overrides);
+  const { fake, lifecycle } = context;
+  const signInAs = (uid: string | null, role: Role = 'GUEST') =>
+    createAccountActions(lifecycle, {
+      signInWithEmail: async () => {
+        if (uid === null) throw firebaseError('auth/invalid-credential');
+        fake.role = role;
+        return (fake.uid = uid);
+      },
+      sendPasswordResetEmail: async () => undefined,
+    }).signInWithEmail('someone@example.com', 'secret-1');
+  return { ...context, signInAs };
 }
 
 describe('signing up with email', () => {
@@ -757,6 +774,195 @@ describe('finishing a Google sign-up', () => {
     const { actions, status } = await waitingForDetails();
     await actions.finishGoogleSignUp(DETAILS);
     actions.abandonGoogleSignUp();
+    expect(status()).toBe('customer');
+  });
+});
+
+describe('leaving the verify step of an email sign-up', () => {
+  it('goes back to the same guest, asks nothing of Firebase, and forgets the password', async () => {
+    const { actions, lifecycle, calls } = await setup();
+    await actions.startEmailSignUp(EMAIL);
+    calls.length = 0;
+    actions.abandonEmailSignUp();
+    // The email stays linked to guest-1, as after an app restart.
+    expect(calls).toEqual([]);
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+    expect(actions.pendingEmail()).toBeNull();
+    // Nothing is left that could complete a sign-up for whoever signs in next.
+    expect(await actions.checkEmailVerified()).toEqual({ outcome: 'failed', failure: 'unknown' });
+    expect(calls).toEqual([]);
+  });
+
+  it('then signs in to another account, which gets nothing of the sign-up', async () => {
+    const { actions, lifecycle, calls, signInAs } = await setupWithSignIn();
+    await actions.startEmailSignUp(EMAIL);
+    actions.abandonEmailSignUp();
+    calls.length = 0;
+    expect(await signInAs('u9', 'CUSTOMER')).toEqual({ outcome: 'signed_in' });
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'customer', uid: 'u9' });
+    expect(calls).toEqual([]);
+  });
+
+  it('a wrong password then leaves the same guest, who can sign up again with the same email', async () => {
+    let linked = false;
+    const { actions, lifecycle, calls, signInAs } = await setupWithSignIn((calls) => ({
+      linkEmailPassword: async (email) => {
+        calls.push(`linkEmailPassword(${email})`);
+        if (linked) throw firebaseError('auth/provider-already-linked');
+        linked = true;
+      },
+      unlinkPassword: async () => {
+        calls.push('unlinkPassword');
+        linked = false;
+      },
+    }));
+    await actions.startEmailSignUp(EMAIL);
+    actions.abandonEmailSignUp();
+    expect(await signInAs(null)).toEqual({ outcome: 'failed', failure: 'wrong_credentials' });
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+
+    calls.length = 0;
+    expect(await actions.startEmailSignUp(EMAIL)).toEqual({ outcome: 'verification_sent' });
+    expect(calls).toEqual([
+      'consentVersions',
+      'linkEmailPassword(riya@example.com)',
+      'unlinkPassword',
+      'linkEmailPassword(riya@example.com)',
+      'sendVerificationEmail',
+    ]);
+    expect(await actions.checkEmailVerified()).toEqual({ outcome: 'completed' });
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'customer', uid: 'guest-1' });
+  });
+
+  it('signing in with the email just linked says there is no account yet, and keeps the guest', async () => {
+    const { actions, lifecycle, signInAs } = await setupWithSignIn();
+    await actions.startEmailSignUp(EMAIL);
+    actions.abandonEmailSignUp();
+    // Firebase holds that email on guest-1 itself, and Core still sees a guest.
+    expect(await signInAs('guest-1', 'GUEST')).toEqual({ outcome: 'no_account' });
+    expect(lifecycle.getSnapshot().state).toEqual({ status: 'guest', uid: 'guest-1' });
+  });
+
+  it('while the account is being created, follows the answer: the customer Core made', async () => {
+    let answer: () => void = () => undefined;
+    const { actions, status } = await setup({
+      completeSignUp: () => new Promise<void>((resolve) => (answer = resolve)),
+    });
+    await actions.startEmailSignUp(EMAIL);
+    const checking = actions.checkEmailVerified();
+    await new Promise((resolve) => setImmediate(resolve));
+    actions.abandonEmailSignUp();
+    // Still upgrading, so nobody can sign in over a sign-up that may be going through.
+    expect(status()).toBe('upgrading');
+    answer();
+    expect(await checking).toEqual({ outcome: 'completed' });
+    expect(status()).toBe('customer');
+  });
+
+  it('while the check is on its way, drops the sign-up once it did not go through', async () => {
+    let verified: (value: boolean) => void = () => undefined;
+    const { actions, status } = await setup({
+      reloadEmailVerified: () => new Promise<boolean>((resolve) => (verified = resolve)),
+    });
+    await actions.startEmailSignUp(EMAIL);
+    const checking = actions.checkEmailVerified();
+    actions.abandonEmailSignUp();
+    expect(status()).toBe('upgrading');
+    verified(false);
+    expect(await checking).toEqual({ outcome: 'not_verified' });
+    expect(status()).toBe('guest');
+    expect(actions.pendingEmail()).toBeNull();
+  });
+
+  it('never drops a newer sign-up begun before the old check answered', async () => {
+    let verified: (value: boolean) => void = () => undefined;
+    const { actions, status } = await setup({
+      reloadEmailVerified: () => new Promise<boolean>((resolve) => (verified = resolve)),
+    });
+    await actions.startEmailSignUp(EMAIL);
+    const checking = actions.checkEmailVerified();
+    actions.abandonEmailSignUp();
+    await actions.startEmailSignUp({ ...EMAIL, email: 'new@example.com' });
+    verified(false);
+    await checking;
+    expect(actions.pendingEmail()).toBe('new@example.com');
+    expect(status()).toBe('upgrading');
+  });
+
+  it('an old check that answers while a newer email is still being linked does not end the newer sign-up', async () => {
+    let verified: (value: boolean) => void = () => undefined;
+    let linked: () => void = () => undefined;
+    let links = 0;
+    const { actions, status } = await setup({
+      reloadEmailVerified: jest
+        .fn<Promise<boolean>, []>()
+        .mockImplementationOnce(() => new Promise((resolve) => (verified = resolve)))
+        .mockResolvedValue(true),
+      linkEmailPassword: () => (++links === 1 ? Promise.resolve() : new Promise((resolve) => (linked = resolve))),
+    });
+    await actions.startEmailSignUp(EMAIL);
+    const oldCheck = actions.checkEmailVerified();
+    actions.abandonEmailSignUp();
+    const newer = actions.startEmailSignUp({ ...EMAIL, email: 'new@example.com' });
+    await new Promise((resolve) => setImmediate(resolve));
+    verified(false);
+    await oldCheck;
+    expect(status()).toBe('upgrading');
+    linked();
+    expect(await newer).toEqual({ outcome: 'verification_sent' });
+    expect(await actions.checkEmailVerified()).toEqual({ outcome: 'completed' });
+    expect(status()).toBe('customer');
+  });
+
+  it('an old check that answers after Continue with Google does not end the Google sign-up', async () => {
+    let verified: (value: boolean) => void = () => undefined;
+    const { actions, status } = await setup({
+      reloadEmailVerified: () => new Promise<boolean>((resolve) => (verified = resolve)),
+    });
+    await actions.startEmailSignUp(EMAIL);
+    const oldCheck = actions.checkEmailVerified();
+    actions.abandonEmailSignUp();
+    expect(await actions.continueWithGoogle()).toEqual({ outcome: 'needs_details', firstName: 'Riya' });
+    verified(false);
+    await oldCheck;
+    expect(status()).toBe('upgrading');
+    expect(await actions.finishGoogleSignUp(DETAILS)).toEqual({ outcome: 'completed' });
+    expect(status()).toBe('customer');
+  });
+
+  it('leaving during a newer check waits for it, even when an older check ended meanwhile', async () => {
+    let verified: (value: boolean) => void = () => undefined;
+    let created: () => void = () => undefined;
+    const { actions, status } = await setup({
+      reloadEmailVerified: jest
+        .fn<Promise<boolean>, []>()
+        .mockImplementationOnce(() => new Promise((resolve) => (verified = resolve)))
+        .mockResolvedValue(true),
+      completeSignUp: () => new Promise<void>((resolve) => (created = resolve)),
+    });
+    await actions.startEmailSignUp(EMAIL);
+    const oldCheck = actions.checkEmailVerified();
+    actions.abandonEmailSignUp();
+    await actions.startEmailSignUp({ ...EMAIL, email: 'new@example.com' });
+    const newCheck = actions.checkEmailVerified();
+    await new Promise((resolve) => setImmediate(resolve));
+    verified(false);
+    await oldCheck;
+    actions.abandonEmailSignUp();
+    // Core is creating the account, so nobody may sign in over it.
+    expect(status()).toBe('upgrading');
+    created();
+    expect(await newCheck).toEqual({ outcome: 'completed' });
+    expect(status()).toBe('customer');
+  });
+
+  it('changes nothing after finishing, or when no sign-up waits', async () => {
+    const { actions, status } = await setup();
+    actions.abandonEmailSignUp();
+    expect(status()).toBe('guest');
+    await actions.startEmailSignUp(EMAIL);
+    await actions.checkEmailVerified();
+    actions.abandonEmailSignUp();
     expect(status()).toBe('customer');
   });
 });

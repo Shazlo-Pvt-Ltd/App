@@ -51,6 +51,9 @@ function page(ids: string[], cursor?: string): MockedResponse {
   };
 }
 
+/** A next page asked for and never answered: requests have no timeout. */
+const unanswered = (cursor: string): MockedResponse => ({ request: page([], cursor).request, delay: Infinity });
+
 const removal = (id: string, ok = true): MockedResponse => ({
   request: { query: LIKE_REMOVE, variables: { productId: id } },
   ...(ok ? { result: { data: { likeRemove: true } } } : { error: new Error('offline') }),
@@ -60,6 +63,7 @@ const onStartSwiping = jest.fn();
 const onOpen = jest.fn();
 const onAddToCloset = jest.fn((_product: { id: string }) => Promise.resolve<string | null>(null));
 const onAddToBag = jest.fn((_product: { id: string }) => Promise.resolve<string | null>(null));
+const onRetrySession = jest.fn();
 interface Shown {
   visit?: number;
   saving?: number;
@@ -81,6 +85,7 @@ const screenWith = (mocks: MockedResponse[] | HeldAnswers, { visit = 1, saving =
       onOpen={onOpen}
       onAddToCloset={onAddToCloset}
       onAddToBag={onAddToBag}
+      onRetrySession={onRetrySession}
     />
   </MockedProvider>
 );
@@ -163,6 +168,17 @@ describe('Liked Stuff', () => {
     expect(onAddToBag).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
   });
 
+  it("does not offer the label's site on a tile whose link is not a web page", async () => {
+    const external = {
+      __typename: 'LikedProduct',
+      cursor: 'c-a',
+      product: product('a', { buyable: false, externalUrl: 'tel:+919876543210' }),
+    };
+    await open([{ request: page([]).request, result: { data: { likedProducts: [external] } } }]);
+    expect(await screen.findByRole('button', { name: 'Add Kurta a to bag' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Buy Kurta a on the label's site" })).toBeNull();
+  });
+
   it('asks the route to add a piece to a closet from its tile, and says where it went', async () => {
     onAddToCloset.mockResolvedValueOnce('Saved to Diwali looks');
     await open([page(['a'])]);
@@ -213,11 +229,203 @@ describe('Liked Stuff', () => {
     expect(await screen.findByText(`${LIKED_PAGE + 1} items`)).toBeTruthy();
   });
 
+  it('still loads older likes after one is taken off a full first page', async () => {
+    const first = many(0, LIKED_PAGE);
+    await open([page(first), removal('p0'), page(['older'], `c-${first.at(-1)}`)]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove Kurta p0 from liked' }));
+    // Core answered a full page, so there may be more, however short the list is now.
+    expect(await screen.findByText(`${LIKED_PAGE - 1}+ items`)).toBeTruthy();
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    expect(await screen.findByText(`${LIKED_PAGE} items`)).toBeTruthy();
+  });
+
+  it('can load the older likes again after a refresh takes a fully loaded list back to its first page', async () => {
+    const first = many(0, LIKED_PAGE);
+    const older = page(['older'], `c-${first.at(-1)}`);
+    const answers = heldAnswers([page(first), older, page(first), page([], 'c-older'), older], []);
+    const view = await open(answers);
+    await screen.findByText(`${LIKED_PAGE}+ items`);
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    await screen.findByText(`${LIKED_PAGE + 1} items`);
+
+    answers.hold('LikedProducts');
+    await view.rerender(screenWith(answers, { visit: 2 }));
+    // Until Core answers, the list on screen is still the whole list.
+    expect(screen.getByText(`${LIKED_PAGE + 1} items`)).toBeTruthy();
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    await act(async () => answers.release());
+    expect(await screen.findByText(`${LIKED_PAGE}+ items`)).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    expect(await screen.findByText(`${LIKED_PAGE + 1} items`)).toBeTruthy();
+  });
+
+  it('leaves no gap when a refresh starts while the next page is on its way', async () => {
+    const first = many(0, LIKED_PAGE);
+    const [last, beforeLast] = [first.at(-1)!, first.at(-2)!];
+    // A new like pushes the first page's last piece onto the second page.
+    const refreshed = ['new', ...first.slice(0, -1)];
+    const answers = heldAnswers(
+      [
+        page(first),
+        { ...page(['older'], `c-${last}`), delay: 60 },
+        { ...page(refreshed), delay: 0 },
+        page([last, 'older'], `c-${beforeLast}`),
+      ],
+      [],
+    );
+    const view = await open(answers);
+    await screen.findByText(`${LIKED_PAGE}+ items`);
+    answers.hold('LikedProducts');
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    await view.rerender(screenWith(answers, { visit: 2 }));
+    await act(async () => answers.release());
+    expect(await screen.findByText('Kurta new')).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.getByText(`${LIKED_PAGE}+ items`)).toBeTruthy();
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    expect(await screen.findByText(`${LIKED_PAGE + 2} items`)).toBeTruthy();
+  });
+
+  it('loads the next page once the refresh has answered, when the end was reached before it did', async () => {
+    const first = many(0, LIKED_PAGE);
+    const refreshed = ['new', ...first.slice(0, -1)];
+    const [last, beforeLast] = [first.at(-1)!, first.at(-2)!];
+    const answers = heldAnswers([page(first), page(refreshed), page([last, 'older'], `c-${beforeLast}`)], []);
+    const view = await open(answers);
+    await screen.findByText(`${LIKED_PAGE}+ items`);
+    answers.hold('LikedProducts');
+    await view.rerender(screenWith(answers, { visit: 2 }));
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    await act(async () => answers.release());
+    expect(await screen.findByText(`${LIKED_PAGE + 2} items`)).toBeTruthy();
+  });
+
+  it('shows a new like on each visit while a next page never answers, and can still load older likes', async () => {
+    const first = many(0, LIKED_PAGE);
+    const second = ['new', ...first.slice(0, -1)];
+    const third = ['newer', ...second.slice(0, -1)];
+    const mocks = [
+      page(first),
+      unanswered(`c-${first.at(-1)}`),
+      page(second),
+      page(third),
+      page([...first.slice(-2), 'older'], `c-${third.at(-1)}`),
+    ];
+    const view = await open(mocks);
+    await screen.findByText(`${LIKED_PAGE}+ items`);
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+
+    await view.rerender(screenWith(mocks, { visit: 2 }));
+    expect(await screen.findByText('Kurta new')).toBeTruthy();
+    await view.rerender(screenWith(mocks, { visit: 3 }));
+    expect(await screen.findByText('Kurta newer')).toBeTruthy();
+    expect(screen.getByText(`${LIKED_PAGE}+ items`)).toBeTruthy();
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    expect(await screen.findByText(`${LIKED_PAGE + 3} items`)).toBeTruthy();
+  });
+
+  it('asks again for the very page that never answered, once a refresh finds the list unchanged', async () => {
+    const first = many(0, LIKED_PAGE);
+    const cursor = `c-${first.at(-1)}`;
+    const mocks = [page(first), unanswered(cursor), page(first), page(['older'], cursor)];
+    const view = await open(mocks);
+    await screen.findByText(`${LIKED_PAGE}+ items`);
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    await view.rerender(screenWith(mocks, { visit: 2 }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    expect(await screen.findByText(`${LIKED_PAGE + 1} items`)).toBeTruthy();
+  });
+
+  it.each([
+    ['answers before the refresh', { delay: 0 }, 60],
+    ['fails before the refresh', { delay: 0, error: new Error('offline') }, 60],
+    ['fails after the refresh', { delay: 60, error: new Error('offline') }, 0],
+  ])('shows the refreshed list and what follows it when the next page %s', async (_when, outcome, refreshDelay) => {
+    const first = many(0, LIKED_PAGE);
+    const [last, beforeLast] = [first.at(-1)!, first.at(-2)!];
+    const older = page(['older'], `c-${last}`);
+    const answers = heldAnswers(
+      [
+        page(first),
+        'error' in outcome ? { request: older.request, ...outcome } : { ...older, ...outcome },
+        { ...page(['new', ...first.slice(0, -1)]), delay: refreshDelay },
+        page([last, 'older'], `c-${beforeLast}`),
+      ],
+      [],
+    );
+    const view = await open(answers);
+    await screen.findByText(`${LIKED_PAGE}+ items`);
+    answers.hold('LikedProducts');
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    await view.rerender(screenWith(answers, { visit: 2 }));
+    await act(async () => answers.release());
+    expect(await screen.findByText('Kurta new')).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.getByText(`${LIKED_PAGE}+ items`)).toBeTruthy();
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    expect(await screen.findByText(`${LIKED_PAGE + 2} items`)).toBeTruthy();
+  });
+
+  it('keeps the page asked for after a refresh when the one from before it answers first', async () => {
+    const first = many(0, LIKED_PAGE);
+    const [last, beforeLast] = [first.at(-1)!, first.at(-2)!];
+    const mocks = [
+      page(first),
+      { ...page(['older'], `c-${last}`), delay: 150 },
+      { ...page(['new', ...first.slice(0, -1)]), delay: 0 },
+      { ...page([last, 'older'], `c-${beforeLast}`), delay: 300 },
+    ];
+    const view = await open(mocks);
+    await screen.findByText(`${LIKED_PAGE}+ items`);
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    await view.rerender(screenWith(mocks, { visit: 2 }));
+    await screen.findByText('Kurta new');
+    await fireEvent(screen.getByTestId('liked-list'), 'endReached');
+    expect(await screen.findByText(`${LIKED_PAGE + 2} items`)).toBeTruthy();
+  });
+
+  it('asks once for a next page that fails, and again when the end is scrolled back to', async () => {
+    const first = many(0, LIKED_PAGE);
+    const asked = jest.fn(() => 0);
+    const { request } = page([], `c-${first.at(-1)}`);
+    await open([page(first), { request, error: new Error('offline'), delay: asked, maxUsageCount: 5 }]);
+    await screen.findByText(`${LIKED_PAGE}+ items`);
+    await settle();
+    // Real scrolls, as FlashList says the end is reached again each time it is given a new list.
+    const scrollTo = async (y: number) => {
+      const nativeEvent = { contentOffset: { x: 0, y }, contentSize: { width: 0, height: 0 }, layoutMeasurement: {} };
+      await fireEvent.scroll(screen.getByTestId('liked-list'), { nativeEvent });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    };
+    await scrollTo(99_999);
+    expect(asked).toHaveBeenCalledTimes(1);
+    await scrollTo(0);
+    await scrollTo(99_999);
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it('still knows there may be more after a refresh that failed', async () => {
+    const mocks: MockedResponse[] = [
+      page(many(0, LIKED_PAGE)),
+      removal('p0'),
+      { request: page([]).request, error: new Error('offline') },
+    ];
+    const view = await open(mocks);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove Kurta p0 from liked' }));
+    await screen.findByText(`${LIKED_PAGE - 1}+ items`);
+    await view.rerender(screenWith(mocks, { visit: 2 }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.getByText(`${LIKED_PAGE - 1}+ items`)).toBeTruthy();
+  });
+
   it('offers to try again when the list cannot load, and says when the phone is offline', async () => {
     await open([{ request: page([]).request, error: new Error('down') }, page(['a'])]);
     expect(await screen.findByText(/Could not load your liked pieces|You are offline/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Kurta a')).toBeTruthy();
+    expect(onRetrySession).toHaveBeenCalledTimes(1);
   });
 
   it("shows only Core's newest answer when the screen opens again over a cached list", async () => {

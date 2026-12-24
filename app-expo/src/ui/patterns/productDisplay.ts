@@ -152,10 +152,21 @@ export type BagAction =
   | { kind: 'pick_size' }
   | { kind: 'sold_out' };
 
-/** What adding this product to the bag does, given the size picked on its card (if any). */
+/**
+ * A shop link the phone may open: https, a dotted host, and no space anywhere. Core's externalUrl is
+ * scraped and stored unchecked, and Linking hands any scheme (tel:, intent:, shazlo:) to its app.
+ * A pattern, because React Native's URL neither rejects a malformed link nor parses it fully.
+ */
+const WEB_LINK = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]\S*)?$/i;
+
+/**
+ * What adding this product to the bag does, given the size picked on its card (if any). The one
+ * place that reads `externalUrl`: a button names the label's site only when this says `external`.
+ */
 export function bagActionFor(product: CardProduct, pickedVariantId: string | null): BagAction {
   if (!product.buyable) {
-    return product.externalUrl ? { kind: 'external', url: product.externalUrl } : { kind: 'sold_out' };
+    const url = product.externalUrl;
+    return url && WEB_LINK.test(url) ? { kind: 'external', url } : { kind: 'sold_out' };
   }
   const available = product.variants.filter((variant) => variant.inStock !== false);
   if (available.length === 0) return { kind: 'sold_out' };

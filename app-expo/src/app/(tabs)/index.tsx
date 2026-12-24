@@ -8,6 +8,7 @@ import { useSaveToCloset } from '../../features/closets';
 import { DeckScreen } from '../../features/feed';
 import { ProductDetailsBody } from '../../features/products';
 import { env } from '../../lib/env';
+import { useRetrySession } from '../../session/SessionProvider';
 
 /**
  * Discover. On a device that has not seen onboarding yet, it opens Welcome instead. Only when
@@ -21,6 +22,7 @@ export default function DiscoverRoute() {
   const addToBag = useAddToBag();
   const saveToCloset = useSaveToCloset();
   const joinSheet = useJoinSheet();
+  const retrySession = useRetrySession();
   const done = isOnboardingDone();
   const focused = useIsFocused();
   useFocusEffect(
@@ -40,6 +42,7 @@ export default function DiscoverRoute() {
         onSaveToCloset={saveToCloset.ask}
         active={focused}
         onOpenFilters={(section) => router.push({ pathname: '/filters', params: { section } })}
+        onRetrySession={retrySession}
       />
       {saveToCloset.sheet}
     </>

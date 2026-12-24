@@ -8,7 +8,7 @@ import { useSaveToCloset } from '../../features/closets';
 import { useLikeProgress } from '../../features/feed';
 import { LikedScreen } from '../../features/liked';
 import { useTranslation } from '../../lib/i18n';
-import { useSessionState } from '../../session/SessionProvider';
+import { useRetrySession, useSessionState } from '../../session/SessionProvider';
 import { bagActionFor, SizesSheet, type CardProduct } from '../../ui';
 
 /** A tile's Add to bag waiting on Pick sizes: the piece, and how to answer the tile once it closes. */
@@ -31,6 +31,7 @@ export default function LikedRoute() {
   const { t } = useTranslation();
   const { open: openJoinSheet } = useJoinSheet();
   const isCustomer = useSessionState().status === 'customer';
+  const retrySession = useRetrySession();
   const addToBag = useAddToBag();
   const inBag = useBagVariantIds();
   const { ask: askCloset, sheet: closetSheet } = useSaveToCloset();
@@ -114,6 +115,7 @@ export default function LikedRoute() {
         onOpen={(id) => router.push({ pathname: '/liked/[id]', params: { id } })}
         onAddToCloset={onAddToCloset}
         onAddToBag={onAddToBag}
+        onRetrySession={retrySession}
       />
       <SizesSheet
         pieces={sizing ? [sizing.product] : null}

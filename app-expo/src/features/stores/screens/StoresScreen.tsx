@@ -1,22 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, TextInput, View, type TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTranslation } from '../../../lib/i18n';
 import { Button, fontFamily, Icon, makeStyles, radii, Text, useColors, useScheme } from '../../../ui';
-import { STORE_SEARCH_MAX, useStores, type StoreCardData, type StoreCollection } from '../api/stores';
+import { useStores, type StoreCardData, type StoreCollection } from '../api/stores';
 import { StoreCardRow } from '../components/StoreCardRow';
 import { storeTarget, type StoreTarget } from '../domain/storeLine';
+import { storesMatching } from '../domain/storeSearch';
 
 export interface StoresScreenProps {
   /** The collection Discover shows. Stores lists only the stores with pieces in it (decision D6). */
   collection: StoreCollection;
   /** Opens a store's deck (S-39). */
   onOpenStore: (target: StoreTarget) => void;
+  /** Try again was pressed: the route also starts the session again, if that is what failed. */
+  onRetrySession: () => void;
 }
 
-/** Core is asked for a search this long after the last keystroke, so typing a word asks once. */
-export const STORE_SEARCH_DEBOUNCE_MS = 300;
+/** Plenty to find a store by, and it keeps the no-match message, which repeats the search, short. */
+export const STORE_SEARCH_MAX = 80;
 const SKELETON_COUNT = 4;
 const SEARCH_ICON_DP = 22;
 /**
@@ -32,35 +35,30 @@ interface StoreItem {
 
 /**
  * Stores (S-38): every store with pieces in the collection Discover shows, sorted by name, with a
- * search by name. Tapping a store opens its deck. Guests see it too: Core lists stores to anyone.
+ * search by name in the list it has. Tapping a store opens its deck. Guests see it too: Core lists
+ * stores to anyone.
  *
  * Not in the design: the loading, empty, no-match and failed states. A card Core sends without the
  * id its kind needs is left out, as it could open nothing.
  */
-export function StoresScreen({ collection, onOpenStore }: StoresScreenProps) {
+export function StoresScreen({ collection, onOpenStore, onRetrySession }: StoresScreenProps) {
   const { t } = useTranslation();
   const styles = useStyles();
   const c = useColors();
   const dark = useScheme() === 'dark';
   const inputRef = useRef<TextInputInstance>(null);
+  const listRef = useRef<FlatList<StoreItem>>(null);
   const [text, setText] = useState('');
-  // What Core is asked for: the field's text, trimmed, once typing has paused.
-  const [search, setSearch] = useState('');
-  useEffect(() => {
-    const next = text.trim();
-    if (next === search) return;
-    const timer = setTimeout(() => setSearch(next), STORE_SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [text, search]);
-  const { state, offline, stores, refresh } = useStores(collection, search);
+  const search = text.trim();
+  const { state, offline, stores, refresh } = useStores(collection);
 
   const items = useMemo(
     () =>
-      stores.flatMap((card): StoreItem[] => {
+      storesMatching(stores, search).flatMap((card): StoreItem[] => {
         const target = storeTarget(card);
         return target ? [{ card, target }] : [];
       }),
-    [stores],
+    [stores, search],
   );
 
   function body() {
@@ -88,7 +86,16 @@ export function StoresScreen({ collection, onOpenStore }: StoresScreenProps) {
           <Text variant="body" color="textSecondary" style={styles.centered}>
             {t(offline ? 'stores.offline' : 'stores.failed')}
           </Text>
-          <Button label={t('stores.tryAgain')} variant="secondary" size="medium" hug onPress={refresh} />
+          <Button
+            label={t('stores.tryAgain')}
+            variant="secondary"
+            size="medium"
+            hug
+            onPress={() => {
+              refresh();
+              onRetrySession();
+            }}
+          />
         </View>
       );
     }
@@ -112,6 +119,7 @@ export function StoresScreen({ collection, onOpenStore }: StoresScreenProps) {
     }
     return (
       <FlatList
+        ref={listRef}
         testID="stores-list"
         data={items}
         keyExtractor={(item) => `${item.target.kind}:${item.target.id}`}
@@ -154,8 +162,11 @@ export function StoresScreen({ collection, onOpenStore }: StoresScreenProps) {
           ref={inputRef}
           value={text}
           // maxLength stops typing at 80; the slice also stops a longer paste on any platform.
-          onChangeText={(next) => setText(next.slice(0, STORE_SEARCH_MAX))}
-          onSubmitEditing={() => setSearch(text.trim())}
+          onChangeText={(next) => {
+            setText(next.slice(0, STORE_SEARCH_MAX));
+            // A list scrolled down would hide its first matches.
+            listRef.current?.scrollToOffset({ offset: 0, animated: false });
+          }}
           placeholder={t('stores.search')}
           placeholderTextColor={c.placeholder}
           // Dark only: light keeps the phone's own cursor and handles.
