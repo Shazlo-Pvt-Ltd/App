@@ -51,6 +51,7 @@ services:
     environment:
       <<: *app-environment
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    # About 210 MB for each of WEB_CONCURRENCY's processes under full load (docs/load-test.md).
     mem_limit: ${WEB_MEMORY:-1g}
     cpu_shares: 2048
     # Longer than gunicorn's graceful_timeout (30 s), so a deploy lets running requests finish.

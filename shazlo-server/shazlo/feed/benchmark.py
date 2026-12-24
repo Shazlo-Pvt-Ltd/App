@@ -27,7 +27,7 @@ from django.db import transaction
 
 from shazlo.catalog.models import EMBEDDING_DIMENSIONS, CatalogItem, ProductEmbedding
 from shazlo.feed.models import SwipeEvent
-from shazlo.feed.selectors import catalog_mean_embedding
+from shazlo.feed.selectors import catalog_mean_embedding, catalog_mean_forget
 from shazlo.feed.services import SwipeData, feed_get, swipe_record
 from shazlo.users.models import User
 from shazlo.users.services import user_create_guest
@@ -83,6 +83,21 @@ def run(
 ) -> Report:
     """Seed, simulate and measure, then roll everything back."""
     rng = random.Random(seed)  # noqa: S311
+    catalog_mean_forget()  # it belongs to the real catalog; and below, to the one rolled back
+    try:
+        return _run(rng, catalog_size, categories, users, rounds, feed_calls)
+    finally:
+        catalog_mean_forget()
+
+
+def _run(
+    rng: random.Random,
+    catalog_size: int,
+    categories: int,
+    users: int,
+    rounds: int,
+    feed_calls: int,
+) -> Report:
     with transaction.atomic():
         _seed_catalog(catalog_size, categories, rng)
         shoppers = [(user_create_guest(), rng.randrange(categories)) for _ in range(users)]
@@ -98,7 +113,7 @@ def run(
             feed_cold=latency(_time_feeds([u for u in newcomers], feed_calls, rng)),
             feed_warm=latency(_time_feeds([u for u, _ in shoppers], feed_calls, rng)),
             swipe=latency(swipe_seconds),
-            catalog_mean=latency(_time(catalog_mean_embedding, 20)),
+            catalog_mean=latency(_time(_scan_catalog, 20)),
         )
         transaction.set_rollback(True)
     return report
@@ -179,6 +194,11 @@ def _react(preferred: bool, rng: random.Random) -> SwipeEvent.Action | None:
     if preferred:
         return SwipeEvent.Action.LIKE if rng.random() < LIKE_WHEN_PREFERRED else None
     return SwipeEvent.Action.DISLIKE if rng.random() < DISLIKE_WHEN_OTHER else None
+
+
+def _scan_catalog() -> None:
+    catalog_mean_forget()
+    catalog_mean_embedding()
 
 
 def _time_feeds(users: list[User], calls: int, rng: random.Random) -> list[float]:

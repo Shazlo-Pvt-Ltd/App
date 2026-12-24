@@ -301,8 +301,21 @@ A server that does nothing at all manages about 100 requests per second here, an
 **What this does and does not prove**
 
 - Proven: authentication needs no Postgres query when the identity is cached, and exactly one when it is not; token verification itself is about a third of a millisecond; nothing errors under concurrent load.
-- Not proven: the "under 3 ms p95" target (3.74 ms here, dominated by Redis round trips on a slow setup) and any capacity figure. Run the same script on a Linux host to settle both.
+- Settled since, below: the "under 3 ms p95" target. Capacity is in [`load-test.md`](load-test.md).
 - Possible improvements, with their expected gain, for a decision once real numbers exist: (a) read the revocation marker and the identity entry in **one** round trip by keeping both in `redis-state` (saves one Redis round trip per request, but puts small time-limited cache entries in the no-eviction instance); (b) remember recently verified tokens in memory until they expire (saves about 0.3 ms of verification, still checking the revocation marker on every request); (c) neither, if the Linux numbers already meet the target.
+
+**On a Linux host (2026-12-24)**
+
+The same script on a Linux VM with 4 CPUs (`--users 500 --seconds 4 --levels 1,16`). It now runs Core as production does: gunicorn, one process, and only the app's registered queries.
+
+| Concurrent callers | Calls/s | p50 | p95 | p99 |
+| --- | --- | --- | --- | --- |
+| 1 | 1,584 | 0.58 ms | **0.84 ms** | 1.13 ms |
+| 16 | 1,540 | 10.08 ms | 14.70 ms | 17.57 ms |
+
+**Authentication adds 0.84 ms (p95) to a request, so the target of under 3 ms is met**, and none of the improvements above is needed. With 16 callers in one process the calls wait for each other (one process does about 1,500 a second), which no longer says anything about one call.
+
+Postgres transactions per request are one more than above, for the app's own queries: `me` and `startSession` with the identity cached make 2 (the user's row, and since B26 the gender in the profile's row), and 3 when the cache is empty. Authentication itself still adds none, and one when the cache is empty.
 
 ## 11. Reconstruction plan
 
