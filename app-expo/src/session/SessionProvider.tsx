@@ -1,6 +1,6 @@
 import type { ApolloClient } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react';
 
 import type { AccountActions } from './accountActions';
 import type { SessionState } from './domain/session';
@@ -11,6 +11,7 @@ interface SessionContextValue {
   state: SessionState;
   actions: AccountActions;
   signUp: SignUpActions;
+  retryStart: () => void;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -32,8 +33,9 @@ export function SessionProvider({
   children: ReactNode;
 }) {
   const { state, client } = useSyncExternalStore(lifecycle.subscribe, lifecycle.getSnapshot);
+  const retryStart = useCallback(() => void lifecycle.retryStart(), [lifecycle]);
   return (
-    <SessionContext.Provider value={{ state, actions, signUp }}>
+    <SessionContext.Provider value={{ state, actions, signUp, retryStart }}>
       <ApolloProvider client={client}>{children}</ApolloProvider>
     </SessionContext.Provider>
   );
@@ -55,4 +57,9 @@ export function useAccountActions(): AccountActions {
 
 export function useSignUpActions(): SignUpActions {
   return useSessionContext().signUp;
+}
+
+/** For a Try again: starts the session again if it could not start. Does nothing otherwise. */
+export function useRetrySession(): () => void {
+  return useSessionContext().retryStart;
 }

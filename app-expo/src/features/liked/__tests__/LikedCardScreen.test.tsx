@@ -188,6 +188,17 @@ describe('a liked piece on its card', () => {
     expect(handlers.onAddToBag).not.toHaveBeenCalled();
   });
 
+  it('neither offers nor opens a link that is not a web page', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await open([answer(product({ buyable: false, externalUrl: 'tel:+919876543210' }))]);
+    await screen.findByText('Denim Shorts');
+    expect(screen.queryByRole('button', { name: "Buy on the label's site" })).toBeNull();
+    await fireEvent.press(addToBag());
+    expect(screen.getByText('This piece is sold out.')).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
+    expect(handlers.onAddToBag).not.toHaveBeenCalled();
+  });
+
   it('says so when every size is sold out', async () => {
     const soldOut = product().variants.map((variant) => ({ ...variant, inStock: false }));
     await open([answer(product({ variants: soldOut }))]);

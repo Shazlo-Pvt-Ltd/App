@@ -8,6 +8,7 @@ import { useSaveToCloset } from '../../features/closets';
 import { DeckScreen, type StoreScope } from '../../features/feed';
 import { ProductDetailsBody } from '../../features/products';
 import { env } from '../../lib/env';
+import { useRetrySession } from '../../session/SessionProvider';
 
 /** A local store is named by its vendor's UUID. */
 const VENDOR_ID = /^[0-9a-f-]{36}$/i;
@@ -42,6 +43,7 @@ export default function StoreDeckRoute() {
   const addToBag = useAddToBag();
   const saveToCloset = useSaveToCloset();
   const joinSheet = useJoinSheet();
+  const retrySession = useRetrySession();
 
   useEffect(() => {
     // Navigating, not redirecting, so no second screen is stacked over the tabs.
@@ -76,6 +78,7 @@ export default function StoreDeckRoute() {
         // Filters opened here leaves Brand out: the deck is one store already.
         onOpenFilters={(section) => router.push({ pathname: '/filters', params: { section, scope: 'store' } })}
         onCollectionPicked={() => router.navigate('/')}
+        onRetrySession={retrySession}
       />
       {saveToCloset.sheet}
     </>

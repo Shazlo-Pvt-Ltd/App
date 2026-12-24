@@ -70,9 +70,13 @@ export type ClosetsState =
   | { kind: 'failed'; offline: boolean; retry: () => void }
   | { kind: 'ready'; closets: readonly ClosetSummary[]; meId: string };
 
-/** `cache-and-network`, and asked for again by the caller each time the tab comes into view. */
-export function useClosets(): { state: ClosetsState; refresh: () => void } {
-  const { data, error, refetch } = useQuery(CLOSETS, { fetchPolicy: 'cache-and-network' });
+/**
+ * `cache-and-network`, and asked for again by the caller each time the tab comes into view. While
+ * `active` is false it does not ask by itself, and closets already loaded stay (Apollo keeps a skipped query's
+ * data) for a sheet sliding away; active again, they are asked for afresh, even after a failure.
+ */
+export function useClosets(active = true): { state: ClosetsState; refresh: () => void } {
+  const { data, error, refetch } = useQuery(CLOSETS, { fetchPolicy: 'cache-and-network', skip: !active });
   const refresh = useCallback(() => void refetch().catch(() => undefined), [refetch]);
   if (data) return { refresh, state: { kind: 'ready', closets: data.closets, meId: data.me.id } };
   if (error) {

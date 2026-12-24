@@ -60,7 +60,7 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp, 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
 
-  // A guest signs up; someone who stepped back from the verify screen is still `upgrading`.
+  // A guest signs up; someone who stepped back from the verify screen is `upgrading` until its check answers.
   const unavailable = busy || (session.status !== 'guest' && session.status !== 'upgrading');
   const complete =
     firstName.trim() !== '' &&

@@ -3,7 +3,7 @@ import { MockedProvider } from '@apollo/client/testing/react';
 import { FlashList } from '@shopify/flash-list';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { Alert, Dimensions, Text, type AlertButton } from 'react-native';
+import { Alert, Dimensions, Linking, Text, type AlertButton } from 'react-native';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import type { ClosetQuery, ClosetsQuery } from '../../../infrastructure/graphql/gql/graphql';
@@ -894,6 +894,25 @@ describe('A closet piece', () => {
     await openPiece([answer(closet())], new Set(['p1-one']), 'p1');
     await fireEvent.press(await screen.findByRole('button', { name: 'Add to bag' }));
     expect(await screen.findByText('Denim Boyfriend Shorts is already in your bag.')).toBeTruthy();
+    expect(addVariant).not.toHaveBeenCalled();
+  });
+
+  it("opens the label's own site for a piece sold there", async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await openPiece([answer(closet())], EMPTY_BAG, 'p4');
+    await fireEvent.press(await screen.findByRole('button', { name: "Buy on the label's site" }));
+    expect(openURL).toHaveBeenCalledWith('https://label.example/anarkali');
+    expect(addVariant).not.toHaveBeenCalled();
+  });
+
+  it('neither offers nor opens a link that is not a web page', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const badLink = entry({ ...scraped, externalUrl: 'tel:+919876543210' }, null);
+    await openPiece([answer(closet({ entries: [badLink] }))], EMPTY_BAG, 'p4');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add to bag' }));
+    expect(await screen.findByText('This piece is sold out.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Buy on the label's site" })).toBeNull();
+    expect(openURL).not.toHaveBeenCalled();
     expect(addVariant).not.toHaveBeenCalled();
   });
 

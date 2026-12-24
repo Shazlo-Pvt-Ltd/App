@@ -40,7 +40,7 @@ Principles:
 | --- | --- |
 | Authentication | Guest start (anonymous), email sign-up and sign-in with verification, Google sign-in, sign-out, **account deletion** (Google Play requires in-app deletion for apps that create accounts), one-time legacy cleanup and notice. (Amended 2026-12-21, redesign Phase B: deletion is built, as the S-43 dialog from Profile; see section 9) |
 | Product feed | Swipe deck on `feed`, with Filters (S-16): collection, price, category, fabric, colour and brand; no size until Core has one (core-asks P2 #8). (Amended 2026-12-21, redesign Phase B: the filters row under the Discover header opens Filters at a section; the collection, WOMEN, MEN or All, is one per person, shared by Discover, Stores and every store deck, and remembered on the device. The Mystery coins pill opens a static sheet, behind the `mysteryCoins` flag, until Core has a coin balance. Amended 2026-12-22, the user's pick from the options book, A-SW-12 · 3: Filters is a tall sheet over the deck with a rail of filter types (Show, Price, Shops, Category, Colour, Fabric), each but Show with a count of picks, and the chosen type on the right; Shops has its own search and a Big labels group. By the user's request only the deck's top bar chooses the collection, WOMEN or MEN; the sheet has no gender control, and All is no longer offered. On MEN the deck's background turns slate blue, as the legacy deck did; WOMEN and All keep the lilac. The button reads "Show results" until Core can count matches (core-asks #17). On the card, dragging dims the photo and shows LIKE, PASS or CLOSET, and a pinch zooms the photo, as the legacy app did) |
-| Stores | (Added 2026-12-21, redesign Phase B.) The Stores tab lists Core's `stores(gender, search)` for the shared collection, with a search of up to 80 characters. A store opens its own deck (S-39) inside the tabs: the same deck and filters for one store (`vendorId` or `brand`), without Brand, headed by the store's name, with the Discover tile shown as the tab in use. WOMEN or MEN goes back to Discover, Android's Back to Stores |
+| Stores | (Added 2026-12-21, redesign Phase B.) The Stores tab lists Core's `stores(gender, search)` for the shared collection, with a search by name. (Amended 2026-12-24: the app always asks for the whole list and searches it itself. Core builds the whole list for any search and counts each ask against the feed's rate limit.) A store opens its own deck (S-39) inside the tabs: the same deck and filters for one store (`vendorId` or `brand`), without Brand, headed by the store's name, with the Discover tile shown as the tab in use. WOMEN or MEN goes back to Discover, Android's Back to Stores |
 | Swipe actions | Right = LIKE, left = DISLIKE, up = add to cart (customers; guests see the join sheet), down = save to a closet (customers; guests see the join sheet). (Amended 2026-12-16: down was disabled while closets were deferred; it comes with closets in P4b) |
 | Liked products | Liked tab (needs B2) |
 | Product details | Images, variants (size), price, returnable flag, add to cart, link-out for non-buyable items. (Amended 2026-12-13: on Discover the details are the back of the card, turned over in place as in the design screen "Product": description, material, returns. Amended 2026-12-21: then Reviews, which come from Core's `productReviews`: each reviewer's first name, a line of their review, and the customer photos, which open bigger. The size a reviewer bought waits for Core to have it) |
@@ -208,7 +208,7 @@ app-expo/
    │  ├─ account/                sign-in/up, verify email, profile, delete (screens/DeleteAccountScreen.tsx, the S-43 dialog), screens/FeedbackScreen.tsx + domain/feedback.ts (S-41)
    │  ├─ feed/                   deck/ (Deck, Card, gestures worklets) swipe-events/ (domain/queue.ts, repository.ts, flusher.ts) domain/{classifySwipe,slateFilter}.ts
    │  │                          domain/{filters,filterForm}.ts hooks/useFeedFilters.ts (the shared collection and filters) api/filterOptions.ts screens/FiltersScreen.tsx (S-16) components/{FilterBar,FilterRail,ShopList,FilterChips,PriceFilter,MysteryCoinsSheet,SwipeFeedback}.tsx
-   │  ├─ stores/                 api/stores.ts domain/storeLine.ts components/StoreCardRow.tsx screens/StoresScreen.tsx (S-38)
+   │  ├─ stores/                 api/stores.ts domain/{storeLine,storeSearch}.ts components/StoreCardRow.tsx screens/StoresScreen.tsx (S-38)
    │  ├─ closets/                api/closetManage.ts components/{ClosetOptionsSheet,RenameClosetSheet}.tsx (Rename and Delete)
    │  ├─ orders/                 api/returnRequest.ts domain/returns.ts screens/ReturnItemsScreen.tsx (S-37)
    │  ├─ products/  liked/  cart/  addresses/  checkout/
@@ -328,10 +328,10 @@ State machine (`session/domain/session.ts`):
 | `initializing` | launch | `guest`, `customer`, `unauthenticated`, `error` |
 | `unauthenticated` | no Firebase user, or after sign-out | `initializing` (anonymous sign-in) |
 | `guest` | role GUEST | `upgrading`, `customer` (returning sign-in), `unauthenticated` |
-| `upgrading` | link, verify, re-authenticate, `completeSignUp` | `customer`, `guest` |
+| `upgrading` | link, verify, re-authenticate, `completeSignUp` | `customer`, `guest` (given up, or stepped back from the verify or details screen; an email already linked stays on the guest) |
 | `customer` | role CUSTOMER | `leaving` |
 | `leaving` | sign-out, account switch, deletion, or `revoked`/`account_deleted` received | `unauthenticated` (then a fresh guest) or `initializing` (new account) |
-| `error` | `service_unavailable`, or no network at boot without a snapshot | `initializing` |
+| `error` | `service_unavailable`, or no network at boot without a snapshot | `initializing` (Try again on Discover, Stores or Liked, or the app back in the foreground; never on a timer) |
 
 `guest` and `customer` both go to `leaving` for any identity change. While in `leaving`, the deck, cart and checkout accept no new actions.
 
@@ -674,6 +674,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 | Secrets and credentials | No token storage. Production Firebase config only in the production profile, through an EAS secret file. Development and preview use the dev Firebase project (U7). Keystore never in git | P0 |
 | Device data | Section 7. Tier A: SQLCipher-encrypted per-user database. Tier B: snapshot disabled; the queue and the checkout pointer are protected by the OS (sandbox, file-based encryption), `allowBackup: false` and retention rules, and declared in data safety; needs U16. Canary check and wipe on key loss | P0 spike 4 decides the tier |
 | Transport | HTTPS only outside development; no certificate pinning in v1 | |
+| Shop links | `externalUrl` is scraped, and Core stores it without checking it. `bagActionFor` in `src/ui` alone decides whether it may be offered and opened: a well-formed `https` link, nothing else. Any other value (`tel:`, `intent:`, `http:`, a bare path) is a product with no link. (Added 2026-12-24) | Built |
 | Logging | Sentry `beforeSend` drops headers, variables, emails, phones and tokens. No personal data in breadcrumbs | P0 |
 
 ---

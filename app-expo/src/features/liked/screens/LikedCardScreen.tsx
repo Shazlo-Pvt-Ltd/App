@@ -109,7 +109,7 @@ export function LikedCardScreen({
         );
       case 'ready': {
         const { product } = state;
-        const external = !product.buyable && Boolean(product.externalUrl);
+        const external = bagActionFor(product, pickedVariantId).kind === 'external';
         return (
           <>
             <View style={styles.cardArea} testID="liked-card-area">

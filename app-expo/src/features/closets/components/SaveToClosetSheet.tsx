@@ -57,7 +57,8 @@ const PLUS_DP = 22;
 export function SaveToClosetSheet({ product, onDone }: SaveToClosetSheetProps) {
   const { t } = useTranslation();
   const styles = useStyles();
-  const { state, refresh } = useClosets();
+  // Only while open: hidden, it is on screens guests see too, and Core refuses a guest's closets.
+  const { state, refresh } = useClosets(product !== null);
   const addItem = useClosetAddItem();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [creating, setCreating] = useState(false);

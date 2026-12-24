@@ -1,12 +1,12 @@
 import type { MockedResponse } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import type { ReactElement } from 'react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
+import type { ReactElement, ReactNode } from 'react';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { initI18n } from '../../../lib/i18n';
 import type { CardProduct } from '../../../ui';
-import { CLOSET_ADD_ITEM, CLOSET_CREATE, CLOSETS } from '../api/closets';
+import { CLOSET_ADD_ITEM, CLOSET_CREATE, CLOSETS, useClosets } from '../api/closets';
 import { SaveToClosetSheet } from '../components/SaveToClosetSheet';
 import {
   diffColours,
@@ -209,6 +209,82 @@ describe('Save to closet', () => {
     await open([list([theirs])]);
     expect(await screen.findByText('Make a closet to save this piece in.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New closet' })).toBeTruthy();
+  });
+});
+
+describe('Save to closet while hidden', () => {
+  /** Core's answer to each ask, by when it is asked: one client throughout, as when a guest signs up. */
+  const answers = (result: jest.Mock): MockedResponse => ({
+    request: { query: CLOSETS },
+    result,
+    maxUsageCount: Number.POSITIVE_INFINITY,
+  });
+  const refusal = { errors: [{ message: 'refused', extensions: { code: 'signup_required', extra: {} } }] };
+  const closetsOf = (...closets: object[]) => ({ data: { me: { __typename: 'Me', id: 'me' }, closets } });
+  /** Long enough for an ask made by the last render to be answered. */
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  it('asks for no closets until it opens, so the first save after sign-up loads them', async () => {
+    let customer = false;
+    const core = jest.fn(() => (customer ? closetsOf(diwali) : refusal));
+    const mocks = [answers(core)];
+    const cache = createCache();
+    const ui = (product: CardProduct | null) => (
+      <MockedProvider mocks={mocks} cache={cache}>
+        <SaveToClosetSheet product={product} onDone={onDone} />
+      </MockedProvider>
+    );
+    const { rerender } = await render(ui(null));
+    await settle();
+
+    customer = true;
+    await rerender(ui(piece));
+    expect(await screen.findByRole('checkbox', { name: 'Save to Diwali looks' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    // That one ask is the open sheet's: hidden, as the guest, it made none.
+    expect(core).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads again when it is opened after a failed load', async () => {
+    let up = false;
+    const core = jest.fn(() => (up ? closetsOf(diwali) : refusal));
+    const mocks = [answers(core)];
+    const cache = createCache();
+    const ui = (product: CardProduct | null) => (
+      <MockedProvider mocks={mocks} cache={cache}>
+        <SaveToClosetSheet product={product} onDone={onDone} />
+      </MockedProvider>
+    );
+    const { rerender } = await render(ui(piece));
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    await rerender(ui(null));
+    up = true;
+    await rerender(ui(piece));
+    expect(await screen.findByRole('checkbox', { name: 'Save to Diwali looks' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  // Tested on the hook: the host Modal under Jest drops its content at once, where iOS keeps it
+  // drawn until the sheet has slid away.
+  it('keeps the closets it showed while it slides away, without asking again', async () => {
+    const core = jest.fn(() => closetsOf(diwali));
+    const mocks = [answers(core)];
+    const cache = createCache();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <MockedProvider mocks={mocks} cache={cache}>
+        {children}
+      </MockedProvider>
+    );
+    const { result, rerender } = await renderHook(({ open: isOpen }: { open: boolean }) => useClosets(isOpen), {
+      wrapper,
+      initialProps: { open: true },
+    });
+    await waitFor(() => expect(result.current.state.kind).toBe('ready'));
+    await rerender({ open: false });
+    expect(result.current.state).toMatchObject({ kind: 'ready', meId: 'me', closets: [{ id: 'c1' }] });
+    await settle();
+    expect(result.current.state).toMatchObject({ kind: 'ready', meId: 'me', closets: [{ id: 'c1' }] });
+    expect(core).toHaveBeenCalledTimes(1);
   });
 });
 

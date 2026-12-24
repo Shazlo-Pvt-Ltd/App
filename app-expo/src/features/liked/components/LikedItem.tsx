@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
 import {
+  bagActionFor,
   brandLine,
   Icon,
   makeStyles,
@@ -67,7 +68,7 @@ export function LikedItem({
   const c = useColors();
   const photo = photoUrls(product)[0];
   const price = priceLine(product, null);
-  const external = !product.buyable && Boolean(product.externalUrl);
+  const external = bagActionFor(product, null).kind === 'external';
   return (
     <View style={[styles.card, removing ? styles.removing : null]}>
       <Pressable

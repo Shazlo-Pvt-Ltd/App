@@ -1,6 +1,6 @@
-import type { Reference } from '@apollo/client';
+import { NetworkStatus, type Reference } from '@apollo/client';
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { toAppError } from '../../../infrastructure/graphql/apolloErrors';
 import type { AppError } from '../../../infrastructure/graphql/errors';
@@ -65,40 +65,76 @@ export type LikedState =
  * `cache-and-network`, refreshed by the caller whenever the tab comes into view.
  */
 export function useLikedProducts(): { state: LikedState; refresh: () => void } {
-  const { data, error, refetch, fetchMore } = useQuery(LIKED_PRODUCTS, {
+  const { data, error, networkStatus, refetch, client } = useQuery(LIKED_PRODUCTS, {
     variables: { limit: LIKED_PAGE },
     fetchPolicy: 'cache-and-network',
   });
-  /** A page shorter than asked was the last one. */
-  const [exhausted, setExhausted] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  /**
+   * Core's newest page was shorter than asked, so it was the last; null before any answer. Kept from
+   * the answer, as removing a like shortens the list but not what Core has.
+   */
+  const [shortPage, setShortPage] = useState<boolean | null>(null);
+  /**
+   * The next page being loaded, if any. Forgotten, its answer is not used and another may be asked for.
+   * A ref: drawn again when a page fails, FlashList would ask for it at once, over and over.
+   */
+  const nextPage = useRef<object | null>(null);
+  const endReached = useRef(false);
   const liked = data?.likedProducts;
 
+  /** Page one is on its way: the first load, or a refresh. Its answer replaces every page shown. */
+  const refreshing = networkStatus === NetworkStatus.loading || networkStatus === NetworkStatus.refetch;
+  const [wasRefreshing, setWasRefreshing] = useState(refreshing);
+  if (refreshing !== wasRefreshing) {
+    setWasRefreshing(refreshing);
+    // Just landed, the list is exactly Core's answer. After a failure it, and what is known of it, stand.
+    if (!refreshing && liked && networkStatus !== NetworkStatus.error) setShortPage(liked.length < LIKED_PAGE);
+  }
+
   const refresh = useCallback(() => {
-    setExhausted(false);
     void refetch().catch(() => undefined);
   }, [refetch]);
 
+  const complete = shortPage ?? (liked !== undefined && liked.length < LIKED_PAGE);
+  const last = liked?.at(-1);
+  const loadMore = () => {
+    if (complete || nextPage.current || !last) return;
+    if (refreshing) {
+      endReached.current = true;
+      return;
+    }
+    const request = (nextPage.current = {});
+    const variables = { cursor: last.cursor, limit: LIKED_PAGE };
+    // Not `fetchMore`, which always adds its answer to the list. Never joined to an earlier request
+    // for the same page, which may be one that will not answer.
+    client
+      .query({ query: LIKED_PRODUCTS, variables, fetchPolicy: 'no-cache', context: { queryDeduplication: false } })
+      .then(({ data: page }) => {
+        if (nextPage.current !== request || !page) return;
+        client.writeQuery({ query: LIKED_PRODUCTS, variables, data: page });
+        setShortPage(page.likedProducts.length < LIKED_PAGE);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (nextPage.current === request) nextPage.current = null;
+      });
+  };
+
+  useEffect(() => {
+    if (refreshing) {
+      // Added after page one is replaced, a page asked for before it would leave a gap.
+      nextPage.current = null;
+    } else if (endReached.current) {
+      // The end was reached during the refresh: the list may not say so again, so load the page now.
+      endReached.current = false;
+      loadMore();
+    }
+  });
+
   if (liked) {
-    const complete = exhausted || liked.length < LIKED_PAGE;
-    const last = liked.at(-1);
     return {
       refresh,
-      state: {
-        kind: 'ready',
-        products: liked.map((like) => like.product),
-        complete,
-        loadMore: () => {
-          if (complete || loadingMore || !last) return;
-          setLoadingMore(true);
-          fetchMore({ variables: { cursor: last.cursor, limit: LIKED_PAGE } })
-            .then((page) => {
-              if ((page.data?.likedProducts.length ?? 0) < LIKED_PAGE) setExhausted(true);
-            })
-            .catch(() => undefined)
-            .finally(() => setLoadingMore(false));
-        },
-      },
+      state: { kind: 'ready', products: liked.map((like) => like.product), complete, loadMore },
     };
   }
   if (error) {

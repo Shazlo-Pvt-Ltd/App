@@ -32,7 +32,7 @@ const mockDeck = {
   reload: jest.fn(),
 };
 const mockHeld = { commit: jest.fn(() => 'swiped'), restore: jest.fn() };
-let mockSession: { status: string; uid?: string } = { status: 'customer', uid: 'u1' };
+let mockSession: { status: string; uid?: string; failure?: string } = { status: 'customer', uid: 'u1' };
 const mockRestart = jest.fn(() => Promise.resolve());
 /** The FeedInput the deck is asked for, and whether it is in front. */
 const mockUseDeck = jest.fn((_input: FeedInputValue, _options: { active?: boolean }) => mockDeck);
@@ -127,6 +127,7 @@ const handlers = {
   ),
   onOpenFilters: jest.fn(),
   onCollectionPicked: jest.fn(),
+  onRetrySession: jest.fn(),
 };
 
 type Props = Partial<typeof handlers> & { active?: boolean; store?: StoreScope | null };
@@ -374,6 +375,17 @@ describe('Discover deck', () => {
     expect(mockDeck.swipe).toHaveBeenCalledWith('CART');
   });
 
+  it('opens nothing and keeps the card when the link is not a web page', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    mockDeck.cards = [cardOf(product('a', { buyable: false, externalUrl: 'tel:+919876543210' }))];
+    mockDeck.status = 'ready';
+    await open();
+    await act$('addToBag');
+    expect(screen.getByText('This piece is sold out.')).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
+    expect(mockDeck.swipe).not.toHaveBeenCalled();
+  });
+
   it('turns the top card over to its details, pauses swiping, and turns it back', async () => {
     mockDeck.cards = [cardOf(product('a')), cardOf(product('b'), 1)];
     mockDeck.status = 'ready';
@@ -470,6 +482,22 @@ describe('Discover deck', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockDeck.retry).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['offline', 'You are offline'],
+    ['service_unavailable', 'Could not load new pieces'],
+  ])(
+    'says so when the session could not start (%s), and Try again starts it rather than the feed',
+    async (failure, title) => {
+      mockSession = { status: 'error', failure };
+      await open();
+      expect(screen.queryByTestId('deck-skeleton')).toBeNull();
+      expect(screen.getByRole('header', { name: title })).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+      expect(handlers.onRetrySession).toHaveBeenCalledTimes(1);
+      expect(mockDeck.retry).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['offline', 'error'] as const)(
     'loads an empty deck again by itself when the app comes back to the front (%s)',

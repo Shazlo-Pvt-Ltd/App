@@ -139,4 +139,51 @@ describe('bagActionFor', () => {
     const elsewhere = product({ buyable: false, externalUrl: 'https://label.example/p1' });
     expect(bagActionFor(elsewhere, 's')).toEqual({ kind: 'external', url: 'https://label.example/p1' });
   });
+
+  it.each([
+    'https://www.zara.com/in/en/linen-shirt-p01234567.html?v1=42&v2=a%20b#colour',
+    'https://label.example',
+    'https://label.example?p=1',
+    'https://label.example:8443/p',
+    'HTTPS://Label.Example/p',
+    'https://xn--fiq228c.example/कुर्ता',
+  ])('opens the web link %s as Core sent it', (externalUrl) => {
+    expect(bagActionFor(product({ buyable: false, externalUrl }), null)).toEqual({
+      kind: 'external',
+      url: externalUrl,
+    });
+  });
+
+  // The links are scraped: one that is not a web page must never reach the phone's apps.
+  it.each([
+    'tel:+919876543210',
+    'sms:+919876543210',
+    'mailto:a@label.example',
+    'intent://label.example/#Intent;scheme=https;package=com.evil;end',
+    'javascript:alert(1)//https://label.example',
+    'shazlo://c/token',
+    'file:///data/data/x',
+    'http://label.example/p1',
+    '//label.example/p1',
+    '/cotton-shirt/p/P60730246.html',
+    'label.example/p1',
+    'https:',
+    'https://',
+    'https:///p1',
+    'https:label.example/p1',
+    'https://localhost/p1',
+    'https://label..example/p1',
+    'https://label.example:port/p1',
+    'https://label.example@evil.example/p1',
+    'https://label.example\\@evil.example/p1',
+    'https://label.example/p 1',
+    'https://label.example/p1\ntel:1',
+    'tel:1\nhttps://label.example/p1',
+    ' https://label.example/p1',
+    '',
+  ])('treats a product whose link is %j as one with no link', (externalUrl) => {
+    const elsewhere = product({ buyable: false, externalUrl });
+    expect(bagActionFor(elsewhere, null)).toEqual(bagActionFor(product({ buyable: false, externalUrl: null }), null));
+    expect(bagActionFor(elsewhere, null)).toEqual({ kind: 'sold_out' });
+  });
 });
