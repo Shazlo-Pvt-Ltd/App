@@ -28,6 +28,10 @@ on:
         type: choice
         options: [android, ios, both]
         default: android
+      video:
+        description: Record the Android screen (slows the emulator down; flows may hit their limit)
+        type: boolean
+        default: false
 
 concurrency:
   # Adding the ios-e2e label must not cancel the Android run of the same push.
@@ -68,6 +72,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       E2E_OUT: ${{ github.workspace }}/e2e-output
+      E2E_VIDEO: ${{ inputs.video || false }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

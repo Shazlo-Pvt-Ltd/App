@@ -32,7 +32,18 @@ say_where_it_is() { # PID FLOW
   briefly jstack "$1" | grep -A 45 -E '^"(main|DefaultDispatcher|pool|grpc)' | grep -E '^"|maestro\.|dadb\.|okhttp|grpc\.' | head -60
   echo "--- The end of its log"
   find "$out/maestro/$2" -name '*.log' -exec tail -n 40 {} \; 2>/dev/null
+  echo "--- How busy the runner is"
+  uptime
+  if command -v free >/dev/null; then
+    free -m
+    ps -eo pcpu,pmem,comm --sort=-pcpu | head -8
+  else
+    ps -Ao pcpu,pmem,comm -r | head -8 # macOS sorts by CPU with -r
+  fi
   if command -v adb >/dev/null; then
+    echo "--- How busy the phone is"
+    briefly adb shell top -b -n 1 -m 10 | head -20
+    briefly adb shell dumpsys gfxinfo com.shazlo.mobile | grep -E 'Total frames|Janky|percentile' | head -8
     echo "--- What the phone shows"
     briefly adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -4
     briefly adb shell dumpsys activity processes | grep -iE 'ANR|not responding|crash' | head -10
@@ -48,6 +59,7 @@ for flow in "$GITHUB_WORKSPACE"/app/.maestro/*.yaml; do
   if [ "$name" = config ] || [ ! -f "$flow" ]; then continue; fi
   ran=$((ran + 1))
   if [ "$hung" -ge 2 ]; then
+    failed=$((failed + 1))
     report_failure "$name" "not run: two flows hung before it" 0
     continue
   fi
