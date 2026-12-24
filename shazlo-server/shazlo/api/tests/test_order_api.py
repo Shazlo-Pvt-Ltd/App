@@ -340,6 +340,42 @@ def test_an_order_with_no_address_left_has_none(
     assert data == {"deliveryAddress": None}
 
 
+ADDRESS = {
+    "recipient_name": "Asha",
+    "phone": "+919876543210",
+    "line1": "4 Law Garden",
+    "line2": "",
+    "landmark": "",
+    "city": "Ahmedabad",
+    "state": "Gujarat",
+    "pincode": "380009",
+}
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [
+        {name: value for name, value in ADDRESS.items() if name != "landmark"},
+        ADDRESS | {"label": "home"},
+        ADDRESS | {"state": None},
+    ],
+    ids=["a field is missing", "a field is not known here", "a field is null"],
+)
+def test_an_address_another_release_stored_does_not_fail_the_whole_list(
+    graphql: GraphQL, asha: tuple[User, str], snapshot: dict[str, str | None]
+) -> None:
+    """During a deploy or after a rollback, Core reads copies a newer or older Core has written."""
+    OrderFactory.create(customer=asha[0], address_snapshot=ADDRESS)
+    odd = OrderFactory.create(customer=asha[0], address_snapshot=snapshot)
+
+    listed = graphql("{ orders { id } }", token=asha[1])
+    assert "errors" not in listed, listed
+    assert len(listed["data"]["orders"]) == 2
+
+    shown = graphql(WHERE, {"id": str(odd.pk)}, token=asha[1])["data"]["order"]["deliveryAddress"]
+    assert (shown["line1"], shown["pincode"]) == ("4 Law Garden", "380009")
+
+
 def test_someone_elses_order_looks_like_one_that_does_not_exist(
     graphql: GraphQL, asha: tuple[User, str]
 ) -> None:

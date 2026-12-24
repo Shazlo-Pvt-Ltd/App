@@ -25,6 +25,7 @@ from typing import Any
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
+from django.db.models import Q
 from django.utils.text import slugify
 
 from shazlo.catalog.models import (
@@ -247,9 +248,13 @@ class Command(BaseCommand):
         with transaction.atomic():
             if options["reset"]:
                 # A review holds only the product's id, so deleting the product leaves it behind.
-                Review.objects.filter(author_id__in=[reviewer_id(n) for n in REVIEWERS]).delete()
+                # A tester's own review goes too: the product comes back with a new rating.
+                demo = CatalogItem.objects.filter(attributes__demo=True)
+                by_demo_people = Q(author_id__in=[reviewer_id(n) for n in REVIEWERS])
+                about_demo = Q(product_id__in=list(demo.values_list("pk", flat=True)))
+                Review.objects.filter(by_demo_people | about_demo).delete()
                 BrandProfile.objects.filter(pk__in=[vendor_id_of(n) for n in VENDORS]).delete()
-                removed, _ = CatalogItem.objects.filter(attributes__demo=True).delete()
+                removed, _ = demo.delete()
                 self.stdout.write(f"Removed {removed} rows of demo data.")
             self._seed(count)
         self.stdout.write(self.style.SUCCESS(f"{count} demo products ready."))

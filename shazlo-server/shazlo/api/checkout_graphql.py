@@ -177,7 +177,7 @@ class CheckoutAttempt:
                 for group in quote["groups"]
             ],
             total_paise=quote["total_paise"],
-            delivery_address=CheckoutAddress(**quote["address"]),
+            delivery_address=CheckoutAddress.from_snapshot(quote["address"]),
             note=quote["note"] or None,
             orders=[Order.from_model(o) for o in orders],
         )

@@ -15,6 +15,8 @@ from shazlo.catalog.tests.factories import CatalogItemFactory
 from shazlo.orders.models import Inventory
 from shazlo.reviews.models import Review
 from shazlo.reviews.selectors import product_reviews
+from shazlo.reviews.services import review_decide, review_submit
+from shazlo.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -150,6 +152,24 @@ def test_reset_leaves_no_demo_review_without_its_product() -> None:
         CatalogItem.objects.values_list("pk", flat=True)
     )
     assert ProductRating.objects.count() == 3
+
+
+def test_reset_keeps_a_rating_in_step_with_the_reviews_shown() -> None:
+    """A tester may have reviewed a demo product. The review went uncounted after a reset."""
+    seed("--count", "3")
+    product_id = demo_id("single")
+    tester = UserFactory.create()
+    review = review_submit(
+        tester, order_item_id=demo_id("tester"), product_id=product_id, rating=5, body="Good"
+    )
+    review_decide(review.pk, approve=True, by=tester)
+
+    seed("--count", "3", "--reset")
+
+    shown = product_reviews(product_id)
+    rating = ProductRating.objects.get(product_id=product_id)
+    assert rating.rating_count == len(shown)
+    assert rating.rating_sum == sum(review.rating for review in shown)
 
 
 def test_vendor_products_name_a_size_chart_their_brand_has_and_sarees_none() -> None:
