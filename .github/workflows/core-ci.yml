@@ -289,3 +289,42 @@ jobs:
           IMAGE: shazlo-server
           IMAGE_TAG: ci
         run: deploy/smoke-test.sh
+
+      - name: Keep the image for the job below
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save shazlo-server:ci | gzip >core-image.tar.gz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: core-image
+          path: shazlo-server/core-image.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    # The image production runs (docs/runbooks/deploy.md): the very one that passed the smoke test,
+    # and only when the tests and migrations are green too. It is a job of its own because it is the
+    # only one that may write packages.
+    needs: [check, migrations, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      packages: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Push the image to ghcr.io, tagged with the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/shazlo-server:$GITHUB_SHA"
+          gh run download "$GITHUB_RUN_ID" --name core-image
+          gunzip -c core-image.tar.gz | docker load
+          docker tag shazlo-server:ci "$image"
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          docker push "$image"

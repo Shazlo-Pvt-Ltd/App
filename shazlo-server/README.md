@@ -74,9 +74,9 @@ docker build -f deploy/Dockerfile -t shazlo-server:smoke .
 IMAGE=shazlo-server IMAGE_TAG=smoke deploy/smoke-test.sh
 ```
 
-It deploys `deploy/docker-compose.prod.yml` with `deploy/deploy.sh`, plus a throwaway Postgres with the roles of `deploy/db-roles.sql`. It then checks that the app's own role cannot change the schema, that Caddy serves the API and keeps `/internal` closed, that both workers run every beat task, that a deploy whose migrations fail leaves the running version serving, and that nothing restarts.
+It deploys `deploy/docker-compose.prod.yml` with `deploy/deploy.sh`, plus a throwaway Postgres with the roles of `deploy/db-roles.sql`. It then checks that the app's own role cannot change the schema, that Caddy serves the API, lets only Cloudflare in and keeps `/internal` closed, that both workers run every beat task, that a deploy whose migrations fail leaves the running version serving, that one with a crashing worker fails, and that nothing restarts.
 
 ## Deploy
 
-Image `ghcr.io/<org>/shazlo-server:<sha>` → SSH to the VM → `/srv/shazlo/deploy.sh <sha>`, which runs the migrations and only then replaces the containers. Steps, rollback and the files the VM needs: [`docs/runbooks/deploy.md`](../docs/runbooks/deploy.md).
+`core-ci` on `main` → image `ghcr.io/<org>/shazlo-server:<sha>` → SSH to the VM → `/srv/shazlo/deploy.sh <sha>`, which runs the migrations and only then replaces the containers. Steps, rollback and the files the VM needs: [`docs/runbooks/deploy.md`](../docs/runbooks/deploy.md).
 The VM's `/srv/shazlo` holds `deploy/*` plus a `.env` (with `IMAGE=ghcr.io/<org>/shazlo-server`) and `certs/` (Cloudflare origin cert). Postgres is managed, not in compose.

@@ -5,11 +5,15 @@ is replaced, requests wait a few seconds; only if it takes over 10 does Caddy an
 
 ## Deploy
 
-1. Check that `core-ci` is green for the commit, and that its image exists:
-   `docker manifest inspect ghcr.io/<org>/shazlo-server:<commit>`.
-2. If this release changes anything in `shazlo-server/deploy/` or adds a setting to
+1. Check that `core-ci` is green for the commit on `main`. Its last job, `publish`, puts the image at
+   `ghcr.io/<org>/shazlo-server:<commit>`. A commit that did not touch Core has none, and neither has
+   one that was followed by another merge before CI was done: take the next one that has.
+2. If an app release or update is waiting for this deploy, its list of queries must be in the commit,
+   in `shazlo-server/shazlo/api/persisted_documents/`. Production refuses every query that is not on
+   a list ([ADR 0011](../adr/0011-persisted-queries-committed-allow-list.md), "Release order").
+3. If this release changes anything in `shazlo-server/deploy/` or adds a setting to
    `.env.example`, copy the files over and add the setting to `.env` first.
-3. Run it:
+4. Run it:
 
    ```bash
    cd /srv/shazlo && ./deploy.sh <commit>
@@ -18,14 +22,15 @@ is replaced, requests wait a few seconds; only if it takes over 10 does Caddy an
    It runs Django's deployment checks and the migrations, then replaces the containers, waits
    until `web` is healthy, asks `/readyz` and watches for 20 seconds that no other process crashes.
    It ends with `== <commit> is live (before: <older>)`.
-4. Open the app and place nothing: the feed, a product and the cart loading is enough.
+5. Open the app and place nothing: the feed, a product and the cart loading is enough.
 
 | It says | What happened | Do |
 | --- | --- | --- |
 | `The migrations failed. Nothing was replaced` | The old version is still serving | Read the error above it. Fix it in a new commit; there is no hurry |
-| `did not become healthy` or `running but not ready` | The new version is in place and not working | Go back (below), then read `docker compose logs --tail=200 web` |
+| `did not become healthy` or `running but not ready` | The new version is in place and not working | Go back (below), then read `docker compose -f docker-compose.prod.yml logs --tail=200 web` |
 | `worker keeps crashing` (or another process) | The app works, but nothing is sent, embedded or cancelled in time | Its log is printed below. Go back, or fix a missing setting in `.env` and run it again |
 | `another deploy is running` | Someone else is deploying | Wait |
+| It is live, but the app and the browser get `403` with no text | Caddy does not know the address the call came from | See "Only Cloudflare gets in" below |
 
 ## Go back
 
@@ -50,10 +55,27 @@ app build in people's hands needs for its queries (ADR 0011).
 | `secrets/firebase.json` | The Firebase service account ([`keys.md`](keys.md)) |
 | `certs/origin.pem`, `certs/origin-key.pem` | The Cloudflare origin certificate |
 
-All of them `chmod 600`, owned by the user who deploys. `secrets/firebase.json`
-must also be readable by uid 1000, the user inside the container. The database roles are made with
+All of them `chmod 600`, owned by the user who deploys. The exception is `secrets/firebase.json`: it
+must belong to uid 1000, the user inside the container (`sudo chown 1000 secrets/firebase.json`). The database roles are made with
 `db-roles.sql`. For a Postgres that is not on this machine add `?sslmode=verify-full` to both
 addresses.
+
+## Only Cloudflare gets in
+
+Caddy answers 403 to a call that does not come from Cloudflare: Core believes the caller's address
+Cloudflare sends along, and rate limits count by it. The list of Cloudflare's addresses is in
+`docker-compose.prod.yml`. Cloudflare announces changes, which are rare. To compare:
+
+```bash
+curl -s https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6
+```
+
+An address that is missing: set `ORIGIN_ALLOWED_RANGES` in `.env` to the whole new list and deploy the
+same version again. To see that it works, call the VM from your own computer. It must say 403:
+
+```bash
+curl -k -s -o /dev/null -w '%{http_code}\n' -H 'CF-Connecting-IP: 1.2.3.4' --resolve api.shazlo.store:443:<the VM's address> https://api.shazlo.store/healthz
+```
 
 ## Other things you may need
 
