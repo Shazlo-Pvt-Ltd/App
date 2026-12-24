@@ -1,5 +1,7 @@
 """The evaluation harness itself: it must leave nothing behind and show that learning works."""
 
+from typing import Any
+
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -90,3 +92,11 @@ def test_the_command_refuses_to_run_with_debug_off(settings: object) -> None:
     with pytest.raises(CommandError, match="DEBUG"):
         call_command("feed_benchmark", catalog_size=60, users=1, rounds=1, feed_calls=1)
     assert CatalogItem.objects.count() == 0
+
+
+def test_the_command_refuses_when_the_feed_would_hide_its_catalog(settings: Any) -> None:
+    """Its products are scraped ones: with those hidden it would time an empty feed."""
+    settings.DEBUG = True
+    settings.SHOW_SCRAPED_PRODUCTS = False
+    with pytest.raises(CommandError, match="SHOW_SCRAPED_PRODUCTS"):
+        call_command("feed_benchmark", "--catalog-size", "10")

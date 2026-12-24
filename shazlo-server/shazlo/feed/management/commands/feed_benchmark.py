@@ -31,6 +31,8 @@ class Command(BaseCommand):
     def handle(self, *args: object, **options: Any) -> None:
         if not settings.DEBUG and not options["allow_non_debug"]:
             raise CommandError("Refusing to benchmark with DEBUG off. Pass --allow-non-debug.")
+        if not settings.SHOW_SCRAPED_PRODUCTS:
+            raise CommandError("Its products are scraped ones: set SHOW_SCRAPED_PRODUCTS=true.")
         report = benchmark.run(
             catalog_size=options["catalog_size"],
             categories=options["categories"],

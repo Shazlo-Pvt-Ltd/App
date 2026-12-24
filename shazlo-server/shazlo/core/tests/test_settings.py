@@ -51,6 +51,7 @@ def forget_settings(monkeypatch: pytest.MonkeyPatch, **changes: str) -> None:
         "config.django.production",
         "config.django.base",
         "config.settings.accounts",
+        "config.settings.catalog",
         "config.settings.internal",
         "config.settings.firebase",
         "config.settings.rate_limit",
@@ -283,3 +284,11 @@ def test_production_refuses_a_minimum_app_version_the_app_cannot_compare(
     switch the forced update off."""
     with pytest.raises(ImproperlyConfigured, match="MIN_APP_VERSION"):
         import_production(monkeypatch, MIN_APP_VERSION=version)
+
+
+def test_scraped_products_are_shown_only_where_switched_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Off is what production gets when nobody thinks about it (#159)."""
+    monkeypatch.delenv("SHOW_SCRAPED_PRODUCTS", raising=False)
+    assert import_production(monkeypatch).SHOW_SCRAPED_PRODUCTS is False  # type: ignore[attr-defined]
+    on = import_production(monkeypatch, SHOW_SCRAPED_PRODUCTS="true")
+    assert on.SHOW_SCRAPED_PRODUCTS is True  # type: ignore[attr-defined]

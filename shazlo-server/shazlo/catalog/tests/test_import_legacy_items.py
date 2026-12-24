@@ -231,6 +231,15 @@ def test_problems_with_the_old_database_are_said_plainly(
         run()
 
 
+@pytest.mark.parametrize("shown", [True, False])
+def test_the_report_says_when_the_app_does_not_show_the_items(
+    add: Add, settings: Any, shown: bool
+) -> None:
+    settings.SHOW_SCRAPED_PRODUCTS = shown
+    add()
+    assert ("The app does not show them" in run()) is not shown
+
+
 def test_items_gone_from_the_old_database_are_reported_and_stay(
     add: Add, old_db: psycopg.Connection[Any]
 ) -> None:
@@ -239,7 +248,7 @@ def test_items_gone_from_the_old_database_are_reported_and_stay(
     VendorCatalogItemFactory.create()  # never came from there
     assert "not in the old database" not in run()
     old_db.execute("DELETE FROM api_item WHERE item_id = %s", [gone])
-    assert "1 on show in Core are not in the old database" in run()
+    assert "1 approved in Core are not in the old database" in run()
     assert CatalogItem.objects.get(pk=gone).status == CatalogItem.Status.APPROVED
 
 
