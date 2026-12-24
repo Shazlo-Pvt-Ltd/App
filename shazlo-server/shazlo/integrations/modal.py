@@ -123,7 +123,7 @@ def _call_modal(image_url: str) -> list[float]:
     reason = _error_reason(answer)
     if reason is not None:
         _raise_for_reported_error(reason)
-    return _vector_from(answer)
+    return vector_from(answer)
 
 
 def _read_capped(response: httpx.Response) -> bytes:
@@ -161,8 +161,9 @@ def _raise_for_reported_error(reason: str) -> None:
     raise EmbeddingUnavailable(f"embedding service reported: {reason}")
 
 
-def _vector_from(body: Any) -> list[float]:
+def vector_from(body: Any) -> list[float]:
     """The vector in a success answer, checked against the contract and scaled to length 1.
+    (The legacy import checks the old backend's vectors with it too: the same service made them.)
 
     The feed averages vectors and compares directions, so one vector of the wrong length would
     pull every comparison its way; one pgvector cannot store would fail on every try.
