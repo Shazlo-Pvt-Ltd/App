@@ -12,6 +12,9 @@ def setup_tracing(service_name: str) -> None:
     global _pid
     if not settings.OTEL_ENABLED or _pid == os.getpid():
         return
+    # OpenTelemetry's current names for web requests. The old ones label a request that matches no
+    # route with its address, so anyone could fill the metrics with made-up addresses.
+    os.environ.setdefault("OTEL_SEMCONV_STABILITY_OPT_IN", "http")
 
     from opentelemetry import metrics, trace
     from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
