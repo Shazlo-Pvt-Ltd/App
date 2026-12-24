@@ -227,6 +227,7 @@ FROM_THE_APP = {
     "graphql_operation_duration_seconds_bucket",
     "graphql_operation_duration_seconds_count",
     "graphql_refused_total",
+    "http_server_request_duration_seconds_count",  # its name depends on tracing.py; tested there
     "tasks_runs_total",
 }
 MONITORING = Path(django_settings.BASE_DIR) / "deploy/monitoring"

@@ -185,7 +185,7 @@
     "w": 6,
     "h": 3
    },
-   "description": "Answers with \"Unexpected error\": a bug or an outage",
+   "description": "A bug or an outage: \"Unexpected error\" from GraphQL, or a status of 500 or more from anything else (vendor-admin, webhooks, shared links)",
    "datasource": {
     "type": "prometheus",
     "uid": "${metrics}"
@@ -193,7 +193,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(increase(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome=\"internal_error\"}[1h])) or vector(0)",
+     "expr": "sum(last_over_time(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome=\"internal_error\"}[1h]) - (graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome=\"internal_error\"} offset 1h or 0 * last_over_time(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome=\"internal_error\"}[1h])) or last_over_time(http_server_request_duration_seconds_count{deployment_environment=\"$env\",http_response_status_code=~\"5..\",http_route!=\"readyz\"}[1h]) - (http_server_request_duration_seconds_count{deployment_environment=\"$env\",http_response_status_code=~\"5..\",http_route!=\"readyz\"} offset 1h or 0 * last_over_time(http_server_request_duration_seconds_count{deployment_environment=\"$env\",http_response_status_code=~\"5..\",http_route!=\"readyz\"}[1h]))) or vector(0)",
      "legendFormat": "",
      "datasource": {
       "type": "prometheus",
@@ -935,7 +935,7 @@
     "w": 12,
     "h": 8
    },
-   "description": "In the time shown above. internal_error is a bug or an outage; the rest are deliberate answers",
+   "description": "In the time shown above. internal_error, or a status such as 500 with an address, is a bug or an outage; the rest are deliberate answers",
    "datasource": {
     "type": "prometheus",
     "uid": "${metrics}"
@@ -943,7 +943,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "round(sum by (operation, outcome) (increase(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome!=\"ok\"}[$__range]))) > 0",
+     "expr": "(sum by (operation, outcome) (last_over_time(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome!=\"ok\"}[$__range]) - (graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome!=\"ok\"} offset $__range or 0 * last_over_time(graphql_operation_duration_seconds_count{deployment_environment=\"$env\",outcome!=\"ok\"}[$__range]))) or label_replace(label_replace(sum by (http_route, http_response_status_code) (last_over_time(http_server_request_duration_seconds_count{deployment_environment=\"$env\",http_response_status_code=~\"5..\",http_route!=\"readyz\"}[$__range]) - (http_server_request_duration_seconds_count{deployment_environment=\"$env\",http_response_status_code=~\"5..\",http_route!=\"readyz\"} offset $__range or 0 * last_over_time(http_server_request_duration_seconds_count{deployment_environment=\"$env\",http_response_status_code=~\"5..\",http_route!=\"readyz\"}[$__range]))), \"operation\", \"$1\", \"http_route\", \"(.*)\"), \"outcome\", \"$1\", \"http_response_status_code\", \"(.*)\")) > 0",
      "legendFormat": "",
      "datasource": {
       "type": "prometheus",
@@ -968,7 +968,9 @@
      "id": "organize",
      "options": {
       "excludeByName": {
-       "Time": true
+       "Time": true,
+       "http_route": true,
+       "http_response_status_code": true
       },
       "renameByName": {
        "operation": "Operation",
@@ -2011,8 +2013,12 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "green",
+        "color": "red",
         "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
        },
        {
         "color": "red",

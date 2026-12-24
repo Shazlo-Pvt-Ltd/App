@@ -44,9 +44,23 @@ groups:
   - name: customers
     rules:
       - alert: ServerErrors
+        # GraphQL failures are answered with status 200, so they are counted by outcome. The rest
+        # (vendor-admin's commands, webhooks, shared links, the admin) are counted by status;
+        # /readyz has its own alert. Not `increase`: it leaves out what a new counter starts with, and
+        # a process that fails from its first request starts at more than 0.
         expr: |
           sum by (deployment_environment) (
-            increase(graphql_operation_duration_seconds_count{outcome="internal_error"}[10m])
+            last_over_time(graphql_operation_duration_seconds_count{outcome="internal_error"}[10m])
+            - (
+              graphql_operation_duration_seconds_count{outcome="internal_error"} offset 10m
+              or 0 * last_over_time(graphql_operation_duration_seconds_count{outcome="internal_error"}[10m])
+            )
+            or
+            last_over_time(http_server_request_duration_seconds_count{http_response_status_code=~"5..", http_route!="readyz"}[10m])
+            - (
+              http_server_request_duration_seconds_count{http_response_status_code=~"5..", http_route!="readyz"} offset 10m
+              or 0 * last_over_time(http_server_request_duration_seconds_count{http_response_status_code=~"5..", http_route!="readyz"}[10m])
+            )
           ) >= 5
         labels: { severity: page }
         annotations:

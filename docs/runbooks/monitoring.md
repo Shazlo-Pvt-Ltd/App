@@ -44,7 +44,7 @@ First look at the top row of the dashboard and at "Errors in the logs". Did it s
 | `NothingReported` | Nothing has arrived for 5 minutes | Can you reach the VM? If not, restart it at the host. If yes: `dc ps otel-collector`, `dc logs --tail=50 otel-collector` |
 | `SchedulerStopped` | `beat` reports nothing, so no timer runs: orders are not cancelled, refunds are not retried | `dc logs --tail=100 beat`, `dc restart beat` |
 | `WorkersStopped` | Nothing has finished a background task for 15 minutes | `dc logs --tail=100 worker`, `dc restart worker worker-embeddings`. Tasks wait in Redis and are not lost |
-| `ServerErrors` | At least 5 "Unexpected error" answers in 10 minutes | "What was refused or failed" names the operation; the log line has the traceback and a `trace_id` |
+| `ServerErrors` | At least 5 answers in 10 minutes were "Unexpected error" or, outside GraphQL, a status of 500 or more | "What was refused or failed" names the operation, or the address and status (`internal/...` is vendor-admin, `webhooks` is Razorpay); the log line has the traceback and a `trace_id` |
 | `CheckoutFailing` | A customer could not buy | As above. `payment_unavailable`: look at Razorpay's status page; cash on delivery still works, and `ONLINE_PAYMENTS_ENABLED=false` hides online payment |
 | `AppQueriesUnknown` | The app in people's hands asks for queries this version does not have | Deploy the Core version that carries that app release's queries. Never go back past it (ADR 0011) |
 | `PaymentsNeedAPerson` | Money arrived that matches no order | `dc logs worker \| grep "need a person"` lists the event ids. Find the payment in Razorpay's dashboard, then refund it there or correct the order. The alert ends a week after the last one |
