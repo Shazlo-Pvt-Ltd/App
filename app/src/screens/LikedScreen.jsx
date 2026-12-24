@@ -148,7 +148,7 @@ const dispatch=useDispatch();
     getCart()
   }, [page])
   const renderItem = ({ item }) => (
-    <View testID="liked-card" style={styles.card}>
+    <View testID="liked-card" collapsable={false} style={styles.card}>
       <TouchableWithoutFeedback onPress={()=>{setshowprod(item); }}>
       <Image source={{ uri: `${API_BASE_URL}/v1/items/getimage?url=${encodeURIComponent(item.image_url)}` }} style={styles.image} />
       </TouchableWithoutFeedback>
