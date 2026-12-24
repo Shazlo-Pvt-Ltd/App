@@ -11,6 +11,18 @@
 	@internal path /internal /internal/*
 	respond @internal 404
 
+	# Only Cloudflare gets in. CF-Connecting-IP says who is calling, and rate limits count by it;
+	# someone who finds this machine's own address could write anything there. The list is in
+	# docker-compose.prod.yml. The collector asks /readyz from the Docker network.
+	@outside {
+		not remote_ip {$ORIGIN_ALLOWED_RANGES}
+		not {
+			path /readyz
+			remote_ip private_ranges
+		}
+	}
+	respond @outside 403
+
 	# Stops a huge body before Django buffers it. Looser than Core's own limit on /graphql
 	# (GRAPHQL_MAX_BODY_BYTES, 64 KiB), so the refusal clients see is Core's, with a GraphQL body.
 	@graphql path /graphql

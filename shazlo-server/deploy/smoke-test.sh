@@ -62,6 +62,8 @@ CELERY_BROKER_URL=redis://redis-state:6379/1
 FIREBASE_PROJECT_ID=smoke-test
 FIREBASE_PROJECT_NUMBER=0
 CLIENT_IP_HEADER=REMOTE_ADDR
+# The tests call Caddy from inside the network. One step below uses the real list.
+ORIGIN_ALLOWED_RANGES=private_ranges
 INTERNAL_HMAC_SECRET_INBOUND=$(openssl rand -hex 32)
 INTERNAL_HMAC_SECRET_OUTBOUND=$(openssl rand -hex 32)
 VENDOR_PUBLISHING_KEYS=k1=$(openssl rand -hex 32)
@@ -444,10 +446,42 @@ tail -n 1 "$work/failed-deploy.log"
 [ "$(docker inspect -f '{{.State.Health.Status}}' "$before")" = "healthy" ]
 mv "$work/.env.migrate.good" "$work/.env.migrate"
 
+step "Only Cloudflare gets past Caddy, and a changed Caddyfile is used after a deploy"
+# As an editor or scp replaces a file: a new one under the old name.
+sed 's/@internal 404/@internal 410/' "$work/Caddyfile" >"$work/Caddyfile.new"
+mv "$work/Caddyfile.new" "$work/Caddyfile"
+ORIGIN_ALLOWED_RANGES='' "$work/deploy.sh" "$IMAGE_TAG" 2>&1 | tail -n 1
+compose exec -T web python - <<'PY'
+import http.client
+import os
+import socket
+import ssl
+
+host = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
+context = ssl._create_unverified_context()  # this test's own self-made certificate
+
+
+def call(method, target, headers):
+    connection = http.client.HTTPSConnection(host, timeout=10)
+    raw = socket.create_connection(("caddy", 443), timeout=10)
+    connection.sock = context.wrap_socket(raw, server_hostname=host)
+    connection.request(method, target, "{}", {"Content-Type": "application/json", **headers})
+    return connection.getresponse().status
+
+
+faked = [{}] + [{name: "173.245.48.1"} for name in ("CF-Connecting-IP", "X-Forwarded-For")]
+for headers in faked:
+    for target in ("/graphql", "/admin/", "/healthz", "/readyz/../graphql", "/webhooks/razorpay"):
+        assert call("POST", target, headers) == 403, (target, headers)
+assert call("GET", "/readyz", {}) == 200  # the collector's own check, and nothing to protect
+assert call("GET", "/internal/v1/ping", {}) == 410, "the old Caddyfile is still in use"
+print("refused, whatever the headers say")
+PY
+
 step "The next deploy replaces web, and says what to go back to"
 WEB_MEMORY=900m "$work/deploy.sh" "$IMAGE_TAG" 2>&1 | tail -n 1
 [ "$(docker inspect -f '{{.HostConfig.Memory}}' "$(compose ps -q web)")" = "$((900 * 1024 * 1024))" ]
-[ "$(wc -l <"$work/releases.log")" = 2 ]
+[ "$(wc -l <"$work/releases.log")" = 3 ]
 # compose runs the migrations again before it starts the rest. If web is only replaced after that,
 # nothing serves in the meantime.
 started() { date -d "$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -aq "$1")")" +%s%N; }
@@ -465,7 +499,7 @@ if COMPOSE_FILE="$COMPOSE_FILE:$work/crash.yml" WEB_MEMORY=900m "$work/deploy.sh
   exit 1
 fi
 grep -q '^worker keeps crashing' "$work/crash.log" || { tail -n 20 "$work/crash.log" >&2; exit 1; }
-[ "$(wc -l <"$work/releases.log")" = 2 ]
+[ "$(wc -l <"$work/releases.log")" = 3 ]
 WEB_MEMORY=900m "$work/deploy.sh" "$IMAGE_TAG" 2>&1 | tail -n 1
 
 step "Every process is still running and never restarted"

@@ -137,7 +137,7 @@ Rules: **one Postgres server, two databases, two roles with no grants across** (
 
 | Zone | Contents | Allowed inbound | Allowed outbound |
 | --- | --- | --- | --- |
-| Public internet | Clients | Cloudflare only reaches the origin; the VM firewall accepts 80 and 443 only from Cloudflare ranges `[Assumption]` and SSH only from the deploy key's source | n/a |
+| Public internet | Clients | Only Cloudflare reaches the origin: Caddy answers 403 to any other address (`ORIGIN_ALLOWED_RANGES`). The VM firewall accepts SSH only from the deploy key's source | n/a |
 | Edge | Cloudflare, Caddy | Public 443 | Caddy to Core 8000 and Vendor-admin 8001; `/internal/*` is answered 404 |
 | Application network (Docker) | Core, Vendor-admin, cron or worker runners | Caddy; each other on `/internal/*` | Postgres 5432, Redis 6379, outside HTTPS |
 | Data network (Docker, no published ports) | Postgres, Redis | Only the application containers, per role | Object storage for backups |
