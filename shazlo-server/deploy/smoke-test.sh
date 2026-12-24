@@ -297,6 +297,49 @@ assert status == 413 and json.loads(body)["errors"], ("Core's own refusal", stat
 print("TLS ok, internal API closed, body limit answers in GraphQL")
 PY
 
+step "No request is lost when the web processes restart"
+# As each one does by itself after some thousands of requests (gunicorn's max_requests).
+compose run --rm --no-deps -T --entrypoint python migrate - <<'PY' &
+import http.client
+import os
+import socket
+import ssl
+import threading
+import time
+from collections import Counter
+
+host = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
+context = ssl._create_unverified_context()  # this test's own self-made certificate
+end = time.monotonic() + 12
+answers = Counter()
+
+
+def knock():
+    while time.monotonic() < end:
+        connection = http.client.HTTPSConnection(host, timeout=20)
+        raw = socket.create_connection(("caddy", 443), timeout=10)
+        connection.sock = context.wrap_socket(raw, server_hostname=host)
+        for _ in range(50):
+            connection.request("POST", "/graphql", "{}", {"Content-Type": "application/json"})
+            response = connection.getresponse()
+            response.read()
+            answers[response.status] += 1
+        connection.close()
+
+
+threads = [threading.Thread(target=knock) for _ in range(8)]
+[thread.start() for thread in threads]
+[thread.join() for thread in threads]
+print(dict(answers))
+assert set(answers) == {200} and answers[200] > 100, answers
+PY
+knocking=$!
+for _ in 1 2 3; do
+  sleep 4
+  compose exec -T web sh -c 'kill -HUP 1'
+done
+wait "$knocking"
+
 step "The collector accepts its configuration"
 compose run --rm --no-deps -T -e OTEL_BACKEND_ENDPOINT=http://127.0.0.1:9 otel-collector \
   validate --config=/etc/otelcol/config.yaml

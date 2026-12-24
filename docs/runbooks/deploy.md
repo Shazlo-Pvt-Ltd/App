@@ -1,7 +1,7 @@
 # Deploy Core, and go back
 
-Everything happens on the VM, in `/srv/shazlo`. Deploying takes about a minute, and the API answers
-502 for the few seconds in which `web` is replaced.
+Everything happens on the VM, in `/srv/shazlo`. Deploying takes about a minute. While `web` is
+replaced, requests wait a few seconds; only if it takes over 10 does Caddy answer 502.
 
 ## Deploy
 
