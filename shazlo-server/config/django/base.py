@@ -60,7 +60,8 @@ TEMPLATES = [
 
 DATABASES = {"default": env.db("DATABASE_URL")}
 # psycopg3 pool; under ASGI this replaces CONN_MAX_AGE persistent connections.
-DATABASES["default"]["OPTIONS"] = {"pool": True}
+# Added to the options in the URL (`?sslmode=verify-full`), which must not be lost.
+DATABASES["default"].setdefault("OPTIONS", {})["pool"] = True
 
 AUTH_USER_MODEL = "users.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

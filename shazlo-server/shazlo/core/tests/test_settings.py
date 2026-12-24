@@ -212,3 +212,20 @@ def test_events_are_not_sent_to_vendor_admin_unless_switched_on(
 
 def test_tests_do_not_send_events_unless_a_test_switches_it_on() -> None:
     assert settings.OUTBOX_PUBLISHING_ENABLED is False
+
+
+def test_options_in_the_database_url_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`?sslmode=verify-full` was once dropped, and the connection quietly fell back to TLS that
+    checks nothing."""
+    module = import_production(
+        monkeypatch, DATABASE_URL="postgres://u:p@db.example/shazlo?sslmode=verify-full"
+    )
+    options = module.DATABASES["default"]["OPTIONS"]  # type: ignore[attr-defined]
+    assert options == {"sslmode": "verify-full", "pool": True}
+
+
+def test_the_database_pool_is_on_without_options_in_the_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = import_production(monkeypatch, DATABASE_URL="postgres://u:p@db.example/shazlo")
+    assert module.DATABASES["default"]["OPTIONS"] == {"pool": True}  # type: ignore[attr-defined]
