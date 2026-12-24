@@ -20,7 +20,7 @@ Since then two things became clear:
 4. **Production runs persisted queries only** (`GRAPHQL_PERSISTED_QUERIES_ONLY`, which reads no environment variable; production refuses to start with it off). Query text is refused before it is parsed, with `persisted_query_required`; an unknown or malformed id gets `persisted_query_not_found`. Neither asks Apollo to resend the text. Development and tests still run query text. Staging enforces too, because it runs the production image.
 5. **Refusals are ordinary GraphQL errors with HTTP 200**, like every other Core GraphQL error, not the 4xx the GraphQL-over-HTTP draft asks for.
 6. **Queries by GET are off** in every mode, and `/graphql` bodies over 64 KiB are refused with `413 payload_too_large` in a GraphQL body. Caddy caps the same path at 1 MiB, looser on purpose, so the refusal clients see is Core's.
-7. **The list only grows.** An app version's file is removed only when `minAppVersion` excludes that version and a schema removal forces it, and its forced-update document (`publicConfig`) first moves to a permanent file, so old installs can still learn they must update.
+7. **The list only grows.** An app version's file is removed only when `minAppVersion` excludes that version and a schema removal forces it, and its forced-update document (`publicConfig`) first moves to a permanent file, so old installs can still learn they must update. (Amended 2026-12-24: the app's document, `MinAppVersion`, is in the permanent `forced-update.json` from the start, and an app test checks that it stays the one the app sends.)
 
 ## Consequences
 

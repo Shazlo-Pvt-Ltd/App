@@ -15,7 +15,7 @@ from django.test import Client, RequestFactory
 from django.urls import resolve
 
 from shazlo.api import persisted, views
-from shazlo.api.persisted import document_id
+from shazlo.api.persisted import DOCUMENTS_DIR, document_id
 from shazlo.api.schema import MAX_ALIASES
 from shazlo.auth.tests.firebase_support import FirebaseKit
 from shazlo.users.models import User
@@ -344,3 +344,17 @@ def test_graphiql_is_still_served_when_the_ide_is_on(rf: RequestFactory) -> None
     response = async_to_sync(view)(rf.get("/graphql", HTTP_ACCEPT="text/html"))
     assert response.status_code == 200
     assert b"graphiql" in response.content.lower()
+
+
+@pytest.mark.usefixtures("persisted_only")
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer not-a-token"}])
+def test_an_old_app_can_always_learn_that_it_must_update(
+    settings: Any, headers: dict[str, str]
+) -> None:
+    """forced-update.json is permanent (ADR 0011): every app version sends this id at launch,
+    without signing in."""
+    settings.MIN_APP_VERSION = "9.0.0"
+    permanent = json.loads((DOCUMENTS_DIR / "forced-update.json").read_text())
+    [document] = [key for key, text in permanent.items() if text.startswith("query MinAppVersion ")]
+    body = post(by_id(document), **headers).json()
+    assert body["data"]["publicConfig"]["minAppVersion"] == "9.0.0"
