@@ -322,6 +322,20 @@ def test_the_owner_can_revoke_and_an_editor_cannot(
     assert code_of(graphql(JOIN, {"token": token}, token=cara_token)) == "not_found"
 
 
+def test_a_withdrawn_piece_nobody_can_see_does_not_fill_the_closet(
+    graphql: GraphQL, asha: tuple[User, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(services, "MAX_ITEMS_PER_CLOSET", 1)
+    closet = create(graphql, asha[1])
+    gone, first, second = (CatalogItemFactory.create() for _ in range(3))
+    graphql(ADD, {"ids": [closet["id"]], "product": str(gone.pk)}, token=asha[1])
+    CatalogItem.objects.filter(pk=gone.pk).update(status=CatalogItem.Status.HIDDEN)
+    body = graphql(ADD, {"ids": [closet["id"]], "product": str(first.pk)}, token=asha[1])
+    assert "errors" not in body
+    body = graphql(ADD, {"ids": [closet["id"]], "product": str(second.pk)}, token=asha[1])
+    assert code_of(body) == "closet_full"
+
+
 def test_a_closet_has_a_member_limit(
     graphql: GraphQL,
     asha: tuple[User, str],

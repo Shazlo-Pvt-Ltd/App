@@ -10,6 +10,7 @@ Rules that differ from the old backend, on purpose:
   cannot change its items or invite anyone.
 """
 
+import logging
 import secrets
 import uuid
 from collections.abc import Sequence
@@ -21,9 +22,11 @@ from django.utils import timezone
 
 from shazlo.catalog.selectors import product_get
 from shazlo.closets.models import Closet, ClosetInvite, ClosetItem, ClosetMember
-from shazlo.closets.selectors import invite_is_usable, token_hash
+from shazlo.closets.selectors import invite_is_usable, items_shown, token_hash
 from shazlo.core.exceptions import ApplicationError
 from shazlo.users.models import User
+
+logger = logging.getLogger(__name__)
 
 MAX_NAME_LENGTH = 80
 MAX_CLOSETS_PER_USER = 50
@@ -155,7 +158,8 @@ def closet_add_item(user: User, closet_ids: Sequence[uuid.UUID], product_id: uui
     for closet in _lock_editable_closets(user, ids):
         if ClosetItem.objects.filter(closet=closet, product=product).exists():
             continue
-        if ClosetItem.objects.filter(closet=closet).count() >= MAX_ITEMS_PER_CLOSET:
+        # Only what is shown counts: nobody can see or remove the rest to make room.
+        if items_shown().filter(closet=closet).count() >= MAX_ITEMS_PER_CLOSET:
             raise ApplicationError(
                 "This closet is full",
                 {"code": "closet_full", "closetId": str(closet.pk), "max": MAX_ITEMS_PER_CLOSET},
@@ -313,7 +317,14 @@ def closets_settle_ownership() -> int:
     Returns how many closets changed.
     """
     due = list(_unsettled_closets().order_by("pk").values_list("pk", flat=True)[:OWNERSHIP_BATCH])
-    return sum(_settle_ownership(closet_id) for closet_id in due)
+    settled = 0
+    for closet_id in due:
+        try:
+            settled += _settle_ownership(closet_id)
+        except Exception:
+            # One that cannot be settled must not stop the others behind it.
+            logger.exception("could not pass on closet %s", closet_id)
+    return settled
 
 
 @transaction.atomic
