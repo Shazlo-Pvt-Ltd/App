@@ -32,13 +32,14 @@ SCRIPT = textwrap.dedent(
     async def ask():
         client = AsyncClient()
         body = json.dumps({"query": "query ServerVersion { serverVersion }"})
-        for path in ("/readyz", "/no/such/page"):
+        made_up = [f"/made-up-{n}" for n in range(5)] + [f"/admin/made-up-{n}/" for n in range(5)]
+        for path in ("/readyz", *made_up):
             await client.get(path)
         return (await client.post("/graphql", body, content_type="application/json")).status_code
 
     assert asyncio.run(ask()) == 200
-    names = [
-        metric.name
+    found = [
+        metric
         for resource in metrics.get_metrics_data().resource_metrics
         for scope in resource.scope_metrics
         for metric in scope.metrics
@@ -47,7 +48,9 @@ SCRIPT = textwrap.dedent(
         "requests": [s.name for s in spans.get_finished_spans() if s.kind.name == "SERVER"],
         "orphans": [s.name for s in spans.get_finished_spans()
                     if s.parent is None and s.kind.name != "SERVER"],
-        "metrics": names,
+        "metrics": [metric.name for metric in found],
+        "labels": [dict(point.attributes) for metric in found
+                   if metric.name.startswith("http.server") for point in metric.data.data_points],
     }))
     """
 )
@@ -65,7 +68,11 @@ def test_each_web_request_is_one_trace_named_after_its_operation() -> None:
     (line,) = [x for x in run.stdout.splitlines() if x.startswith("RESULT")]
     result = json.loads(line.removeprefix("RESULT"))
     assert "graphql ServerVersion" in result["requests"], result
-    assert len(result["requests"]) == 3
+    assert len(result["requests"]) == 12
     assert result["orphans"] == []  # a query belongs to the request that made it
     assert any(name.startswith("http.server") for name in result["metrics"])
     assert "graphql.operation.duration" in result["metrics"]
+    # Each new label is a new series to store and pay for, so an address that someone made up
+    # must not become one. Known routes are told apart.
+    assert "made-up" not in json.dumps(result["labels"])
+    assert {"readyz", "graphql"} <= {label.get("http.route") for label in result["labels"]}
