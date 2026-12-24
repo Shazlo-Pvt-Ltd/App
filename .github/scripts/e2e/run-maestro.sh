@@ -53,6 +53,18 @@ say_where_it_is() { # PID FLOW
   fi
 }
 
+# For a flow that failed: the job log then says why, without the screenshots.
+say_what_it_saw() { # FLOW
+  echo "--- The end of Maestro's log"
+  find "$out/maestro/$1" -name '*.log' -exec tail -n 25 {} \; 2>/dev/null | cut -c1-300
+  if command -v adb >/dev/null; then
+    echo "--- What the phone shows"
+    briefly adb exec-out uiautomator dump /dev/tty | grep -oE 'text="[^"]+"' | sed -E 's/^text="(.*)"$/\1/' | cut -c1-120 | head -40
+    echo "--- The app's log"
+    briefly adb logcat -d -t 2000 | grep -E 'ReactNativeJS|AndroidRuntime' | cut -c1-240 | tail -40
+  fi
+}
+
 failed=0 hung=0 ran=0
 for flow in "$GITHUB_WORKSPACE"/app/.maestro/*.yaml; do
   name="$(basename "$flow" .yaml)"
@@ -91,6 +103,7 @@ for flow in "$GITHUB_WORKSPACE"/app/.maestro/*.yaml; do
     failed=$((failed + 1))
     [ -s "$out/reports/$name.xml" ] ||
       report_failure "$name" "Maestro stopped with status $status and no report" "$((SECONDS - started))"
+    say_what_it_saw "$name"
   fi
 done
 

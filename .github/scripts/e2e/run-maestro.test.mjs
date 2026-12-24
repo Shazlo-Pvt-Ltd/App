@@ -25,7 +25,15 @@ pass() { echo "<testsuites><testsuite><testcase name='$name' time='1.5'/></tests
 fail() { echo "<testsuites><testsuite><testcase name='$name' time='2'><failure>Element not found: Id matching regex: x | y</failure></testcase></testsuite></testsuites>" > "$report"; exit 1; }
 . "$flow"`);
   stub('jstack', 'echo "\\"main\\" #1"; echo "  at maestro.drivers.AndroidDriver.launchApp"');
-  stub('adb', 'case "$*" in *"dumpsys window"*) echo "  mCurrentFocus=Window{1 u0 com.shazlo.mobile}";; *"top -b"*) echo "98% surfaceflinger";; esac');
+  stub('adb', `case "$*" in
+*"dumpsys window"*) echo "  mCurrentFocus=Window{1 u0 com.shazlo.mobile}";;
+*"top -b"*) echo "98% surfaceflinger";;
+*uiautomator*) echo '<node index="0" text="Liked Pick C" /><node text="" /><node text="Add to bag" />UI hierarchy dumped';;
+*logcat*)
+  echo "I/ReactNativeJS( 12): Current Index=0,translateX=411"
+  echo "I/ReactNativeJS( 12): $(printf '9%.0s' $(seq 900))"
+  echo "I/Other( 1): noise";;
+esac`);
   const r = spawnSync('bash', [join(DIR, 'run-maestro.sh'), ...args], {
     encoding: 'utf8', timeout: 60_000, cwd: root,
     env: { PATH: `${bin}:${process.env.PATH}`, HOME: root, GITHUB_WORKSPACE: root, E2E_OUT: out, FLOW_LIMIT_SECONDS: String(limit) },
@@ -56,6 +64,15 @@ test('a flow that fails does not hide the others, and the run fails', () => {
   assert.equal(r.calls.length, 2);
   assert.match(r.summary, /\| a \| ❌ Element not found: Id matching regex: x \/ y \|/);
   assert.match(r.summary, /\| b \| ✅/);
+});
+
+test('a flow that fails says what was on the screen and what the app wrote', () => {
+  const r = runFlows({ a: 'fail', b: 'pass' });
+  assert.match(r.text, /What the phone shows\nLiked Pick C\nAdd to bag\n/);
+  assert.match(r.text, /ReactNativeJS.*Current Index=0,translateX=411/);
+  assert.doesNotMatch(r.text, /noise/);
+  assert.ok(Math.max(...r.text.split('\n').map(line => line.length)) <= 300, 'a line of the log is cut');
+  assert.equal(r.text.match(/What the phone shows/g).length, 1, 'nothing about the flow that passed');
 });
 
 test('a flow that hangs is stopped at the limit, says where it hung, and the next one runs', () => {
