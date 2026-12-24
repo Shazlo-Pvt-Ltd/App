@@ -8,7 +8,12 @@ from strawberry.tools import merge_types
 
 from shazlo.api.checkout_graphql import CheckoutMutation, CheckoutQuery
 from shazlo.api.closet_cart_graphql import ClosetCartMutation
-from shazlo.api.extensions import AppCheckMonitor, OperationSpanName, mask_unexpected_errors
+from shazlo.api.extensions import (
+    AppCheckMonitor,
+    OperationMetrics,
+    OperationSpanName,
+    mask_unexpected_errors,
+)
 from shazlo.api.public_config_graphql import PublicConfigQuery
 from shazlo.api.review_graphql import ReviewMutation
 from shazlo.api.validation import query_rules
@@ -77,6 +82,7 @@ def build_schema(*, introspection: bool, mask_errors: bool = True) -> strawberry
         extensions.append(lambda: DisableIntrospection())
     if mask_errors:
         extensions.append(mask_unexpected_errors)
+    extensions.append(OperationMetrics)  # after the mask: see its docstring
     return strawberry.Schema(query=Query, mutation=Mutation, extensions=extensions)
 
 

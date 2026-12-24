@@ -37,7 +37,7 @@ host="api.shazlo.test"
 
 cp "$deploy_dir/docker-compose.prod.yml" "$deploy_dir/redis-state.conf" \
   "$deploy_dir/redis-cache.conf" "$deploy_dir/Caddyfile" "$deploy_dir/db-roles.sql" \
-  "$deploy_dir/deploy.sh" "$work/"
+  "$deploy_dir/deploy.sh" "$deploy_dir/otel-collector.yaml" "$work/"
 
 # Stands in for the Cloudflare origin certificate.
 mkdir "$work/certs"
@@ -296,6 +296,10 @@ status, body = call("POST", "/graphql", " " * (64 * 1024 + 1))
 assert status == 413 and json.loads(body)["errors"], ("Core's own refusal", status, body)
 print("TLS ok, internal API closed, body limit answers in GraphQL")
 PY
+
+step "The collector accepts its configuration"
+compose run --rm --no-deps -T -e OTEL_BACKEND_ENDPOINT=http://127.0.0.1:9 otel-collector \
+  validate --config=/etc/otelcol/config.yaml
 
 step "Both workers answer"
 # Only a worker already connected to the broker hears a ping, and web being healthy says

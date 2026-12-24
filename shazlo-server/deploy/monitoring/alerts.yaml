@@ -1,0 +1,223 @@
+# Alert rules in Prometheus format: Prometheus itself, Grafana Cloud (mimirtool) and Mimir read it.
+# What to do about each one: docs/runbooks/monitoring.md. After a change run check_alerts.py, which
+# makes every one of them ring and checks that a healthy day is silent.
+#
+# severity "page": customers cannot order, or money is at stake; wake someone. "ticket": look at it
+# the next working day. The rules on a missing metric name the environment, because nothing else can
+# say where a metric is missing from.
+groups:
+  - name: core-is-up
+    rules:
+      - alert: CoreNotReady
+        expr: max by (deployment_environment) (httpcheck_status{http_status_class="2xx"}) < 1
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: The API does not answer, or cannot reach Postgres or Redis
+
+      - alert: NothingReported
+        expr: absent(httpcheck_status{deployment_environment="production"})
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: No metrics at all from production. The VM, its network or the collector is down
+
+      - alert: SchedulerStopped
+        expr: absent(tasks_queued{deployment_environment="production"})
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: Celery beat reports nothing, so no scheduled job runs (order timers, refunds)
+
+      - alert: WorkersStopped
+        # Something is scheduled every minute, so a quarter of an hour without one finished run
+        # means that no worker is taking tasks.
+        expr: |
+          (max by (deployment_environment) (tasks_queued) >= 0)
+          unless on (deployment_environment)
+          (sum by (deployment_environment) (increase(tasks_runs_total[15m])) > 0)
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: No background task has finished for 15 minutes
+
+  - name: customers
+    rules:
+      - alert: ServerErrors
+        expr: |
+          sum by (deployment_environment) (
+            increase(graphql_operation_duration_seconds_count{outcome="internal_error"}[10m])
+          ) >= 5
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value | humanize }} requests in 10 minutes failed because of a bug or an outage"
+
+      - alert: CheckoutFailing
+        # One is enough: it is a customer who wanted to buy. The second half is for the first
+        # failure of a process: its counter starts at 1, which `increase` does not count.
+        expr: |
+          sum by (deployment_environment, operation) (
+            increase(graphql_operation_duration_seconds_count{operation=~"Checkout.*", outcome=~"internal_error|payment_unavailable"}[15m])
+          ) >= 1
+          or
+          count by (deployment_environment, operation) (
+            graphql_operation_duration_seconds_count{operation=~"Checkout.*", outcome=~"internal_error|payment_unavailable"}
+            unless
+            graphql_operation_duration_seconds_count{operation=~"Checkout.*", outcome=~"internal_error|payment_unavailable"} offset 15m
+          ) >= 1
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.operation }} fails for customers"
+
+      - alert: AppQueriesUnknown
+        # The app sends queries this version of Core does not have (ADR 0011).
+        expr: |
+          sum by (deployment_environment) (
+            increase(graphql_refused_total{code="persisted_query_not_found"}[15m])
+          ) >= 20
+        labels: { severity: page }
+        annotations:
+          summary: An app release and this version of Core do not fit together
+
+      - alert: FeedSlow
+        expr: |
+          histogram_quantile(0.95, sum by (deployment_environment, le) (
+            rate(graphql_operation_duration_seconds_bucket{operation="Feed"}[15m])
+          )) > 0.8
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: The slowest 5% of feed requests take {{ $value | humanizeDuration }} (limit 0.8 s)
+
+  - name: orders-and-money
+    rules:
+      - alert: PaymentsNeedAPerson
+        expr: max by (deployment_environment) (payments_unreconciled) > 0
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value }} payment messages from Razorpay do not match an order"
+
+      - alert: RefundsStuck
+        expr: max by (deployment_environment) (refunds_stuck) > 0
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value }} customers are waiting for money back that is not on its way"
+
+      - alert: OrderTimersStuck
+        # They are cancelled 48 hours (ORDER_AUTO_CANCEL_HOURS) after they were placed.
+        expr: max by (deployment_environment) (orders_unconfirmed_oldest_age_seconds) > 49 * 3600
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: An order past its 48 hours was not cancelled
+
+      - alert: OrderUnconfirmed
+        expr: max by (deployment_environment) (orders_unconfirmed_oldest_age_seconds) > 36 * 3600
+        labels: { severity: ticket }
+        annotations:
+          summary: A vendor has not confirmed an order for 36 hours; it is cancelled at 48
+
+      - alert: UnpaidOnlineOrders
+        # They are cancelled 15 minutes (ONLINE_PAYMENT_TIMEOUT_MINUTES) after they were placed.
+        expr: max by (deployment_environment) (orders_unpaid_online_oldest_age_seconds) > 3600
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: An online order has been unpaid for over an hour and still holds its stock
+
+      - alert: OutboxBacklog
+        expr: max by (deployment_environment) (outbox_waiting_oldest_age_seconds) > 1800
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: Vendors have not been told about something for half an hour
+
+      - alert: OutboxFailed
+        expr: max by (deployment_environment) (outbox_failed) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} events to vendor-admin were given up on"
+
+  - name: background-work
+    rules:
+      - alert: FirebaseDeletionPending
+        expr: max by (deployment_environment) (firebase_deletions_oldest_age_seconds) > 3600
+        labels: { severity: ticket }
+        annotations:
+          summary: A deleted account still has its Firebase user after an hour
+
+      - alert: ProductsNotEmbedded
+        expr: max by (deployment_environment) (embeddings_waiting_oldest_age_seconds) > 2 * 3600
+        labels: { severity: ticket }
+        annotations:
+          summary: An approved product has been missing from the feed for 2 hours
+
+      - alert: EmbeddingsFailed
+        expr: max by (deployment_environment) (embeddings_failed) > 0
+        for: 1d
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} products are not in the feed because their photo could not be read"
+
+      - alert: TaskFailing
+        expr: |
+          sum by (deployment_environment, task) (increase(tasks_runs_total{outcome="failed"}[1h])) >= 3
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.task }} keeps failing"
+
+      - alert: QueueBacklog
+        # Embeddings wait in line by the hundreds after an import, which ProductsNotEmbedded covers.
+        expr: max by (deployment_environment, queue) (tasks_queued{queue!="embeddings"}) > 100
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} tasks wait in the queue {{ $labels.queue }}"
+
+      - alert: BacklogUnreadable
+        # The scheduler sends the others, so it is alive, but this one could not be read.
+        expr: |
+          max by (deployment_environment) (tasks_queued) unless on (deployment_environment) (
+            orders_unconfirmed_oldest_age_seconds and on (deployment_environment)
+            orders_unpaid_online_oldest_age_seconds and on (deployment_environment)
+            payments_unreconciled and on (deployment_environment)
+            refunds_stuck and on (deployment_environment)
+            outbox_waiting_oldest_age_seconds and on (deployment_environment)
+            outbox_failed and on (deployment_environment)
+            embeddings_waiting_oldest_age_seconds and on (deployment_environment)
+            embeddings_failed and on (deployment_environment)
+            firebase_deletions_oldest_age_seconds
+          )
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: The scheduler cannot read one of its gauges, so its alert is blind
+
+  - name: machine
+    rules:
+      - alert: DiskFilling
+        expr: max by (deployment_environment) (system_filesystem_utilization_ratio) > 0.8
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: The disk is {{ $value | humanizePercentage }} full
+
+      - alert: DiskAlmostFull
+        expr: max by (deployment_environment) (system_filesystem_utilization_ratio) > 0.92
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: The disk is {{ $value | humanizePercentage }} full. Redis and Postgres stop writing at 100%
+
+      - alert: MemoryLow
+        expr: max by (deployment_environment) (system_memory_utilization_ratio{state="used"}) > 0.9
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: The VM uses {{ $value | humanizePercentage }} of its memory
+
+      - alert: CertificateExpiring
+        expr: min by (deployment_environment) (tlscheck_time_left_seconds) < 14 * 86400
+        labels: { severity: ticket }
+        annotations:
+          summary: The origin certificate runs out in {{ $value | humanizeDuration }}

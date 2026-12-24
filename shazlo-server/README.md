@@ -56,6 +56,7 @@ deploy/            Dockerfile, prod compose, gunicorn, Caddy, Redis confs, OTel 
 
 - Logs: structlog JSON on stdout through a `QueueHandler`, so the write happens on a listener thread. Every line carries `request_id`, `app_version`, `trace_id`/`span_id`. Sensitive keys are redacted.
 - Traces/metrics: OTLP → `otel-collector` → backend. Set up **per process after fork** (gunicorn `post_fork`, celery `worker_process_init`/`beat_init`, command `handle()`), never at import time.
+- Alerts, dashboard and a Grafana to try them in: `deploy/monitoring/`. What to do when one rings: [`docs/runbooks/monitoring.md`](../docs/runbooks/monitoring.md). A new gauge goes in `shazlo/api/monitoring.py`, with an alert.
 - The app sends 100% of traces; the collector's tail sampling keeps all errors, everything >500 ms, and 10% of the rest.
 
 ## GraphQL contract (client repo)
