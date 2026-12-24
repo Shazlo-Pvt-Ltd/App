@@ -158,6 +158,10 @@ class DeliverIn(Schema):
     note: Text = Field("", max_length=MAX_NOTE)
 
 
+class CloseReturnIn(Schema):
+    note: Text = Field("", max_length=MAX_NOTE)
+
+
 class DeliveryIn(Schema):
     courier_name: Text = Field("", max_length=MAX_COURIER)
     tracking_ref: Text = Field("", max_length=MAX_TRACKING_REF)

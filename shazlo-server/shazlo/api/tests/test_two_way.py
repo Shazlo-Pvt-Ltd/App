@@ -15,6 +15,7 @@ from shazlo.api.tests.vendor_stub import load
 from shazlo.orders.erasure import deleted_customers_erase
 from shazlo.orders.models import Inventory, Order, OutboxEvent
 from shazlo.orders.publisher import publish_due
+from shazlo.orders.returns import return_request
 from shazlo.orders.tests.support import customer, make_serviceable, place_order
 from shazlo.users.services import user_anonymise
 
@@ -104,6 +105,23 @@ def test_an_order_from_the_portals_product_to_a_refund(vendor: Any) -> None:
     assert (order.status, vendor.versions[str(order.pk)]) == ("delivered", order.version)
     stock = Inventory.objects.get(variant_id=variant_id)
     assert (stock.on_hand, stock.reserved) == (3, 0)
+    assert vendor.refused == []
+
+
+def test_a_return_of_an_order_nobody_paid_for_is_closed(vendor: Any) -> None:
+    user = customer()
+    order, _ = place_order(user, returnable=True, return_window_days=7)
+    path = f"/internal/v1/orders/{order.pk}"
+    for step in ("confirm", "ship", "deliver"):
+        assert vendor.core.command("POST", f"{path}/{step}", {}).status_code == 200
+    asked = return_request(user, order.pk, [order.items.get().pk], "too small")
+    decision = f"/internal/v1/returns/{asked.returns.get().pk}/decision"
+    assert vendor.core.command("POST", decision, {"decision": "approve"}).status_code == 200
+    for _ in range(2):  # sent twice, as after an answer that was lost
+        closed = vendor.core.command("POST", f"{path}/close-return", {"note": "no cash taken"})
+        assert (closed.status_code, closed.json()["status"]) == (200, "refunded")
+    publish_due()
+    assert statuses(vendor)[-3:] == ["return_requested", "returned", "refunded"]
     assert vendor.refused == []
 
 
