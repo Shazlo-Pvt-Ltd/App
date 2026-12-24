@@ -107,7 +107,8 @@ const OnboardScreen = () => {
 
   const test_events=()=>{
       Settings.initializeSDK();
-  Settings.setAdvertiserTrackingEnabled(true);
+  // iPhone only. Off, because the app never asks for Apple's tracking permission.
+  Settings.setAdvertiserTrackingEnabled(false);
   Settings.setAutoLogAppEventsEnabled(true);
 
   setTimeout(() => {
