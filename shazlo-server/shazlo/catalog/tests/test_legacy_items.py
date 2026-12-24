@@ -73,11 +73,38 @@ def test_the_same_item_gives_the_same_variant_id_every_time() -> None:
         ("₹1,23,456.50", 12345650),
         ("1299.5", 129950),
         ("₹0.29", 29),  # 0.29 * 100 is 28.999999999999996 in floats
+        ("₹2 999", 299900),
+        ("₹2\u00a0999.50", 299950),  # a space that does not break, as shops write it
+        ("₹1 23 456", 12345600),
+        ("999 INR", 99900),
     ],
 )
 def test_text_prices(text: str, paise: int) -> None:
     assert price_paise(None, text) == paise
     assert convert(old(price=text, price_value=None)).fields["min_price_paise"] == paise
+
+
+@pytest.mark.parametrize(
+    ("text", "paise"),
+    [
+        ("20% off ₹999", 99900),
+        ("Flat 20 % off: Rs. 1,299", 129900),
+        ("₹999 ₹1,999", 99900),  # what it costs now, then what it cost before
+        ("₹999 (50% off)", 99900),
+        ("₹999 100% cotton", 99900),
+        ("Pack of 2 ₹1,499", 149900),
+        ("Rs 999 MRP Rs 1999", 99900),
+    ],
+)
+def test_a_price_among_other_numbers_is_found_and_noted(text: str, paise: int) -> None:
+    new = convert(old(price=text, price_value=None))
+    assert new.fields["min_price_paise"] == paise
+    assert new.notes == ["the price was picked from a text with several numbers"]
+    assert convert(old(price=text, price_value=paise / 100)).notes == []  # nothing was picked
+
+
+def test_a_percentage_alone_is_not_a_price() -> None:
+    assert reason(price="20% off", price_value=None) == "no price"
 
 
 @pytest.mark.parametrize("text", ["", "nan", "Sold out", "₹0", "₹0.00", None, "-", "9" * 40])

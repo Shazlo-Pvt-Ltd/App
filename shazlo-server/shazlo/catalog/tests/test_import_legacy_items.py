@@ -14,7 +14,7 @@ from django.core.management import CommandError, call_command
 from django.db import connection
 
 from shazlo.catalog.models import CatalogItem, ProductEmbedding
-from shazlo.catalog.tests.factories import CatalogItemFactory, unit_vector
+from shazlo.catalog.tests.factories import CatalogItemFactory, VendorCatalogItemFactory, unit_vector
 from shazlo.integrations.modal import MODEL_VERSION
 
 pytestmark = pytest.mark.django_db
@@ -229,3 +229,48 @@ def test_problems_with_the_old_database_are_said_plainly(
     monkeypatch.delenv("LEGACY_DATABASE_URL")
     with pytest.raises(CommandError, match="LEGACY_DATABASE_URL"):
         run()
+
+
+def test_items_gone_from_the_old_database_are_reported_and_stay(
+    add: Add, old_db: psycopg.Connection[Any]
+) -> None:
+    add()
+    gone = add()
+    VendorCatalogItemFactory.create()  # never came from there
+    assert "not in the old database" not in run()
+    old_db.execute("DELETE FROM api_item WHERE item_id = %s", [gone])
+    assert "1 on show in Core are not in the old database" in run()
+    assert CatalogItem.objects.get(pk=gone).status == CatalogItem.Status.APPROVED
+
+
+def test_numbers_too_long_to_read_only_cost_the_item_its_vector(
+    add: Add, old_db: psycopg.Connection[Any]
+) -> None:
+    long = add()
+    old_db.execute(
+        "UPDATE api_item SET embedding = ('[' || repeat('9', 5000) || ']')::jsonb,"
+        " images = ('[' || repeat('9', 5000) || ']')::jsonb"
+    )
+    fine = add()
+    report = run()
+    assert "2 of 2 are in Core as they should be" in report
+    assert "1  embedding skipped" in report
+    assert not CatalogItem.objects.get(pk=long).feed_eligible
+    assert CatalogItem.objects.get(pk=fine).feed_eligible
+
+
+def test_nothing_is_kept_if_core_does_not_hold_what_it_should(
+    add: Add, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, _ = add(), add()
+    real = CatalogItem.save
+
+    def loses_one(self: CatalogItem, *args: Any, **kwargs: Any) -> None:
+        real(self, *args, **kwargs)
+        if self.pk == first:
+            CatalogItem.objects.filter(pk=first).update(title="Something else")
+
+    monkeypatch.setattr(CatalogItem, "save", loses_one)
+    with pytest.raises(CommandError, match="Nothing was kept"):
+        run()
+    assert not CatalogItem.objects.exists()
