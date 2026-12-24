@@ -126,9 +126,7 @@ def test_the_bag_is_back_and_a_retry_with_the_same_key_says_so(
     assert code_of(place(graphql, *asha, "ONLINE", key="same")) == "payment_unavailable"
 
     cart = graphql("{ cart { lines { variant { id } quantity } } }", token=asha[1])
-    assert cart["data"]["cart"]["lines"] == [
-        {"variant": {"id": str(variant_id)}, "quantity": 2}
-    ]
+    assert cart["data"]["cart"]["lines"] == [{"variant": {"id": str(variant_id)}, "quantity": 2}]
     again = place(graphql, *asha, "ONLINE", key="another")["data"]["orderPlace"]
     assert again["payment"]["amountPaise"] == again["orders"][0]["totalPaise"]
 
