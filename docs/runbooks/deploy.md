@@ -1,7 +1,7 @@
 # Deploy Core, and go back
 
-Everything happens on the VM, in `/srv/shazlo`. Deploying takes about a minute. While `web` is
-replaced, requests wait a few seconds; only if it takes over 10 does Caddy answer 502.
+Everything happens on the VM, in `/srv/shazlo`. Deploying takes about a minute and a half. While `web`
+is replaced, requests wait a few seconds; only if it takes over 10 does Caddy answer 502.
 
 ## Deploy
 
@@ -16,13 +16,15 @@ replaced, requests wait a few seconds; only if it takes over 10 does Caddy answe
    ```
 
    It runs Django's deployment checks and the migrations, then replaces the containers, waits
-   until `web` is healthy and asks `/readyz`. It ends with `== <commit> is live (before: <older>)`.
+   until `web` is healthy, asks `/readyz` and watches for 20 seconds that no other process crashes.
+   It ends with `== <commit> is live (before: <older>)`.
 4. Open the app and place nothing: the feed, a product and the cart loading is enough.
 
 | It says | What happened | Do |
 | --- | --- | --- |
 | `The migrations failed. Nothing was replaced` | The old version is still serving | Read the error above it. Fix it in a new commit; there is no hurry |
 | `did not become healthy` or `running but not ready` | The new version is in place and not working | Go back (below), then read `docker compose logs --tail=200 web` |
+| `worker keeps crashing` (or another process) | The app works, but nothing is sent, embedded or cancelled in time | Its log is printed below. Go back, or fix a missing setting in `.env` and run it again |
 | `another deploy is running` | Someone else is deploying | Wait |
 
 ## Go back
