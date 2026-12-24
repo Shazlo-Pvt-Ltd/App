@@ -19,7 +19,7 @@ from shazlo.api.extensions import (
 )
 from shazlo.api.public_config_graphql import PublicConfigQuery
 from shazlo.api.review_graphql import ReviewMutation
-from shazlo.api.validation import query_rules
+from shazlo.api.validation import QuerySizeLimiter, query_rules
 from shazlo.auth.account_graphql import AccountMutation, AccountQuery
 from shazlo.auth.graphql import AuthMutation, AuthQuery
 from shazlo.catalog.graphql import CatalogQuery
@@ -87,6 +87,7 @@ def build_schema(*, introspection: bool, mask_errors: bool = True) -> strawberry
     extensions: list[type[SchemaExtension] | Callable[[], SchemaExtension]] = [
         OperationSpanName,
         AppCheckMonitor,
+        QuerySizeLimiter,
         lambda: query_rules(max_depth=MAX_QUERY_DEPTH),
         lambda: MaxAliasesLimiter(max_alias_count=MAX_ALIASES),
     ]
