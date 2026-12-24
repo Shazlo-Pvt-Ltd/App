@@ -25,7 +25,7 @@ pass() { echo "<testsuites><testsuite><testcase name='$name' time='1.5'/></tests
 fail() { echo "<testsuites><testsuite><testcase name='$name' time='2'><failure>Element not found: Id matching regex: x | y</failure></testcase></testsuite></testsuites>" > "$report"; exit 1; }
 . "$flow"`);
   stub('jstack', 'echo "\\"main\\" #1"; echo "  at maestro.drivers.AndroidDriver.launchApp"');
-  stub('adb', 'case "$*" in *"dumpsys window"*) echo "  mCurrentFocus=Window{1 u0 com.shazlo.mobile}";; esac');
+  stub('adb', 'case "$*" in *"dumpsys window"*) echo "  mCurrentFocus=Window{1 u0 com.shazlo.mobile}";; *"top -b"*) echo "98% surfaceflinger";; esac');
   const r = spawnSync('bash', [join(DIR, 'run-maestro.sh'), ...args], {
     encoding: 'utf8', timeout: 60_000, cwd: root,
     env: { PATH: `${bin}:${process.env.PATH}`, HOME: root, GITHUB_WORKSPACE: root, E2E_OUT: out, FLOW_LIMIT_SECONDS: String(limit) },
@@ -66,6 +66,8 @@ test('a flow that hangs is stopped at the limit, says where it hung, and the nex
   assert.match(r.text, /::error::a did not finish within 2 seconds/);
   assert.match(r.text, /AndroidDriver\.launchApp/); // what Maestro was doing
   assert.match(r.text, /mCurrentFocus=.*com\.shazlo\.mobile/); // what the phone was showing
+  assert.match(r.text, /How busy the runner is[^]*load average/);
+  assert.match(r.text, /How busy the phone is[^]*98% surfaceflinger/);
   assert.match(r.summary, /\| a \| ❌ did not finish within 2 seconds/);
   assert.match(r.summary, /\| b \| ✅/);
 });
@@ -82,6 +84,7 @@ test('after two that hang the rest are not tried: the phone or the app is broken
   assert.equal(r.code, 1);
   assert.equal(r.calls.length, 2);
   assert.match(r.summary, /\| c \| ❌ not run/);
+  assert.match(r.text, /^0 of 3 flows passed\.$/m); // the one that was not run did not pass
 });
 
 test('a crash without a report still shows up', () => {

@@ -164,7 +164,8 @@ with:
 
 - `screenshots/`: one for each `takeScreenshot` step;
 - `maestro/`: Maestro's report, a screenshot at each failure and its command log;
-- `video/`: the screen for the whole run;
+- `video/`: the screen for the whole run, only when the run was started by hand with **video** ticked
+  (the emulator has no GPU, and recording slows it down);
 - `api.log`, `metro.log`, `logcat.txt` (Android) or `simulator.log` and `xcodebuild.log` (iOS);
 - `emails/`: the order email the brand would have got;
 - `reports/`: a JUnit report for each flow. The job summary shows them as one table.
@@ -177,9 +178,11 @@ the repository, so the simulator build starts without push notifications.
 ## When a flow fails
 
 - **"did not finish within 420 seconds".** Maestro has no time limit, so `run-maestro.sh` stops a
-  flow that hangs. The job log then shows, under the flow's name, what Maestro was doing, what the
-  phone showed and the end of the app's log; `screenshots/<flow>-hung.png` is the screen. After
-  two that hang the rest are not run.
+  flow that hangs. The job log then shows, under the flow's name, what Maestro was doing, how
+  busy the runner and the phone were, what the phone showed and the end of the app's log; `screenshots/<flow>-hung.png` is the screen. After
+  two that hang the rest are not run. On CI the emulator has two CPUs and no GPU, so an animation
+  that never ends can use up the phone: Maestro then needs a minute to read one screen. A looping
+  animation should stand still when `useReduceMotion()` says so (CI turns animations off).
 - **"Couldn't load more pieces", or the first card never shows.** The app cannot reach the
   test API. Check `http://localhost:8000/devicetest/health`, and on Android the
   `adb reverse` for 8000.
