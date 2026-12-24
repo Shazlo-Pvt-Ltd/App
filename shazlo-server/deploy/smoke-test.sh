@@ -371,6 +371,40 @@ if "$work/backup.sh" 2>/dev/null; then echo "a backup without a bucket passed" >
 "$work/backup.sh" --local
 "$work/restore-test.sh" "$(ls "$work"/backups/*.dump)" | tee "$work/restore.log"
 grep -q "1 serviceable pincodes" "$work/restore.log"
+restore() { # what `curl` answers for the bucket, then the arguments
+  mkdir -p "$work/bin"
+  printf '#!/usr/bin/env bash\ncat >/dev/null\n%s\n' "$1" >"$work/bin/curl"
+  chmod +x "$work/bin/curl"
+  PATH="$work/bin:$PATH" "$work/restore.sh" "${@:2}" >"$work/restore.log" 2>&1
+}
+fails_with() { # exit status, a line of its output, then as for restore
+  local status=0
+  restore "${@:3}" || status=$?
+  if [ "$status" != "$1" ] || ! grep -q "$2" "$work/restore.log"; then
+    cat "$work/restore.log" >&2
+    echo "expected exit $1 and \"$2\", got exit $status" >&2
+    exit 1
+  fi
+}
+dump="$(ls "$work"/backups/*.dump)"
+sum="$(sha256sum "$dump")"
+fails_with 78 "BACKUP_BUCKET_URL is missing" 'exit 1' latest
+echo "BACKUP_BUCKET_URL=https://bucket.test/core" >>"$work/.env.backup"
+fails_with 1 "the bucket holds no backup of shazlo_core" 'echo "<ListBucketResult/>"' latest
+fails_with 22 "the bucket did not answer" 'exit 22' latest
+# The newest in the bucket is one that is still here: neither fetched nor written over.
+fails_with 1 "that database is not empty" "echo '<Key>$(basename "$dump")</Key>'" latest
+[ "$(sha256sum "$dump")" = "$sum" ] || { echo "restore.sh wrote over a good local dump" >&2; exit 1; }
+# One that breaks off on the way leaves nothing that looks like a backup.
+# shellcheck disable=SC2016  # for the made-up curl to expand
+fails_with 18 "Fetching shazlo_core-29991231T000000Z.dump" 'case "$*" in
+  *list-type*) echo "<Key>shazlo_core-29991231T000000Z.dump</Key>" ;;
+  *) while [ "$1" != --output ]; do shift; done; echo half >"$2"; exit 18 ;;
+esac' latest
+[ "$(ls "$work"/backups)" = "$(basename "$dump")" ] || { ls -a "$work/backups" >&2; exit 1; }
+sed -i.keep '/^PGDATABASE=/d' "$work/.env.restore"
+fails_with 78 "PGDATABASE is missing" 'exit 1' "$dump"
+mv "$work/.env.restore.keep" "$work/.env.restore"
 if "$work/restore.sh" "$(ls "$work"/backups/*.dump)" 2>"$work/refused.log"; then
   echo "restore.sh wrote over a database that is in use" >&2
   exit 1
