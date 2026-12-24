@@ -47,7 +47,12 @@ class OutboxEventAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     def has_delete_permission(self, request: HttpRequest, obj: OutboxEvent | None = None) -> bool:
         return False  # a deleted event would let its order's later events overtake it
 
-    @admin.action(description="Send the selected failed events again")
+    def has_resend_permission(self, request: HttpRequest) -> bool:
+        """The action's own permission: has_change_permission is False for everyone, and an action
+        that names none is offered to anyone who may open the page."""
+        return request.user.has_perm("orders.change_outboxevent")
+
+    @admin.action(description="Send the selected failed events again", permissions=["resend"])
     def send_again(self, request: HttpRequest, queryset: QuerySet[OutboxEvent]) -> None:
         reset = outbox_retry(queryset.values_list("pk", flat=True))
         messages.success(request, f"{reset} failed events will be sent again.")
