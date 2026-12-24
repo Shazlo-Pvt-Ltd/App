@@ -10,7 +10,8 @@ import json
 from django.core.exceptions import ValidationError
 from django.db import DataError
 from rest_framework import status
-from rest_framework.exceptions import ParseError
+from rest_framework.exceptions import NotAcceptable, ParseError
+from rest_framework.negotiation import DefaultContentNegotiation
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
@@ -91,6 +92,18 @@ def read_json_object(body):
     except (ValueError, RecursionError, ParseError):
         return None
     return data
+
+
+class AlwaysAnswer(DefaultContentNegotiation):
+    """Answer with JSON when the client's Accept header names nothing we can render. DRF refuses
+    such a request (406), and clients that send ``Accept: text/html`` or ``image/*`` have always
+    been answered by one of these routes."""
+
+    def select_renderer(self, request, renderers, format_suffix=None):
+        try:
+            return super().select_renderer(request, renderers, format_suffix)
+        except NotAcceptable:
+            return renderers[0], renderers[0].media_type
 
 
 def exception_handler(exc, context):

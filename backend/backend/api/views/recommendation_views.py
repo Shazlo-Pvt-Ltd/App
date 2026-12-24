@@ -5,7 +5,6 @@ import math
 import os
 import re
 import tempfile
-import traceback
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -23,6 +22,7 @@ from django.db.models import Count
 from django.db import models
 
 from ..services.ids import parse_uuid
+from ..utils.errors import error_answer
 from ..utils.item_cache import get_all_items_cached
 from ..utils.request_input import is_vector
 from ..models.items_model import Item
@@ -33,8 +33,6 @@ from ..models.cart_model import Cart
 from ..services.interactions import action_type
 from drf_spectacular.utils import extend_schema
 from decouple import config
-import logging
-logger = logging.getLogger(__name__)
 MODEL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "model")
 MODEL_PATH = os.path.join(MODEL_DIR, "saved_model.pkl")
 TRAIN_COUNT_PATH = os.path.join(MODEL_DIR, "train_count.txt")
@@ -288,8 +286,7 @@ def get_recommendations(request):
         return Response([serialize_item(item) for item in final_items], status=200)
 
     except Exception as e:
-        logger.error("Error in get_recommendations", exc_info=True)
-        return Response({'error': str(e)}, status=500)
+        return error_answer(e, 500)
 
 def serialize_item(item):
     # Fetch all variants for this item
@@ -441,9 +438,7 @@ def recalculateuservector(request):
         return Response({"error": "User not found"}, status=404)
 
     except Exception as e:
-        print("❌ ERROR IN CALCULATEVECTOR")
-        traceback.print_exc()
-        return Response({"error": str(e)}, status=500)
+        return error_answer(e, 500)
     
 def download_model_from_url(url, save_to_path=None):
     response = requests.get(url)
@@ -578,8 +573,7 @@ def discover_similar(request):
     except (Http404, APIException, ValidationError):
         raise  # answered with a 4xx
     except Exception as e:
-        print("⚠️ Error in discover_similar:", e)
-        return Response({"error": str(e)}, status=500)
+        return error_answer(e, 500)
     
 @extend_schema(
     request=None,
@@ -686,4 +680,4 @@ def find_duplicate_images(request):
         }, status=200)
 
     except Exception as e:
-        return Response({"error": str(e)}, status=500)
+        return error_answer(e, 500)
