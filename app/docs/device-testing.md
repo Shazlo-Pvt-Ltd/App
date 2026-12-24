@@ -183,6 +183,11 @@ the repository, so the simulator build starts without push notifications.
   two that hang the rest are not run. On CI the emulator has two CPUs and no GPU, so an animation
   that never ends can use up the phone: Maestro then needs a minute to read one screen. A looping
   animation should stand still when `useReduceMotion()` says so (CI turns animations off).
+- **Any failed step.** Under the flow's name the job log shows the end of Maestro's log, every text
+  that was on the screen, and what the app wrote.
+- **"Parent element not found".** The flow looks inside a view (`childOf`), and Android draws a view
+  with only a `testID` beside its children. Give it `collapsable={false}`;
+  `__tests__/flows.test.js` checks this.
 - **"Couldn't load more pieces", or the first card never shows.** The app cannot reach the
   test API. Check `http://localhost:8000/devicetest/health`, and on Android the
   `adb reverse` for 8000.
