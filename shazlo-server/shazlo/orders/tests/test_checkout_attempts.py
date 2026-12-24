@@ -427,6 +427,21 @@ def test_someone_elses_attempt_is_not_found_and_untouched(buyer: User, address: 
     assert attempt.status == "open"
 
 
+@pytest.mark.parametrize(
+    "gone", [{"deleted_at": NOW}, {"is_active": False}], ids=["deleted", "deactivated"]
+)
+def test_an_account_deleted_or_deactivated_since_it_was_read_cannot_confirm(
+    buyer: User, address: Address, gone: dict[str, Any]
+) -> None:
+    stocked_cart(buyer)
+    attempt = start(buyer, address)
+    User.objects.filter(pk=buyer.pk).update(**gone)  # `buyer` is still the row as it was read
+    with pytest.raises(ApplicationError) as error:
+        checkout_confirm(buyer, attempt.pk, now=NOW)
+    assert error.value.extra == {"code": "unauthenticated", "reason": "account_deleted"}
+    assert not Order.objects.exists()
+
+
 def test_an_unexpected_error_is_not_stored_as_a_rejection(
     buyer: User, address: Address, monkeypatch: pytest.MonkeyPatch
 ) -> None:

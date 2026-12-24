@@ -6,8 +6,9 @@ and note on every order of a deleted account and writes `customer.deleted` in th
 so the vendor-admin service blanks its copy too. A customer without orders needs no event: the
 vendor side knows customers only through their orders.
 
-It works from the orders, not from a record of what was done, so an order that slipped in after
-the account was deleted (a checkout already running) is erased by the next run, with a new event.
+It works from the orders, not from a record of what was done. Checkout refuses a deleted account
+(checkout.lock_person), but an order that slipped in after the deletion all the same would be
+erased by the next run, with a new event.
 """
 
 import uuid
