@@ -5,10 +5,11 @@
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
 <body>
+  {{ razorpay_key_id|json_script:"razorpay-key-id" }}
   <script>
     const urlParams = new URLSearchParams(window.location.search);
     const options = {
-      "key": urlParams.get('key'),
+      "key": JSON.parse(document.getElementById('razorpay-key-id').textContent),
       "amount": urlParams.get('amount'),
       "currency": "INR",
       "name": "Shazlo",
