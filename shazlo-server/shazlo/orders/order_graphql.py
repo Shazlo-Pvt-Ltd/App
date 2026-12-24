@@ -4,9 +4,11 @@
 swipe for the feed, and orders and feed are sibling layers that may not import each other.
 """
 
+import dataclasses
 import datetime
 import enum
 import uuid
+from typing import Any
 
 import strawberry
 from asgiref.sync import sync_to_async
@@ -97,6 +99,13 @@ class CheckoutAddress:
     state: str
     pincode: str
 
+    @staticmethod
+    def from_snapshot(snapshot: dict[str, Any]) -> "CheckoutAddress":
+        """A stored copy, whichever release of Core wrote it. A field it lacks reads as empty and
+        one this release does not know is left out, so an odd copy never fails a whole list."""
+        names = (field.name for field in dataclasses.fields(CheckoutAddress))
+        return CheckoutAddress(**{name: snapshot.get(name) or "" for name in names})
+
 
 @strawberry.type
 class Order:
@@ -157,9 +166,9 @@ class Order:
         )
 
 
-def _delivery_address(snapshot: dict[str, str]) -> CheckoutAddress | None:
+def _delivery_address(snapshot: dict[str, Any]) -> CheckoutAddress | None:
     """The order's own copy of the address. Erasure keeps the keys and empties them."""
-    return CheckoutAddress(**snapshot) if snapshot.get("line1") else None
+    return CheckoutAddress.from_snapshot(snapshot) if snapshot.get("line1") else None
 
 
 def _list(user: User, cursor: str | None, limit: int | None) -> list[Order]:
