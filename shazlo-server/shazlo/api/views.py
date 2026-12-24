@@ -49,12 +49,13 @@ class GraphQLView(AsyncGraphQLView):
         return response
 
     def decode_json(self, data: str | bytes) -> object:
-        """Strawberry answers JSON it cannot read with a 400 but would crash on two bodies: JSON
-        nested too deeply for Python's parser (RecursionError), and a scalar where an operation
-        (an object) or a batch (a list) belongs. Both get the same 400 instead of a 500."""
+        """Strawberry answers JSON it cannot read with a 400 but would crash on three bodies: JSON
+        nested too deeply for Python's parser (RecursionError), a whole number of more digits than
+        Python reads (ValueError), and a scalar where an operation (an object) or a batch (a list)
+        belongs. All get the same 400 instead of a 500."""
         try:
             decoded = super().decode_json(data)
-        except RecursionError:
+        except (RecursionError, ValueError):
             raise HTTPException(400, "Unable to parse request body as JSON") from None
         if not isinstance(decoded, dict | list):
             raise HTTPException(400, "The request body must be a JSON object")

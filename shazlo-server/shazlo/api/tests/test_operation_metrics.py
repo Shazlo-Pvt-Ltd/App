@@ -69,3 +69,42 @@ def test_a_client_cannot_make_up_label_values(timed: Recorder) -> None:
     post("query Real { serverVersion }", operationName="made-up-by-the-client")
     post("{ serverVersion }")
     assert {operation for operation, _ in timed.labels} <= {"unknown"}
+
+
+TYPED = """query Typed($id: UUID!, $gender: ProductGender) {
+  product(id: $id) { id } feedFilterOptions(gender: $gender) { categories { slug } } }"""
+ID = "00000000-0000-0000-0000-000000000000"
+
+
+@pytest.mark.parametrize(
+    ("variables", "says"),
+    [
+        ({"id": "not-an-id"}, "$id"),
+        ({"id": {"a": 1}}, "$id"),
+        ({"id": 5}, "$id"),
+        ({}, "$id"),
+        ({"id": ID, "gender": "NOBODY"}, "$gender"),
+        ({"id": ID, "gender": ["WOMEN", 3]}, "$gender"),
+    ],
+)
+def test_a_wrong_variable_is_the_callers_mistake(
+    timed: Recorder, variables: dict[str, Any], says: str
+) -> None:
+    """Anyone can send one, without signing in: counted as a bug it would wake someone up."""
+    body = post(TYPED, variables=variables)
+    assert timed.labels == [("Typed", "invalid_query")]
+    assert says in body["errors"][0]["message"]
+
+
+def test_a_wrong_input_object_is_the_callers_mistake(timed: Recorder) -> None:
+    query = """mutation CheckoutStart($input: CheckoutStartInput!, $key: String!) {
+      checkoutStart(input: $input, idempotencyKey: $key) { __typename } }"""
+    body = post(query, variables={"input": 5, "key": "x"})
+    assert timed.labels == [("CheckoutStart", "invalid_query")]
+    assert "$input" in body["errors"][0]["message"]
+
+
+def test_a_wrong_value_written_into_the_query_is_the_callers_mistake(timed: Recorder) -> None:
+    body = post('query Product { product(id: "not-an-id") { id } }')
+    assert timed.labels == [("Product", "invalid_query")]
+    assert body["errors"][0]["message"] != "Unexpected error"
