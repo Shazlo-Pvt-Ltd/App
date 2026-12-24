@@ -58,9 +58,15 @@ def is_unexpected_error(error: GraphQLError) -> bool:
     Query problems found by GraphQL itself (syntax errors, unknown fields, depth and alias
     limits) have no original exception and are safe to show. ApplicationError is the
     deliberate, client-facing kind of error.
+
+    A value of the wrong type does carry an exception, the one that says what is wrong with it.
+    It is the caller's mistake all the same: GraphQL finds it before anything runs, so the error
+    points at the document and has no path to a field.
     """
     original = error.original_error
-    return original is not None and not isinstance(original, ApplicationError)
+    if original is None or isinstance(original, ApplicationError):
+        return False
+    return error.path is not None or not error.nodes
 
 
 def mask_unexpected_errors() -> MaskErrors:
