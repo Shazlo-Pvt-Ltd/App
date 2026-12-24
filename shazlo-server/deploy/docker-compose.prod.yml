@@ -13,6 +13,8 @@ x-app: &app
   environment: &app-environment
     OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     OTEL_PYTHON_DJANGO_EXCLUDED_URLS: healthz,readyz  # asked every few seconds
+    # Seconds to wait for a connection to the database: background work sits out a short restart.
+    DB_POOL_TIMEOUT: 30
   restart: unless-stopped
   depends_on:
     redis-state: { condition: service_started }
@@ -54,6 +56,7 @@ services:
     environment:
       <<: *app-environment
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      DB_POOL_TIMEOUT: 5  # a customer gets an answer, even if it is "try again"
     # About 210 MB for each of WEB_CONCURRENCY's processes under full load (docs/load-test.md).
     mem_limit: ${WEB_MEMORY:-1g}
     cpu_shares: 2048

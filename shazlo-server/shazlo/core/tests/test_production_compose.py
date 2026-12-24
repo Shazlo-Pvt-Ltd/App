@@ -94,3 +94,14 @@ def test_the_number_of_processes_does_not_depend_on_the_machine() -> None:
     assert "WEB_CONCURRENCY" in SERVICES["web"]["environment"]
     for name in ("worker", "worker-embeddings"):
         assert any(str(part).startswith("--concurrency=") for part in SERVICES[name]["command"])
+
+
+def test_customers_do_not_wait_for_a_database_that_is_away_but_background_work_does() -> None:
+    """A page that hangs is worse than one that says so; a failed task may not be tried again."""
+    timeouts = {
+        name: service["environment"]["DB_POOL_TIMEOUT"]
+        for name, service in SERVICES.items()
+        if "DB_POOL_TIMEOUT" in service.get("environment", {})
+    }
+    assert timeouts.pop("web") == 5
+    assert timeouts == dict.fromkeys([*(set(APP) - {"web"}), "migrate"], 30)
