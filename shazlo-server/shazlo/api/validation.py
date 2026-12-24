@@ -1,6 +1,7 @@
 """GraphQL validation rules of our own, for documents that are well formed but that a library or
 the database would fail on. Each reports an ordinary error with the place in the query."""
 
+from collections.abc import Iterator
 from typing import Any
 
 from graphql import (
@@ -14,16 +15,69 @@ from graphql import (
     ValidationContext,
     ValidationRule,
 )
-from strawberry.extensions import AddValidationRules, QueryDepthLimiter
+from strawberry.extensions import AddValidationRules, QueryDepthLimiter, SchemaExtension
 
 from shazlo.core.exceptions import ApplicationError
 from shazlo.core.storable import text_problem
 
 UNUSABLE_TEXT = "Some of the text cannot be used"
+# Our largest query has about 60 selections, 6 levels deep.
+MAX_SELECTIONS = 1000
+MAX_NESTING = 50
 
 
 def unusable_text(fields: dict[str, str]) -> ApplicationError:
     return ApplicationError(UNUSABLE_TEXT, {"code": "validation_error", "fields": fields})
+
+
+class QuerySizeLimiter(SchemaExtension):
+    """Refuses a query that is too large once its fragments are filled in, before any rule runs:
+    Strawberry's depth and alias limits visit every copy of a fragment, one call inside another, so
+    818 bytes took them seconds and a long chain of fragments crashed them. First in the list."""
+
+    def on_validate(self) -> Iterator[None]:
+        document = self.execution_context.graphql_document
+        if document is not None and too_large(document):
+            # With errors already there, Strawberry does not run the rules.
+            self.execution_context.pre_execution_errors = [
+                GraphQLError(
+                    "The query is too large: with its fragments filled in it may have "
+                    f"{MAX_SELECTIONS} selections, {MAX_NESTING} levels deep"
+                )
+            ]
+        yield
+
+
+def too_large(
+    document: DocumentNode, *, selections: int = MAX_SELECTIONS, nesting: int = MAX_NESTING
+) -> bool:
+    """Walks through the query as the rules would, but gives up at the limit."""
+    fragments = {
+        d.name.value: d.selection_set
+        for d in document.definitions
+        if isinstance(d, FragmentDefinitionNode)
+    }
+    # Each with the fragments it is inside: one that contains itself is not followed again, and
+    # graphql-core's rule names it.
+    waiting: list[tuple[SelectionSetNode, int, frozenset[str]]] = [
+        (d.selection_set, 1, frozenset())
+        for d in document.definitions
+        if isinstance(d, ExecutableDefinitionNode) and not isinstance(d, FragmentDefinitionNode)
+    ]
+    seen = 0
+    while waiting:
+        selection_set, level, inside = waiting.pop()
+        seen += len(selection_set.selections)
+        if seen > selections or level > nesting:
+            return True
+        for selection in selection_set.selections:
+            if isinstance(selection, FragmentSpreadNode):
+                name = selection.name.value
+                if name in fragments and name not in inside:  # another rule refuses an unknown one
+                    waiting.append((fragments[name], level + 1, inside | {name}))
+            elif selection.selection_set is not None:  # type: ignore[attr-defined]
+                waiting.append((selection.selection_set, level + 1, inside))  # type: ignore[attr-defined]
+    return False
 
 
 class EmptySelection(ValidationRule):
