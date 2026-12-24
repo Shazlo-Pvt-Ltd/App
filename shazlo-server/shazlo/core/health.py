@@ -13,7 +13,9 @@ def readyz(request: HttpRequest) -> JsonResponse:
     """Readiness: Postgres and redis-state are reachable."""
     checks = {}
     try:
-        connection.ensure_connection()
+        # A query, because a connection from the pool looks fine long after Postgres has gone.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
         checks["postgres"] = "ok"
     except Exception:
         checks["postgres"] = "unavailable"
