@@ -124,10 +124,15 @@ def test_a_run_stops_at_its_time_limit_and_the_next_one_goes_on(
 
 
 def test_finding_them_uses_the_index() -> None:
+    """Among many old customers: with a few rows PostgreSQL may pick any index it likes."""
+    User.objects.bulk_create(
+        User(username=f"customer-{number}", is_guest=False) for number in range(2000)
+    )
+    User.objects.update(created_at=timezone.now() - timedelta(days=OLD))
     for _ in range(3):
         guest()
     with connection.cursor() as cursor:
-        cursor.execute("SET LOCAL enable_seqscan = off")
+        cursor.execute("ANALYZE users_user")
         plan = guests.old_guests(timezone.now()).values("pk").explain()
     assert "user_guest_created_idx" in plan
 
