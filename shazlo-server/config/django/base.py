@@ -102,6 +102,7 @@ GRAPHQL_PERSISTED_QUERIES_ONLY = True
 GRAPHQL_MAX_BODY_BYTES = 64 * 1024
 
 from config.settings.accounts import *  # noqa: E402
+from config.settings.catalog import *  # noqa: E402
 from config.settings.celery import *  # noqa: E402
 from config.settings.cors import *  # noqa: E402
 from config.settings.csp import *  # noqa: E402

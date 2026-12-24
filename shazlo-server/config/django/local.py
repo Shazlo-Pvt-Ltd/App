@@ -4,6 +4,7 @@ DEBUG = True
 ALLOWED_HOSTS = ["*"]
 GRAPHQL_INTROSPECTION = True
 GRAPHQL_PERSISTED_QUERIES_ONLY = False
+SHOW_SCRAPED_PRODUCTS = env.bool("SHOW_SCRAPED_PRODUCTS", default=True)
 
 # GraphiQL and the API docs exist only here. Both load themselves from a CDN and start with an
 # inline script, which the real policy (config/settings/csp.py) refuses.

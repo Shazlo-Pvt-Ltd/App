@@ -9,8 +9,9 @@ how many. Items keep their id. It is all or nothing: if the products in Core are
 should be afterwards, nothing is kept. Safe to repeat: it brings over what changed, and leaves
 alone what Core has decided since (a hidden product stays hidden, a vector made again stays).
 
-An imported item is on show at once if it has a usable vector; the embedding sweep makes the
-others. They are photos of other shops' products: see ADR 0005 before running this in production.
+The app shows an imported item only where SHOW_SCRAPED_PRODUCTS is on, and then at once if it has
+a usable vector; the embedding sweep makes the others. They are photos of other shops' products:
+keep them out of production (ADR 0005).
 """
 
 import csv
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 from psycopg.types.json import set_json_loads
@@ -114,8 +116,10 @@ class Command(BaseCommand):
         for reason, count in Counter(reason for _, reason in self.left_out).most_common():
             write(f"  {count:>6}  {reason}")
         if gone := len(_on_show() - read):
-            write(f"{gone} on show in Core are not in the old database: hide them in the admin")
+            write(f"{gone} approved in Core are not in the old database: hide them in the admin")
         write(f"{right} of {expected} are in Core as they should be")
+        if not settings.SHOW_SCRAPED_PRODUCTS:
+            write("The app does not show them: SHOW_SCRAPED_PRODUCTS is off")
 
     def _write_left_out(self, path: Path) -> None:
         with path.open("w", encoding="utf-8", newline="") as file:

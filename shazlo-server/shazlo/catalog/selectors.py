@@ -1,7 +1,8 @@
 """Catalog reads: product_get and product_list (with filters), which vendors are blocked, which
 variants are in stock, and what Core holds of the vendor portal's aggregates.
 
-Only approved items of approved vendors are ever shown. The feed goes one step further and
+Only approved items of approved vendors are ever shown, and the scraped ones (other shops') only
+with SHOW_SCRAPED_PRODUCTS on. The feed goes one step further and
 shows only items that also have an embedding (`feed_eligible`) and, for a vendor's item, a size
 in stock; `product_list` enforces both. A product page still opens for a sold-out item, with
 every size shown as sold out.
@@ -85,11 +86,16 @@ def vendor_ids_blocked(vendor_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
 
 
 def _sellable() -> QuerySet[CatalogItem]:
-    """Approved items, except those of a vendor that is not approved. Items with no vendor (the
-    scraped catalog) are never excluded: Django adds the IS NOT NULL that SQL's NOT IN needs."""
-    return CatalogItem.objects.filter(status=CatalogItem.Status.APPROVED).exclude(
+    """Approved items, except those of a vendor that is not approved and, unless
+    SHOW_SCRAPED_PRODUCTS is on, the scraped ones. Every read a customer makes goes through here.
+    Items with no vendor are not excluded with the blocked vendors: Django adds the IS NOT NULL
+    that SQL's NOT IN needs."""
+    items = CatalogItem.objects.filter(status=CatalogItem.Status.APPROVED).exclude(
         vendor_id__in=_blocked_vendors().values("vendor_id")
     )
+    if not settings.SHOW_SCRAPED_PRODUCTS:
+        items = items.exclude(source=CatalogItem.Source.SCRAPED)
+    return items
 
 
 def is_buyable(item: CatalogItem) -> bool:
