@@ -114,9 +114,10 @@ jobs:
       - name: Install dependencies (locked)
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # The two scripts below decide whether this workflow passes: they have their own tests.
+      # The two scripts below decide whether this workflow passes, and run-maestro.sh whether
+      # app-e2e does: they have their own tests.
       - name: Test the CI scripts
-        run: node --test ../.github/scripts/ci-scripts.test.mjs
+        run: node --test ../.github/scripts/ci-scripts.test.mjs ../.github/scripts/e2e/run-maestro.test.mjs
 
       # `npm run lint` fails on main (94 errors when this workflow was added), so this fails only
       # when the error count goes up. Lower MAX_ERRORS as errors are fixed; the job prints a

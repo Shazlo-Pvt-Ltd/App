@@ -157,6 +157,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run the flows on an Android 15 emulator
+        # Each flow has its own limit (run-maestro.sh); this one is for the emulator itself.
+        timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
@@ -172,7 +174,7 @@ jobs:
 
       - name: Results
         if: always()
-        run: python .github/scripts/e2e/summary.py "Android device tests" "$E2E_OUT/maestro-report.xml"
+        run: python .github/scripts/e2e/summary.py "Android device tests" "$E2E_OUT/reports"
 
       - name: Keep screenshots, video and logs
         if: always()
@@ -276,11 +278,12 @@ jobs:
         run: bash .github/scripts/e2e/install-maestro.sh
 
       - name: Run the flows on an iPhone simulator
+        timeout-minutes: 45
         run: bash .github/scripts/e2e/ios-run.sh "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/app.app"
 
       - name: Results
         if: always()
-        run: python3 .github/scripts/e2e/summary.py "iPhone device tests" "$E2E_OUT/maestro-report.xml"
+        run: python3 .github/scripts/e2e/summary.py "iPhone device tests" "$E2E_OUT/reports"
 
       - name: Keep screenshots, video and logs
         if: always()

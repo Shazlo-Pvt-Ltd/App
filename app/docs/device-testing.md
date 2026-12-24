@@ -167,7 +167,7 @@ with:
 - `video/`: the screen for the whole run;
 - `api.log`, `metro.log`, `logcat.txt` (Android) or `simulator.log` and `xcodebuild.log` (iOS);
 - `emails/`: the order email the brand would have got;
-- `maestro-report.xml`: the JUnit report. The job summary shows it as a table.
+- `reports/`: a JUnit report for each flow. The job summary shows them as one table.
 
 The iOS job builds with Xcode 16.4, which React Native 0.80 supports. CocoaPods adds
 `react-native-mmkv`, which is missing from `ios/Podfile.lock`, at build time and does not change
@@ -176,6 +176,10 @@ the repository, so the simulator build starts without push notifications.
 
 ## When a flow fails
 
+- **"did not finish within 420 seconds".** Maestro has no time limit, so `run-maestro.sh` stops a
+  flow that hangs. The job log then shows, under the flow's name, what Maestro was doing, what the
+  phone showed and the end of the app's log; `screenshots/<flow>-hung.png` is the screen. After
+  two that hang the rest are not run.
 - **"Couldn't load more pieces", or the first card never shows.** The app cannot reach the
   test API. Check `http://localhost:8000/devicetest/health`, and on Android the
   `adb reverse` for 8000.
