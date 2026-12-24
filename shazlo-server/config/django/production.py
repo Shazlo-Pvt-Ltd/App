@@ -85,5 +85,6 @@ if not re.fullmatch(r"\d{1,9}(\.\d{1,9}){0,3}", MIN_APP_VERSION):
     # The app lets everyone in when it cannot read the minimum, so a typing mistake would quietly
     # switch the forced update off.
     raise ImproperlyConfigured(
-        f"MIN_APP_VERSION must be one to four numbers with dots, like 4.0.0, not {MIN_APP_VERSION!r}"
+        "MIN_APP_VERSION must be one to four numbers with dots, like 4.0.0, "
+        f"not {MIN_APP_VERSION!r}"
     )
