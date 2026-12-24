@@ -9,10 +9,12 @@ from django.core.management.base import CommandError
 
 from shazlo.api.management.commands.seed_demo_catalog import demo_id, variant_id
 from shazlo.catalog.graphql import variants_of
-from shazlo.catalog.models import CatalogItem, ProductEmbedding
-from shazlo.catalog.selectors import product_list
+from shazlo.catalog.models import CatalogItem, ProductEmbedding, ProductRating
+from shazlo.catalog.selectors import is_buyable, product_list, size_charts_of, stores_list
 from shazlo.catalog.tests.factories import CatalogItemFactory
 from shazlo.orders.models import Inventory
+from shazlo.reviews.models import Review
+from shazlo.reviews.selectors import product_reviews
 
 pytestmark = pytest.mark.django_db
 
@@ -35,11 +37,14 @@ def test_the_count_is_checked() -> None:
     assert CatalogItem.objects.count() == 0
 
 
-def test_every_demo_product_can_appear_in_the_feed() -> None:
+def test_every_demo_product_in_the_feed_can_be_bought() -> None:
     seed("--count", "30")
     assert CatalogItem.objects.count() == 30
     assert ProductEmbedding.objects.count() == 30
-    assert product_list().count() == 30  # approved, eligible and embedded
+    in_feed = list(product_list())  # approved, eligible and embedded
+    assert len(in_feed) == 29  # all but the link-out one
+    assert all(is_buyable(item) for item in in_feed)
+    assert demo_id("scraped") not in {item.pk for item in in_feed}
     assert len({i.category_slug for i in CatalogItem.objects.all()}) == 6
 
 
@@ -116,3 +121,44 @@ def test_reset_removes_the_demo_stock_with_the_demo_products() -> None:
         == Inventory.objects.count()
     )
     assert Inventory.objects.count() <= 5  # only the three fixed products' variants
+
+
+def test_every_demo_product_has_reviews_and_a_rating_to_show() -> None:
+    seed("--count", "10")
+    for item in CatalogItem.objects.all():
+        shown = product_reviews(item.pk)
+        assert len(shown) >= 3
+        assert all(review.author_first_name and review.body for review in shown)
+        rating = ProductRating.objects.get(product=item)
+        assert (rating.rating_count, rating.rating_sum) == (
+            len(shown),
+            sum(review.rating for review in shown),
+        )
+
+
+def test_running_it_again_adds_no_reviews() -> None:
+    seed("--count", "10")
+    before = set(Review.objects.values_list("pk", "rating", "status"))
+    seed("--count", "10")
+    assert set(Review.objects.values_list("pk", "rating", "status")) == before
+
+
+def test_reset_leaves_no_demo_review_without_its_product() -> None:
+    seed("--count", "10")
+    seed("--count", "3", "--reset")
+    assert set(Review.objects.values_list("product_id", flat=True)) == set(
+        CatalogItem.objects.values_list("pk", flat=True)
+    )
+    assert ProductRating.objects.count() == 3
+
+
+def test_vendor_products_name_a_size_chart_their_brand_has_and_sarees_none() -> None:
+    seed("--count", "30")
+    for item in CatalogItem.objects.filter(source=CatalogItem.Source.VENDOR):
+        assert item.vendor_id is not None
+        group = item.attributes.get("size_group")
+        if item.category_slug == "sarees":
+            assert group is None
+        else:
+            assert group in size_charts_of([item.vendor_id])[item.vendor_id]
+    assert len(stores_list()) >= 3
