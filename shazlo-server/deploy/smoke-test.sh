@@ -3,16 +3,20 @@
 #
 # The unit tests never build the image or start gunicorn, Celery or beat, so a broken
 # Dockerfile, settings that refuse to load, a failing healthcheck or a task no worker can run
-# would all pass them. This starts web, both workers and beat from docker-compose.prod.yml
-# (plus a throwaway Postgres, since production uses a managed one) and checks that:
-#   - the image passes `check --deploy` with production settings;
-#   - migrations apply to an empty database and none are left over;
+# would all pass them. This starts web, both workers, beat and Caddy from docker-compose.prod.yml
+# (plus a throwaway Postgres with the roles of db-roles.sql, since production uses a managed one)
+# and checks that:
+#   - the migrate job passes `check --deploy` with production settings, migrates an empty database
+#     as the schema's owner and leaves nothing over; the app's own role cannot change the schema,
+#     and no running process can see the owner's password;
 #   - the web healthcheck in the compose file passes (compose waits for it);
 #   - /readyz reaches Postgres and Redis, GraphQL runs a persisted query through gunicorn and
 #     refuses query text and an oversized body, and plain http is redirected to https;
 #   - the signed internal API accepts a signed call and refuses a replay, a signature made for
 #     another route, a wrong secret and a wrong sender (through gunicorn, with production settings);
+#   - Caddy serves it over TLS and never passes on a call to the internal API;
 #   - both workers answer, and every beat task runs once on a real worker and succeeds;
+#   - a deploy whose migrations fail stops there, and the running version keeps serving;
 #   - every process is still running at the end.
 #
 # Usage, from shazlo-server/ after building the image:
@@ -32,13 +36,25 @@ project="shazlo-smoke-$$"
 host="api.shazlo.test"
 
 cp "$deploy_dir/docker-compose.prod.yml" "$deploy_dir/redis-state.conf" \
-  "$deploy_dir/redis-cache.conf" "$work/"
+  "$deploy_dir/redis-cache.conf" "$deploy_dir/Caddyfile" "$deploy_dir/db-roles.sql" \
+  "$deploy_dir/deploy.sh" "$work/"
+
+# Stands in for the Cloudflare origin certificate.
+mkdir "$work/certs"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$host" \
+  -addext "subjectAltName=DNS:$host" \
+  -keyout "$work/certs/origin-key.pem" -out "$work/certs/origin.pem" 2>/dev/null
+
+migrate_password="smoke-migrate-$(openssl rand -hex 8)"
+echo "DATABASE_URL=postgres://core_migrate:$migrate_password@postgres:5432/shazlo_core" \
+  >"$work/.env.migrate"
 
 cat >"$work/.env" <<EOF
 DJANGO_SECRET_KEY=$(openssl rand -hex 32)
 DJANGO_ALLOWED_HOSTS=$host
 ENVIRONMENT=smoke
-DATABASE_URL=postgres://shazlo:smoke@postgres:5432/shazlo
+DATABASE_URL=postgres://core_app:smoke-app@postgres:5432/shazlo_core
+DOMAIN=$host
 REDIS_STATE_URL=redis://redis-state:6379/0
 REDIS_CACHE_URL=redis://redis-cache:6379/0
 CELERY_BROKER_URL=redis://redis-state:6379/1
@@ -61,26 +77,27 @@ services:
   postgres:
     image: pgvector/pgvector:pg17
     environment:
-      POSTGRES_USER: shazlo
       POSTGRES_PASSWORD: smoke
-      POSTGRES_DB: shazlo
+      POSTGRES_DB: shazlo_core
     healthcheck:
       # Over TCP: on first start the image runs a temporary server on the Unix socket only while
       # it creates the database, then restarts. A socket check passes against that temporary
       # server and lets migrations start while it shuts down.
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shazlo", "-d", "shazlo"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "shazlo_core"]
       interval: 2s
       timeout: 3s
       retries: 30
       # initdb on first start has taken minutes on a loaded machine. Failures in the first
       # 120 s do not count towards the retries.
       start_period: 120s
+  caddy:
+    ports: !reset []  # reached from inside the network, so nothing on this machine is taken
 EOF
 
-compose() {
-  docker compose -p "$project" \
-    -f "$work/docker-compose.prod.yml" -f "$work/docker-compose.smoke.yml" "$@"
-}
+# deploy.sh uses the same project and files, through the environment.
+export COMPOSE_PROJECT_NAME="$project"
+export COMPOSE_FILE="$work/docker-compose.prod.yml:$work/docker-compose.smoke.yml"
+compose() { docker compose "$@"; }
 
 step() { printf '\n== %s\n' "$*"; }
 
@@ -98,16 +115,38 @@ trap cleanup EXIT
 
 step "Postgres and Redis"
 compose up -d --wait postgres redis-state redis-cache
+compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U postgres -d shazlo_core \
+  -v core_migrate_pw="'$migrate_password'" -v core_app_pw="'smoke-app'" -v backup_ro_pw="'smoke-ro'" \
+  <"$work/db-roles.sql"
 
-step "check --deploy with production settings"
-compose run --rm --no-deps -T web python manage.py check --deploy --fail-level WARNING
+step "Deploy with deploy.sh (it waits for the web healthcheck)"
+"$work/deploy.sh" "$IMAGE_TAG"
+compose exec -T web python manage.py migrate --check
+if "$work/deploy.sh" latest 2>/dev/null; then echo "deploy.sh took \"latest\"" >&2; exit 1; fi
 
-step "Migrations on an empty database"
-compose run --rm --no-deps -T web python manage.py migrate --noinput
-compose run --rm --no-deps -T web python manage.py migrate --check
+step "The app's own database role reads and writes data and nothing more"
+compose exec -T web python - <<'PY'
+import os
 
-step "web, workers and beat (compose waits for the web healthcheck)"
-compose up -d --wait --wait-timeout 180 web worker worker-embeddings beat
+import psycopg
+
+with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as connection:
+    assert connection.execute("SELECT current_user").fetchone() == ("core_app",)
+    connection.execute("SELECT count(*) FROM orders_order")
+    for statement in ("DROP TABLE orders_order", "CREATE TABLE extra (id int)"):
+        try:
+            connection.execute(statement)
+        except psycopg.errors.InsufficientPrivilege:
+            continue
+        raise SystemExit(f"core_app was allowed to {statement}")
+print("core_app cannot change the schema")
+PY
+for service in web worker worker-embeddings beat; do
+  if compose exec -T "$service" env | grep -q "$migrate_password"; then
+    echo "$service can read the schema owner's password" >&2
+    exit 1
+  fi
+done
 
 step "HTTP through gunicorn"
 compose exec -T web python - <<'PY'
@@ -206,6 +245,58 @@ assert call("GET", "/internal/v1/ping", service="core")[0] == 401
 print("signed ping ok, replay refused, wrong route refused, wrong secret refused")
 PY
 
+step "Through Caddy"
+compose exec -T web python - <<'PY'
+import http.client
+import json
+import os
+import socket
+import ssl
+import time
+
+host = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
+context = ssl.create_default_context()
+context.check_hostname, context.verify_mode = False, ssl.CERT_NONE  # made for this run
+
+
+def call(method, target, body=""):
+    raw = socket.create_connection(("caddy", 443), timeout=10)
+    conn = http.client.HTTPConnection(host)
+    conn.sock = context.wrap_socket(raw, server_hostname=host)
+    conn.putrequest(method, target, skip_host=True)  # the target exactly as written
+    conn.putheader("Host", host)
+    conn.putheader("Content-Type", "application/json")
+    conn.putheader("Content-Length", str(len(body)))
+    conn.endheaders(body.encode())
+    response = conn.getresponse()
+    return response.status, response.read()
+
+
+status = 0
+for _ in range(30):
+    try:
+        status, _ = call("GET", "/healthz")
+        break
+    except OSError:
+        time.sleep(1)
+assert status == 200, status
+
+# However the internal API's address is written, the call must not reach it: Core answers an
+# unsigned one with a 401, everything else ends in a 404.
+for target in (
+    "/internal", "/internal/", "/internal/v1/ping", "/INTERNAL/v1/ping", "/%69nternal/v1/ping",
+    "//internal/v1/ping", "/./internal/v1/ping", "/healthz/../internal/v1/ping",
+    "/healthz/%2e%2e/internal/v1/ping", "/internal%2fv1/ping", "/internal/v1/ping?x=/graphql",
+):
+    for method in ("GET", "POST"):
+        status, body = call(method, target)
+        assert status == 404, (method, target, status, body)
+
+status, body = call("POST", "/graphql", " " * (64 * 1024 + 1))
+assert status == 413 and json.loads(body)["errors"], ("Core's own refusal", status, body)
+print("TLS ok, internal API closed, body limit answers in GraphQL")
+PY
+
 step "Both workers answer"
 # Only a worker already connected to the broker hears a ping, and web being healthy says
 # nothing about the workers: on a loaded machine one has connected a minute after starting.
@@ -260,11 +351,31 @@ done
 printf '%s\n' "$report"
 [ -n "$finished" ] || { echo "beat tasks did not all finish within 2 minutes" >&2; exit 1; }
 
+step "A deploy whose migrations fail leaves the running version serving"
+before="$(compose ps -q web)"
+cp "$work/.env.migrate" "$work/.env.migrate.good"
+sed -i 's/core_migrate:[^@]*@/core_migrate:wrong@/' "$work/.env.migrate"
+# WEB_MEMORY stands for "something about web changed", so that compose would replace it.
+if WEB_MEMORY=900m "$work/deploy.sh" "$IMAGE_TAG" >"$work/failed-deploy.log" 2>&1; then
+  cat "$work/failed-deploy.log"
+  echo "the deploy went through although its migrations failed" >&2
+  exit 1
+fi
+tail -n 1 "$work/failed-deploy.log"
+[ "$(compose ps -q web)" = "$before" ] || { echo "web was replaced" >&2; exit 1; }
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$before")" = "healthy" ]
+mv "$work/.env.migrate.good" "$work/.env.migrate"
+
+step "The next deploy replaces web, and says what to go back to"
+WEB_MEMORY=900m "$work/deploy.sh" "$IMAGE_TAG" 2>&1 | tail -n 1
+[ "$(docker inspect -f '{{.HostConfig.Memory}}' "$(compose ps -q web)")" = "$((900 * 1024 * 1024))" ]
+[ "$(wc -l <"$work/releases.log")" = 2 ]
+
 step "Every process is still running and never restarted"
 sleep 10  # give a crash loop time to show
 running="$(compose ps --status running --services | sort | tr '\n' ' ')"
 echo "running: $running"
-for service in web worker worker-embeddings beat redis-state redis-cache postgres; do
+for service in web worker worker-embeddings beat redis-state redis-cache caddy postgres; do
   case " $running " in
     *" $service "*) ;;
     *) echo "$service is not running" >&2; exit 1 ;;
@@ -272,6 +383,7 @@ for service in web worker worker-embeddings beat redis-state redis-cache postgre
   restarts="$(docker inspect -f '{{.RestartCount}}' "$(compose ps -q "$service")")"
   if [ "$restarts" != "0" ]; then echo "$service restarted $restarts times" >&2; exit 1; fi
 done
+compose ps -q | xargs docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.PIDs}}'
 compose logs --no-color beat | grep -q "beat: Starting"
 if compose logs --no-color beat | grep -q "beat raised exception"; then
   echo "beat raised an exception" >&2

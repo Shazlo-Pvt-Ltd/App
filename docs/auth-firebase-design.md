@@ -165,7 +165,7 @@ Roles stay in the database and the cache, **not in Firebase custom claims**: cla
 | `users.password` | Unusable for every user |
 | `consents` | Stays; written by `completeSignUp` |
 | `refresh_tokens` | Dropped (a new migration; it was never pushed) |
-| Guest cleanup | Existing index `user_guest_created_idx (is_guest, created_at)`; daily job deletes guests older than 60 days, in batches of 1,000 so it never holds long locks |
+| Guest cleanup | Existing index `user_guest_created_idx (is_guest, created_at)`; daily job (`shazlo/api/guests.py`) deletes guests older than 60 days who have not swiped in the last 60 days either, in batches of 1,000 so it never holds long locks. Their anonymous Firebase user stays: it holds no personal data, and someone who comes back gets a new guest |
 
 ## 7. GraphQL contract
 

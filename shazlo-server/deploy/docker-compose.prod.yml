@@ -1,17 +1,56 @@
-# Prod on the VM. Postgres is managed (not here). Image tag comes from deploy.yml.
+# Prod on the VM. Postgres is managed (not here). How to deploy: docs/runbooks/deploy.md.
+#
+# Images are pinned to a version and its digest, so a deploy never changes Redis or Caddy by
+# itself; Dependabot proposes the updates.
+#
+# mem_limit: a container that leaks is restarted alone instead of taking the VM down. The defaults
+# add up to 5 GB (idle, everything together uses about 1 GB); set the variables in .env to change
+# them. cpu_shares counts only when the CPUs are all busy: customers (web) come before background
+# work.
 x-app: &app
-  image: ${IMAGE:?set IMAGE, e.g. ghcr.io/<org>/shazlo-server}:${IMAGE_TAG:-latest}
+  image: ${IMAGE:?set IMAGE, e.g. ghcr.io/<org>/shazlo-server}:${IMAGE_TAG:?set IMAGE_TAG to the commit to deploy}
   env_file: .env
   restart: unless-stopped
-  depends_on: [redis-state, redis-cache]
+  depends_on:
+    redis-state: { condition: service_started }
+    redis-cache: { condition: service_started }
+    # New code never runs on the old schema. This is the second lock on that door: by the time
+    # `up` sees the migrations fail it has taken the old containers away, so deploy.sh runs them
+    # on their own first.
+    migrate: { condition: service_completed_successfully }
+  mem_limit: 512m
+  pids_limit: 256
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
   logging: &logging
     driver: json-file
     options: { max-size: "20m", max-file: "5" }
 
 services:
+  # Runs once, then exits. It also refuses a deploy whose settings do not pass Django's own
+  # deployment checks.
+  migrate:
+    <<: *app
+    command: ["sh", "-c", "python manage.py check --deploy --fail-level WARNING && exec python manage.py migrate --noinput"]
+    # .env.migrate holds one line, DATABASE_URL for the role that owns the schema (core_migrate,
+    # db-roles.sql). It is a file of its own so that no running process can read that password.
+    # Without the file, migrations run as the app's own role.
+    env_file:
+      - path: .env
+      - path: .env.migrate
+        required: false
+    restart: "no"
+    depends_on: {}
+
   web:
     <<: *app
     expose: ["8000"]
+    environment:
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    mem_limit: ${WEB_MEMORY:-1g}
+    cpu_shares: 2048
+    # Longer than gunicorn's graceful_timeout (30 s), so a deploy lets running requests finish.
+    stop_grace_period: 40s
     healthcheck:
       # Production settings refuse a Host that is not in DJANGO_ALLOWED_HOSTS (400) and redirect
       # plain http to https (301), so ask as the proxy would: an allowed host, over https.
@@ -26,12 +65,17 @@ services:
 
   worker:
     <<: *app
-    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "default,notifications"]
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "default,notifications", "--concurrency=4"]
+    mem_limit: ${WORKER_MEMORY:-1g}
+    # A task cut off by a kill is only handed out again after two hours (visibility_timeout).
+    stop_grace_period: 60s
 
   # Its own worker: a slow or failing embedding service must not delay timers or push messages.
   worker-embeddings:
     <<: *app
     command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "embeddings", "--concurrency=2"]
+    mem_limit: ${WORKER_EMBEDDINGS_MEMORY:-768m}
+    stop_grace_period: 60s
 
   beat:
     <<: *app
@@ -49,7 +93,9 @@ services:
     profiles: ["consumer"]  # off until consume_swipes is implemented
 
   redis-state:
-    image: redis:8
+    image: redis:8.12.2@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
+    mem_limit: 1g  # maxmemory in redis-state.conf, and room for the copy an AOF rewrite makes
+    pids_limit: 128
     command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
     volumes:
       - ./redis-state.conf:/usr/local/etc/redis/redis.conf:ro
@@ -58,15 +104,22 @@ services:
     logging: *logging
 
   redis-cache:
-    image: redis:8
+    image: redis:8.12.2@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
+    mem_limit: 384m
+    pids_limit: 128
     command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
     volumes:
       - ./redis-cache.conf:/usr/local/etc/redis/redis.conf:ro
     restart: unless-stopped
     logging: *logging
 
+  # Without a backend to send to it cannot start, so it is off until there is one: set
+  # OTEL_ENABLED, OTEL_BACKEND_* and COMPOSE_PROFILES=telemetry in .env together.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.162.0
+    profiles: ["telemetry"]
+    image: otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6
+    mem_limit: 384m  # memory_limiter in otel-collector.yaml works out its share from this
+    pids_limit: 128
     command: ["--config=/etc/otelcol/config.yaml"]
     env_file: .env
     volumes:
@@ -76,7 +129,9 @@ services:
     logging: *logging
 
   caddy:
-    image: caddy:2
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    mem_limit: 256m
+    pids_limit: 256
     ports: ["80:80", "443:443"]
     env_file: .env
     volumes:

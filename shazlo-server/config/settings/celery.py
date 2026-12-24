@@ -58,6 +58,12 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 86400.0,
         "options": {"expires": 86400.0},
     },
+    # Deletes guests nobody has used for 60 days, in batches. shazlo/api/guests.py.
+    "purge-old-guests": {
+        "task": "shazlo.api.tasks.purge_old_guests",
+        "schedule": 86400.0,
+        "options": {"expires": 86400.0},
+    },
     # Order timers (shazlo/orders/timers.py). The unpaid-online window is 15 minutes, so that
     # one runs every minute; the others work in hours and run every ten.
     "remind-vendors-of-unconfirmed-orders": {
