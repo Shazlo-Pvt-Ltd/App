@@ -1,5 +1,6 @@
 """Rules the production compose file keeps. What it does when run is deploy/smoke-test.sh's job."""
 
+import ipaddress
 import re
 from pathlib import Path
 from typing import Any
@@ -105,3 +106,27 @@ def test_customers_do_not_wait_for_a_database_that_is_away_but_background_work_d
     }
     assert timeouts.pop("web") == 5
     assert timeouts == dict.fromkeys([*(set(APP) - {"web"}), "migrate"], 30)
+
+
+def test_only_cloudflare_may_call_caddy() -> None:
+    setting = SERVICES["caddy"]["environment"]["ORIGIN_ALLOWED_RANGES"]
+    match = re.fullmatch(r"\$\{ORIGIN_ALLOWED_RANGES:-(.+)\}", setting)
+    assert match
+    ranges = [ipaddress.ip_network(text) for text in match[1].split()]
+    assert len(ranges) == 22 and all(network.is_global for network in ranges)
+    inside = ["172.71.150.9", "104.27.255.255", "162.159.0.1", "2a06:98c1:3120::3", "2606:4700::1"]
+    outside = ["172.17.0.1", "104.28.0.0", "162.160.0.1", "8.8.8.8", "2a06:98c8::1", "::1"]
+    for address in inside + outside:
+        found = any(ipaddress.ip_address(address) in network for network in ranges)
+        assert found == (address in inside), address
+
+
+def test_a_changed_configuration_file_replaces_its_container() -> None:
+    """deploy.sh passes a checksum of each file; compose itself does not look into them."""
+    script = (DEPLOY / "deploy.sh").read_text("utf-8")
+    for name in ("caddy", "redis-state", "redis-cache", "otel-collector"):
+        service = SERVICES[name]
+        file = next(v.split(":")[0] for v in service["volumes"] if v.startswith("./"))
+        variable = re.fullmatch(r"\$\{(\w+):-\}", service["labels"]["shazlo.config"])
+        assert variable, name
+        assert f'{variable[1]}="$(checksum {file.removeprefix("./")})"' in script, name

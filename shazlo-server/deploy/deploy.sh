@@ -22,6 +22,15 @@ export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 exec 9>.deploy.lock
 flock -n 9 || { echo "another deploy is running" >&2; exit 75; }
 
+# Compose does not notice that a file it mounts has changed. As a label it does, and replaces the
+# container.
+checksum() { sha256sum "$1" | cut -c1-16; }
+CADDY_CONFIG="$(checksum Caddyfile)"
+REDIS_STATE_CONFIG="$(checksum redis-state.conf)"
+REDIS_CACHE_CONFIG="$(checksum redis-cache.conf)"
+COLLECTOR_CONFIG="$(checksum otel-collector.yaml)"
+export CADDY_CONFIG REDIS_STATE_CONFIG REDIS_CACHE_CONFIG COLLECTOR_CONFIG
+
 previous="$(tail -n 1 releases.log 2>/dev/null | cut -d' ' -f2 || true)"
 back() {
   if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then
