@@ -61,6 +61,9 @@ DATABASES = {"default": env.db("DATABASE_URL")}
 # psycopg3 pool; under ASGI this replaces CONN_MAX_AGE persistent connections.
 DATABASES["default"]["OPTIONS"] = {"pool": True}
 
+# Try a pooled connection before a request gets it: after a Postgres restart they are all dead.
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+
 AUTH_USER_MODEL = "users.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
