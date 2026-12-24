@@ -1,0 +1,20 @@
+// The upload key that signs a release for Google Play. The key file and its two passwords are not
+// in the repository: see "Building a release" in app/README.md. A debug build needs none of this.
+def names = ['MYAPP_UPLOAD_STORE_FILE', 'MYAPP_UPLOAD_STORE_PASSWORD',
+             'MYAPP_UPLOAD_KEY_ALIAS', 'MYAPP_UPLOAD_KEY_PASSWORD']
+def missing = names.findAll { !project.findProperty(it) }
+
+ext.releaseSigning = missing ? null : [
+    storeFile    : file(MYAPP_UPLOAD_STORE_FILE),
+    storePassword: MYAPP_UPLOAD_STORE_PASSWORD,
+    keyAlias     : MYAPP_UPLOAD_KEY_ALIAS,
+    keyPassword  : MYAPP_UPLOAD_KEY_PASSWORD,
+]
+
+// Without this, a release would be built all the way and come out unsigned.
+gradle.taskGraph.whenReady { graph ->
+    if (missing && graph.allTasks.any { it.project == project && it.name ==~ /(package|sign|bundle)Release(Bundle)?/ }) {
+        throw new GradleException("Release builds need ${missing.join(' and ')}: " +
+            'see "Building a release" in app/README.md.')
+    }
+}
