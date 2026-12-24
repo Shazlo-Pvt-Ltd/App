@@ -15,7 +15,7 @@ from shazlo.catalog.models import CatalogItem
 from shazlo.catalog.selectors import is_buyable, vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.errors import vendor_not_approved
-from shazlo.orders.models import MAX_QUANTITY, Cart, CartItem
+from shazlo.orders.models import MAX_QUANTITY, Cart, CartItem, OrderItem
 from shazlo.orders.selectors import line_variant
 from shazlo.users.models import User
 
@@ -122,6 +122,33 @@ def cart_drop_withdrawn(user: User, variant_ids: Sequence[uuid.UUID]) -> int:
     gone = [row.pk for row in rows if line_variant(row) is None]
     CartItem.objects.filter(pk__in=gone).delete()
     return len(gone)
+
+
+@transaction.atomic
+def cart_put_back(user: User, items: Sequence[OrderItem]) -> None:
+    """Put the items of a checkout that came to nothing back in the bag it emptied. What the
+    person added since stays, and nothing is refused: at most 20 of one item, but as many lines
+    as there were, and a product no longer sold is reported by the next checkout as usual. Only a
+    product that no longer exists is left out."""
+    cart = locked_cart(user)
+    known = set(
+        CatalogItem.objects.filter(pk__in={item.product_id for item in items}).values_list(
+            "pk", flat=True
+        )
+    )
+    lines = {line.variant_id: line for line in CartItem.objects.filter(cart=cart)}
+    for item in items:
+        line = lines.get(item.variant_id)
+        if line is not None:
+            line.quantity = min(line.quantity + item.quantity, MAX_QUANTITY)
+            line.save(update_fields=["quantity"])
+        elif item.product_id in known:
+            CartItem.objects.create(
+                cart=cart,
+                variant_id=item.variant_id,
+                product_id=item.product_id,
+                quantity=item.quantity,
+            )
 
 
 @transaction.atomic

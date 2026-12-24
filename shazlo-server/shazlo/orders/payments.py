@@ -40,6 +40,7 @@ MAX_REASON_LENGTH = 300
 
 # An admin can mark cash or UPI collected once the order has been delivered, also while a return
 # is being dealt with (the money was handed over at the door).
+SECOND_PAYMENT = "The order was already paid"  # the reason of such a refund
 COLLECTABLE = frozenset({OrderStatus.DELIVERED, OrderStatus.RETURN_REQUESTED, OrderStatus.RETURNED})
 
 
@@ -190,10 +191,33 @@ def refund_create(
         requested_by=actor.value,
     )
     if payment.provider:  # an online payment: the provider sends the money back
-        # robust: if queueing fails (the broker is down) the error is logged and the refund stays
-        # pending for the sweep (online.resend_pending_refunds) to send; the commit is not broken.
-        transaction.on_commit(lambda: _send_online_refund_later(refund.pk), robust=True)
+        _send_online_refund_after_commit(refund)
     return refund
+
+
+def is_of_second_payment(refund: Refund) -> bool:
+    """Does this send back a payment that never counted (refund_second_payment)?"""
+    return refund.reason == SECOND_PAYMENT and refund.requested_by == Actor.SYSTEM.value
+
+
+def refund_second_payment(order: Order, payment: Payment) -> Refund:
+    """Send back all of an online payment that arrived for an order already paid. `order` must be
+    locked by the caller. It does not touch what the order itself still has to be refunded."""
+    refund = Refund.objects.create(
+        payment=payment,
+        order=order,
+        amount_paise=payment.amount_paise,
+        reason=SECOND_PAYMENT,
+        requested_by=Actor.SYSTEM.value,
+    )
+    _send_online_refund_after_commit(refund)
+    return refund
+
+
+def _send_online_refund_after_commit(refund: Refund) -> None:
+    # robust: if queueing fails (the broker is down) the error is logged and the refund stays
+    # pending for the sweep (online.resend_pending_refunds) to send; the commit is not broken.
+    transaction.on_commit(lambda: _send_online_refund_later(refund.pk), robust=True)
 
 
 def _send_online_refund_later(refund_id: uuid.UUID) -> None:
