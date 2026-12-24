@@ -237,7 +237,7 @@ def test_production_starts_with_any_plain_minimum_app_version(
     monkeypatch: pytest.MonkeyPatch, version: str
 ) -> None:
     module = import_production(monkeypatch, MIN_APP_VERSION=version)
-    assert module.MIN_APP_VERSION == version  # type: ignore[attr-defined]
+    assert version == module.MIN_APP_VERSION  # type: ignore[attr-defined]
 
 
 @pytest.mark.parametrize(
