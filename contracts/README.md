@@ -15,9 +15,23 @@ The author of the vendor-admin sender should be able to build it from this folde
 | `internal-api.openapi.json` | The signed HTTP calls: commands from vendor-admin to Core (confirm, ship, cancel, deliver, payment collected, delivery details, refund, return decision, set stock one and bulk, versions, resend), `POST /internal/v1/events` (its request is the publishing contract's) and `GET /internal/v1/ping` |
 | `events/envelope.schema.json` | The wrapper around every event **Core sends**: `event_id`, `type`, `version`, `occurred_at`, `producer`, `payload` |
 | `events/<type>.schema.json` | One payload per event type Core sends, each with a valid example |
+| `stub/` | `vendor_admin.py`, a stand-in for the vendor-admin service that receives Core's events and calls Core, written from this folder alone; `check_receiver.py`, which checks that a service receives events the way the contract says |
 | `publishing/` | The vendor portal's publishing contract (its events to Core, their signing and reconciliation), adopted unchanged, and Core's proposed additions |
 
 Core's tests check its own traffic against these files (`shazlo-server/shazlo/api/tests/test_contract.py`, `test_internal_events.py`): every schema is valid, every example validates, every `$ref` resolves to a real file or component, every error code a command can return has a status, every inbound example is accepted, and the limits written here (lengths, ranges, list sizes, required fields) are the ones the code enforces. Every event Core writes, made by the real code, is checked against `events/envelope.schema.json` and its own schema (`shazlo-server/shazlo/orders/tests/test_outbox_events.py`).
+
+## Checking your service against the contract
+
+`stub/check_receiver.py` plays Core. It sends every kind of event, and then what a careless receiver would let through: a wrong secret, a captured call sent again, an old timestamp, a changed body, a broken event. Point it at a **test** copy of your service (the orders it names do not exist), with the secret that copy expects from Core:
+
+```bash
+cd contracts/stub
+INTERNAL_HMAC_SECRET_OUTBOUND=... uv run --with jsonschema python check_receiver.py http://localhost:8001
+```
+
+It prints one line for each rule and exits 1 if an answer is wrong. `stub/vendor_admin.py --port 8001` (same variable) is a receiver that passes it. Its `VendorAdmin` shows one way to receive an event and its `Core` one way to sign a command; it needs Python 3.13 and `jsonschema`, and nothing of Core's.
+
+Core's own tests run Core and the stand-in against each other over HTTP, both ways, through the life of an order, an outage, a lost answer and a nightly comparison (`shazlo-server/shazlo/api/tests/test_two_way.py`).
 
 ## Where Core is
 
