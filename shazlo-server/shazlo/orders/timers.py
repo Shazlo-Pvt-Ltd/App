@@ -3,6 +3,7 @@
     reminder         a placed order the vendor has not confirmed after ORDER_CONFIRM_REMINDER_HOURS
                      gets one reminder (an outbox fact; vendor-admin emails the vendor)
     auto-cancel      still not confirmed after ORDER_AUTO_CANCEL_HOURS: cancelled, stock freed
+                     (an online order not yet paid belongs to the next rule only)
     unpaid online    an online order unpaid after ONLINE_PAYMENT_TIMEOUT_MINUTES: cancelled
     orphan sweep     held stock of a cancelled order (cannot happen; this proves it stays so)
 
@@ -19,7 +20,7 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
@@ -96,10 +97,20 @@ def _cancel_due(orders: list[uuid.UUID], reason: str, *, only_if_unpaid: bool = 
 
 
 def cancel_unconfirmed(now: datetime | None = None) -> int:
-    """Cancel placed orders the vendor never confirmed. Returns how many were cancelled."""
+    """Cancel placed orders the vendor never confirmed. Returns how many were cancelled.
+
+    Not an online order still waiting for its money: `cancel_unpaid_online` ends that one, and only
+    after asking Razorpay. Money may have been taken that Core has not recorded (another amount
+    than was asked, or Razorpay cannot be reached), and cancelling here would keep it.
+    """
     now = now or timezone.now()
+    awaiting_payment = Q(
+        payment_method=PaymentMethod.ONLINE.value,
+        payment_status__in=[PaymentStatus.PENDING.value, PaymentStatus.FAILED.value],
+    )
     due = (
         Order.objects.filter(
+            ~awaiting_payment,
             status=OrderStatus.PLACED.value,
             placed_at__lte=_older_than(now, hours=settings.ORDER_AUTO_CANCEL_HOURS),
         )
