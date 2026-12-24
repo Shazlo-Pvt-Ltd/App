@@ -169,14 +169,16 @@ def order_close_returned(
     *,
     actor: Actor = Actor.ADMIN,
     actor_id: uuid.UUID | None = None,
+    note: str = "",
     now: datetime | None = None,
 ) -> Order:
-    """Close a returned order when there is no money to send back, for example a cash order that
-    was returned before anyone recorded the cash as collected. Without this such an order would
-    sit in `returned` for ever, because only a finished refund moves it on.
+    """Close a returned order when there is no money to send back: a cash order whose cash was
+    never recorded as collected, or one refunded before the return was approved. Without this such
+    an order would sit in `returned` for ever, because only a finished refund moves it on.
 
     Refused (refund_due) while paid money is still owed back: refund it instead. Repeating it
-    on a closed order changes nothing.
+    on a closed order changes nothing. The customer is told nothing: a refund they had was
+    announced when it was sent, and "your refund has been sent" would not be true now.
     """
     when = now or timezone.now()
     with transaction.atomic():
@@ -195,4 +197,12 @@ def order_close_returned(
             raise ApplicationError(
                 "Money is still owed back for this return", {"code": "refund_due"}
             )
-        return order_move(order.pk, OrderStatus.REFUNDED, actor, actor_id=actor_id, now=when)
+        return order_move(
+            order.pk,
+            OrderStatus.REFUNDED,
+            actor,
+            actor_id=actor_id,
+            reason=note,
+            quiet=True,
+            now=when,
+        )

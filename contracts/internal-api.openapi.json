@@ -1134,6 +1134,102 @@
         }
       }
     },
+    "/internal/v1/orders/{id}/close-return": {
+      "post": {
+        "summary": "Admin: close a returned order that has nothing to refund, because its cash was never recorded as collected or everything was refunded before the return was approved. The order becomes refunded and its payment_status stays as it is. If the cash was taken after all, send payment-collected first and then refund. The note is kept in the order's history. Core tells the customer nothing. refund_due: money is still owed for the returned goods, so refund it instead.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XService"
+          },
+          {
+            "$ref": "#/components/parameters/XTimestamp"
+          },
+          {
+            "$ref": "#/components/parameters/XSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XNonce"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/XActor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Unmapped"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-error-codes": [
+          "not_found",
+          "invalid_transition",
+          "refund_due"
+        ],
+        "x-actor": "admin_user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/v1/returns/{id}/decision": {
       "post": {
         "summary": "Vendor decision on a return. Declining needs a reason.",

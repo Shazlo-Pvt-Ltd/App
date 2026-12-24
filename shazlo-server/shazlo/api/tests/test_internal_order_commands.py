@@ -19,7 +19,8 @@ from shazlo.api.tests.internal_support import (
 from shazlo.catalog.models import VendorState
 from shazlo.orders.models import Inventory, Order, OutboxEvent, Payment, Refund, Return
 from shazlo.orders.payments import payment_collect
-from shazlo.orders.returns import return_request
+from shazlo.orders.refunds import refund_issue, refund_process
+from shazlo.orders.returns import return_decide, return_request
 from shazlo.orders.tests.support import customer, make_serviceable, place_order
 from shazlo.orders.transitions import order_confirm, order_deliver, order_ship
 
@@ -583,3 +584,92 @@ def test_an_unknown_return_is_not_found(client: Client) -> None:
         actor=ADMIN,
     )
     assert (response.status_code, code_of(response)) == (404, "not_found")
+
+
+# --- closing a return that leaves nothing to refund --------------------------------------------
+
+
+def returned(*, collect: bool = False, refund_first: bool = False) -> Order:
+    order, ret = return_requested()
+    if collect or refund_first:
+        payment_collect(order.pk, order.total_paise)
+    if refund_first:
+        refund_process(refund_issue(order.pk, order.total_paise, "goodwill").pk)
+    return_decide(ret.pk, approve=True)
+    return reload(order)
+
+
+@pytest.mark.parametrize("refund_first", [False, True], ids=["cash never collected", "paid back"])
+def test_an_admin_closes_a_return_with_nothing_to_refund(
+    client: Client, refund_first: bool
+) -> None:
+    order = returned(refund_first=refund_first)
+    refused = send(client, order, "refund", {"amount_paise": 100, "reason": "x"}, key="k")
+    assert (refused.status_code, code_of(refused)) == (409, "nothing_to_refund")
+
+    response = send(client, order, "close-return", {"note": "the courier never took cash"})
+
+    assert response.status_code == 200, response.content
+    assert_matches_contract("OrderState", response.json())
+    assert response.json()["status"] == "refunded"
+    assert response.json()["version"] == order.version + 1
+    assert response.json()["payment_status"] == order.payment_status  # no money has moved
+    event = order.events.get(to_status="refunded")
+    assert (event.actor_type, event.actor_id) == ("admin", ADMIN_ID)
+    assert event.reason == "the courier never took cash"
+    sent = OutboxEvent.objects.filter(aggregate_id=order.pk, type="order.status_changed")
+    assert sent.latest("version").payload["to_status"] == "refunded"
+
+
+def test_closing_a_return_twice_changes_nothing(client: Client) -> None:
+    order = returned()
+    first = send(client, order, "close-return")
+    again = send(client, order, "close-return", {"note": "again"})
+    assert first.status_code == again.status_code == 200
+    assert again.json() == first.json()
+    assert order.events.filter(to_status="refunded").count() == 1
+
+
+def test_a_customer_is_not_told_that_money_was_sent_when_none_was(
+    client: Client, monkeypatch: pytest.MonkeyPatch, django_capture_on_commit_callbacks: Any
+) -> None:
+    told: list[Any] = []
+    monkeypatch.setattr("shazlo.orders.notifications._queue", lambda _, kind: told.append(kind))
+    order = returned()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert send(client, order, "close-return").status_code == 200
+    assert told == []
+
+
+def test_a_return_is_not_closed_while_the_customer_is_owed_money(client: Client) -> None:
+    order = returned(collect=True)
+    response = send(client, order, "close-return")
+    assert (response.status_code, code_of(response)) == (409, "refund_due")
+    # A small refund is not the price of the goods.
+    refund_process(refund_issue(order.pk, 100, "goodwill").pk)
+    assert code_of(send(client, order, "close-return")) == "refund_due"
+    assert reload(order).status == "returned"
+
+
+def test_only_an_admin_closes_a_return(client: Client) -> None:
+    order = returned()
+    body = as_vendor(order.vendor_id)
+    response = send(client, order, "close-return", body, actor=VENDOR_USER)
+    assert (response.status_code, code_of(response)) == (403, "forbidden")
+    assert reload(order).status == "returned"
+
+
+def test_an_order_that_was_not_returned_is_not_closed(client: Client) -> None:
+    for order in (confirmed(), delivered(), reload(return_requested()[0])):
+        response = send(client, order, "close-return")
+        assert (response.status_code, code_of(response)) == (409, "invalid_transition")
+        assert reload(order).status == order.status
+    unknown = command(client, "POST", f"/internal/v1/orders/{uuid.uuid4()}/close-return", {})
+    assert (unknown.status_code, code_of(unknown)) == (404, "not_found")
+
+
+def test_a_note_too_long_does_not_close_the_return(client: Client) -> None:
+    order = returned()
+    response = send(client, order, "close-return", {"note": "x" * 201})
+    assert (response.status_code, code_of(response)) == (422, "validation_error")
+    assert reload(order).status == "returned"

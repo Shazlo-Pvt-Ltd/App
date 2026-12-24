@@ -259,6 +259,7 @@ Both services expose `/internal/v1/*` on the Docker network only (Caddy returns 
 | `POST /internal/v1/orders/{id}/deliver` | Admin marks delivered | After the courier confirms |
 | `POST /internal/v1/orders/{id}/payment-collected` | Admin marks cash or UPI on delivery collected | Sets `payment_status = paid` |
 | `POST /internal/v1/orders/{id}/refund` | Admin refund | Calls Razorpay when the payment was online |
+| `POST /internal/v1/orders/{id}/close-return` | Admin closes a returned order with nothing to refund | Refused while money is owed back |
 | `POST /internal/v1/returns/{id}/decision` | Vendor approves or declines a return | Reason on decline |
 | `GET /internal/v1/versions?kind=order,inventory` | Versions for reconciliation | Cursor paged |
 | `POST /internal/v1/resend` | Admin: ask core to re-emit order events | For given ids; a vendor user gets `403` |

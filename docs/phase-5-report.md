@@ -124,7 +124,7 @@ After the code was finished, a reviewer that had not seen my conclusions read th
 | 4 | Two payment starts at once made two Razorpay orders and two sets of payments | medium | Fixed: starts are serialised per person (decision 11) |
 | 5 | A 100-paise goodwill refund closed a returned order | medium | Fixed: it closes when the returned goods' value has gone back |
 | 6 | A captured payment of the wrong amount was logged and forgotten, and the timer then cancelled the order | medium | Partly fixed: the timer leaves it alone and an hourly job reports it; a person still has to resolve it (decision 13) |
-| 7 | A cash order returned before its cash was recorded could never leave `returned` | medium | Fixed: `order_close_returned` (Phase 6 must expose it) |
+| 7 | A cash order returned before its cash was recorded could never leave `returned` | medium | Fixed: `order_close_returned` (`POST /internal/v1/orders/{id}/close-return`) |
 | 8 | After a failed payment attempt the app could not get the payment intent again | low-medium | Fixed |
 | 9 | One order that could not be cancelled blocked the timer batch behind it; the oldest orders were not taken first; asking Razorpay had no time budget | low-medium | Fixed |
 | 10 | A second capture event for an already refunded payment made the webhook fail for ever | low | Fixed |
