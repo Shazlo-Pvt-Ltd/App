@@ -72,6 +72,7 @@ type Documents = {
     "\n  mutation CompleteSignUp($input: CompleteSignUpInput!) {\n    completeSignUp(input: $input) {\n      id\n      role\n    }\n  }\n": typeof types.CompleteSignUpDocument,
     "\n  query OpenOrders($cursor: String, $limit: Int) {\n    orders(cursor: $cursor, limit: $limit) {\n      id\n      status\n      cursor\n    }\n  }\n": typeof types.OpenOrdersDocument,
     "\n  query ConsentVersions {\n    publicConfig {\n      termsVersion\n      privacyVersion\n    }\n  }\n": typeof types.ConsentVersionsDocument,
+    "\n  query MinAppVersion {\n    publicConfig {\n      minAppVersion\n    }\n  }\n": typeof types.MinAppVersionDocument,
     "\n  mutation StartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": typeof types.StartSessionDocument,
 };
 const documents: Documents = {
@@ -133,6 +134,7 @@ const documents: Documents = {
     "\n  mutation CompleteSignUp($input: CompleteSignUpInput!) {\n    completeSignUp(input: $input) {\n      id\n      role\n    }\n  }\n": types.CompleteSignUpDocument,
     "\n  query OpenOrders($cursor: String, $limit: Int) {\n    orders(cursor: $cursor, limit: $limit) {\n      id\n      status\n      cursor\n    }\n  }\n": types.OpenOrdersDocument,
     "\n  query ConsentVersions {\n    publicConfig {\n      termsVersion\n      privacyVersion\n    }\n  }\n": types.ConsentVersionsDocument,
+    "\n  query MinAppVersion {\n    publicConfig {\n      minAppVersion\n    }\n  }\n": types.MinAppVersionDocument,
     "\n  mutation StartSession {\n    startSession {\n      id\n      role\n    }\n  }\n": types.StartSessionDocument,
 };
 
@@ -382,6 +384,10 @@ export function graphql(source: "\n  query OpenOrders($cursor: String, $limit: I
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query ConsentVersions {\n    publicConfig {\n      termsVersion\n      privacyVersion\n    }\n  }\n"): (typeof documents)["\n  query ConsentVersions {\n    publicConfig {\n      termsVersion\n      privacyVersion\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query MinAppVersion {\n    publicConfig {\n      minAppVersion\n    }\n  }\n"): (typeof documents)["\n  query MinAppVersion {\n    publicConfig {\n      minAppVersion\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

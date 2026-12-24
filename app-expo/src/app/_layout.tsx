@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createAppServices, runStartupTasks } from '../application/bootstrap';
 import { JoinSheetProvider } from '../application/JoinSheet';
 import { ThemedNavigation } from '../application/ThemedNavigation';
+import { UpdateGate } from '../application/UpdateGate';
 import { CheckoutProvider } from '../features/checkout';
 import { SwipeQueueProvider } from '../features/feed';
 import { initI18n } from '../lib/i18n';
@@ -27,6 +28,7 @@ export const unstable_settings = { anchor: '(tabs)' };
  * provider supplies the session state and the Apollo client for the identity signed in now. The Join
  * Shazlo sheet sits above every screen, so any guest gate can open it. ThemedNavigation gives every
  * Stack and Tabs scene the theme's background (no white flash between screens) and sets the status bar.
+ * UpdateGate covers all of it when this version is older than Core allows.
  */
 export default function RootLayout() {
   const [services] = useState(createAppServices);
@@ -34,6 +36,7 @@ export default function RootLayout() {
   useEffect(() => {
     void runStartupTasks(services);
     void services.lifecycle.start();
+    void services.update.check();
   }, [services]);
 
   return (
@@ -44,51 +47,53 @@ export default function RootLayout() {
             {/* The swipe deck's gestures (section 12) need one root view above every screen. */}
             <GestureHandlerRootView style={styles.root}>
               <SafeAreaProvider>
-                <JoinSheetProvider>
-                  <ThemedNavigation>
-                    <Stack screenOptions={{ headerShown: false }}>
-                      <Stack.Screen name="(tabs)" />
-                      <Stack.Screen name="(onboarding)" />
-                      <Stack.Screen name="(auth)" options={{ presentation: 'modal' }} />
-                      <Stack.Screen name="product/[id]" />
-                      <Stack.Screen name="liked/[id]" />
-                      <Stack.Screen name="bag/[lineId]" />
-                      <Stack.Screen name="checkout" />
-                      <Stack.Screen name="orders/index" />
-                      <Stack.Screen name="orders/[id]" />
-                      <Stack.Screen name="orders/[id]/return" />
-                      <Stack.Screen name="closets/[id]" />
-                      <Stack.Screen name="closets/[id]/piece/[productId]" />
-                      <Stack.Screen name="closets/[id]/share" />
-                      <Stack.Screen name="c/[token]" />
-                      <Stack.Screen name="p/[slug]" />
-                      <Stack.Screen name="addresses/index" />
-                      <Stack.Screen name="addresses/edit" />
-                      {/* S-43 is a dialog over Profile, which stays drawn under its scrim with the tab bar. */}
-                      <Stack.Screen
-                        name="settings/delete-account"
-                        options={{
-                          presentation: 'transparentModal',
-                          animation: 'fade',
-                          contentStyle: { backgroundColor: 'transparent' },
-                        }}
-                      />
-                      {/* S-16 is a sheet over the deck, which stays drawn under its scrim. */}
-                      <Stack.Screen
-                        name="filters"
-                        options={{
-                          presentation: 'transparentModal',
-                          animation: 'fade',
-                          contentStyle: { backgroundColor: 'transparent' },
-                        }}
-                      />
-                      <Stack.Screen name="about" />
-                      <Stack.Screen name="help" />
-                      <Stack.Screen name="feedback" />
-                      <Stack.Screen name="diagnostics" />
-                    </Stack>
-                  </ThemedNavigation>
-                </JoinSheetProvider>
+                <UpdateGate check={services.update}>
+                  <JoinSheetProvider>
+                    <ThemedNavigation>
+                      <Stack screenOptions={{ headerShown: false }}>
+                        <Stack.Screen name="(tabs)" />
+                        <Stack.Screen name="(onboarding)" />
+                        <Stack.Screen name="(auth)" options={{ presentation: 'modal' }} />
+                        <Stack.Screen name="product/[id]" />
+                        <Stack.Screen name="liked/[id]" />
+                        <Stack.Screen name="bag/[lineId]" />
+                        <Stack.Screen name="checkout" />
+                        <Stack.Screen name="orders/index" />
+                        <Stack.Screen name="orders/[id]" />
+                        <Stack.Screen name="orders/[id]/return" />
+                        <Stack.Screen name="closets/[id]" />
+                        <Stack.Screen name="closets/[id]/piece/[productId]" />
+                        <Stack.Screen name="closets/[id]/share" />
+                        <Stack.Screen name="c/[token]" />
+                        <Stack.Screen name="p/[slug]" />
+                        <Stack.Screen name="addresses/index" />
+                        <Stack.Screen name="addresses/edit" />
+                        {/* S-43 is a dialog over Profile, which stays drawn under its scrim with the tab bar. */}
+                        <Stack.Screen
+                          name="settings/delete-account"
+                          options={{
+                            presentation: 'transparentModal',
+                            animation: 'fade',
+                            contentStyle: { backgroundColor: 'transparent' },
+                          }}
+                        />
+                        {/* S-16 is a sheet over the deck, which stays drawn under its scrim. */}
+                        <Stack.Screen
+                          name="filters"
+                          options={{
+                            presentation: 'transparentModal',
+                            animation: 'fade',
+                            contentStyle: { backgroundColor: 'transparent' },
+                          }}
+                        />
+                        <Stack.Screen name="about" />
+                        <Stack.Screen name="help" />
+                        <Stack.Screen name="feedback" />
+                        <Stack.Screen name="diagnostics" />
+                      </Stack>
+                    </ThemedNavigation>
+                  </JoinSheetProvider>
+                </UpdateGate>
               </SafeAreaProvider>
             </GestureHandlerRootView>
           </CheckoutProvider>

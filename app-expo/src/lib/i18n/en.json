@@ -4,6 +4,12 @@
     "back": "Back",
     "close": "Close"
   },
+  "update": {
+    "title": "Update Shazlo",
+    "body": "This version of Shazlo is too old to use. Update it to carry on. Your likes, bag and orders stay as they are.",
+    "button": "Update now",
+    "storeFailed": "We could not open the Play Store. Open it yourself and search for Shazlo."
+  },
   "tabs": {
     "discover": "Discover",
     "closets": "Closets",

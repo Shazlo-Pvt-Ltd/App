@@ -55,5 +55,6 @@
   "sha256:d85b64b6a292f3ffa88d6aeafc21780c75c55793da5ac33c44a644e36da7c90f": "mutation CompleteSignUp($input: CompleteSignUpInput!) { __typename completeSignUp(input: $input) { __typename id role } }",
   "sha256:6c15bd0c4d4253fdab6d131a68ee35c5f76adc13cdb80adc33811a3b176bbcc7": "query OpenOrders($cursor: String, $limit: Int) { __typename orders(cursor: $cursor, limit: $limit) { __typename cursor id status } }",
   "sha256:217d7b1ce848af7585321b6548e9a66d5e29a670e63380df009cd093d26bac00": "query ConsentVersions { __typename publicConfig { __typename privacyVersion termsVersion } }",
+  "sha256:e69e4c2fb653fa20015a104755323f82487d7d7e1b64bc0714357597a4a5a21b": "query MinAppVersion { __typename publicConfig { __typename minAppVersion } }",
   "sha256:7c90acacc7586320c31e6ec947221115b2acd9ca662a44bd8eb28c20efdab859": "mutation StartSession { __typename startSession { __typename id role } }"
 }

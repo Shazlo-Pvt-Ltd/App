@@ -1,3 +1,5 @@
+import re
+
 from .base import *
 
 DEBUG = False
@@ -79,3 +81,9 @@ if GRAPHQL_INTROSPECTION:
     raise ImproperlyConfigured("GraphQL introspection must be off in production")
 if not GRAPHQL_PERSISTED_QUERIES_ONLY:
     raise ImproperlyConfigured("GraphQL must run persisted queries only in production")
+if not re.fullmatch(r"\d{1,9}(\.\d{1,9}){0,3}", MIN_APP_VERSION):
+    # The app lets everyone in when it cannot read the minimum, so a typing mistake would quietly
+    # switch the forced update off.
+    raise ImproperlyConfigured(
+        f"MIN_APP_VERSION must be one to four numbers with dots, like 4.0.0, not {MIN_APP_VERSION!r}"
+    )

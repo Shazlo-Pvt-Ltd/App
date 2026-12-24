@@ -47,6 +47,7 @@ def forget_settings(monkeypatch: pytest.MonkeyPatch, **changes: str) -> None:
     for name in (
         "config.django.production",
         "config.django.base",
+        "config.settings.accounts",
         "config.settings.internal",
         "config.settings.firebase",
         "config.settings.rate_limit",
@@ -229,3 +230,23 @@ def test_the_database_pool_is_on_without_options_in_the_url(
 ) -> None:
     module = import_production(monkeypatch, DATABASE_URL="postgres://u:p@db.example/shazlo")
     assert module.DATABASES["default"]["OPTIONS"] == {"pool": True}  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("version", ["4", "4.1", "4.10.0", "4.0.0.1"])
+def test_production_starts_with_any_plain_minimum_app_version(
+    monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    module = import_production(monkeypatch, MIN_APP_VERSION=version)
+    assert module.MIN_APP_VERSION == version  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    "version", ["", "latest", "v4.0.0", "4.0.0-beta", "4..1", "4.0.0\n", "4.0.0.0.0"]
+)
+def test_production_refuses_a_minimum_app_version_the_app_cannot_compare(
+    monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    """The app lets everyone in when it cannot read the minimum, so a typing mistake would quietly
+    switch the forced update off."""
+    with pytest.raises(ImproperlyConfigured, match="MIN_APP_VERSION"):
+        import_production(monkeypatch, MIN_APP_VERSION=version)
