@@ -30,6 +30,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "shazlo.core.observability.middleware.request_context",
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -98,6 +99,7 @@ GRAPHQL_MAX_BODY_BYTES = 64 * 1024
 from config.settings.accounts import *  # noqa: E402
 from config.settings.celery import *  # noqa: E402
 from config.settings.cors import *  # noqa: E402
+from config.settings.csp import *  # noqa: E402
 from config.settings.firebase import *  # noqa: E402
 from config.settings.integrations import *  # noqa: E402
 from config.settings.internal import *  # noqa: E402

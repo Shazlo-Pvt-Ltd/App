@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from shazlo.catalog.selectors import product_get
@@ -32,6 +32,8 @@ MAX_MEMBERS = 20
 MAX_ACTIVE_INVITES = 10
 INVITE_LIFETIME = timedelta(days=14)
 INVITE_MAX_USES = 20
+# The ownership sweep settles at most this many closets per run; a backlog takes several runs.
+OWNERSHIP_BATCH = 100
 
 
 def _not_found() -> ApplicationError:
@@ -90,8 +92,9 @@ def _clean_name(name: str) -> str:
     return cleaned
 
 
-def _active_members(closet: Closet) -> int:
-    return ClosetMember.objects.filter(closet=closet, user__deleted_at__isnull=True).count()
+def _active_members(closet: Closet) -> QuerySet[ClosetMember]:
+    """Members whose account still exists."""
+    return ClosetMember.objects.filter(closet=closet, user__deleted_at__isnull=True)
 
 
 @transaction.atomic
@@ -236,7 +239,7 @@ def closet_join(user: User, token: str) -> uuid.UUID:
             ClosetMember.objects.filter(pk=existing.pk).update(role=ClosetMember.Role.EDITOR)
             ClosetInvite.objects.filter(pk=invite.pk).update(uses=F("uses") + 1)
         return closet.pk
-    if _active_members(closet) >= MAX_MEMBERS:
+    if _active_members(closet).count() >= MAX_MEMBERS:
         raise ApplicationError("This closet is full", {"code": "closet_full", "max": MAX_MEMBERS})
     User.objects.select_for_update().get(pk=user.pk)
     if ClosetMember.objects.filter(user=user).count() >= MAX_CLOSETS_PER_USER:
@@ -266,18 +269,65 @@ def closet_leave(user: User, closet_id: uuid.UUID) -> None:
     membership = ClosetMember.objects.get(closet=closet, user=user)
     was_owner = membership.role == ClosetMember.Role.OWNER
     membership.delete()
-    remaining = ClosetMember.objects.filter(closet=closet, user__deleted_at__isnull=True).order_by(
-        "joined_at", "id"
-    )
+    if was_owner or not _active_members(closet).exists():
+        _pass_on(closet)
+
+
+def _pass_on(closet: Closet) -> None:
+    """The closet has just lost its owner, or its last member. The caller has locked it.
+
+    No one left: it is deleted. Otherwise the editor who joined earliest becomes the owner. If
+    only viewers are left it has no owner, and every link is revoked: only an owner may revoke
+    one, and an edit link still going round would make editors in a closet that nobody could
+    lock down again.
+    """
+    remaining = _active_members(closet).order_by("joined_at", "id")
     if not remaining.exists():
         closet.delete()  # items, invites and any members who deleted their account go with it
         return
     successor = remaining.filter(role=ClosetMember.Role.EDITOR).first()
-    if was_owner and successor is not None:
+    if successor is not None:
         ClosetMember.objects.filter(pk=successor.pk).update(role=ClosetMember.Role.OWNER)
-    elif was_owner:
-        # Only an owner may revoke a link, and none is left: an edit link still going round
-        # would make editors in a closet that nobody could lock down again.
+    else:
         ClosetInvite.objects.filter(closet=closet, revoked_at__isnull=True).update(
             revoked_at=timezone.now()
         )
+
+
+def _unsettled_closets() -> QuerySet[Closet]:
+    """Closets with no owner whose account exists, and something still to do about it. A closet of
+    viewers only, with its links already revoked, is as settled as it can be."""
+    members = ClosetMember.objects.filter(closet=OuterRef("pk"), user__deleted_at__isnull=True)
+    links = ClosetInvite.objects.filter(closet=OuterRef("pk"), revoked_at__isnull=True)
+    return Closet.objects.filter(~Exists(members.filter(role=ClosetMember.Role.OWNER))).filter(
+        Exists(members.filter(role=ClosetMember.Role.EDITOR)) | ~Exists(members) | Exists(links)
+    )
+
+
+def closets_settle_ownership() -> int:
+    """The sweep: pass on closets whose owner's account is gone, as if the owner had left.
+
+    Account deletion cannot do it (users sits below closets), and staff deleting a user in the
+    admin takes the membership away with no code of ours running. The owner's own links are dead
+    from the moment the account goes (invite_is_usable); here they are revoked for the record.
+    Returns how many closets changed.
+    """
+    due = list(_unsettled_closets().order_by("pk").values_list("pk", flat=True)[:OWNERSHIP_BATCH])
+    return sum(_settle_ownership(closet_id) for closet_id in due)
+
+
+@transaction.atomic
+def _settle_ownership(closet_id: uuid.UUID) -> bool:
+    closet = Closet.objects.select_for_update().filter(pk=closet_id).first()
+    # Looked at again now that it is locked: someone may have settled, left or deleted it.
+    if closet is None or not _unsettled_closets().filter(pk=closet_id).exists():
+        return False
+    gone = ClosetMember.objects.filter(closet=closet, role=ClosetMember.Role.OWNER)
+    ClosetInvite.objects.filter(
+        Q(created_by__isnull=True) | Q(created_by__in=gone.values("user")),
+        closet=closet,
+        revoked_at__isnull=True,
+    ).update(revoked_at=timezone.now())
+    gone.delete()
+    _pass_on(closet)
+    return True

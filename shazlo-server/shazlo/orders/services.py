@@ -16,6 +16,7 @@ from shazlo.catalog.selectors import is_buyable, vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.errors import vendor_not_approved
 from shazlo.orders.models import MAX_QUANTITY, Cart, CartItem
+from shazlo.orders.selectors import line_variant
 from shazlo.users.models import User
 
 MAX_LINES = 50
@@ -99,6 +100,18 @@ def cart_remove(user: User, line_id: uuid.UUID) -> None:
     connection succeeds (and another person's line id behaves like any unknown id)."""
     cart = locked_cart(user)
     CartItem.objects.filter(cart=cart, pk=line_id).delete()
+
+
+@transaction.atomic
+def cart_drop_withdrawn(user: User, variant_ids: Sequence[uuid.UUID]) -> int:
+    """Take these lines out if they are still withdrawn, after a checkout has reported them
+    (LinesWithdrawn). A line that is back stays, and so does a withdrawn one nobody was told
+    about: the next checkout reports it. Returns how many went."""
+    cart = locked_cart(user)
+    rows = CartItem.objects.filter(cart=cart, variant_id__in=variant_ids).select_related("product")
+    gone = [row.pk for row in rows if line_variant(row) is None]
+    CartItem.objects.filter(pk__in=gone).delete()
+    return len(gone)
 
 
 @transaction.atomic

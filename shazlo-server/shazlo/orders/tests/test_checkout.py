@@ -336,8 +336,10 @@ def test_one_short_line_refuses_the_whole_cart_and_lists_every_short_line(buyer:
     assert CartItem.objects.filter(cart__user=buyer).count() == 3  # the cart is intact
 
 
-def test_a_product_withdrawn_after_it_was_added_is_reported_not_dropped(buyer: User) -> None:
-    kept_product, kept = shop()
+def test_a_product_withdrawn_after_it_was_added_is_reported_and_nothing_ordered(
+    buyer: User,
+) -> None:
+    _, kept = shop()
     hidden_product, hidden = shop()
     cart_add(buyer, kept, 1)
     cart_add(buyer, hidden, 1)
@@ -351,8 +353,8 @@ def test_a_product_withdrawn_after_it_was_added_is_reported_not_dropped(buyer: U
     assert code_of(caught) == "cart_changed"
     assert caught.value.extra["variantIds"] == [str(hidden)]
     assert_nothing_happened(buyer)
-    assert CartItem.objects.filter(cart__user=buyer).count() == 2
-    assert kept_product.pk  # the other product is fine; the person is told and decides
+    # Told once, and then the line the bag cannot show is gone (test_withdrawn_cart_lines.py).
+    assert [i.variant_id for i in CartItem.objects.filter(cart__user=buyer)] == [kept]
 
 
 def test_a_variant_removed_from_the_product_is_reported(buyer: User) -> None:

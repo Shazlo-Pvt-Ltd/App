@@ -125,7 +125,7 @@ Models, services, GraphQL, revocable invite tokens, public closet preview, parit
 | 4.5 | Addresses | Already built in Phase 1 (1.4) |
 | 4.6 | Parity tests on seeded old data | **Skipped with 2.2**: no legacy closet or cart data is imported |
 
-Known gaps: closets and carts of deleted users are not cleaned up; the public preview has no rate limit.
+Known gaps: carts of deleted users are not cleaned up (closets are passed on or deleted, `shazlo/closets/tasks.py`).
 
 ### Phase 5: Commerce (Nov 8 to 15)
 Built on branch `core/phase-5-commerce` (draft PR #67), one reviewed commit per checkpoint: see `docs/phase-5-plan.md` and `docs/phase-5-report.md`. All five tasks are done locally; 5.4 and 5.5 are tested against fakes only.

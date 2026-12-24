@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from shazlo.catalog.graphql import images_of
 from shazlo.catalog.models import CatalogItem
+from shazlo.catalog.selectors import products_visible
 from shazlo.closets.models import Closet, ClosetInvite, ClosetItem, ClosetMember
 from shazlo.core.exceptions import ApplicationError
 from shazlo.users.models import User
@@ -26,6 +27,12 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _items_shown() -> QuerySet[ClosetItem]:
+    """Newest first. A product that was withdrawn, or whose vendor may not sell right now, is not
+    shown, as on every other screen; it is back once it may be sold again."""
+    return ClosetItem.objects.filter(product__in=products_visible()).order_by("-added_at", "id")
+
+
 def _closets() -> QuerySet[Closet]:
     return Closet.objects.prefetch_related(
         Prefetch(
@@ -34,13 +41,7 @@ def _closets() -> QuerySet[Closet]:
             .select_related("user")
             .order_by("joined_at", "id"),
         ),
-        # Newest first. A product that was withdrawn from the catalog is not shown.
-        Prefetch(
-            "closet_items",
-            queryset=ClosetItem.objects.filter(product__status=CatalogItem.Status.APPROVED)
-            .select_related("product", "added_by")
-            .order_by("-added_at", "id"),
-        ),
+        Prefetch("closet_items", queryset=_items_shown().select_related("product", "added_by")),
     )
 
 
@@ -66,6 +67,8 @@ def closet_products(
 
     Anything else (not a member, no such closet, a product that is not in it or no longer
     approved) is reported as not found, so nothing is revealed about closets of other people.
+    A blocked vendor's product is returned although the closet hides it: the app may be showing
+    an older copy, and the cart then says why it cannot be bought (vendorNotApproved).
     """
     if closet_get(user, closet_id) is None:
         raise ApplicationError("Not found", {"code": "not_found"})
@@ -95,7 +98,22 @@ def invite_is_usable(invite: ClosetInvite) -> bool:
         invite.revoked_at is None
         and invite.expires_at > timezone.now()
         and invite.uses < invite.max_uses
+        and not _owner_is_gone(invite)
     )
+
+
+def _owner_is_gone(invite: ClosetInvite) -> bool:
+    """The link was made by the closet's owner, whose account no longer exists: no one is left
+    who could revoke it, so it dies with the account. An editor's link lives on, since the owner
+    can revoke it. When staff deleted the person's row there is no telling which they were."""
+    if invite.created_by_id is None:
+        return True
+    return ClosetMember.objects.filter(
+        closet_id=invite.closet_id,
+        user_id=invite.created_by_id,
+        role=ClosetMember.Role.OWNER,
+        user__deleted_at__isnull=False,
+    ).exists()
 
 
 def closet_preview(token: str) -> ClosetPreview | None:
@@ -108,11 +126,7 @@ def closet_preview(token: str) -> ClosetPreview | None:
     )
     if invite is None or not invite_is_usable(invite):
         return None
-    items = list(
-        ClosetItem.objects.filter(closet=invite.closet, product__status=CatalogItem.Status.APPROVED)
-        .select_related("product")
-        .order_by("-added_at", "id")
-    )
+    items = list(_items_shown().filter(closet=invite.closet).select_related("product"))
     urls: list[str] = []
     for row in items:
         images = images_of(row.product)
