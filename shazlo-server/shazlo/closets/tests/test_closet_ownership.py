@@ -287,3 +287,26 @@ def test_end_to_end_the_owner_deletes_their_account(graphql: GraphQL, firebase: 
     (seen,) = graphql(CLOSETS, token=editor)["data"]["closets"]
     assert seen["members"] == [{"firstName": "Bela", "role": "OWNER"}]
     assert graphql(DELETE_CLOSET, {"id": closet}, token=editor)["data"] == {"closetDelete": True}
+
+
+def test_a_closet_that_cannot_be_settled_does_not_stop_the_others(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    owners = [person(f"Owner {n}") for n in range(3)]
+    closets = sorted(
+        (shared(owner, (person("Ed"), EDITOR)) for owner in owners), key=lambda c: c.pk
+    )
+    for owner in owners:
+        remove(owner, "account deleted")
+    real = services._pass_on
+
+    def fails_for_the_first(closet: Closet) -> None:
+        if closet.pk == closets[0].pk:
+            raise RuntimeError("cannot be settled")
+        real(closet)
+
+    monkeypatch.setattr(services, "_pass_on", fails_for_the_first)
+    assert closets_settle_ownership() == 2
+    assert str(closets[0].pk) in caplog.text
+    monkeypatch.undo()
+    assert closets_settle_ownership() == 1  # nothing of the failed one was half done

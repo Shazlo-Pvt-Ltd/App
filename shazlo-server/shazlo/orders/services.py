@@ -26,6 +26,17 @@ def _not_found() -> ApplicationError:
     return ApplicationError("Not found", {"code": "not_found"})
 
 
+def _check_room(cart: Cart, new: int) -> None:
+    """Refuse `new` more lines if that is too many. Only lines the cart shows count: nobody can
+    see or remove a withdrawn one to make room."""
+    lines = CartItem.objects.filter(cart=cart)
+    if new == 0 or lines.count() + new <= MAX_LINES:
+        return
+    shown = sum(line_variant(line) is not None for line in lines.select_related("product"))
+    if shown + new > MAX_LINES:
+        raise ApplicationError("Your cart is full", {"code": "cart_full", "max": MAX_LINES})
+
+
 def _check_quantity(quantity: int) -> None:
     if not 1 <= quantity <= MAX_QUANTITY:
         raise ApplicationError(
@@ -80,8 +91,7 @@ def cart_add(user: User, variant_id: uuid.UUID, quantity: int) -> None:
         line.quantity += quantity
         line.save(update_fields=["quantity"])
         return
-    if CartItem.objects.filter(cart=cart).count() >= MAX_LINES:
-        raise ApplicationError("Your cart is full", {"code": "cart_full", "max": MAX_LINES})
+    _check_room(cart, 1)
     CartItem.objects.create(cart=cart, variant_id=variant_id, product=product, quantity=quantity)
 
 
@@ -153,8 +163,7 @@ def cart_add_products(user: User, products: Sequence[CatalogItem]) -> None:
     cart = locked_cart(user)
     existing = set(CartItem.objects.filter(cart=cart).values_list("variant_id", flat=True))
     new = [(p, v) for p, v in chosen if v.id not in existing]
-    if len(existing) + len(new) > MAX_LINES:
-        raise ApplicationError("Your cart is full", {"code": "cart_full", "max": MAX_LINES})
+    _check_room(cart, len(new))
     CartItem.objects.bulk_create(
         [CartItem(cart=cart, variant_id=v.id, product=p, quantity=1) for p, v in new]
     )

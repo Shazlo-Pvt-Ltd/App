@@ -299,3 +299,19 @@ def test_simultaneous_adds_are_not_lost() -> None:
         thread.join()
     assert errors == []
     assert CartItem.objects.get().quantity == 20
+
+
+def test_a_withdrawn_line_nobody_can_see_does_not_fill_the_cart(
+    graphql: GraphQL, asha: tuple[User, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(services, "MAX_LINES", 1)
+    gone, first, second = variant(), variant(), variant()
+    withdrawn = buyable(gone)
+    buyable(first)
+    buyable(second)
+    add(graphql, asha[1], gone["id"])
+    CatalogItem.objects.filter(pk=withdrawn.pk).update(status=CatalogItem.Status.HIDDEN)
+    add(graphql, asha[1], first["id"])
+    assert code_of(graphql(ADD, {"variant": second["id"], "quantity": 1}, token=asha[1])) == (
+        "cart_full"
+    )

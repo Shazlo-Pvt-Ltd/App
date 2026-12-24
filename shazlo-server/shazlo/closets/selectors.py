@@ -27,7 +27,7 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _items_shown() -> QuerySet[ClosetItem]:
+def items_shown() -> QuerySet[ClosetItem]:
     """Newest first. A product that was withdrawn, or whose vendor may not sell right now, is not
     shown, as on every other screen; it is back once it may be sold again."""
     return ClosetItem.objects.filter(product__in=products_visible()).order_by("-added_at", "id")
@@ -41,7 +41,7 @@ def _closets() -> QuerySet[Closet]:
             .select_related("user")
             .order_by("joined_at", "id"),
         ),
-        Prefetch("closet_items", queryset=_items_shown().select_related("product", "added_by")),
+        Prefetch("closet_items", queryset=items_shown().select_related("product", "added_by")),
     )
 
 
@@ -126,7 +126,7 @@ def closet_preview(token: str) -> ClosetPreview | None:
     )
     if invite is None or not invite_is_usable(invite):
         return None
-    items = list(_items_shown().filter(closet=invite.closet).select_related("product"))
+    items = list(items_shown().filter(closet=invite.closet).select_related("product"))
     urls: list[str] = []
     for row in items:
         images = images_of(row.product)
