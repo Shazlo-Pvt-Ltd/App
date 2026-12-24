@@ -1,6 +1,8 @@
 .venv/
 .env
 .env.migrate
+.env.backup
+.env.restore
 __pycache__/
 *.pyc
 .mypy_cache/
@@ -8,6 +10,8 @@ __pycache__/
 .ruff_cache/
 staticfiles/
 deploy/certs/
+deploy/secrets/
+deploy/backups/
 .DS_Store
 
 # Celery beat keeps its schedule state here when run locally

@@ -20,6 +20,7 @@ from opentelemetry.instrumentation.utils import suppress_instrumentation
 from opentelemetry.metrics import CallbackOptions, Meter, Observation
 
 from shazlo.catalog.models import CatalogItem
+from shazlo.core.redis import state
 from shazlo.orders.models import Order, OutboxEvent, WebhookEvent
 from shazlo.orders.online import UNRECONCILED_OUTCOMES, refunds_failed, refunds_overdue
 from shazlo.orders.states import OrderStatus, PaymentMethod, PaymentStatus
@@ -29,6 +30,7 @@ logger = structlog.get_logger(__name__)
 
 # A query that takes longer than this is given up on: monitoring must not add to an overload.
 QUERY_TIMEOUT_MS = 5000
+LAST_BACKUP_KEY = "ops:backup:last_success"  # by deploy/restore-test.sh, in seconds since 1970
 
 
 def _oldest_age(rows: QuerySet, field: str, now: datetime) -> list[Observation]:
@@ -96,6 +98,13 @@ def _firebase_deletions(now: datetime) -> list[Observation]:
     return _oldest_age(pending, "deleted_at", now)
 
 
+def _backup_age(now: datetime) -> list[Observation]:
+    """Of the newest backup that was also restored as a test. Nothing is reported while there has
+    never been one: the alert watches for that too."""
+    last = state().get(LAST_BACKUP_KEY)
+    return [Observation(max(0.0, now.timestamp() - float(last)))] if last else []
+
+
 def _broker() -> redis.Redis:
     return redis.Redis.from_url(settings.CELERY_BROKER_URL, socket_timeout=5)
 
@@ -157,6 +166,7 @@ GAUGES = (
         "Oldest deleted account whose Firebase user still exists",
         _firebase_deletions,
     ),
+    Gauge("backup.age", "s", "Age of the newest backup that is known to restore", _backup_age),
     Gauge("tasks.queued", "{task}", "Tasks waiting in each Celery queue", _queued),
 )
 

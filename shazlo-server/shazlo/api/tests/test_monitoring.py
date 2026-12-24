@@ -18,6 +18,7 @@ from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from shazlo.api import monitoring
 from shazlo.catalog.models import CatalogItem
 from shazlo.catalog.tests.factories import CatalogItemFactory
+from shazlo.core.redis import state
 from shazlo.orders.models import Order, OutboxEvent, Refund, WebhookEvent
 from shazlo.orders.tests.factories import (
     OrderFactory,
@@ -67,8 +68,9 @@ def test_with_nothing_waiting_everything_is_reported_as_zero(read: Read, setting
     """Zero, not silence: an alert on a missing metric is how a dead scheduler is noticed."""
     settings.OUTBOX_PUBLISHING_ENABLED = True
     values = read()
+    values.pop("backup.age", None)  # the one that is about something having happened
     names = {name.split("/")[0] for name in values}
-    assert names == {gauge.name for gauge in monitoring.GAUGES}
+    assert names == {gauge.name for gauge in monitoring.GAUGES} - {"backup.age"}
     assert set(values.values()) == {0.0}
 
 
@@ -137,6 +139,18 @@ def test_firebase_users_of_deleted_accounts(read: Read) -> None:
     UserFactory.create(deleted_at=hours_ago(2), external_auth_id="uid-waiting")
     UserFactory.create(external_auth_id="uid-in-use")
     assert read()["firebase.deletions.oldest_age"] == near(2)
+
+
+def test_how_old_the_last_good_backup_is(read: Read) -> None:
+    key = monitoring.LAST_BACKUP_KEY
+    before = state().get(key)
+    try:
+        state().delete(key)
+        assert "backup.age" not in read()  # the alert on a missing value rings
+        state().set(key, int(hours_ago(30).timestamp()))
+        assert read()["backup.age"] == near(30)
+    finally:
+        state().delete(key) if before is None else state().set(key, before)
 
 
 def test_payments_that_need_a_person(read: Read) -> None:

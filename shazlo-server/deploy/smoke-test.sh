@@ -37,7 +37,8 @@ host="api.shazlo.test"
 
 cp "$deploy_dir/docker-compose.prod.yml" "$deploy_dir/redis-state.conf" \
   "$deploy_dir/redis-cache.conf" "$deploy_dir/Caddyfile" "$deploy_dir/db-roles.sql" \
-  "$deploy_dir/deploy.sh" "$deploy_dir/otel-collector.yaml" "$work/"
+  "$deploy_dir/deploy.sh" "$deploy_dir/otel-collector.yaml" \
+  "$deploy_dir/backup.sh" "$deploy_dir/restore.sh" "$deploy_dir/restore-test.sh" "$work/"
 
 # Stands in for the Cloudflare origin certificate.
 mkdir "$work/certs"
@@ -72,10 +73,25 @@ USE_MODAL=true
 MODAL_EMBED_URL=https://127.0.0.1:9/never-called
 EOF
 
-cat >"$work/docker-compose.smoke.yml" <<'EOF'
+cat >"$work/.env.backup" <<'EOF'
+PGHOST=postgres
+PGUSER=backup_ro
+PGPASSWORD=smoke-ro
+PGDATABASE=shazlo_core
+EOF
+cat >"$work/.env.restore" <<'EOF'
+PGHOST=postgres
+PGUSER=postgres
+PGPASSWORD=smoke
+PGDATABASE=shazlo_core
+EOF
+
+# The same Postgres as the backup tools, whatever version they are pinned to.
+postgres_image="$(sed -n 's/^    image: \(pgvector\/.*\)$/\1/p' "$deploy_dir/docker-compose.prod.yml")"
+sed "s|POSTGRES_IMAGE|${postgres_image:?}|" >"$work/docker-compose.smoke.yml" <<'EOF'
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: POSTGRES_IMAGE
     environment:
       POSTGRES_PASSWORD: smoke
       POSTGRES_DB: shazlo_core
@@ -142,7 +158,8 @@ with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as connection:
 print("core_app cannot change the schema")
 PY
 for service in web worker worker-embeddings beat; do
-  if compose exec -T "$service" env | grep -q "$migrate_password"; then
+  environment="$(compose exec -T "$service" env)"
+  if [[ "$environment" == *"$migrate_password"* ]]; then
     echo "$service can read the schema owner's password" >&2
     exit 1
   fi
@@ -344,6 +361,20 @@ step "The collector accepts its configuration"
 compose run --rm --no-deps -T -e OTEL_BACKEND_ENDPOINT=http://127.0.0.1:9 otel-collector \
   validate --config=/etc/otelcol/config.yaml
 
+step "A backup restores into an empty server"
+compose exec -T postgres psql -q -U postgres -d shazlo_core -c "
+  INSERT INTO users_serviceablepincode (id, created_at, updated_at, pincode, area, is_active)
+  VALUES (gen_random_uuid(), now(), now(), '302001', 'Written before the backup', true)"
+if "$work/backup.sh" 2>/dev/null; then echo "a backup without a bucket passed" >&2; exit 1; fi
+"$work/backup.sh" --local
+"$work/restore-test.sh" "$(ls "$work"/backups/*.dump)" | tee "$work/restore.log"
+grep -q "1 serviceable pincodes" "$work/restore.log"
+if "$work/restore.sh" "$(ls "$work"/backups/*.dump)" 2>"$work/refused.log"; then
+  echo "restore.sh wrote over a database that is in use" >&2
+  exit 1
+fi
+grep "not empty" "$work/refused.log"
+
 step "Both workers answer"
 # Only a worker already connected to the broker hears a ping, and web being healthy says
 # nothing about the workers: on a loaded machine one has connected a minute after starting.
@@ -431,8 +462,9 @@ for service in web worker worker-embeddings beat redis-state redis-cache caddy p
   if [ "$restarts" != "0" ]; then echo "$service restarted $restarts times" >&2; exit 1; fi
 done
 compose ps -q | xargs docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.PIDs}}'
-compose logs --no-color beat | grep -q "beat: Starting"
-if compose logs --no-color beat | grep -q "beat raised exception"; then
+beat_log="$(compose logs --no-color beat)"
+[[ "$beat_log" == *"beat: Starting"* ]]
+if [[ "$beat_log" == *"beat raised exception"* ]]; then
   echo "beat raised an exception" >&2
   exit 1
 fi
