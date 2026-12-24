@@ -66,4 +66,6 @@ def verify_payment(request):
 
 @api_view(['GET'])    
 def razorpay_checkout(request):
-    return render(request, "checkout.html")
+    # The page's link carries a key too (older apps send it), but whoever writes a link must not
+    # choose the account that this page, on Shazlo's own address, pays into.
+    return render(request, "checkout.html", {"razorpay_key_id": RAZORPAY_KEY_ID})

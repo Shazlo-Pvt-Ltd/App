@@ -89,6 +89,7 @@ another branch.
 | D6 | `POST /v1/order` | `razorpay_views.py:17` | Creates Razorpay orders for any amount. | Low | `CartScreen.jsx:174` |
 | D7 | `/admin/` | `backend/urls.py` | The Django admin login is public. No models of ours are registered. **Limited (December 2026):** 10 attempts an hour per username (`backend/admin_login.py`), and an `Authorization: Basic` header is no longer read on any route: a wrong admin password used to get a 403 and the right one the normal answer. | Low | no |
 | D8 | `/schema/`, `/docs/`, `/redoc/` | `backend/urls.py` | A public, machine-readable description of every route above. **Closed (December 2026):** served only with `DJANGO_DEBUG=true`, as are DRF's browsable pages. | Low | no |
+| D9 | `GET /v1/razorpay-checkout/` | `razorpay_views.py` | The payment page took Razorpay's account key from its own link, so anyone could send a link on Shazlo's address that opened a payment window titled "Shazlo" and paid into another account. **Closed (December 2026):** the page uses the server's key and ignores the link's. | Medium | `Payment.jsx:73` |
 
 ## E. Other issues found on the way
 
