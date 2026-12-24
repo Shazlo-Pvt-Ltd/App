@@ -14,9 +14,9 @@ const HomeWithTutorial = () => {
   useEffect(() => {
     // Check if user is new or wants tutorial
     const isFirstTime = true; // Check from AsyncStorage
-    if (isFirstTime) {
-      setTimeout(() => startTutorial('swipe'), 1000);
-    }
+    if (!isFirstTime) return undefined;
+    const timer = setTimeout(() => startTutorial('swipe'), 1000);
+    return () => clearTimeout(timer);
   }, []);
 
   return <HomeScreen />;
