@@ -75,6 +75,25 @@ test('a flow that fails says what was on the screen and what the app wrote', () 
   assert.equal(r.text.match(/What the phone shows/g).length, 1, 'nothing about the flow that passed');
 });
 
+test('an app that went away says so, whenever in the flow that was', () => {
+  const line = text => `echo '12-24 21:02:18.9 ${text}' >> "$E2E_OUT/logcat.txt"`;
+  const flow = [
+    line('I/ActivityManager(  500): Start proc 4242:com.shazlo.mobile/u0a190'),
+    line('F/libc    ( 4242): Fatal signal 11 (SIGSEGV), code 1 in tid 4300 (mqt_v_js)'),
+    line('F/DEBUG   ( 4301): #00 pc 0001 libhermes.so'),
+    line('I/ActivityManager(  500): Process com.shazlo.mobile (pid 4242) has died: fg  TOP'),
+    line('I/ActivityManager(  500): Process com.google.android.gms (pid 77) has died'),
+    'for i in $(seq 5000); do echo "12-24 21:03:00.0 D/Noise( 1): $i"; done >> "$E2E_OUT/logcat.txt"',
+    'fail',
+  ].join('\n');
+  const r = runFlows({ a: `${line('F/libc    ( 1): from the flow before')}\npass`, b: flow });
+  assert.match(r.text, /Start proc 4242:com\.shazlo/);
+  assert.match(r.text, /Fatal signal 11/);
+  assert.match(r.text, /#00 pc 0001 libhermes/);
+  assert.match(r.text, /com\.shazlo\.mobile \(pid 4242\) has died/);
+  assert.doesNotMatch(r.text, /Noise|android\.gms|from the flow before/);
+});
+
 test('a flow that hangs is stopped at the limit, says where it hung, and the next one runs', () => {
   const started = Date.now();
   const r = runFlows({ a: 'exec sleep 300', b: 'pass' });
