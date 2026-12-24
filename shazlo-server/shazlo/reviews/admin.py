@@ -45,13 +45,21 @@ class ReviewAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     def has_delete_permission(self, request: HttpRequest, obj: Review | None = None) -> bool:
         return False  # deleting an approved review would leave it in the product's rating
 
-    @admin.action(description="Approve the selected reviews (show them and count them)")
+    def has_moderate_permission(self, request: HttpRequest) -> bool:
+        """The actions' own permission: has_change_permission is False for everyone, and an action
+        that names none is offered to anyone who may open the page."""
+        return request.user.has_perm("reviews.change_review")
+
+    @admin.action(
+        description="Approve the selected reviews (show them and count them)",
+        permissions=["moderate"],
+    )
     def approve(self, request: HttpRequest, queryset: QuerySet[Review]) -> None:
         for review_id in queryset.values_list("pk", flat=True):
             review_decide(review_id, approve=True, by=request.user)  # type: ignore[arg-type]
         messages.success(request, "The selected reviews are approved.")
 
-    @admin.action(description="Reject the selected reviews (hide them)")
+    @admin.action(description="Reject the selected reviews (hide them)", permissions=["moderate"])
     def reject(self, request: HttpRequest, queryset: QuerySet[Review]) -> None:
         for review_id in queryset.values_list("pk", flat=True):
             review_decide(review_id, approve=False, by=request.user)  # type: ignore[arg-type]
