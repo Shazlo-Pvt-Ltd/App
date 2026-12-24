@@ -7,8 +7,9 @@ from typing import Any
 
 import pytest
 
+from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.checkout import order_place
-from shazlo.orders.models import Order, Payment, Refund
+from shazlo.orders.models import CartItem, Inventory, Order, Payment, Refund
 from shazlo.orders.online import online_payment_start, online_refund_send, payment_captured
 from shazlo.orders.services import cart_add
 from shazlo.orders.tests.fake_razorpay import FakeRazorpay
@@ -105,3 +106,88 @@ def test_a_lost_notification_does_not_stop_the_change_or_the_other_callbacks(
 
     assert order_confirm(order.pk).status == "confirmed"
     assert Order.objects.get(pk=order.pk).status == "confirmed"
+
+
+# --- a payment that cannot be started (#171) ----------------------------------------------
+
+
+def two_shops(user: Any, variants: list[uuid.UUID], key: str) -> list[Order]:
+    for variant_id in variants:
+        cart_add(user, variant_id, 1)
+    return order_place(
+        user,
+        address_id=AddressFactory.create(user=user).pk,
+        payment_method="online",
+        idempotency_key=key,
+    )
+
+
+def test_four_failed_starts_at_once_fill_the_bag_once(razorpay: FakeRazorpay) -> None:
+    order = online_order()
+    razorpay.refuse_orders, razorpay.order_delay = True, 0.2
+
+    results = in_parallel([lambda: online_payment_start([order]) for _ in range(4)])
+
+    codes = [r.extra["code"] for r in results if isinstance(r, ApplicationError)]
+    assert codes == ["payment_unavailable"] * 4, results
+    assert CartItem.objects.get().quantity == 2
+    order.refresh_from_db()
+    assert order.status == "cancelled"
+
+
+def test_giving_up_takes_turns_with_other_checkouts_of_the_same_products(
+    razorpay: FakeRazorpay,
+) -> None:
+    """Each checkout has two orders, and gives their stock back in one go, while others take the
+    same stock: whoever comes second waits, and nobody is thrown out by a deadlock."""
+    variants = [shop(stock=500)[1] for _ in range(2)]
+    razorpay.refuse_orders = True
+
+    def shopper(turn: int) -> None:
+        user = customer()
+        for go in range(5):
+            orders = two_shops(user, variants if turn % 2 else variants[::-1], f"k{go}")
+            with pytest.raises(ApplicationError, match="not available"):
+                online_payment_start(orders)
+            CartItem.objects.filter(cart__user=user).delete()
+
+    results = in_parallel([lambda turn=turn: shopper(turn) for turn in range(6)])  # type: ignore[misc]
+
+    assert results == [None] * 6
+    assert Order.objects.filter(status="cancelled").count() == 60
+    assert not Inventory.objects.exclude(reserved=0).exists()
+
+
+def test_paying_for_the_rest_from_two_phones_makes_one_payment(razorpay: FakeRazorpay) -> None:
+    user = customer()
+    dropped, kept = two_shops(user, [shop()[1] for _ in range(2)], "k")
+    online_payment_start([dropped, kept])
+    order_cancel(user, dropped.pk)
+    razorpay.order_delay = 0.2
+
+    results = in_parallel([lambda: online_payment_start([dropped, kept]) for _ in range(4)])
+
+    assert len(set(results)) == 1 and results[0].amount_paise == kept.total_paise
+    assert len(razorpay.orders) == 2
+
+
+def test_both_payments_arriving_at_once_pay_the_order_once(razorpay: FakeRazorpay) -> None:
+    user = customer()
+    dropped, kept = two_shops(user, [shop()[1] for _ in range(2)], "k")
+    both = online_payment_start([dropped, kept])
+    order_cancel(user, dropped.pk)
+    rest = online_payment_start([dropped, kept])
+    assert both is not None and rest is not None
+
+    results = in_parallel(
+        [
+            lambda: payment_captured(both.razorpay_order_id, "pay_both", both.amount_paise, {}),
+            lambda: payment_captured(rest.razorpay_order_id, "pay_rest", rest.amount_paise, {}),
+        ]
+    )
+
+    assert results == ["processed", "processed"]
+    assert Payment.objects.filter(order=kept, status="paid").count() == 1
+    assert Refund.objects.filter(order=kept).count() == 1
+    kept.refresh_from_db()
+    assert (kept.status, kept.payment_status) == ("placed", "paid")

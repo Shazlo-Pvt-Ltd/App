@@ -25,6 +25,11 @@ mutation ($input: OrderPlaceInput!, $key: String!) {
 }
 """
 
+START = """mutation ($input: CheckoutStartInput!, $key: String!) {
+  checkoutStart(input: $input, idempotencyKey: $key) { id status } }"""
+CONFIRM = """mutation ($id: UUID!) {
+  checkoutConfirm(attemptId: $id) { attempt { status } payment { razorpayOrderId } } }"""
+
 
 @pytest.fixture(autouse=True)
 def serviceable() -> None:
@@ -107,6 +112,64 @@ def test_when_razorpay_is_down_the_person_is_told_and_nothing_is_left_held(
     assert code_of(body) == "payment_unavailable"
     assert Order.objects.get().status == "cancelled"
     assert Inventory.objects.get(pk=variant_id).reserved == 0
+
+
+def test_the_bag_is_back_and_a_retry_with_the_same_key_says_so(
+    graphql: GraphQL, asha: tuple[User, str], razorpay: FakeRazorpay
+) -> None:
+    _, variant_id = shop()
+    cart_add(asha[0], variant_id, 2)
+    razorpay.down = True
+    assert code_of(place(graphql, *asha, "ONLINE", key="same")) == "payment_unavailable"
+    razorpay.down = False
+
+    assert code_of(place(graphql, *asha, "ONLINE", key="same")) == "payment_unavailable"
+
+    cart = graphql("{ cart { lines { variant { id } quantity } } }", token=asha[1])
+    assert cart["data"]["cart"]["lines"] == [
+        {"variant": {"id": str(variant_id)}, "quantity": 2}
+    ]
+    again = place(graphql, *asha, "ONLINE", key="another")["data"]["orderPlace"]
+    assert again["payment"]["amountPaise"] == again["orders"][0]["totalPaise"]
+
+
+def test_a_checkout_attempt_whose_payment_cannot_start_gives_the_bag_back(
+    graphql: GraphQL, asha: tuple[User, str], razorpay: FakeRazorpay
+) -> None:
+    _, variant_id = shop()
+    cart_add(asha[0], variant_id, 1)
+    data = {"addressId": str(AddressFactory.create(user=asha[0]).pk), "paymentMethod": "ONLINE"}
+    started = graphql(START, {"input": data, "key": "s1"}, token=asha[1])
+    attempt = {"id": started["data"]["checkoutStart"]["id"]}
+    razorpay.down = True
+
+    for _ in range(2):  # the retry says the same
+        assert code_of(graphql(CONFIRM, attempt, token=asha[1])) == "payment_unavailable"
+
+    assert Order.objects.get().status == "cancelled"
+    razorpay.down = False
+    started = graphql(START, {"input": data, "key": "s2"}, token=asha[1])
+    attempt = {"id": started["data"]["checkoutStart"]["id"]}
+    paid = graphql(CONFIRM, attempt, token=asha[1])["data"]["checkoutConfirm"]
+    assert paid["payment"]["razorpayOrderId"] == razorpay.orders[0]["id"]
+
+
+def test_cancelling_one_of_two_orders_leaves_the_other_payable(
+    graphql: GraphQL, asha: tuple[User, str], razorpay: FakeRazorpay
+) -> None:
+    for price in (79900, 49900):
+        cart_add(asha[0], shop(price=price)[1], 1)
+    first = place(graphql, *asha, "ONLINE", key="same")["data"]["orderPlace"]
+    dropped = next(o for o in first["orders"] if o["totalPaise"] == 79900)
+    cancel = "mutation ($id: UUID!) { orderCancel(id: $id) { status } }"
+    assert "errors" not in graphql(cancel, {"id": dropped["id"]}, token=asha[1])
+
+    again = place(graphql, *asha, "ONLINE", key="same")["data"]["orderPlace"]
+
+    assert (first["payment"]["amountPaise"], again["payment"]["amountPaise"]) == (129800, 49900)
+    assert {o["id"]: o["status"] for o in again["orders"]} == {
+        o["id"]: "CANCELLED" if o is dropped else "PLACED" for o in first["orders"]
+    }
 
 
 def test_online_is_refused_while_the_switch_is_off(

@@ -5,8 +5,11 @@ The flow, in order:
   1. orderPlace places the orders as usual (stock held, unpaid, expiring in 15 minutes).
   2. online_payment_start creates ONE Razorpay order for the whole checkout (the total of all the
      vendor orders) and stores a pending Payment row per order, all with that provider order id.
-     If Razorpay cannot be reached the orders are cancelled at once and the stock freed, so the
-     customer is never left with held stock and nothing to pay.
+     If Razorpay cannot be reached the orders are cancelled at once, the stock freed and the items
+     put back in the bag, so the customer is never left with held stock and nothing to pay.
+     When one order of the checkout was cancelled before it was paid, the rest get a Razorpay
+     order of their own. The first one cannot be withdrawn: money that arrives on both is kept
+     once and sent back once.
   3. The customer pays in Razorpay's checkout. Razorpay tells us with a signed webhook.
   4. payment.captured marks every order of the checkout paid. A capture that arrives for an
      order already cancelled (the timer was faster) is recorded and refunded in full, and logged
@@ -24,7 +27,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -39,11 +42,17 @@ from shazlo.integrations.razorpay import (
     get_razorpay_client,
     online_payments_ready,
 )
-from shazlo.orders.models import Order, Payment, Refund, WebhookEvent
+from shazlo.orders.inventory import stock_lock
+from shazlo.orders.models import Order, OrderItem, Payment, Refund, WebhookEvent
 from shazlo.orders.notifications import Kind, notify_after_commit
 from shazlo.orders.outbox import outbox_add
-from shazlo.orders.payments import refund_create, set_payment_status
+from shazlo.orders.payments import (
+    refund_create,
+    refund_second_payment,
+    set_payment_status,
+)
 from shazlo.orders.refunds import refund_fail, refund_process
+from shazlo.orders.services import cart_put_back
 from shazlo.orders.states import (
     Actor,
     OrderStatus,
@@ -63,6 +72,7 @@ PROVIDER = "razorpay"
 REFUND_CLAIM_LEASE = timedelta(minutes=5)
 UNRECONCILED_OUTCOMES = ("amount_mismatch", "unknown_payment", "malformed")
 BATCH = 100
+NOT_STARTED = "Online payment could not be started"  # the cancel reason, see _give_up
 
 
 @dataclass(frozen=True)
@@ -86,74 +96,116 @@ def _unavailable() -> ApplicationError:
 
 
 def online_payment_start(orders: list[Order]) -> PaymentIntentData | None:
-    """The Razorpay order for these orders (one checkout), created once.
+    """The Razorpay order for what is still to be paid of these orders (one checkout), created
+    once.
 
-    Returns None when there is nothing to pay: an order is not an online order, was cancelled, or
-    is already paid. An attempt that failed can be tried again on the same Razorpay order, so
-    that still returns the intent. Calling again returns the same intent without a second order.
+    Returns None when there is nothing to pay: they are not online orders, or were cancelled, or
+    are already paid. An attempt that failed can be tried again on the same Razorpay order, so
+    that still returns the intent. Calling again returns the same intent without a second order,
+    unless one of the orders was cancelled in between: then the amount is another one.
+
+    Raises payment_unavailable when Razorpay cannot be asked. If this was the first try, the
+    orders are cancelled and their items are back in the bag, and asking again gives the same
+    answer: the customer checks out again.
 
     One start at a time per person: the person's row is locked while Razorpay is asked, which is a
     deliberate exception to "no network call while holding a lock". Without it an app retry that
     arrives while the first request waits for Razorpay would make a second Razorpay order and a
     second set of payments for the same orders. The only thing it holds up is that same person's
-    own concurrent changes, for at most Razorpay's timeout.
+    own concurrent changes, for at most Razorpay's timeout (twice, after an order was cancelled).
     """
     with transaction.atomic():
-        User.objects.select_for_update(no_key=True).get(pk=orders[0].customer_id)
+        user = User.objects.select_for_update(no_key=True).get(pk=orders[0].customer_id)
         fresh = list(Order.objects.filter(pk__in=[o.pk for o in orders]).order_by("pk"))
-        if any(
-            o.payment_method != PaymentMethod.ONLINE.value
-            or o.status != OrderStatus.PLACED.value
-            or o.payment_status not in (PaymentStatus.PENDING.value, PaymentStatus.FAILED.value)
+        to_pay = [
+            o
             for o in fresh
-        ):
-            return None
-        total = sum(o.total_paise for o in fresh)
-        existing = (
-            Payment.objects.filter(order__in=fresh, provider=PROVIDER)
-            .exclude(provider_order_id="")
-            .order_by("created_at", "pk")
-            .first()
-        )
-        if existing is not None:
-            return PaymentIntentData(
-                PROVIDER, existing.provider_order_id, total, settings.RAZORPAY_KEY_ID
-            )
-
-        group_id = fresh[0].checkout_group_id
-        try:
-            if not online_payments_ready():  # switched off: no new Razorpay orders
-                raise RazorpayNotConfigured("online payments are switched off")
-            provider_order = get_razorpay_client().create_order(
-                total,
-                receipt=str(group_id),
-                notes={
-                    "checkout_group_id": str(group_id),
-                    "orders": ",".join(o.number for o in fresh),
-                },
-            )
-        except (RazorpayNotConfigured, RazorpayUnavailable, RazorpayRejected):
-            logger.error(
-                "could not start an online payment for checkout %s", group_id, exc_info=True
-            )
-            # (falls through to the cancellation below, outside this transaction)
+            if o.payment_method == PaymentMethod.ONLINE.value
+            and o.status == OrderStatus.PLACED.value
+            and o.payment_status in (PaymentStatus.PENDING.value, PaymentStatus.FAILED.value)
+        ]
+        if to_pay:
+            intent = _intent(user, to_pay)
+        elif any(o.cancel_reason == NOT_STARTED for o in fresh):
+            intent = "unavailable"  # an earlier try gave up: say so again
         else:
-            for order in fresh:
-                Payment.objects.create(
-                    order=order,
-                    method=PaymentMethod.ONLINE.value,
-                    provider=PROVIDER,
-                    provider_order_id=provider_order.id,
-                    amount_paise=order.total_paise,
-                    status=PaymentStatus.PENDING.value,
-                )
-            return PaymentIntentData(PROVIDER, provider_order.id, total, settings.RAZORPAY_KEY_ID)
+            return None
+    # Raised outside the transaction, so that giving up is kept.
+    if intent == "unavailable":
+        raise _unavailable()
+    return intent
 
-    # Outside the transaction, so the cancellations are kept: free the stock now rather than
-    # leave it held for 15 minutes with nothing to pay.
-    for order in fresh:
-        order_cancel_by(order.pk, actor=Actor.SYSTEM, reason="Online payment could not be started")
-    raise _unavailable()
+
+def _intent(user: User, orders: list[Order]) -> PaymentIntentData | Literal["unavailable"] | None:
+    """The payment for exactly these orders: the one they have, or a new one. The person is
+    locked by the caller."""
+    total = sum(o.total_paise for o in orders)
+    started = _started(orders)
+    for provider_order_id, covers in started.items():
+        if covers == {o.pk for o in orders}:
+            return PaymentIntentData(PROVIDER, provider_order_id, total, settings.RAZORPAY_KEY_ID)
+    group_id = orders[0].checkout_group_id
+    try:
+        # Razorpay refuses a second payment on one of its orders, but not on another order: make
+        # sure an earlier one was not paid before asking for the money again.
+        if started and late_capture_found(orders[0]):
+            return None
+        if not online_payments_ready():  # switched off: no new Razorpay orders
+            raise RazorpayNotConfigured("online payments are switched off")
+        provider_order = get_razorpay_client().create_order(
+            total,
+            receipt=f"{group_id}-{len(started) + 1}" if started else str(group_id),
+            notes={
+                "checkout_group_id": str(group_id),
+                "orders": ",".join(o.number for o in orders),
+            },
+        )
+    except (RazorpayNotConfigured, RazorpayUnavailable, RazorpayRejected):
+        logger.error("could not start an online payment for checkout %s", group_id, exc_info=True)
+        # With an earlier payment open, money may still arrive: the unpaid timer ends these
+        # orders, once Razorpay says they were not paid.
+        if not started:
+            _give_up(user, orders)
+        return "unavailable"
+    for order in orders:
+        Payment.objects.create(
+            order=order,
+            method=PaymentMethod.ONLINE.value,
+            provider=PROVIDER,
+            provider_order_id=provider_order.id,
+            amount_paise=order.total_paise,
+            status=PaymentStatus.PENDING.value,
+        )
+    return PaymentIntentData(PROVIDER, provider_order.id, total, settings.RAZORPAY_KEY_ID)
+
+
+def _started(orders: list[Order]) -> dict[str, set[uuid.UUID]]:
+    """The Razorpay orders these orders have, oldest first, each with every order it is for."""
+    mine = Payment.objects.filter(order__in=orders, provider=PROVIDER).exclude(provider_order_id="")
+    covers: dict[str, set[uuid.UUID]] = {}
+    for provider_order_id, order_id in (
+        Payment.objects.filter(
+            provider=PROVIDER, provider_order_id__in=mine.values("provider_order_id")
+        )
+        .order_by("created_at", "pk")
+        .values_list("provider_order_id", "order_id")
+    ):
+        covers.setdefault(provider_order_id, set()).add(order_id)
+    return covers
+
+
+def _give_up(user: User, orders: list[Order]) -> None:
+    """Free the stock now rather than leave it held for 15 minutes with nothing to pay, and put
+    the items back in the bag that placing the orders emptied. All of it or nothing."""
+    items = list(OrderItem.objects.filter(order__in=orders))
+    if user.is_active and user.deleted_at is None:
+        cart_put_back(user, items)
+    # Locks are taken as everywhere else: the cart, the orders, then the stock of all of them at
+    # once. Cancelling one order after the other would lock stock out of order.
+    list(Order.objects.select_for_update().filter(pk__in=[o.pk for o in orders]).order_by("pk"))
+    stock_lock(item.variant_id for item in items)
+    for order in orders:
+        order_cancel_by(order.pk, actor=Actor.SYSTEM, reason=NOT_STARTED)
 
 
 # --- money arriving -----------------------------------------------------------------------
@@ -193,6 +245,9 @@ def payment_captured(
         for payment in payments:  # ascending order id: the same order every change locks in
             order = Order.objects.select_for_update().get(pk=payment.order_id)
             locked = Payment.objects.select_for_update().get(pk=payment.pk)
+            if _paid_on_another(order, locked):
+                _send_back_second(order, locked, provider_payment_id, raw, when)
+                continue
             if locked.status not in (PaymentStatus.PENDING.value, PaymentStatus.FAILED.value):
                 continue  # already recorded or refunded: a replay changes nothing
             locked.provider_payment_id = provider_payment_id
@@ -229,6 +284,27 @@ def payment_captured(
     return "processed"
 
 
+def _paid_on_another(order: Order, payment: Payment) -> bool:
+    """Is this new money for an order that another Razorpay order of the checkout already paid?"""
+    unpaid = (PaymentStatus.PENDING.value, PaymentStatus.FAILED.value)
+    return payment.status in unpaid and order.payment_status not in unpaid
+
+
+def _send_back_second(
+    order: Order, payment: Payment, provider_payment_id: str, raw: dict[str, Any], when: datetime
+) -> None:
+    """The customer paid twice: the second payment goes back in full, and the order keeps the
+    first. The row says refunded from the start, because only one payment of an order may count
+    as paid; its refund says whether the money has gone back. Vendor-admin is told of neither."""
+    logger.error("order %s was paid twice: sending the second payment back", order.number)
+    payment.provider_payment_id = provider_payment_id
+    payment.status = PaymentStatus.REFUNDED.value
+    payment.captured_at = when
+    payment.raw = raw
+    payment.save()
+    refund_second_payment(order, payment)
+
+
 def payment_failed(provider_order_id: str, raw: dict[str, Any]) -> str:
     """Razorpay says the customer's attempt failed. The order stays placed (and may be tried
     again on the same Razorpay order); the unpaid timer cancels it if no payment succeeds in time.
@@ -257,10 +333,8 @@ def late_capture_found(order: Order) -> bool:
     If Razorpay cannot be asked, this raises RazorpayUnavailable: the caller must not cancel an
     order it is not sure is unpaid.
     """
-    payment = (
-        Payment.objects.filter(order=order, provider=PROVIDER).exclude(provider_order_id="").first()
-    )
-    if payment is None:
+    provider_order_ids = list(_started([order]))
+    if not provider_order_ids:
         return False
     try:
         client = get_razorpay_client()
@@ -268,14 +342,15 @@ def late_capture_found(order: Order) -> bool:
         # A Razorpay order exists, so the customer may have paid: without the keys we cannot
         # tell, and an order we are not sure is unpaid must not be cancelled.
         raise RazorpayUnavailable(str(error)) from error
-    for found in client.payments_of_order(payment.provider_order_id):
-        if found.status == "captured":
-            outcome = payment_captured(
-                payment.provider_order_id, found.id, found.amount_paise, {"id": found.id}
-            )
-            # "amount_mismatch": money was taken but not for what we asked. A person has to look
-            # (it is logged as an error), and the order must not be cancelled meanwhile.
-            return outcome in ("processed", "amount_mismatch")
+    for provider_order_id in provider_order_ids:
+        for found in client.payments_of_order(provider_order_id):
+            if found.status == "captured":
+                outcome = payment_captured(
+                    provider_order_id, found.id, found.amount_paise, {"id": found.id}
+                )
+                # "amount_mismatch": money was taken but not for what we asked. A person has to
+                # look (it is logged as an error), and the order must not be cancelled meanwhile.
+                return outcome in ("processed", "amount_mismatch")
     return False
 
 
