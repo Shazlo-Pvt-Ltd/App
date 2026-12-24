@@ -26,8 +26,13 @@ from shazlo.catalog.models import CatalogItem
 from shazlo.core.storable import INT4_MAX
 from shazlo.integrations.modal import EmbeddingUnavailable, vector_from
 
-# The first number in "₹ 5,950.00", "RS. 5,900.00", "₹1,999INR".
-_NUMBER = re.compile(r"[0-9][0-9,]*(?:\.[0-9]+)?")
+# The numbers in "₹ 5,950.00", "RS. 5,900.00", "₹1,999INR", "₹2 999" and "20% off ₹999".
+_NUMBER = re.compile(
+    r"(?P<currency>₹|\brs\.?|\binr)?\s*"
+    r"(?P<amount>(?:[0-9]{1,2}(?:\s[0-9]{2})*\s[0-9]{3}(?![0-9,]|\s*%)|[0-9][0-9,]*)(?:\.[0-9]+)?)"
+    r"(?P<percent>\s*%)?",
+    re.IGNORECASE,
+)
 _GENDERS = {"": "women", "women": "women", "men": "men", "unisex": "unisex"}
 _EMPTY = {"nan", "none", "null"}  # what an empty cell became
 _MAX_URL = 500
@@ -84,6 +89,8 @@ def convert(old: OldItem, sites: Mapping[str, str] | None = None) -> NewItem:
         raise LeftOut("no price")
     if price_paise(None, old.price) not in (None, paise):
         notes.append("the price as text and as a number differ")
+    if price_paise(old.price_value, None) is None and len(_NUMBER.findall(old.price or "")) > 1:
+        notes.append("the price was picked from a text with several numbers")
     gender = _GENDERS.get(_text(old.gender).lower())
     if gender is None:
         raise LeftOut("unknown gender")
@@ -133,10 +140,8 @@ def convert(old: OldItem, sites: Mapping[str, str] | None = None) -> NewItem:
 
 
 def price_paise(number: float | None, text: str | None) -> int | None:
-    """The price in paise: the number, or else the first number in the text. None if neither is a
-    price."""
-    found = _NUMBER.search(text or "")
-    for amount in (str(number), found.group(0).replace(",", "") if found else ""):
+    """The price in paise: the number, or else the price in the text. None if neither is one."""
+    for amount in (str(number), _price_in(text or "")):
         try:
             paise = round(Decimal(amount) * 100)
         except (ArithmeticError, ValueError):  # not a number, NaN or infinity
@@ -144,6 +149,13 @@ def price_paise(number: float | None, text: str | None) -> int | None:
         if 0 < paise <= INT4_MAX:
             return paise
     return None
+
+
+def _price_in(text: str) -> str:
+    """The first number after a currency sign, or else the first one. Never a percentage."""
+    found = [number for number in _NUMBER.finditer(text) if not number["percent"]]
+    found.sort(key=lambda number: not number["currency"])  # keeps the order otherwise
+    return re.sub(r"[\s,]", "", found[0]["amount"]) if found else ""
 
 
 def _text(value: object) -> str:
@@ -154,14 +166,17 @@ def _text(value: object) -> str:
     return "" if text.lower() in _EMPTY else text
 
 
-def _parsed(value: object) -> object:
-    """JSON that was saved as a string inside JSON."""
-    if not isinstance(value, str):
-        return value
+def json_or_none(text: str | bytes) -> Any:
+    """None for what Python cannot read, a number of over 4,300 digits included."""
     try:
-        return json.loads(value)
+        return json.loads(text)
     except (ValueError, RecursionError):
         return None
+
+
+def _parsed(value: object) -> object:
+    """JSON that was saved as a string inside JSON."""
+    return json_or_none(value) if isinstance(value, str) else value
 
 
 def _photos(old: OldItem) -> list[str]:

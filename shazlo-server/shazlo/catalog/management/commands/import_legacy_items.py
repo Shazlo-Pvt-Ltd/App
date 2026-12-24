@@ -15,6 +15,7 @@ others. They are photos of other shops' products: see ADR 0005 before running th
 
 import csv
 import os
+import uuid
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import closing
@@ -24,8 +25,16 @@ from typing import Any
 import psycopg
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
+from psycopg.types.json import set_json_loads
 
-from shazlo.catalog.legacy_items import LeftOut, NewItem, OldItem, convert, site_address
+from shazlo.catalog.legacy_items import (
+    LeftOut,
+    NewItem,
+    OldItem,
+    convert,
+    json_or_none,
+    site_address,
+)
 from shazlo.catalog.models import CatalogItem, ProductEmbedding
 from shazlo.integrations.modal import MODEL_VERSION, STAND_IN_VERSION
 
@@ -56,12 +65,12 @@ class Command(BaseCommand):
         self.left_out: list[tuple[OldItem, str]] = []
         self.notes: Counter[str] = Counter()
         self.done: Counter[str] = Counter()
-        read = 0
+        read: set[uuid.UUID] = set()
         with closing(_old_database()) as old, transaction.atomic():
             expected: dict[Any, tuple[object, ...]] = {}
             try:
                 for row in _rows(old):
-                    read += 1
+                    read.add(row.item_id)
                     try:
                         new = convert(row, sites)
                         self.done[_save(new)] += 1
@@ -92,9 +101,9 @@ class Command(BaseCommand):
         except ValueError:
             raise CommandError(f"--site {given}: write it as MnS=https://www.example.com") from None
 
-    def _report(self, read: int, right: int, expected: int) -> None:
+    def _report(self, read: set[uuid.UUID], right: int, expected: int) -> None:
         write = self.stdout.write
-        write(f"{read} items in the old database")
+        write(f"{len(read)} items in the old database")
         write(
             f"{expected} imported: {self.done['new']} new, {self.done['changed']} changed, "
             f"{self.done['same']} as they were"
@@ -104,6 +113,8 @@ class Command(BaseCommand):
         write(f"{len(self.left_out)} left out")
         for reason, count in Counter(reason for _, reason in self.left_out).most_common():
             write(f"  {count:>6}  {reason}")
+        if gone := len(_on_show() - read):
+            write(f"{gone} on show in Core are not in the old database: hide them in the admin")
         write(f"{right} of {expected} are in Core as they should be")
 
     def _write_left_out(self, path: Path) -> None:
@@ -123,6 +134,7 @@ def _old_database() -> psycopg.Connection[tuple[Any, ...]]:
         raise CommandError("LEGACY_DATABASE_URL is not a database address.") from None
     except psycopg.Error as error:
         raise CommandError(f"The old database: {error}") from None
+    set_json_loads(json_or_none, old)
     old.read_only = True
     old.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
     return old
@@ -170,6 +182,13 @@ def _save(new: NewItem) -> str:
             },
         )
     return outcome
+
+
+def _on_show() -> set[uuid.UUID]:
+    shown = CatalogItem.objects.filter(
+        source=CatalogItem.Source.SCRAPED, status=CatalogItem.Status.APPROVED
+    )
+    return set(shown.values_list("pk", flat=True))
 
 
 SUMMARY = ("title", "brand_name", "category_slug", "gender", "min_price_paise", "external_url")
