@@ -2,14 +2,14 @@ import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../primitives/Button';
-import { KitOrIonicon, type IconName, type IoniconName } from '../primitives/Icon';
+import { Icon, type IconName } from '../primitives/Icon';
 import { Text } from '../primitives/Text';
 import { makeStyles } from '../theme';
 import { MIN_TOUCH_TARGET_DP, spacing } from '../tokens';
 
 export interface JoinGateProps {
-  /** A kit icon or any Ionicons glyph, drawn 30 in a 72 grey circle. */
-  icon: IconName | IoniconName;
+  /** Drawn 30 in a 72 grey circle. */
+  icon: IconName;
   title: string;
   body: string;
   joinLabel: string;
@@ -30,7 +30,7 @@ export function JoinGate({ icon, title, body, joinLabel, signInLabel, onJoin, on
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <View style={styles.center}>
         <View style={styles.circle}>
-          <KitOrIonicon name={icon} size={ICON_DP} color="textPrimary" />
+          <Icon name={icon} size={ICON_DP} color="textPrimary" />
         </View>
         <Text variant="gateTitle" accessibilityRole="header" style={[styles.centered, styles.title]}>
           {title}

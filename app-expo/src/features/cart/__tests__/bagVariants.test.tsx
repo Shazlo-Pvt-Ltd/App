@@ -27,7 +27,6 @@ function line(id: string, variantId: string, size: string) {
       images: [],
       minPricePaise: 100,
       buyable: true,
-      externalUrl: null,
     },
   };
 }

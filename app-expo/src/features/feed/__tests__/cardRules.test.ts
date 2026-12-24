@@ -71,7 +71,6 @@ function product(overrides: Partial<CardProduct> = {}): CardProduct {
     ],
     minPricePaise: 299_900,
     buyable: true,
-    externalUrl: null,
     ...overrides,
   };
 }
@@ -135,8 +134,7 @@ describe('bagActionFor', () => {
     expect(bagActionFor(gone, null)).toEqual({ kind: 'sold_out' });
   });
 
-  it("opens the label's own page for a product sold elsewhere", () => {
-    const elsewhere = product({ buyable: false, externalUrl: 'https://label.example/p1' });
-    expect(bagActionFor(elsewhere, 's')).toEqual({ kind: 'external', url: 'https://label.example/p1' });
+  it('says Core does not sell a piece that is not buyable, whatever size is picked', () => {
+    expect(bagActionFor(product({ buyable: false }), 's')).toEqual({ kind: 'not_sold' });
   });
 });

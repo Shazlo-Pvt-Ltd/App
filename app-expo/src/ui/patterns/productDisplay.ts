@@ -42,7 +42,6 @@ export interface CardProduct {
   variants: readonly CardVariant[];
   minPricePaise: number;
   buyable: boolean;
-  externalUrl?: string | null;
   /** Core's web link to the product, for sharing. No Share button without one. */
   shareUrl?: string | null;
   /** No rating row without one. */
@@ -145,18 +144,16 @@ export function priceLine(product: CardProduct, pickedVariantId: string | null):
 }
 
 export type BagAction =
-  /** Sold elsewhere: open the label's own page. */
-  | { kind: 'external'; url: string }
   | { kind: 'add'; variantId: string }
   /** Several sizes and none picked yet. */
   | { kind: 'pick_size' }
-  | { kind: 'sold_out' };
+  | { kind: 'sold_out' }
+  /** Core does not sell it (a label's piece with no shop behind it). */
+  | { kind: 'not_sold' };
 
 /** What adding this product to the bag does, given the size picked on its card (if any). */
 export function bagActionFor(product: CardProduct, pickedVariantId: string | null): BagAction {
-  if (!product.buyable) {
-    return product.externalUrl ? { kind: 'external', url: product.externalUrl } : { kind: 'sold_out' };
-  }
+  if (!product.buyable) return { kind: 'not_sold' };
   const available = product.variants.filter((variant) => variant.inStock !== false);
   if (available.length === 0) return { kind: 'sold_out' };
   const picked = available.find((variant) => variant.id === pickedVariantId);

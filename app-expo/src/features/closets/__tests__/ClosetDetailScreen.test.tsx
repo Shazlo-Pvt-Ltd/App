@@ -61,7 +61,6 @@ function product(id: string, title: string, variants: object[], overrides: Recor
     variants,
     minPricePaise: 99_900,
     buyable: true,
-    externalUrl: null,
     shareUrl: `https://www.shazlo.store/p/${id}`,
     // As Core sends a piece with under 3 approved reviews and no size chart.
     rating: null,
@@ -103,7 +102,6 @@ const kurta = product(
 const dupatta = product('p3', 'Bandhani Silk Dupatta', [variant('p3-one', null, false)]);
 const scraped = product('p4', 'Chanderi Anarkali', [variant('p4-one', null)], {
   buyable: false,
-  externalUrl: 'https://label.example/anarkali',
 });
 
 const owner = member('me', 'Riya', 'OWNER');

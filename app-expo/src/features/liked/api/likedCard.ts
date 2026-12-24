@@ -26,7 +26,6 @@ export const LIKED_CARD = graphql(`
       }
       minPricePaise
       buyable
-      externalUrl
       shareUrl
       rating {
         average

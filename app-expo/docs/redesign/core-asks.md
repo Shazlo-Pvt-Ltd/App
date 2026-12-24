@@ -53,15 +53,13 @@ returnRequest(orderId: UUID!, itemIds: [UUID!]!, reason: ReturnReason!, note: St
 
 **Until then (built in Phase B):** S-36 shows Return items on every delivered order, and S-37 lists every piece, with an intro that has no date. The app sends the reason's label as the string, sends `returnRequest` once and never again (on a lost answer it reads the order), and Core's `window_closed` / `not_returnable` refusals are shown per piece. Once `returnable` and `returnableUntil` are in the `Order` query, S-36's per-piece line and the intro date show with no other change.
 
-### 4. The delivery address on an order (S-36)
-
-Core already stores the snapshot when the order is placed (`customer_name`, `customer_phone`, `address_snapshot`). Expose it:
+### 4. The delivery address on an order (S-36): done 2026-12-24
 
 ```graphql
-type Order { deliveryAddress: CheckoutAddress }   # blank after account erasure
+type Order { deliveryAddress: CheckoutAddress }   # null after account erasure
 ```
 
-**Until then:** S-36 leaves out the address block.
+It is the copy taken when the order was placed. S-36 shows the name, street, city and pincode under the pieces. Release Core before the app that asks for it.
 
 ### 5. Feedback (S-41 "Give your feedback")
 

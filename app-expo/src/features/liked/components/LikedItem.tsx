@@ -67,7 +67,6 @@ export function LikedItem({
   const c = useColors();
   const photo = photoUrls(product)[0];
   const price = priceLine(product, null);
-  const external = !product.buyable && Boolean(product.externalUrl);
   return (
     <View style={[styles.card, removing ? styles.removing : null]}>
       <Pressable
@@ -108,7 +107,7 @@ export function LikedItem({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t(external ? 'liked.buyPieceOnSite' : 'liked.addPieceToBag', { title: product.title })}
+            accessibilityLabel={t('liked.addPieceToBag', { title: product.title })}
             accessibilityState={{ busy: adding, disabled: adding }}
             disabled={adding}
             onPress={onAddToBag}

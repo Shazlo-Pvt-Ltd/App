@@ -22,7 +22,6 @@ const jeans: CardProduct = {
   ],
   minPricePaise: 299_900,
   buyable: true,
-  externalUrl: null,
   shareUrl: null,
   rating: { average: 4.6, count: 4000 },
   sizeChart: {
@@ -71,9 +70,9 @@ describe('FlippableProductCard with faces', () => {
     expect(onFace).toHaveBeenLastCalledWith('details');
     expect(screen.getByText(DETAILS)).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Mid Rise Barrel Jeans' })).toBeTruthy();
-    // The back shows the price of the size picked, alone (S-12).
+    // The back shows the price of the size picked, with what it is off the MRP.
     expect(screen.getByText('₹3,199')).toBeTruthy();
-    expect(screen.queryByText('20% off')).toBeNull();
+    expect(screen.getByText('20% off')).toBeTruthy();
     expect(screen.queryByText('Kalki Studio')).toBeNull();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Flip back to photo' }));

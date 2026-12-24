@@ -734,9 +734,9 @@ describe('Filters in each theme (S-16, A-SW-12 · 3)', () => {
     // The X's circle #241D19; Show results amber with an ink label.
     expect(screen.getByRole('button', { name: 'Show results' })).toHaveStyle({ backgroundColor: '#FAB62A' });
     expect(screen.getByText('Show results')).toHaveStyle({ color: '#17120E' });
-    within(screen.getByRole('button', { name: 'Close' }))
-      .getAllByText(/./, HIDDEN)
-      .forEach((text) => expect(text).toHaveStyle({ color: '#FFFCE3' }));
+    expect(within(screen.getByRole('button', { name: 'Close' })).getByTestId('icon-x', HIDDEN)).toHaveStyle({
+      tintColor: '#FFFCE3',
+    });
 
     expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
   });

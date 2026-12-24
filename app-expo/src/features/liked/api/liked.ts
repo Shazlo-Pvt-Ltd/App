@@ -35,7 +35,6 @@ export const LIKED_PRODUCTS = graphql(`
         }
         minPricePaise
         buyable
-        externalUrl
       }
     }
   }

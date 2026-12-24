@@ -247,14 +247,14 @@ async function backTree(scheme: ColorScheme): Promise<HostTree> {
   return tree;
 }
 
-/** The colours of the open photo viewer in `scheme`: its black and its close button's glyph. */
+/** The colours of the open photo viewer in `scheme`: its black and its close button's icon. */
 async function viewerColours(scheme: ColorScheme) {
   const view = await openIn(scheme, [answer(details), reviewsAnswer([aarohi])]);
   await fireEvent.press(await screen.findByRole('imagebutton', { name: 'Customer photo 1 of 2' }));
   const viewer = screen.getByTestId('review-photo-viewer');
   const close = screen.getByRole('button', { name: 'Close the photo' });
-  const glyph = close.children.find((child): child is Element => typeof child !== 'string');
-  const colours = { background: styleOf(viewer).backgroundColor, close: glyph && styleOf(glyph).color };
+  const icon = close.children.find((child): child is Element => typeof child !== 'string');
+  const colours = { background: styleOf(viewer).backgroundColor, close: icon && styleOf(icon).tintColor };
   await view.unmount();
   return colours;
 }

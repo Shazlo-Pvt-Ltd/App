@@ -25,7 +25,6 @@ const jeans: CardProduct = {
   variants: [{ id: 'm', size: 'M', pricePaise: 319_900, mrpPaise: 399_900, inStock: true }],
   minPricePaise: 319_900,
   buyable: true,
-  externalUrl: null,
   shareUrl: null,
 };
 
@@ -49,6 +48,49 @@ describe('ProductCardBack in each theme', () => {
     expect(screen.getByText('₹3,199')).toHaveStyle({ color: '#D9CFC2' });
     expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
     expect(await findUnchangedColours(ui)).toEqual([]);
+  });
+
+  it('fills the card, so nothing behind it shows under the details', async () => {
+    await renderInScheme(ui, 'light');
+    expect(header().parent).toHaveStyle({ flex: 1 });
+    expect(styleOf(header().parent!).maxHeight).toBeUndefined();
+  });
+
+  it('strikes the MRP through and gives the % off beside the selling price', async () => {
+    await renderInScheme(ui, 'light');
+    expect(screen.getByText('₹3,199')).toBeTruthy();
+    expect(screen.getByText('₹3,999')).toHaveStyle({ textDecorationLine: 'line-through' });
+    expect(screen.getByText('20% off')).toHaveStyle({ color: '#B7791F' });
+  });
+
+  it('shows the price alone when there is no discount', async () => {
+    const full = {
+      ...jeans,
+      variants: [{ id: 'm', size: 'M', pricePaise: 319_900, mrpPaise: 319_900, inStock: true }],
+    };
+    await renderInScheme(
+      <ProductCardBack product={full} pickedVariantId="m" onFlipBack={jest.fn()}>
+        <Text>Description and material</Text>
+      </ProductCardBack>,
+      'light',
+    );
+    expect(screen.getAllByText('₹3,199')).toHaveLength(1);
+    expect(screen.queryByText(/% off/)).toBeNull();
+  });
+
+  it('gives the rating and the number of reviews in the header', async () => {
+    await renderInScheme(
+      <ProductCardBack
+        product={{ ...jeans, rating: { average: 4.4, count: 12 } }}
+        pickedVariantId="m"
+        onFlipBack={jest.fn()}
+      >
+        <Text>Description and material</Text>
+      </ProductCardBack>,
+      'light',
+    );
+    expect(screen.getByLabelText('Rated 4.4 from 12 reviews')).toBeTruthy();
+    expect(screen.getByText('12 reviews')).toBeTruthy();
   });
 
   it('keeps the light card white with ink and grey text', async () => {
