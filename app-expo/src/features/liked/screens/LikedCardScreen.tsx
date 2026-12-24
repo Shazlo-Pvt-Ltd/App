@@ -39,7 +39,7 @@ const NOTICE_MS = 3_000;
  *
  * The card offers Share when Core gives a link, turns over for its details (S-12) and, when the
  * piece has a size chart, to its Size guide (S-13). Under it: Add to closet, and Add to bag for the
- * size picked on the card. A piece sold on the label's own site gets "Buy on the label's site".
+ * size picked on the card.
  */
 export function LikedCardScreen({
   productId,

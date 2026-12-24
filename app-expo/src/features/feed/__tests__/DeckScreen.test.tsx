@@ -30,7 +30,7 @@ const mockDeck = {
   reload: jest.fn(),
 };
 const mockHeld = { commit: jest.fn(() => 'swiped'), restore: jest.fn() };
-let mockSession: { status: string; uid?: string } = { status: 'customer', uid: 'u1' };
+let mockSession: { status: string; uid?: string; failure?: string } = { status: 'customer', uid: 'u1' };
 const mockRestart = jest.fn(() => Promise.resolve());
 /** The FeedInput the deck is asked for, and whether it is in front. */
 const mockUseDeck = jest.fn((_input: FeedInputValue, _options: { active?: boolean }) => mockDeck);
@@ -124,6 +124,7 @@ const handlers = {
   ),
   onOpenFilters: jest.fn(),
   onCollectionPicked: jest.fn(),
+  onRetrySession: jest.fn(),
 };
 
 type Props = Partial<typeof handlers> & { active?: boolean; store?: StoreScope | null };
@@ -468,6 +469,22 @@ describe('Discover deck', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockDeck.retry).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['offline', 'You are offline'],
+    ['service_unavailable', 'Could not load new pieces'],
+  ])(
+    'says so when the session could not start (%s), and Try again starts it rather than the feed',
+    async (failure, title) => {
+      mockSession = { status: 'error', failure };
+      await open();
+      expect(screen.queryByTestId('deck-skeleton')).toBeNull();
+      expect(screen.getByRole('header', { name: title })).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+      expect(handlers.onRetrySession).toHaveBeenCalledTimes(1);
+      expect(mockDeck.retry).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['offline', 'error'] as const)(
     'loads an empty deck again by itself when the app comes back to the front (%s)',

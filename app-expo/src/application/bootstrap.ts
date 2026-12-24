@@ -58,6 +58,7 @@ import { parseAppearancePreference, type AppearanceStore } from '../ui/theme';
 import { runLegacyCleanup } from './legacyCleanup';
 import { flushWhenBackgrounded } from './backgroundFlush';
 import { createCheckoutHost, type CheckoutHost } from './checkoutHost';
+import { restartWhenForegrounded } from './sessionRecovery';
 import { createSwipeQueueHost, type SwipeQueueHost } from './swipeQueueHost';
 
 /**
@@ -112,6 +113,7 @@ export function createAppServices(): AppServices {
           },
         },
         newRequestId: newId,
+        persistedQueries: settings.persistedQueries,
       }),
     startSession: runStartSession,
     classifyFailure: classifyBootFailure,
@@ -166,6 +168,7 @@ export function createAppServices(): AppServices {
     log: logger,
   });
   flushWhenBackgrounded(AppState, swipeQueue, logger);
+  restartWhenForegrounded(AppState, lifecycle);
   const actions = createAccountActions(lifecycle, {
     signInWithEmail,
     sendPasswordResetEmail: (email) => auth.sendPasswordResetEmail(email),

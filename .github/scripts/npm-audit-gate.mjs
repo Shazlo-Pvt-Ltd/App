@@ -12,14 +12,6 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 const KNOWN = [
   {
-    id: 'GHSA-m9gg-hp2v-232j',
-    package: '@grpc/grpc-js',
-    severity: 'high',
-    reason:
-      'needs grpc-js 1.13.6, but every firebase 12.x pins @firebase/firestore to grpc-js ~1.9. ' +
-      'Node-only: the Firebase JS SDK is not in the app bundle.',
-  },
-  {
     id: 'GHSA-w3rx-r6r6-pgpr',
     package: 'image-size',
     severity: 'high',

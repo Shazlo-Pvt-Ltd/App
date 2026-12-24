@@ -11,6 +11,7 @@ import { fontFamily } from '../../../ui';
 import { FEED_FILTER_OPTIONS, FILTER_BRANDS } from '../api/filterOptions';
 import { DEFAULT_FILTERS, MAX_PER_LIST, type FeedFilters, type FilterSection } from '../domain/filters';
 import { feedFiltersStore } from '../hooks/useFeedFilters';
+import { answersFrom, heldAnswers, type HeldAnswers } from '../../../test/heldAnswers';
 import { FiltersScreen, LIMIT_NOTE_MS, type FiltersScreenProps } from '../screens/FiltersScreen';
 
 jest.mock('../../../session/SessionProvider', () => ({
@@ -83,11 +84,9 @@ const ghost = card({ kind: 'LOCAL', name: 'Ghost Store' });
 function core({
   options = (gender: Gender) => (gender === 'MEN' ? menOptions : gender === null ? allOptions : womenOptions),
   stores = () => [bulbul, kalki, zara, ghost],
-  delay,
 }: {
   options?: (gender: Gender) => object;
   stores?: (gender: Gender) => object[];
-  delay?: number;
 } = {}) {
   const asked = { options: [] as Gender[], brands: [] as Gender[] };
   const mocks: MockedResponse[] = [
@@ -101,7 +100,6 @@ function core({
       },
       result: (variables: { gender: Gender }) => ({ data: { feedFilterOptions: options(variables.gender) } }),
       maxUsageCount: Number.POSITIVE_INFINITY,
-      delay,
     },
     {
       request: {
@@ -113,7 +111,6 @@ function core({
       },
       result: (variables: { gender: Gender }) => ({ data: { stores: stores(variables.gender) } }),
       maxUsageCount: Number.POSITIVE_INFINITY,
-      delay,
     },
   ];
   return { asked, mocks };
@@ -130,10 +127,10 @@ function seed(filters: Partial<FeedFilters> = {}): FeedFilters {
   return feedFiltersStore.getSnapshot().filters;
 }
 
-async function open(mocks: readonly MockedResponse[], props: Partial<FiltersScreenProps> = {}) {
+async function open(mocks: readonly MockedResponse[] | HeldAnswers, props: Partial<FiltersScreenProps> = {}) {
   await render(
     <GestureHandlerRootView>
-      <MockedProvider mocks={mocks} cache={createCache()}>
+      <MockedProvider {...answersFrom(mocks)} cache={createCache()}>
         <FiltersScreen onClose={onClose} onApplied={onApplied} {...props} />
       </MockedProvider>
     </GestureHandlerRootView>,
@@ -591,8 +588,9 @@ describe('Filters, a sheet with a side rail (A-SW-12 · 3)', () => {
 
   it('shows every type in the rail and a spinner in the pane while the options load, and still applies', async () => {
     seed({ gender: 'MEN' });
-    const { mocks } = core({ delay: 50 });
-    await open(mocks, { initialSection: 'color' });
+    // The options never arrive before the test is done: it applies while they load.
+    const { mocks } = core();
+    await open(heldAnswers(mocks), { initialSection: 'color' });
 
     expect(tabNames()).toEqual(RAIL);
     expect(tab('Colour')).toBeSelected();

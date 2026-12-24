@@ -84,6 +84,8 @@ export interface SignUpActions {
   checkEmailVerified(input?: { acceptedTerms: boolean }): Promise<SignUpOutcome>;
   /** "Use a different email": drop the linked email and go back to being a plain guest. */
   changeEmail(): Promise<void>;
+  /** The person left the verify step: forget the waiting sign-up and go back to being a plain guest. */
+  abandonEmailSignUp(): void;
   /** "Continue with Google", on Sign in and on sign-up alike. */
   continueWithGoogle(): Promise<GoogleOutcome>;
   /** The first name suggested for the Google sign-up waiting for its details, or null when none waits. */
@@ -221,6 +223,8 @@ export function createSignUpActions(lifecycle: Lifecycle, deps: SignUpDeps): Sig
    * accepted on the form, and is null once Core said the terms changed since: they must accept again.
    */
   let pending: { details: Details; email: string; password: string; consent: ConsentVersions | null } | null = null;
+  /** The verify step's check is on its way. Leaving meanwhile waits for its answer, as with `finishingGoogle`. */
+  let checkingEmail: { left: boolean } | null = null;
   /** The Google sign-up waiting for its details. In memory only; the token is used to sign in again. */
   let pendingGoogle: { token: string; firstName: string } | null = null;
   /**
@@ -229,13 +233,23 @@ export function createSignUpActions(lifecycle: Lifecycle, deps: SignUpDeps): Sig
    */
   let finishingGoogle: { left: boolean } | null = null;
 
+  /**
+   * The email stays linked to the guest in Firebase, exactly as when the app restarts at this step: the
+   * person may still sign in with it, and the next sign-up here replaces it.
+   */
+  function abandonEmail(): void {
+    if (!pending) return;
+    pending = null;
+    if (lifecycle.getSnapshot().state.status === 'upgrading') lifecycle.abandonUpgrade();
+  }
+
   function abandonGoogle(): void {
     if (!pendingGoogle) return;
     pendingGoogle = null;
     if (lifecycle.getSnapshot().state.status === 'upgrading') lifecycle.abandonUpgrade();
   }
 
-  /** A guest can sign up; someone already `upgrading` (back from the verify step) can start again. */
+  /** A guest can sign up; someone still `upgrading` (the verify step's check is on its way) can start again. */
   function canSignUp(): boolean {
     const { status } = lifecycle.getSnapshot().state;
     return status === 'guest' || status === 'upgrading';
@@ -315,6 +329,8 @@ export function createSignUpActions(lifecycle: Lifecycle, deps: SignUpDeps): Sig
       const consent = await readAcceptedVersions();
       if ('outcome' in consent) return consent;
       if (!beginUpgrade()) return refuse('start_email_sign_up');
+      // This sign-up takes over now: an older check still on its way must not end it when it answers.
+      pending = null;
       const cleanEmail = email.trim();
       try {
         try {
@@ -344,27 +360,36 @@ export function createSignUpActions(lifecycle: Lifecycle, deps: SignUpDeps): Sig
       const acceptedTerms = input?.acceptedTerms === true;
       if (!pending) return refuse('check_email_verified');
       const waiting = pending;
-      let { consent } = waiting;
-      if (consent === null) {
-        // The terms changed since the person accepted them. Only the person accepting them again counts:
-        // the versions are never read and sent on their behalf.
-        if (!acceptedTerms) return consentOutdated;
-        const read = await readAcceptedVersions();
-        if ('outcome' in read) return read;
-        consent = read;
-        waiting.consent = read;
-      }
-      const { details, email, password } = waiting;
+      const request = { left: false };
+      checkingEmail = request;
       try {
-        if (!(await deps.reloadEmailVerified())) return { outcome: 'not_verified' };
-        await deps.reauthenticateWithPassword(email, password);
-      } catch (error) {
-        return fail('verify_or_reauth_password', error);
+        let { consent } = waiting;
+        if (consent === null) {
+          // The terms changed since the person accepted them. Only the person accepting them again counts:
+          // the versions are never read and sent on their behalf.
+          if (!acceptedTerms) return consentOutdated;
+          const read = await readAcceptedVersions();
+          if ('outcome' in read) return read;
+          consent = read;
+          waiting.consent = read;
+        }
+        const { details, email, password } = waiting;
+        try {
+          if (!(await deps.reloadEmailVerified())) return { outcome: 'not_verified' };
+          await deps.reauthenticateWithPassword(email, password);
+        } catch (error) {
+          return fail('verify_or_reauth_password', error);
+        }
+        const outcome = await complete(details, consent);
+        // Accepted versions Core no longer takes count for nothing: the person must accept the new terms.
+        if (outcome.outcome === 'failed' && outcome.failure === 'consent_outdated') waiting.consent = null;
+        return outcome;
+      } finally {
+        // Only its own marker: a newer check may be running.
+        if (checkingEmail === request) checkingEmail = null;
+        // Left before the answer: a sign-up that did not go through is dropped now, but never a newer one.
+        if (request.left && pending === waiting) abandonEmail();
       }
-      const outcome = await complete(details, consent);
-      // Accepted versions Core no longer takes count for nothing: the person must accept the new terms.
-      if (outcome.outcome === 'failed' && outcome.failure === 'consent_outdated') waiting.consent = null;
-      return outcome;
     },
 
     async changeEmail() {
@@ -375,6 +400,11 @@ export function createSignUpActions(lifecycle: Lifecycle, deps: SignUpDeps): Sig
       }
       pending = null;
       lifecycle.abandonUpgrade();
+    },
+
+    abandonEmailSignUp() {
+      if (checkingEmail) checkingEmail.left = true;
+      else abandonEmail();
     },
 
     async continueWithGoogle() {
@@ -388,6 +418,8 @@ export function createSignUpActions(lifecycle: Lifecycle, deps: SignUpDeps): Sig
       if (account === null) return { outcome: 'cancelled' };
       const { idToken, givenName } = account;
       if (!beginUpgrade()) return refuse('continue_with_google');
+      // As in `startEmailSignUp`: an email check still on its way must not end this sign-up.
+      pending = null;
 
       try {
         // A Google account new to Firebase joins the guest's own user, so the guest's swipes carry over.

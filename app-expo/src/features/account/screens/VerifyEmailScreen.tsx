@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -50,6 +50,10 @@ export function VerifyEmailScreen({ onDone, onChangeEmail }: VerifyEmailScreenPr
   const [busy, setBusy] = useState<'check' | 'resend' | null>(null);
   // What the last check or resend said. Why the terms box is there is said apart, for as long as it is.
   const [message, setMessage] = useState<{ key: string; kind: 'info' | 'error' } | null>(null);
+
+  // Leaving the screen without finishing (Back) drops the waiting sign-up, so the person can sign in
+  // instead. After finishing, or Use a different email, this does nothing.
+  useEffect(() => () => signUp.abandonEmailSignUp(), [signUp]);
 
   async function run(which: 'check' | 'resend', attempt: () => Promise<SignUpOutcome>) {
     setBusy(which);

@@ -6,17 +6,22 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from django.contrib.auth.hashers import make_password, check_password
-from django.db import transaction
+from django.db import connection, transaction
 from ..models.items_model import Item
-from ..models.user_model import User 
+from ..models.user_model import User
+from ..services.guests import is_guest, merge_guest_into
+from ..services.ids import parse_uuid
+from ..utils.request_input import is_number
 from google.oauth2 import id_token
 from google.auth.transport import requests
+from google.auth import exceptions as google_exceptions
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from decouple import config
 from drf_spectacular.utils import extend_schema
 GOOGLE_CLIENT_ID=config('GOOGLE_CLIENT_ID')
+
 
 USER_RESPONSE_SCHEMA = {
     "type": "object",
@@ -34,13 +39,61 @@ USER_RESPONSE_SCHEMA = {
     }
 }
 
+def find_google_user(google_id):
+    # Not .get(): duplicates made by the old sign-in race would fail every later sign-in.
+    return User.objects.filter(google_id=google_id).order_by('joined_on', 'user_id').first()
+
+
+@transaction.atomic
+def link_google_account(shadow_user_id, google_id, email, name):
+    """The user for a Google account seen for the first time: the guest sent, else a new one."""
+    guest = None
+    if shadow_user_id:
+        # Locked until commit, so that only one request can claim the guest.
+        guest = User.objects.select_for_update().filter(user_id=shadow_user_id).first()
+
+    # Two first sign-ins of one Google account without a shared guest have no row to lock, and
+    # used to create two accounts. This lock is held until commit.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [google_id])
+
+    # A second request for the same Google account may have linked it while this one waited.
+    user = find_google_user(google_id)
+    if user is not None:
+        return user
+
+    if guest is not None and is_guest(guest):
+        # ------------------------------------------------
+        # CASE 2: Merge into the guest (shadow) user
+        # ------------------------------------------------
+        print("Merging Google with shadow user")
+        guest.name = name
+        guest.email = email
+        guest.google_id = google_id
+        guest.is_shadow = False
+        guest.save()
+        return guest
+
+    # ------------------------------------------------
+    # CASE 3: Create new user. Also taken when the user_id sent is a
+    # registered account, which is never merged into (AUTH-FINDINGS.md A2).
+    # ------------------------------------------------
+    print("Creating new Google user")
+    return User.objects.create(
+        name=name,
+        email=email,
+        google_id=google_id,
+        is_shadow=False
+    )
+
+
 @api_view(['POST'])
 def google_login(request):
 
     token = request.data.get("id_token")
     shadow_user_id = request.data.get("user_id")
 
-    if not token:
+    if not token or not isinstance(token, str):
         return Response({"error": "id_token required"}, status=400)
 
     try:
@@ -51,58 +104,28 @@ def google_login(request):
         )
 
         email = idinfo["email"]
-        name = idinfo.get("name")
+        # Google leaves the name out for some accounts, and the column requires one.
+        name = str(idinfo.get("name") or email.split("@")[0])[:255]
         google_id = idinfo["sub"]
 
-    except ValueError:
+    except google_exceptions.TransportError:
+        # Google's certificates could not be fetched: nothing is wrong with the token.
+        return Response({"error": "Could not reach Google. Please try again."}, status=503)
+    except (ValueError, KeyError, google_exceptions.GoogleAuthError):
+        # A wrong issuer raises GoogleAuthError, not ValueError.
         return Response({"error": "Invalid Google token"}, status=400)
 
     # ------------------------------------------------
     # CASE 1: Existing Google user already registered
     # ------------------------------------------------
-    try:
-        user = User.objects.get(google_id=google_id)
+    user = find_google_user(google_id)
+    if user is not None:
         print("Existing Google user login")
-
-    except User.DoesNotExist:
-
-        # ------------------------------------------------
-        # CASE 2: Merge with shadow user if provided
-        # ------------------------------------------------
-        if shadow_user_id:
-            try:
-                user = User.objects.get(user_id=shadow_user_id)
-                print("Merging Google with shadow user")
-
-                user.name = name
-                user.email = email
-                user.google_id = google_id
-                user.is_shadow = False
-                user.save()
-
-            except User.DoesNotExist:
-
-                # ------------------------------------------------
-                # CASE 3: Create new user
-                # ------------------------------------------------
-                print("Creating new Google user")
-
-                user = User.objects.create(
-                    name=name,
-                    email=email,
-                    google_id=google_id,
-                    is_shadow=False
-                )
-        else:
-            # ------------------------------------------------
-            # CASE 3: Create new user (no shadow id)
-            # ------------------------------------------------
-            user = User.objects.create(
-                name=name,
-                email=email,
-                google_id=google_id,
-                is_shadow=False
-            )
+        # Bring the guest's swipes, bag and closets into the existing account.
+        if merge_guest_into(shadow_user_id, user):
+            user.refresh_from_db()
+    else:
+        user = link_google_account(shadow_user_id, google_id, email, name)
 
     # ------------------------------------------------
     # Check onboarding status
@@ -128,7 +151,6 @@ def complete_google_profile(request):
     user_id = request.data.get("user_id")
     gender = request.data.get("gender")
     phone_number = request.data.get("phone_number")
-    print(phone_number)
     if not user_id:
         return Response({"error": "user_id required"}, status=400)
 
@@ -220,7 +242,7 @@ def signup(request):
     dob_parsed = None
     if date_of_birth:
         try:
-            dob_parsed = datetime.strptime(date_of_birth, '%Y-%m-%d').date()
+            dob_parsed = datetime.datetime.strptime(date_of_birth, '%Y-%m-%d').date()
         except ValueError:
             return Response({'error': 'Invalid date_of_birth format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
     
@@ -271,10 +293,17 @@ def signup(request):
             "message": {"type": "string"},
             "user": USER_RESPONSE_SCHEMA
         }
+    },
+    409: {
+        "type": "object",
+        "properties": {
+            "error": {"type": "string"}
+        }
     }
 }
 )
 @api_view(['POST'])
+@transaction.atomic
 def complete_signup(request):
     data = request.data
     
@@ -287,20 +316,37 @@ def complete_signup(request):
     # is_student = data.get('is_student')
     # college = data.get('college')
     date_of_birth = data.get('date_of_birth')
-    print(phone_number)
     if not user_id:
         return Response({'error': 'user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+    if not isinstance(name, str) or not name.strip():
+        return Response({'error': 'Name is required.'}, status=status.HTTP_400_BAD_REQUEST)
+    if password and not isinstance(password, str):
+        return Response({'error': 'Password must be text.'}, status=status.HTTP_400_BAD_REQUEST)
+    if date_of_birth and not isinstance(date_of_birth, str):
+        return Response({'error': 'Invalid date_of_birth format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
-        user = User.objects.get(user_id=user_id)
+        # Locked until commit, so that two requests cannot both find the same guest.
+        user = User.objects.select_for_update().get(user_id=user_id)
     except User.DoesNotExist:
         return Response({'error': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Sign-up only upgrades a guest. The app calls it only for guests (GetStarted.jsx,
+    # AuthScreenProfile.jsx); refusing registered accounts stops anyone who knows a user_id
+    # from replacing that account's phone and password (AUTH-FINDINGS.md A1).
+    if not is_guest(user):
+        return Response(
+            {'error': 'This account is already registered. Please log in.'},
+            status=status.HTTP_409_CONFLICT,
+        )
+    if phone_number and User.objects.filter(phone_number=phone_number).exclude(user_id=user.user_id).exists():
+        return Response({'error': 'An account with this phone number already exists. Sign in instead.'}, status=status.HTTP_409_CONFLICT)
 
     # Parse date of birth
     dob_parsed = None
     if date_of_birth:
         try:
-            dob_parsed = datetime.strptime(date_of_birth, '%Y-%m-%d').date()
+            dob_parsed = datetime.datetime.strptime(date_of_birth, '%Y-%m-%d').date()
         except ValueError:
             return Response({'error': 'Invalid date_of_birth format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -313,8 +359,10 @@ def complete_signup(request):
 
     # Update user fields
     user.name = name
-    user.email = phone_number
+    # The app signs up with a phone number and no email; login matches either.
+    user.email = email or phone_number
     user.phone_number = phone_number
+    user.is_shadow = False
     if password:
         user.password = make_password(password)
     user.gender = gender
@@ -416,9 +464,12 @@ def login(request):
     data = request.data
     identifier = data.get('identifier')  # can be email or phone number
     password = data.get('password')
-    print(identifier, password)
+    # The guest this phone was using before sign-in; its data moves to the account.
+    guest_user_id = data.get('user_id')
     if not identifier or not password:
         return Response({'error': 'Identifier and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
+    if not isinstance(password, str):
+        return Response({'error': 'Password must be text.'}, status=status.HTTP_400_BAD_REQUEST)
 
     # Check for email or phone number
     user = User.objects.filter(email=identifier).first() or User.objects.filter(phone_number=identifier).first()
@@ -428,6 +479,9 @@ def login(request):
 
     if not check_password(password, user.password):
         return Response({'error': 'Invalid password.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+    if merge_guest_into(guest_user_id, user):
+        user.refresh_from_db()
 
     return Response({
         'message': 'Login successful',
@@ -467,11 +521,16 @@ def login(request):
 def mark_seen_bulk(request):
     user_id = request.data.get("user_id")
     item_ids = request.data.get("item_ids", [])
-    user = User.objects.get(user_id=user_id)
+    if not isinstance(item_ids, list):
+        return Response({"error": "item_ids must be a list"}, status=status.HTTP_400_BAD_REQUEST)
+    user = User.objects.filter(user_id=user_id).first()
+    if user is None:
+        return Response({"error": "User not found"}, status=status.HTTP_404_NOT_FOUND)
 
-    # Normalize IDs to strings and merge with existing seen items
+    # Normalize IDs to strings and merge with existing seen items. Only UUIDs are kept: the
+    # list is later used to filter items, where one bad entry failed every request.
     seen = set(user.seen_items or [])
-    seen.update(str(i) for i in item_ids)
+    seen.update(str(parsed) for parsed in map(parse_uuid, item_ids) if parsed)
 
     # Keep most recent 500
     user.seen_items = list(seen)[-500:]
@@ -508,31 +567,27 @@ def mark_seen_bulk(request):
 )
 @api_view(['POST'])
 def update_rewards(request):
-    try:
-        user_id = request.data.get("user_id")
-        avgdwell=request.data.get("dwell_time")
-        avgclicks=request.data.get("clicks")
-        isShadow=request.data.get("shadow")
-        print(isShadow)
-        rewards=0
-        score=0
-        if(not isShadow):
-            score=0.4*avgdwell+0.6*avgclicks
-        print(score)
-        if(score>2):
-            user = User.objects.get(user_id=user_id)
-            rewards=user.rewards+2
-            user.rewards+=2
-            user.save()
+    user_id = request.data.get("user_id")
+    avgdwell=request.data.get("dwell_time")
+    avgclicks=request.data.get("clicks")
+    isShadow=request.data.get("shadow")
+    print(isShadow)
+    rewards=0
+    score=0
+    if(not isShadow):
+        if not (is_number(avgdwell) and is_number(avgclicks)):
+            return Response({"error": "dwell_time and clicks must be numbers"}, status=status.HTTP_400_BAD_REQUEST)
+        score=0.4*avgdwell+0.6*avgclicks
+    print(score)
+    if(score>2):
+        user = User.objects.filter(user_id=user_id).first()
+        if user is None:
+            return Response({"error": "User not found"}, status=status.HTTP_404_NOT_FOUND)
+        rewards=user.rewards+2
+        user.rewards+=2
+        user.save()
 
-        return Response({"new_reward": rewards}, status=201)
-    
-    except Exception as e:
-        # Catch all unexpected errors
-        return Response(
-            {"error": f"Unexpected error: {str(e)}"},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
+    return Response({"new_reward": rewards}, status=201)
 
 
 def embed_demographics(gender):
@@ -559,37 +614,30 @@ def register_fcm_token(request):
         "token": "<fcm_token_string>"
     }
     """
-    try:
-        user_id = request.data.get("user_id")
-        token = request.data.get("token")
+    user_id = request.data.get("user_id")
+    token = request.data.get("token")
 
-        if not user_id or not token:
-            return Response(
-                {"error": "Both user_id and token are required"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        user = User.objects.filter(user_id=user_id).first()
-        if not user:
-            return Response(
-                {"error": "User not found"},
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-        # update or create token
-        user.fcm_token = token
-        user.save(update_fields=["fcm_token", "last_active"])
-
+    if not user_id or not token or not isinstance(token, str):
         return Response(
-            {"message": "FCM token saved successfully"},
-            status=status.HTTP_200_OK
+            {"error": "Both user_id and token are required"},
+            status=status.HTTP_400_BAD_REQUEST
         )
 
-    except Exception as e:
+    user = User.objects.filter(user_id=user_id).first()
+    if not user:
         return Response(
-            {"error": str(e)},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            {"error": "User not found"},
+            status=status.HTTP_404_NOT_FOUND
         )
+
+    # update or create token
+    user.fcm_token = token
+    user.save(update_fields=["fcm_token", "last_active"])
+
+    return Response(
+        {"message": "FCM token saved successfully"},
+        status=status.HTTP_200_OK
+    )
 @extend_schema(
     request={
         "application/json": {

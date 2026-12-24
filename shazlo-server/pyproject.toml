@@ -36,13 +36,13 @@ dependencies = [
 dev = [
     "ruff",
     "mypy",
-    "django-stubs[compatible-mypy]",
+    "django-stubs[compatible-mypy]>=6.1.2",
     "celery-types",
     "pytest",
     "pytest-django",
     "factory-boy",
     "pre-commit",
-    "import-linter>=2.16",
+    "import-linter>=2.18",
     "jsonschema>=4.26.0",
 ]
 

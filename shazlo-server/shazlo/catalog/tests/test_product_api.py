@@ -1,5 +1,7 @@
 """The `product` GraphQL query and the public preview, through the real endpoints."""
 
+import io
+import json
 import uuid
 from typing import Any
 
@@ -111,6 +113,22 @@ class TestProductQuery:
         assert [image["url"] for image in product["images"]] == ["https://img.test/ok.jpg"]
         assert [variant["id"] for variant in product["variants"]] == [good_variant["id"]]
         assert product["variants"][0]["mrpPaise"] == 50000  # defaults to the price
+
+    def test_a_skipped_image_or_variant_is_logged_with_its_product(
+        self, graphql: GraphQL, firebase: FirebaseKit, production_log: io.StringIO
+    ) -> None:
+        item = CatalogItemFactory.create(images=["not an image"], variants=["nope"])
+        look_at(graphql, firebase, item.pk)
+        lines = [json.loads(text) for text in production_log.getvalue().splitlines()]
+        skipped = sorted(
+            (line["event"], line.get("product_id"))
+            for line in lines
+            if line["event"].startswith("skipping a malformed")
+        )
+        assert skipped == [
+            ("skipping a malformed image", str(item.pk)),
+            ("skipping a malformed variant", str(item.pk)),
+        ]
 
 
 @pytest.mark.usefixtures("firebase")

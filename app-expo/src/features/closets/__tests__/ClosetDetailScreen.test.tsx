@@ -3,7 +3,7 @@ import { MockedProvider } from '@apollo/client/testing/react';
 import { FlashList } from '@shopify/flash-list';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { Alert, Dimensions, Text, type AlertButton } from 'react-native';
+import { Alert, Dimensions, Linking, Text, type AlertButton } from 'react-native';
 
 import { createCache } from '../../../infrastructure/graphql/cache';
 import type { ClosetQuery, ClosetsQuery } from '../../../infrastructure/graphql/gql/graphql';
@@ -468,17 +468,19 @@ describe('Closet detail', () => {
   });
 
   it('takes a piece out at once, and puts it back with the reason if Core refuses', async () => {
-    await open([
+    const mocks = [
       answer(closet()),
       {
         request: { query: CLOSET_REMOVE_ITEM, variables: { closetId: 'c1', productId: 'p1' } },
         result: { errors: [{ message: 'refused', extensions: { code: 'closet_read_only', extra: {} } }] },
-        // Long enough to see the piece gone before Core's refusal brings it back.
-        delay: 200,
       },
-    ]);
+    ];
+    // Core's refusal waits until the piece has been seen gone.
+    const answers = heldAnswers(mocks, ['ClosetRemoveItem']);
+    await open(answers);
     await fireEvent.press(await screen.findByRole('button', { name: 'Remove Denim Boyfriend Shorts from closet' }));
     expect(screen.queryByText('Denim Boyfriend Shorts')).toBeNull();
+    await act(async () => answers.release());
     expect(await screen.findByText('Only editors can change this closet.')).toBeTruthy();
     expect(screen.getByText('Denim Boyfriend Shorts')).toBeTruthy();
   });
@@ -526,11 +528,16 @@ describe('Closet detail', () => {
 
   it('sends one leave for a second tap, and leaves the person where they went when Core answers after they went back', async () => {
     const sent = jest.fn(() => ({ data: { closetLeave: true } }));
-    const { goElsewhere } = await open([
-      answer(closet()),
-      { request: { query: CLOSET_LEAVE, variables: { closetId: 'c1' } }, result: sent, delay: 100 },
-      closetsList,
-    ]);
+    const answers = heldAnswers(
+      [
+        answer(closet()),
+        // Room for a second request, were one sent.
+        { request: { query: CLOSET_LEAVE, variables: { closetId: 'c1' } }, result: sent, maxUsageCount: 2 },
+        closetsList,
+      ],
+      ['ClosetLeave'],
+    );
+    const { goElsewhere } = await open(answers);
     await openOptions();
     await fireEvent.press(options().getByRole('button', { name: 'Leave closet' }));
     await act(async () => {
@@ -539,6 +546,7 @@ describe('Closet detail', () => {
     });
     await goElsewhere();
     expect(screen.getByText('Elsewhere')).toBeTruthy();
+    await act(async () => answers.release());
     await waitFor(() => expect(sent).toHaveBeenCalled());
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     expect(sent).toHaveBeenCalledTimes(1);
@@ -730,11 +738,9 @@ describe("A closet's More options", () => {
 
   it('says it is deleting while Core answers, sends one delete, and takes nothing but Back meanwhile', async () => {
     const sent = jest.fn(() => ({ data: { closetDelete: true } }));
-    await open([
-      answer(closet()),
-      // Room for a second request, were one sent; Core answers after a while.
-      { ...deleteAnswer(sent), delay: 200, maxUsageCount: 2 },
-    ]);
+    // Room for a second request, were one sent; Core answers only when the test says.
+    const answers = heldAnswers([answer(closet()), { ...deleteAnswer(sent), maxUsageCount: 2 }], ['ClosetDelete']);
+    await open(answers);
     await fireEvent.press(await screen.findByRole('checkbox', { name: 'Select Denim Boyfriend Shorts' }));
     await startDelete();
     // Delete pressed twice, before the screen has drawn the first.
@@ -754,16 +760,19 @@ describe("A closet's More options", () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(handlers.onBack).toHaveBeenCalledTimes(1);
 
+    await act(async () => answers.release());
     await waitFor(() => expect(handlers.onDeleted).toHaveBeenCalledTimes(1));
     expect(sent).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Deleting the closet…')).toBeNull();
   });
 
   it('takes everything back when the delete fails, so it can be tried again', async () => {
-    await open([answer(closet()), { ...deleteAnswer(refusal('internal')), delay: 100 }]);
+    const answers = heldAnswers([answer(closet()), deleteAnswer(refusal('internal'))], ['ClosetDelete']);
+    await open(answers);
     await startDelete();
     await act(async () => answerAlert('Delete'));
     expect(screen.getByText('Deleting the closet…')).toBeTruthy();
+    await act(async () => answers.release());
     expect(await screen.findByText('Could not delete the closet. Try again.')).toBeTruthy();
     expect(screen.queryByText('Deleting the closet…')).toBeNull();
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Select Denim Boyfriend Shorts' }));
@@ -773,14 +782,13 @@ describe("A closet's More options", () => {
   });
 
   it('forgets the closet, and leaves the person where they went, when Core answers after they went back', async () => {
-    const { cache, goElsewhere } = await open([
-      answer(closet()),
-      { ...deleteAnswer({ data: { closetDelete: true } }), delay: 100 },
-    ]);
+    const answers = heldAnswers([answer(closet()), deleteAnswer({ data: { closetDelete: true } })], ['ClosetDelete']);
+    const { cache, goElsewhere } = await open(answers);
     await startDelete();
     await act(async () => answerAlert('Delete'));
     await goElsewhere();
     expect(screen.getByText('Elsewhere')).toBeTruthy();
+    await act(async () => answers.release());
     await waitFor(() => expect(cache.extract()['Closet:c1']).toBeUndefined());
     expect(handlers.onDeleted).not.toHaveBeenCalled();
   });
@@ -884,6 +892,15 @@ describe('A closet piece', () => {
     await openPiece([answer(closet())], new Set(['p1-one']), 'p1');
     await fireEvent.press(await screen.findByRole('button', { name: 'Add to bag' }));
     expect(await screen.findByText('Denim Boyfriend Shorts is already in your bag.')).toBeTruthy();
+    expect(addVariant).not.toHaveBeenCalled();
+  });
+
+  it('offers Add to bag for a piece not sold here, opens nothing, and says it cannot be added', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await openPiece([answer(closet())], EMPTY_BAG, 'p4');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add to bag' }));
+    expect(await screen.findByText('This piece cannot be added to the bag.')).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
     expect(addVariant).not.toHaveBeenCalled();
   });
 

@@ -1,0 +1,88 @@
+# First launch as a guest, then one swipe in each direction:
+# right likes, left passes, up adds to the bag, down opens the closet sheet.
+appId: com.shazlo.mobile
+tags: [guest, swipe]
+env:
+  API_URL: http://localhost:8000
+---
+- runFlow: subflows/start-as-guest.yaml
+- takeScreenshot: guest-swipes-01-first-card
+
+# Right: like.
+- copyTextFrom:
+    id: swipe-card-title
+- evalScript: ${output.liked = maestro.copiedText}
+- swipe:
+    from:
+      id: swipe-card
+    direction: RIGHT
+- assertNotVisible:
+    id: swipe-card-title
+    text: ${output.liked}
+
+# Left: pass.
+- copyTextFrom:
+    id: swipe-card-title
+- evalScript: ${output.passed = maestro.copiedText}
+- swipe:
+    from:
+      id: swipe-card
+    direction: LEFT
+- assertNotVisible:
+    id: swipe-card-title
+    text: ${output.passed}
+
+# Up: into the bag (guests can fill a bag; Buy asks them to sign in).
+- copyTextFrom:
+    id: swipe-card-title
+- evalScript: ${output.bagged = maestro.copiedText}
+- swipe:
+    from:
+      id: swipe-card
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: tab-bag-count
+      text: "1"
+    timeout: 15000
+- assertNotVisible:
+    id: swipe-card-title
+    text: ${output.bagged}
+
+# Down: the closet sheet. A guest gets the sign-up prompt, whose button leads to sign-in.
+- swipe:
+    from:
+      id: swipe-card
+    direction: DOWN
+- assertVisible: Closets are better with an account
+- takeScreenshot: guest-swipes-02-closet-sheet
+- tapOn:
+    id: closet-sheet-join
+- assertVisible:
+    id: auth-tab-login
+- tapOn:
+    id: tab-home
+- extendedWaitUntil:
+    visible:
+      id: swipe-card
+    timeout: 30000
+
+# The like is on the Liked tab and the pass is not.
+- tapOn:
+    id: tab-liked
+- assertVisible:
+    id: liked-card-title
+    text: ${output.liked}
+- assertNotVisible:
+    id: liked-card-title
+    text: ${output.passed}
+- takeScreenshot: guest-swipes-03-liked
+
+# The swipe-up is in the bag; a guest is asked to sign in to buy.
+- tapOn:
+    id: tab-bag
+- assertVisible:
+    id: bag-item-title
+    text: ${output.bagged}
+- assertVisible: Sign in to buy
+- takeScreenshot: guest-swipes-04-bag

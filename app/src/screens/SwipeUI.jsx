@@ -14,6 +14,7 @@ import {
   ImageBackground,
   Share,
   InteractionManager,
+  ActivityIndicator,
 } from 'react-native';
 //import LinearGradient from 'react-native-linear-gradient';
 import FontAwesome5 from 'react-native-vector-icons/FontAwesome5';
@@ -79,6 +80,8 @@ export default function SwipeUI({ brand, handleScreenChange, activeScreen, close
   const [cardimageindex, setcardimageindex] = useState(0);
   const [nextCardImage, setNextCardImage] = useState(null);
   const [items, setitems] = useState([]);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const [liking, setliking] = useState(null);
   let user = useSelector(state => state.auth.user);
   const [gender,setgender]=useState(user.preferred_gender||'women');
@@ -137,6 +140,17 @@ useEffect(() => {
 // const [tutorialDone, setTutorialDone] = useState(false);
 //  const completed = await AsyncStorage.getItem('tutorialCompleted');
 const servedQueueRef = useRef(new Queue());
+// Feed paging state (see getitems).
+const fetchingRef = useRef(false);
+const exhaustedRef = useRef(false);
+const includeSeenRef = useRef(false);
+const requestIdRef = useRef(0);
+const lastQueryRef = useRef(null);
+// After "Start swiping again" the server ignores the seen list, so every
+// card served since then is sent as exclude_ids (the served queue drops ids
+// as they are swiped, and the deck is trimmed).
+const shownSinceRestartRef = useRef(new Set());
+const [feedState, setFeedState] = useState('ok'); // 'ok' | 'end' | 'error'
   let currentController = useRef(null);
    useEffect(() => {
   // fade out + move up slightly
@@ -249,7 +263,8 @@ const servedQueueRef = useRef(new Queue());
       if (directionLocked === 'horizontal') {
         translateX.setValue(dx);
         translateY.setValue(0);
-      } else if (directionLocked === 'vertical' && dy>0) {
+      } else if (directionLocked === 'vertical') {
+        // Up adds to the bag (it was switched off while buying was "coming soon").
         translateY.setValue(dy);
         translateX.setValue(0);
       }
@@ -260,7 +275,6 @@ const servedQueueRef = useRef(new Queue());
       let currentStatus = null;
 
       if (dy < -verticalThreshold) {
-        return;
         currentStatus = 'cart';
       } else if (dy > verticalThreshold) {
         currentStatus = 'save';
@@ -477,11 +491,8 @@ const servedQueueRef = useRef(new Queue());
           }, 2); // One frame delay
         });
       } else if (dy < -100) {
-        // if(!user?.name)
-        // { closetRef.current.open();
-        //   return;
-        // }
-        return;
+        // Guests can fill the bag too; it moves to their account at sign-in,
+        // and Buy asks them to sign in.
         addtocart(currentIndex);
         setRecentStats(prev => {
           const updated = [...prev, { timeTaken: (Date.now() - cardTimer) / 1000, clicks: cardClicks }];
@@ -730,14 +741,28 @@ translateY.setValue(0);
 };
 
 
-  const getitems = async (gender,recommend, min_price, max_price, brands, products) => {
-  const hasValidBrands = Array.isArray(brands) && brands.filter(b => b && b.trim() !== "").length > 0;
-  const hasValidProducts = Array.isArray(products) && products.length > 0;
-  const hasPriceFilter = (min_price && min_price !== '') || (max_price && max_price !== '');
-    const excludeIds = servedQueueRef.current.getIds();
-  if (!recommend || hasPriceFilter || hasValidBrands || hasValidProducts) { 
-    setloading(true) 
-  }
+  // mode 'reset': a new deck (first load, gender or filter change, "Start
+  // swiping again"); the deck is replaced and the first card shown.
+  // mode 'append': more cards for the same deck, fetched when 4 are left.
+  // The old code replaced the deck on every page whenever a filter was on,
+  // without resetting the position, so cards were skipped or "You are all
+  // caught up" showed straight away.
+  const getitems = async (gender, mode = 'reset', min_price, max_price, brands, products, options = {}) => {
+    const reset = mode !== 'append';
+    if (!reset && (fetchingRef.current || exhaustedRef.current)) return;
+    if (reset) {
+      includeSeenRef.current = !!options.includeSeen;
+      shownSinceRestartRef.current = new Set();
+      exhaustedRef.current = false;
+      setFeedState('ok');
+      setloading(true);
+    }
+    const requestId = ++requestIdRef.current;
+    fetchingRef.current = true;
+    lastQueryRef.current = { gender, min_price, max_price, brands, products };
+    const excludeIds = includeSeenRef.current
+      ? [...shownSinceRestartRef.current]
+      : servedQueueRef.current.getIds();
 
   try {
     const data = {
@@ -748,11 +773,10 @@ translateY.setValue(0);
       brands: brands,
       products: products,
       gender:gender,
-      exclude_ids:excludeIds
+      exclude_ids:excludeIds,
+      include_seen: includeSeenRef.current,
     }
 
-    console.log(data)
-    
     const response = await fetch(
       `${API_BASE_URL}/v1/items/getinitial`,
       {
@@ -765,47 +789,95 @@ translateY.setValue(0);
       },
     );
     
+    if (!response.ok) {
+      throw new Error(`Feed request failed: ${response.status}`);
+    }
     const returneddata = await response.json();
-    console.log('Fetched items:', returneddata.length);
-    
-    setMinPrice(min_price)
-    setMaxPrice(max_price)
-    setSelectedBrands(brands)
-    setProducts(products)
-    
+    if (!Array.isArray(returneddata)) {
+      throw new Error('Feed response was not a list');
+    }
+    // A newer request (say, a filter change) superseded this one.
+    if (requestId !== requestIdRef.current) return;
+
     const itemsWithAnim = returneddata.map(item => ({
       ...item,
       translateX: new Animated.Value(0),
     }));
 
-    itemsWithAnim.forEach(item => servedQueueRef.current.enqueue(item));
-    // preloadImages(itemsWithAnim);
-    
-    if (!recommend || hasPriceFilter || hasValidBrands || hasValidProducts) { 
-      console.log("Replacing all items"); 
-      setitems(itemsWithAnim); 
-    } else {
-      // FIX 1: Trim old items before adding new ones
-      setitems(prev => {
-      
-        return [...prev, ...itemsWithAnim];
-      });
-      
-      // FIX 2: Adjust currentIndex to account for trimming
-      // setCurrentIndex(0);
+    itemsWithAnim.forEach(item => {
+      servedQueueRef.current.enqueue(item);
+      if (includeSeenRef.current) shownSinceRestartRef.current.add(item.item_id);
+    });
+
+    if (reset) {
+      setMinPrice(min_price)
+      setMaxPrice(max_price)
+      setSelectedBrands(brands)
+      setProducts(products)
+      setitems(itemsWithAnim);
+      setCurrentIndex(0);
+      setcardimageindex(0);
     }
-    
-    setloading(false);
+    let incoming = itemsWithAnim;
+    if (!reset) {
+      const have = new Set(itemsRef.current.map(item => item.item_id));
+      incoming = itemsWithAnim.filter(item => !have.has(item.item_id));
+      if (incoming.length) {
+        setitems(prev => [...prev, ...incoming.filter(item => !prev.some(p => p.item_id === item.item_id))]);
+      }
+    }
+    if (incoming.length === 0) {
+      // Nothing more for these filters: show "You have seen it all" once
+      // the remaining cards are swiped.
+      exhaustedRef.current = true;
+      setFeedState('end');
+    } else {
+      // A successful load clears an earlier failed one.
+      setFeedState('ok');
+    }
   } catch (error) {
     console.log('Error fetching items:', error);
-    setloading(false);
+    if (requestId === requestIdRef.current) {
+      // Not the same as running out: offer a retry instead of "seen it all".
+      setFeedState('error');
+    }
+  } finally {
+    if (requestId === requestIdRef.current) {
+      fetchingRef.current = false;
+      setloading(false);
+    }
   }
 };
+
+  // Ask for more while 4 cards are still left, whichever way the user swipes.
+  // (It used to fire only on a left or right swipe that landed on every 6th
+  // card, so saving to a closet never loaded more.)
   useEffect(() => {
-   if(!tutorialDone)
-    return;
-    getitems(gender,false, minPrice, maxPrice, selectedBrands, []);
-  }, [tutorialDone]);
+    if (!tutorialDone || loading || items.length === 0) return;
+    if (items.length - currentIndex <= 4) {
+      const q = lastQueryRef.current;
+      if (q) getitems(q.gender, 'append', q.min_price, q.max_price, q.brands, q.products);
+    }
+  }, [currentIndex, items.length, loading, tutorialDone]);
+
+  const retryFeed = () => {
+    const q = lastQueryRef.current;
+    if (!q) return;
+    if (items.length - currentIndex > 0) {
+      setFeedState('ok');
+      getitems(q.gender, 'append', q.min_price, q.max_price, q.brands, q.products);
+    } else {
+      getitems(q.gender, 'reset', q.min_price, q.max_price, q.brands, q.products, { includeSeen: includeSeenRef.current });
+    }
+  };
+
+  // "Start swiping again": serve pieces the user has already swiped.
+  const startSwipingAgain = () => {
+    servedQueueRef.current = new Queue();
+    storage?.delete?.('seen_ids');
+    const q = lastQueryRef.current || { gender, min_price: minPrice, max_price: maxPrice, brands: selectedBrands, products };
+    getitems(q.gender, 'reset', q.min_price, q.max_price, q.brands, q.products, { includeSeen: true });
+  };
 
   useEffect(() => {
   return () => {
@@ -838,12 +910,7 @@ const removeSwipedItem = () => {
 
     let seen1 = seen + 1;
     setseen(seen1);
-    console.log(like ? "Liked:" : "Not Liked:" + items[index].item_id + "and seen" + seen1)
-     if ((currentIndex+1) % 6 === 0 && currentIndex!==0) {
-        // await flushSeenBuffer()
-        console.log("Fetching new items")
-        getitems(gender,true, minPrice, maxPrice, selectedBrands, products);
-      }
+    // More cards are fetched by the "4 left" effect, for every swipe direction.
     try {
       const response = await fetch(`${API_BASE_URL}/v1/user/swipes`, {
         method: 'POST',
@@ -1064,7 +1131,9 @@ useEffect(() => {
   setSwipedCards(0);
   seenBufferRef.current = [];
 
-  getitems(gender, false, minPrice, maxPrice, selectedBrands, []);
+  // The only initial load: a second effect on tutorialDone used to fetch too,
+  // and the two responses raced.
+  getitems(gender, 'reset', minPrice, maxPrice, selectedBrands, []);
 }, [gender,tutorialDone]);
 
 useEffect(() => {
@@ -1217,7 +1286,7 @@ const saveSeenToStorage = () => {
     /> */}
 
     {!user.name ? (
-      <TouchableOpacity onPress={() => handleScreenChange('Profile')}>
+      <TouchableOpacity testID="join-now" onPress={() => handleScreenChange('Profile')}>
         <LinearGradient
           colors={['#C6A664', '#E3C888', '#F5E3B3']}
           style={{
@@ -1360,6 +1429,7 @@ const saveSeenToStorage = () => {
               </Animated.View>
             )}
             <Animated.View
+              testID="swipe-card"
               {...(!isFlipped ? panResponder.panHandlers : {})}
               style={[
                 styles.card,
@@ -1598,31 +1668,7 @@ const saveSeenToStorage = () => {
     width: '100%',
   }}
 >
-                      {items[currentIndex]?.link && (<View style={{
-                  marginLeft:'auto',
-                  
-                }}>
-                  <IconPressButton
-                   iconSource={require('../assets/images/follow.png')}
-                   tintColor='white'
-                   size="30"
-                  onPress={() => {
-        const url = items[currentIndex].link;
-        if (url && items[currentIndex].store==='MnS') {
-          Linking.openURL(`https://www.marksandspencer.in/${url}`);
-        }
-        else
-          if(url)
-          {
-            Linking.openURL(url);
-          }
-      }}
-                    style={{ padding: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                  />
-                  
-                   
-                </View>
-)}
+                      {/* The link to the brand's website is gone: orders are placed in the app now, cash on delivery. */}
 </View>
                     </View>
 
@@ -1651,6 +1697,7 @@ const saveSeenToStorage = () => {
                       justifyContent: 'space-between'
                     }}>
                     <Text
+                      testID="swipe-card-title"
                       style={{ fontSize: 15, color: 'white', marginRight: 8, flex: 1 }}
                       numberOfLines={2}
                     >
@@ -1712,7 +1759,28 @@ const saveSeenToStorage = () => {
           </>
         ) : (
           <View style={styles.noMoreCards}>
-            <Text style={styles.noMoreText}>You are all caught up!</Text>
+            {feedState === 'error' ? (
+              <>
+                <Text testID="feed-error" style={styles.noMoreText}>Couldn't load more pieces</Text>
+                <Text style={styles.noMoreSubText}>Check your connection and try again.</Text>
+                <TouchableOpacity testID="feed-retry" style={styles.endButton} onPress={retryFeed}>
+                  <Text style={styles.endButtonText}>Try again</Text>
+                </TouchableOpacity>
+              </>
+            ) : feedState === 'end' ? (
+              <>
+                <Text testID="feed-end" style={styles.noMoreText}>You have seen it all</Text>
+                <Text style={styles.noMoreSubText}>
+                  New pieces come in every day. Go through everything again, or change your filters above.
+                </Text>
+                <TouchableOpacity testID="feed-restart" style={styles.endButton} onPress={startSwipingAgain}>
+                  <Text style={styles.endButtonText}>Start swiping again</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              // More cards are on the way.
+              <ActivityIndicator size="large" color="#111" />
+            )}
           </View>
         )}
         {saving && (
@@ -1808,12 +1876,35 @@ const styles = StyleSheet.create({
 
 
   noMoreCards: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingBottom: 80,
   },
   noMoreText: {
     fontSize: 20,
-    color: 'lightgrey',
+    color: '#111',
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  noMoreSubText: {
+    fontSize: 15,
+    color: '#555',
+    textAlign: 'center',
+    marginTop: 8,
+    marginHorizontal: 32,
+  },
+  endButton: {
+    marginTop: 20,
+    backgroundColor: 'black',
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+  },
+  endButtonText: {
+    color: 'white',
+    fontSize: 15,
+    fontWeight: '600',
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,

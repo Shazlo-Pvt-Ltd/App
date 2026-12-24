@@ -22,6 +22,7 @@ import { Vibration } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchCart } from '../QueryHooks/Cart';
 import { setCartCount } from '../store/cartSlice';
+import { API_BASE_URL } from '../config/api';
 const { width } = Dimensions.get('window');
 
 const AuthScreenProfile = () => {
@@ -119,7 +120,7 @@ const triggerShake = (key) => {
     };
     console.log(data)
     try {
-      const response=await fetch(`https://api.shazlo.store/v1/auth/${mode}`,{
+      const response=await fetch(`${API_BASE_URL}/v1/auth/${mode}`,{
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify(data)
@@ -144,14 +145,9 @@ if (!response.ok) {
 
       // console.log(userdata)
        dispatch(setlogin({ user: userdata.user }));
-         if(mode==='login')
-               { const cartItems = await fetchCart(userdata.user.user_id); // fetch cart items from API
-                   
-                    dispatch(setCartCount(cartItems.length));}
-              else
-              {
-               dispatch(setCartCount(0));
-              }
+         // Both ways keep the guest's bag (signup upgrades the guest, login merges it).
+         const cartItems = await fetchCart(userdata.user.user_id).catch(() => []);
+         dispatch(setCartCount(cartItems.length));
        navigation.dispatch(
                       CommonActions.reset({
                         index: 0,
@@ -176,13 +172,14 @@ if (!response.ok) {
       contentContainerStyle={{ paddingBottom: 60 }}
       keyboardShouldPersistTaps="handled"
     >
-      <View style={[{padding:0,  alignItems: 'center'}]}>
+      <View testID="auth-logo" style={[{padding:0,  alignItems: 'center'}]}>
       <Image source={require('../assets/images/shazlo-logo-v4.png')} style={[{width:300,height:100, resizeMode:'contain'}]} />
       </View>
       <View style={styles.tabContainer}>
         {['login', 'signup'].map(m => (
           <TouchableOpacity
             key={m}
+            testID={`auth-tab-${m}`}
             style={[styles.tab, mode === m && styles.activeTab]}
             onPress={() => setMode(m)}
           >
@@ -273,6 +270,7 @@ if (!response.ok) {
           <Text style={styles.label}>Email</Text>
           <Animated.View style={{ transform: [{ translateX: shakeAnim.emailOrPhone }] }}>
           <TextInput
+  testID="login-email"
   placeholder="Enter email"
   style={styles.input}
   value={emailOrPhone}
@@ -287,6 +285,7 @@ if (!response.ok) {
           <Text style={styles.label}>Password</Text>
             <Animated.View style={{ transform: [{ translateX: shakeAnim.password }] }}>
           <TextInput
+  testID="login-password"
   placeholder="Enter your password"
   secureTextEntry
   style={styles.input}
@@ -298,7 +297,7 @@ if (!response.ok) {
   placeholderTextColor="#888"
 />
           {errorMsg ? (
-  <Text style={styles.errorText}>{errorMsg}</Text>
+  <Text testID="auth-error" style={styles.errorText}>{errorMsg}</Text>
 ) : null}
 
           </Animated.View>
@@ -310,7 +309,7 @@ if (!response.ok) {
     <Text style={styles.loadingText}>Please wait...</Text>
   </View>
 ) : (
-  <TouchableOpacity style={styles.signupBtn} onPress={signup} disabled={loading}>
+  <TouchableOpacity testID="auth-submit" style={styles.signupBtn} onPress={signup} disabled={loading}>
     <Text style={styles.signupText}>{mode === 'signup' ? 'Sign Up' : 'Login'}</Text>
   </TouchableOpacity>
 )}

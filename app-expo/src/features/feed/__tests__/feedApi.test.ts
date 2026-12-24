@@ -77,7 +77,8 @@ describe('feed API', () => {
     const slate = await fetchSlate({ query } as unknown as ApolloClient, { gender: 'WOMEN' });
 
     expect(slate.products).toEqual([rated, bare]);
-    const asked = print(query.mock.calls[0]![0].query).replace(/\s+/g, ' ');
+    // Every object also asks for __typename (codegen adds it): left out here to read the fields.
+    const asked = print(query.mock.calls[0]![0].query).replace(/\s+/g, ' ').replaceAll('__typename ', '');
     expect(asked).toContain('rating { average count }');
     expect(asked).toContain('sizeChart { sizeGroup unit columns rows { size values } photoUrl }');
   });

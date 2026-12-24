@@ -38,6 +38,8 @@ export interface LikedScreenProps {
    * opens the Join sheet for a guest. Resolves with what to tell the person, if anything.
    */
   onAddToBag: (product: CardProduct) => Promise<string | null>;
+  /** Try again was pressed: the route also starts the session again, if that is what failed. */
+  onRetrySession: () => void;
 }
 
 /** S-20's grid: columns 12 apart and 16 from the edges, tiles 12 apart in a column. */
@@ -62,6 +64,7 @@ export function LikedScreen({
   onOpen,
   onAddToCloset,
   onAddToBag,
+  onRetrySession,
 }: LikedScreenProps) {
   const { t } = useTranslation();
   const styles = useStyles();
@@ -225,7 +228,14 @@ export function LikedScreen({
           <Text variant="bodyLarge" color="textSecondary" style={styles.centered}>
             {t(state.offline ? 'liked.offline' : 'liked.loadFailed')}
           </Text>
-          <Button label={t('liked.tryAgain')} variant="secondary" onPress={state.retry} />
+          <Button
+            label={t('liked.tryAgain')}
+            variant="secondary"
+            onPress={() => {
+              state.retry();
+              onRetrySession();
+            }}
+          />
         </View>
       ) : (
         <View style={styles.loading} testID="liked-loading">

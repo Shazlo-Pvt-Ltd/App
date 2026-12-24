@@ -9,6 +9,7 @@ import {
   FlatList,
   Dimensions,
 } from 'react-native';
+import { DialogBackdrop, DialogCloseButton } from './filterboxes/DialogChrome';
 
 const { width } = Dimensions.get('window');
 
@@ -64,11 +65,14 @@ export default function ColorFilterDialog({ visible, onClose, onApply, onClear, 
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <View style={styles.dialog}>
-          <Text style={styles.title}>Color and Location filters are coming to you soon!!!</Text>
-          
-        
-          
+        <DialogBackdrop onClose={onClose} />
+        <View testID="filter-dialog-color" style={styles.dialog}>
+          <DialogCloseButton onClose={onClose} />
+          <Text style={[styles.title, { paddingRight: 24 }]}>Color and Location filters are coming soon.</Text>
+          {/* This dialog had no button, and iOS has no back button: it trapped the user. */}
+          <TouchableOpacity style={[styles.addButton, { marginLeft: 0, marginTop: 12, flex: 0 }]} onPress={onClose}>
+            <Text style={styles.addText}>Got it</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </Modal>

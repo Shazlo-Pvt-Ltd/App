@@ -30,6 +30,7 @@ function setup(replies: Reply[]) {
     },
     session: { ensureSession: jest.fn(async () => undefined), onSignedOut },
     newRequestId: () => 'r',
+    persistedQueries: false,
     fetch: fetchFn as unknown as typeof fetch,
     random: () => 0,
   });

@@ -11,6 +11,7 @@ import {
   Animated,
   Easing,
 } from 'react-native';
+import { DialogBackdrop, DialogCloseButton } from './DialogChrome';
 
 const { width, height } = Dimensions.get('window');
 
@@ -154,6 +155,7 @@ export default function BrandFilterDialog({
       }}
     >
       <View style={styles.overlay}>
+        <DialogBackdrop onClose={onClose} />
         {/* Circular reveal behind dialog */}
         <Animated.View
           pointerEvents="none"
@@ -171,7 +173,8 @@ export default function BrandFilterDialog({
         />
 
         {/* Dialog */}
-        <Animated.View style={[styles.dialog, dialogAnimatedStyle]}>
+        <Animated.View testID="filter-dialog-brand" style={[styles.dialog, dialogAnimatedStyle]}>
+          <DialogCloseButton onClose={onClose} />
           <Text style={styles.title}>Select Brands</Text>
           <TextInput
             style={styles.searchInput}

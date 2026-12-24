@@ -14,7 +14,7 @@
     "@react-native-google-signin/google-signin": "^17.0.0",
     "@sentry/react-native": "~8.28.0",
     "@shopify/flash-list": "~2.3.2",
-    "expo": "~58.1.4",
+    "expo": "~58.1.5",
     "expo-asset": "~58.0.21",
     "expo-build-properties": "~58.0.12",
     "expo-constants": "~58.0.16",
@@ -23,15 +23,15 @@
     "expo-font": "~58.0.12",
     "expo-image": "~58.0.19",
     "expo-linear-gradient": "~58.0.4",
-    "expo-linking": "~58.0.17",
+    "expo-linking": "~58.0.18",
     "expo-localization": "~58.0.5",
-    "expo-router": "~58.1.1",
+    "expo-router": "~58.1.2",
     "expo-secure-store": "~58.0.4",
-    "expo-splash-screen": "~58.0.15",
-    "expo-sqlite": "~58.0.19",
+    "expo-splash-screen": "~58.0.16",
+    "expo-sqlite": "~58.0.20",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
-    "expo-updates": "~58.0.24",
+    "expo-updates": "~58.0.25",
     "graphql": "^16.15.0",
     "i18next": "^27.1.5",
     "react": "19.3.0",
@@ -57,7 +57,7 @@
     "eslint-config-expo": "^58.0.4",
     "expo-doctor": "^1.21.8",
     "jest": "^30.5.2",
-    "jest-expo": "~58.0.17",
+    "jest-expo": "~58.0.18",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3"
   },
@@ -70,6 +70,18 @@
     "test": "jest",
     "codegen": "graphql-codegen --config codegen.ts",
     "doctor": "expo-doctor"
+  },
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "~1.13.6"
+    },
+    "glob@^10": "^14.0.6",
+    "glob@^13": "^14.0.6",
+    "minimatch@^10": "^11.0.10",
+    "parse5": "^8.1.1",
+    "simple-plist": {
+      "plist": "^5.0.1"
+    }
   },
   "private": true
 }

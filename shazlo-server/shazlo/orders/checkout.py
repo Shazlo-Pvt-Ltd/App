@@ -4,7 +4,8 @@ One checkout makes one order per vendor (they are separate deliveries), all shar
 checkout_group_id. Everything below happens in a single database transaction, so a failure at
 any step leaves nothing behind: no order, no reserved stock, a full cart.
 
-    1. lock the person's row            two checkouts by one person take turns
+    1. lock the person's row            two checkouts by one person take turns;
+                                        account_deleted if the account was deleted meanwhile
     2. a repeat of the key?             return the orders it made, change nothing
     3. address is theirs and servable   not_found / not_serviceable
     4. lock the cart, read its lines    cart_empty / cart_changed
@@ -28,6 +29,7 @@ from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 
+from shazlo.auth.identity import InvalidToken
 from shazlo.catalog.graphql import Variant, images_of, variants_of
 from shazlo.catalog.models import CatalogItem
 from shazlo.catalog.selectors import is_buyable, vendor_ids_blocked
@@ -154,8 +156,17 @@ def deliverable_address(user: User, address_id: uuid.UUID) -> Address:
 
 def lock_person(user: User) -> None:
     """One checkout at a time per person. NO KEY UPDATE serialises checkouts just the same, but
-    does not block rows that only reference the person (a swipe from another device)."""
-    User.objects.select_for_update(no_key=True).get(pk=user.pk)
+    does not block rows that only reference the person (a swipe from another device).
+
+    The request was let in by a plain read (current_user), and an account deletion may have
+    held this row since. Postgres re-checks the filter on a row it waited for, so a deleted
+    account is refused here with the answer current_user gives the next request."""
+    try:
+        User.objects.select_for_update(no_key=True).get(
+            pk=user.pk, is_active=True, deleted_at__isnull=True
+        )
+    except User.DoesNotExist:
+        raise InvalidToken("account_deleted") from None
 
 
 def order_place(

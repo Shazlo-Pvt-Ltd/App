@@ -33,7 +33,7 @@ beforeAll(() => {
 
 // As Core lists them, every field the review asks for; a blank line2 or landmark is null.
 const home = {
-  __typename: 'Address',
+  __typename: 'Address' as const,
   id: 'address-1',
   recipientName: 'Riya Shah',
   phone: '+919876543210',
@@ -46,7 +46,7 @@ const home = {
   isDefault: true,
 };
 const work = {
-  __typename: 'Address',
+  __typename: 'Address' as const,
   id: 'address-2',
   recipientName: 'Riya at work',
   phone: '+919812345678',
@@ -313,7 +313,7 @@ describe('Review your order', () => {
     await placeButton('₹999');
     // Deleted on Addresses, opened from Change; then back to the review.
     await act(async () => {
-      cache.writeQuery({ query: CHECKOUT_ADDRESSES, data: { addresses: [] } });
+      cache.writeQuery({ query: CHECKOUT_ADDRESSES, data: { __typename: 'Query', addresses: [] } });
     });
     await revisit(2);
     expect(await screen.findByText('Add an address to continue')).toBeTruthy();
@@ -326,7 +326,7 @@ describe('Review your order', () => {
     await open({ picked: 'address-2' });
     await placeButton('₹999');
     await act(async () => {
-      cache.writeQuery({ query: CHECKOUT_ADDRESSES, data: { addresses: [home] } });
+      cache.writeQuery({ query: CHECKOUT_ADDRESSES, data: { __typename: 'Query', addresses: [home] } });
     });
     await revisit(2, null);
     await waitFor(() => expect(engine.getState().requested?.addressId).toBe('address-1'));

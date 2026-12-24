@@ -40,7 +40,7 @@ Principles:
 | --- | --- |
 | Authentication | Guest start (anonymous), email sign-up and sign-in with verification, Google sign-in, sign-out, **account deletion** (Google Play requires in-app deletion for apps that create accounts), one-time legacy cleanup and notice. (Amended 2026-12-21, redesign Phase B: deletion is built, as the S-43 dialog from Profile; see section 9) |
 | Product feed | Swipe deck on `feed`, with Filters (S-16): collection, price, category, fabric, colour and brand; no size until Core has one (core-asks P2 #8). (Amended 2026-12-21, redesign Phase B: the filters row under the Discover header opens Filters at a section; the collection, WOMEN, MEN or All, is one per person, shared by Discover, Stores and every store deck, and remembered on the device. The Mystery coins pill opens a static sheet, behind the `mysteryCoins` flag, until Core has a coin balance. Amended 2026-12-22, the user's pick from the options book, A-SW-12 · 3: Filters is a tall sheet over the deck with a rail of filter types (Show, Price, Shops, Category, Colour, Fabric), each but Show with a count of picks, and the chosen type on the right; Shops has its own search and a Big labels group. By the user's request only the deck's top bar chooses the collection, WOMEN or MEN; the sheet has no gender control, and All is no longer offered. The deck's background is the same lilac for every collection, as the design draws it (by the user's choice on 2026-12-23; MEN was slate blue before). The button reads "Show results" until Core can count matches (core-asks #17). On the card, dragging dims the photo and shows LIKE, PASS or CLOSET, and a pinch zooms the photo, as the legacy app did) |
-| Stores | (Added 2026-12-21, redesign Phase B.) The Stores tab lists Core's `stores(gender, search)` for the shared collection, with a search of up to 80 characters. A store opens its own deck (S-39) inside the tabs: the same deck and filters for one store (`vendorId` or `brand`), without Brand, headed by the store's name, with the Discover tile shown as the tab in use. WOMEN or MEN goes back to Discover, Android's Back to Stores |
+| Stores | (Added 2026-12-21, redesign Phase B.) The Stores tab lists Core's `stores(gender, search)` for the shared collection, with a search by name. (Amended 2026-12-24: the app always asks for the whole list and searches it itself. Core builds the whole list for any search and counts each ask against the feed's rate limit.) A store opens its own deck (S-39) inside the tabs: the same deck and filters for one store (`vendorId` or `brand`), without Brand, headed by the store's name, with the Discover tile shown as the tab in use. WOMEN or MEN goes back to Discover, Android's Back to Stores |
 | Swipe actions | Right = LIKE, left = DISLIKE, up = add to cart (customers; guests see the join sheet), down = save to a closet (customers; guests see the join sheet). (Amended 2026-12-16: down was disabled while closets were deferred; it comes with closets in P4b) |
 | Liked products | Liked tab (needs B2) |
 | Product details | Images, variants (size), price, returnable flag, add to cart. (Amended 2026-12-24, by the user's decision: no link-out. A piece Core does not sell says it cannot be added to the bag; `externalUrl` is no longer read.) (Amended 2026-12-13: on Discover the details are the back of the card, turned over in place as in the design screen "Product": description, material, returns. Amended 2026-12-21: then Reviews, which come from Core's `productReviews`: each reviewer's first name, a line of their review, and the customer photos, which open bigger. The size a reviewer bought waits for Core to have it) |
@@ -77,7 +77,7 @@ Principles:
   - `orderPlace` 10/min;
   - order writes 30/min;
   - `startSession` 30/hour per IP and 10/min per uid.
-- Depth limit 10, alias limit 15, introspection off in production. **Persisted queries are not implemented.** [Verified]
+- Depth limit 10, alias limit 15, introspection off in production. Persisted queries only, in staging and production (Core ADR 0011). (Amended 2026-12-22: Core's half was built in #116, the app's half follows it.) [Verified]
 
 **Auth**
 - Requests carry a Firebase ID token, verified locally. The allowed providers are anonymous, google.com and password. [Verified]
@@ -208,7 +208,7 @@ app-expo/
    │  ├─ account/                sign-in/up, verify email, profile, delete (screens/DeleteAccountScreen.tsx, the S-43 dialog), screens/FeedbackScreen.tsx + domain/feedback.ts (S-41)
    │  ├─ feed/                   deck/ (Deck, Card, gestures worklets) swipe-events/ (domain/queue.ts, repository.ts, flusher.ts) domain/{classifySwipe,slateFilter}.ts
    │  │                          domain/{filters,filterForm}.ts hooks/useFeedFilters.ts (the shared collection and filters) api/filterOptions.ts screens/FiltersScreen.tsx (S-16) components/{FilterBar,FilterRail,ShopList,FilterChips,PriceFilter,MysteryCoinsSheet,SwipeFeedback}.tsx
-   │  ├─ stores/                 api/stores.ts domain/storeLine.ts components/StoreCardRow.tsx screens/StoresScreen.tsx (S-38)
+   │  ├─ stores/                 api/stores.ts domain/{storeLine,storeSearch}.ts components/StoreCardRow.tsx screens/StoresScreen.tsx (S-38)
    │  ├─ closets/                api/closetManage.ts components/{ClosetOptionsSheet,RenameClosetSheet}.tsx (Rename and Delete)
    │  ├─ orders/                 api/returnRequest.ts domain/returns.ts screens/ReturnItemsScreen.tsx (S-37)
    │  ├─ products/  liked/  cart/  addresses/  checkout/
@@ -328,10 +328,10 @@ State machine (`session/domain/session.ts`):
 | `initializing` | launch | `guest`, `customer`, `unauthenticated`, `error` |
 | `unauthenticated` | no Firebase user, or after sign-out | `initializing` (anonymous sign-in) |
 | `guest` | role GUEST | `upgrading`, `customer` (returning sign-in), `unauthenticated` |
-| `upgrading` | link, verify, re-authenticate, `completeSignUp` | `customer`, `guest` |
+| `upgrading` | link, verify, re-authenticate, `completeSignUp` | `customer`, `guest` (given up, or stepped back from the verify or details screen; an email already linked stays on the guest) |
 | `customer` | role CUSTOMER | `leaving` |
 | `leaving` | sign-out, account switch, deletion, or `revoked`/`account_deleted` received | `unauthenticated` (then a fresh guest) or `initializing` (new account) |
-| `error` | `service_unavailable`, or no network at boot without a snapshot | `initializing` |
+| `error` | `service_unavailable`, or no network at boot without a snapshot | `initializing` (Try again on Discover, Stores or Liked, or the app back in the foreground; never on a timer) |
 
 `guest` and `customer` both go to `leaving` for any identity change. While in `leaving`, the deck, cart and checkout accept no new actions.
 
@@ -415,7 +415,8 @@ Verified Apollo Client 4 behaviour (source and docs; not yet run on Hermes):
 | 3 | `retry` (RetryLink) | follows `operationPolicies[name]`. Delay: `extra.retry_after` for `rate_limited`, otherwise full-jitter exponential `min(8000, 500·2^n)`; capped at 30 s |
 | 4 | `errorsAsFailures` | turns retryable codes (`rate_limited`, `service_unavailable`) into failures, and parses non-2xx GraphQL bodies |
 | 5 | `headers` | First checks that `auth().currentUser.uid` equals this client's `expectedUid`. If not, it fails locally with `identity_changed` and sends nothing. Then sets `Authorization`, `X-Request-Id`, `X-App-Version`, `X-Firebase-AppCheck`. Re-runs on every attempt, so a refreshed token is used |
-| 6 | `HttpLink` | in production, sends persisted document ids (B8) |
+| 6 | `persistedQuery` (PersistedQueryLink) | Preview and production only (`env().persistedQueries`): sends the document's id, never its text, also after a miss. A document with no id fails locally with `document_not_listed` and sends nothing. (Amended 2026-12-22, B8) |
+| 7 | `HttpLink` | one POST per attempt |
 
 **Operation policy registry:** every generated operation has `{unknownOutcomeRetry, maxAttempts}`, and a CI test fails if any mutation lacks an entry.
 
@@ -673,6 +674,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 | Secrets and credentials | No token storage. Production Firebase config only in the production profile, through an EAS secret file. Development and preview use the dev Firebase project (U7). Keystore never in git | P0 |
 | Device data | Section 7. Tier A: SQLCipher-encrypted per-user database. Tier B: snapshot disabled; the queue and the checkout pointer are protected by the OS (sandbox, file-based encryption), `allowBackup: false` and retention rules, and declared in data safety; needs U16. Canary check and wipe on key loss | P0 spike 4 decides the tier |
 | Transport | HTTPS only outside development; no certificate pinning in v1 | |
+| Shop links | `externalUrl` is scraped, and Core stores it without checking it. (Added 2026-12-24.) Amended the same day, by the user's decision: the app no longer asks for it, offers it or opens it; a piece Core does not sell says it cannot be added to the bag | Built |
 | Logging | Sentry `beforeSend` drops headers, variables, emails, phones and tokens. No personal data in breadcrumbs | P0 |
 
 ---
@@ -745,7 +747,7 @@ Post-MVP phases, in priority order: P6 push, deep links beyond closet invites, f
 | B1 | `publicConfig`: `paymentMethods`, `minAppVersion`, `termsVersion`, `privacyVersion` (`onlinePaymentsEnabled` too) | review screen offers only accepted methods; forced update; consent versions | only `signInMethods` | P1 (consent; hard-coded until then), P4, P5 |
 | B7a | App Check verification, monitor mode | measure before enforcing | no | before closed testing |
 | B7b | App Check enforcement on `startSession` and mutations | abuse control | no | before rollout passes 10% |
-| B8 | Persisted-query allow-list in production, plus a body size limit | `docs/05` requirement; GraphQL surface reduction | stub | P5 |
+| B8 | Persisted-query allow-list in production, plus a body size limit | `docs/05` requirement; GraphQL surface reduction | Core's half built (#116, ADR 0011); the app sends ids since 2026-12-22. Each release still copies its list into Core first (section 20) | P5 |
 | B22 | Rate limits: `feed` per IP; B21 operations per uid | abuse control on new and anonymous paths | partial | P5 |
 | B9 | Guest deletion with an old `auth_time` (only if P1 confirms the problem) | Play requires working account deletion | `require_recent_sign_in` applies to everyone | P1 |
 | B17 | Legacy user and data import (only if U12 says real users must keep data) | account continuity | no | before cutover |
@@ -803,6 +805,11 @@ B18 is part of B21; B15 is closed.
 Release rules:
 - **versionCode:** stored remotely, set above the Play maximum (U1). versionName is `4.0.0`.
 - **Binary vs OTA:** a binary release is needed for any native change. EAS Update is for JavaScript and assets only, and `runtimeVersion` uses the fingerprint policy.
+- **Persisted documents, before every release** (added 2026-12-22, Core ADR 0011): a store build, or an EAS Update that changes any GraphQL document, works only once Core has its list. In this order:
+  1. Copy `app-expo/src/infrastructure/graphql/gql/persisted-documents.json` to `shazlo-server/shazlo/api/persisted_documents/app-<version>-<label>.json`, where the label is `build<versionCode>` or `update-<git short sha>`. Add a new file; never change or remove an old one, because installed apps still send its ids.
+  2. Merge it (Core's CI checks every document against the schema and production's limits) and deploy Core.
+  3. Once Core is healthy, submit the build or publish the update.
+  A forgotten step shows as `persisted_query_not_found` on that release's new operations; deploying the list fixes it, with no new build.
 - **Redesign Phase C (2026-12-22) changes native code:** `userInterfaceStyle: 'automatic'`, `expo-system-ui`, `expo-splash-screen` and the embedded Roboto Mono. It needs a new development build (`npx expo run:android`, or `eas build --profile development --platform android`), and the splash is checked on a preview or release build. The fingerprint `runtimeVersion` changes, so no OTA update can carry it to an older binary. An older binary ignores the phone's dark setting, shows no splash and draws order numbers in the default font.
 - **Rollback:** republish the previous update. A binary fault means halting the rollout and fixing forward.
 - **Keys:** the keystore stays in the team password manager. Every SHA-1 and SHA-256 is registered in Firebase.

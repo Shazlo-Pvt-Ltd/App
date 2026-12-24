@@ -10,6 +10,7 @@ import {
   authRecoveryLink,
   errorsAsFailuresLink,
   headersLink,
+  persistedQueryLink,
   requestIdLink,
   retryLink,
   type AuthPort,
@@ -25,6 +26,8 @@ export interface ClientOptions {
   auth: AuthPort;
   session: SessionCallbacks;
   newRequestId: () => string;
+  /** Send document ids, not text (`env().persistedQueries`). */
+  persistedQueries: boolean;
   /** Injected for tests; production passes the platform fetch. */
   fetch?: typeof fetch;
   /** Injected for tests so retry delays are deterministic; defaults to Math.random. */
@@ -38,6 +41,7 @@ export function createApolloClient(options: ClientOptions): ApolloClient {
     retryLink(options.random),
     errorsAsFailuresLink(),
     headersLink(options.auth, options.expectedUid, options.appVersion),
+    ...(options.persistedQueries ? [persistedQueryLink()] : []),
     new HttpLink({ uri: options.uri, fetch: options.fetch }),
   ]);
   return new ApolloClient({ link, cache: createCache() });

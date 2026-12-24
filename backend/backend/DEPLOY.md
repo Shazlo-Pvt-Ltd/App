@@ -51,6 +51,7 @@ In the Render dashboard, open the service that serves `api.shazlo.store` and wri
 | `DJANGO_ALLOWED_HOSTS` | Leave unset. | Defaults to `api.shazlo.store,localhost,127.0.0.1,[::1]`. Render's own `<name>.onrender.com` address (from `RENDER_EXTERNAL_HOSTNAME`, which Render sets) is added automatically. If another domain ever points at this service, set the full comma-separated list, because setting it replaces the default. |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Leave unset. | Defaults to `https://api.shazlo.store`, which the admin login needs behind Cloudflare. |
 | `CORS_ALLOWED_ORIGINS` | Leave unset for now. | Unset keeps today's open CORS. The website (`www.shazlo.store`) calls `/v1/auth/shadow`, `/v1/items/getinitial`, `/v1/user/swipes` and `/v1/user/calculatevector` from the browser. To restrict later: `https://www.shazlo.store,https://shazlo.store` (plus any preview domains that need it). |
+| `COD_ORDERS_PER_DAY` | Leave unset. | Most cash-on-delivery orders (one per store in a checkout) one account may place in 24 hours; more get a 429. Defaults to 20. |
 | `SECRET_KEY`, `DB_*`, `GOOGLE_CLIENT_ID`, `RAZORPAY_ID`, `RAZORPAY_SECRET`, `SUPABASE_*`, `CLOUDINARY_*` | No change. | Already read from the environment. |
 
 ## Commands
@@ -127,6 +128,17 @@ open Closets.
   keeps the debug page closed. Render's **Rollback** on the previous deploy also works.
 - **Do not turn DEBUG on to diagnose a problem in production.** Errors and tracebacks now go
   to the Render log (the `LOGGING` block in `backend/settings.py`), which is where to look.
+
+## Deploying a dependency update
+
+- Use **Manual Deploy → Clear build cache & deploy**. `pip install` never uninstalls, so a
+  cached build keeps packages that were removed from `requirements.txt` (December 2026:
+  `pillow`, `filelock`, `tornado`).
+- `requirements.txt` is written for Python 3.10. Python 3.10 reached its end of life in
+  October 2026, so plan the upgrade. Render takes the version from the `PYTHON_VERSION`
+  variable or a `.python-version` file; its docs do not mention `runtime.txt`.
+- `razorpay` must stay on 2.x. 1.x imports `pkg_resources`, which current `setuptools` no
+  longer ships.
 
 ## Local development
 

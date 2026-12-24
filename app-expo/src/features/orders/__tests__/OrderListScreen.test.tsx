@@ -51,6 +51,9 @@ const page = (orders: object[], cursor?: string): MockedResponse => ({
   result: { data: { orders } },
 });
 
+/** A next page asked for and never answered: requests have no timeout. */
+const unanswered = (cursor: string): MockedResponse => ({ request: page([], cursor).request, delay: Infinity });
+
 const handlers = { onBack: jest.fn(), onOpen: jest.fn(), onStartSwiping: jest.fn() };
 
 /** Icons are hidden from screen readers, so queries for them must look at hidden elements too. */
@@ -219,6 +222,151 @@ describe('Your orders', () => {
     await screen.findByText('SHZ-2026-000123');
     await comeBack();
     expect(await screen.findByText('SHZ-2026-000124')).toBeTruthy();
+  });
+
+  it('can load the older orders again after coming back takes a fully loaded list back to its first page', async () => {
+    const first = Array.from({ length: ORDERS_PAGE }, (_, index) => order(200 - index));
+    const older = page([order(100)], 'c181');
+    const answers = heldAnswers([page(first), older, page(first), page([], 'c100'), older], []);
+    const { comeBack } = await open(answers);
+    await screen.findByText('SHZ-2026-000200');
+    await fireEvent(screen.getByTestId('orders-list'), 'endReached');
+    await waitFor(() => expect(screen.queryByTestId('orders-more')).toBeNull());
+
+    answers.hold('Orders');
+    await comeBack();
+    await fireEvent(screen.getByTestId('orders-list'), 'endReached');
+    await act(async () => answers.release());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.getByTestId('orders-list').props.data).toHaveLength(ORDERS_PAGE);
+    expect(screen.getByTestId('orders-more')).toBeTruthy();
+    await fireEvent(screen.getByTestId('orders-list'), 'endReached');
+    await waitFor(() => expect(screen.getByTestId('orders-list').props.data).toHaveLength(ORDERS_PAGE + 1));
+  });
+
+  it('loads the next page once the refresh has answered, when the end was reached before it did', async () => {
+    const first = Array.from({ length: ORDERS_PAGE }, (_, index) => order(200 - index));
+    // A new order pushes the first page's last one onto the second page.
+    const refreshed = [order(201), ...first.slice(0, -1)];
+    const answers = heldAnswers(
+      [page(first), page(refreshed), page([order(100)], 'c181'), page([order(181), order(100)], 'c182')],
+      [],
+    );
+    const { comeBack } = await open(answers);
+    await screen.findByText('SHZ-2026-000200');
+    answers.hold('Orders');
+    await comeBack();
+    // FlatList says this once for a length of list: it does not ask again when the answer lands.
+    await fireEvent(screen.getByTestId('orders-list'), 'endReached');
+    await act(async () => answers.release());
+    await waitFor(() =>
+      expect(screen.getByTestId('orders-list').props.data.map((row: { id: string }) => row.id)).toEqual(
+        [...refreshed, order(181), order(100)].map((row) => row.id),
+      ),
+    );
+    expect(screen.queryByTestId('orders-more')).toBeNull();
+  });
+
+  it('leaves no gap when it comes back into view while the next page is on its way', async () => {
+    const first = Array.from({ length: ORDERS_PAGE }, (_, index) => order(200 - index));
+    const refreshed = [order(201), ...first.slice(0, -1)];
+    const answers = heldAnswers(
+      [page(first), { ...page([order(100)], 'c181'), delay: 60 }, { ...page(refreshed), delay: 0 }],
+      [],
+    );
+    const { comeBack } = await open(answers);
+    await screen.findByText('SHZ-2026-000200');
+    answers.hold('Orders');
+    await fireEvent(screen.getByTestId('orders-list'), 'endReached');
+    await comeBack();
+    await act(async () => answers.release());
+    await screen.findByText('SHZ-2026-000201');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.getByTestId('orders-list').props.data).toHaveLength(ORDERS_PAGE);
+    expect(screen.getByTestId('orders-more')).toBeTruthy();
+  });
+
+  it.each([
+    ['a new order', [order(201)]],
+    // The page asked for again is then the very one that never answered.
+    ['nothing new', []],
+  ])('refreshes while a next page never answers, finds %s, and loads the older orders', async (_what, placed) => {
+    const first = Array.from({ length: ORDERS_PAGE }, (_, index) => order(200 - index));
+    const refreshed = [...placed, ...first].slice(0, ORDERS_PAGE);
+    const older = [...first.slice(ORDERS_PAGE - placed.length), order(100)];
+    const { comeBack } = await open([
+      page(first),
+      unanswered('c181'),
+      page(refreshed),
+      page(older, refreshed.at(-1)!.cursor),
+    ]);
+    await screen.findByText('SHZ-2026-000200');
+    await fireEvent(screen.getByTestId('orders-list'), 'endReached');
+    await comeBack();
+    // As the refreshed list is as long as before, FlatList does not say again that its end was reached.
+    await waitFor(() =>
+      expect(screen.getByTestId('orders-list').props.data.map((row: { id: string }) => row.id)).toEqual(
+        [...refreshed, ...older].map((row) => row.id),
+      ),
+    );
+    expect(screen.queryByTestId('orders-more')).toBeNull();
+  });
+
+  it('keeps the page asked for after a refresh when the one from before it answers first', async () => {
+    const first = Array.from({ length: ORDERS_PAGE }, (_, index) => order(200 - index));
+    const refreshed = [order(201), ...first.slice(0, -1)];
+    const { comeBack } = await open([
+      page(first),
+      { ...page([order(100)], 'c181'), delay: 150 },
+      { ...page(refreshed), delay: 0 },
+      { ...page([order(181), order(100)], 'c182'), delay: 300 },
+    ]);
+    await screen.findByText('SHZ-2026-000200');
+    await fireEvent(screen.getByTestId('orders-list'), 'endReached');
+    await comeBack();
+    await waitFor(() =>
+      expect(screen.getByTestId('orders-list').props.data.map((row: { id: string }) => row.id)).toEqual(
+        [...refreshed, order(181), order(100)].map((row) => row.id),
+      ),
+    );
+  });
+
+  it('asks only once more for a next page the refresh overtook, even when that fails', async () => {
+    const first = Array.from({ length: ORDERS_PAGE }, (_, index) => order(200 - index));
+    const again = jest.fn(() => 0);
+    const { comeBack } = await open([
+      page(first),
+      unanswered('c181'),
+      page(first),
+      {
+        request: unanswered('c181').request,
+        error: new Error('Network request failed'),
+        delay: again,
+        maxUsageCount: 5,
+      },
+    ]);
+    await screen.findByText('SHZ-2026-000200');
+    await fireEvent(screen.getByTestId('orders-list'), 'endReached');
+    await comeBack();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('orders-list').props.data).toHaveLength(ORDERS_PAGE);
+    expect(screen.getByTestId('orders-more')).toBeTruthy();
+  });
+
+  it('still knows the whole list is loaded after a refresh that failed', async () => {
+    const first = Array.from({ length: ORDERS_PAGE }, (_, index) => order(200 - index));
+    const { comeBack } = await open([
+      page(first),
+      page([order(100)], 'c181'),
+      { request: page([]).request, error: new Error('Network request failed') },
+    ]);
+    await screen.findByText('SHZ-2026-000200');
+    await fireEvent(screen.getByTestId('orders-list'), 'endReached');
+    await waitFor(() => expect(screen.queryByTestId('orders-more')).toBeNull());
+    await comeBack();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.queryByTestId('orders-more')).toBeNull();
   });
 
   it('says when there are no orders yet, and offers to start swiping', async () => {

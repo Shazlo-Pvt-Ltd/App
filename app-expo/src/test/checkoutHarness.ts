@@ -36,6 +36,7 @@ export function createCheckoutHarness(cart?: SimLine[]) {
     },
     session: { ensureSession: async () => undefined, onSignedOut: () => undefined },
     newRequestId: () => 'req',
+    persistedQueries: false,
     fetch: sim.fetch,
     random: () => 0,
   });

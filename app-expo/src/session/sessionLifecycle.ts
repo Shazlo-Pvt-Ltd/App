@@ -80,6 +80,11 @@ export interface SessionLifecycle<C> {
   subscribe(listener: () => void): () => void;
   /** Starts, or starts over after an error. One run at a time. */
   start(): Promise<void>;
+  /**
+   * Starts over only after a start that failed (`error`); nothing in any other state. For the
+   * person's Try again and for coming back to the front, never for a timer.
+   */
+  retryStart(): Promise<void>;
   /** Core said `no_account`: send `startSession` again for the client in use. */
   ensureSession(): Promise<void>;
   /**
@@ -256,6 +261,8 @@ export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<
     },
 
     start,
+
+    retryStart: () => (snapshot.state.status === 'error' ? start() : Promise.resolve()),
 
     ensureSession() {
       ensuring ??= deps

@@ -57,6 +57,7 @@ function googleReturning(outcome: GoogleOutcome): SignUpActions {
     changeEmail: unused,
     pendingGoogleFirstName: jest.fn(() => null),
     finishGoogleSignUp: unused,
+    abandonEmailSignUp: jest.fn(),
     abandonGoogleSignUp: jest.fn(),
   };
 }

@@ -69,7 +69,7 @@ Deviations from the plan: MinIO was dropped from the local compose (its communit
 - A `checkoutConfirm` already running when the account is deleted can still place orders.
 - The address label (B27) is not copied into orders; product decision pending.
 
-**Outside Core:** the app side of B8 (sending operation ids, copying each release's manifest into Core before publishing). The Expo app on `main` (#117) still sends query text, so staging and production refuse it with `persisted_query_required` until this is done; local development accepts text. Also the website's `/p/` and `/c/` pages and `assetlinks.json` (B30), the vendor portal sending `vendor.commission_changed`, brand profiles and size charts (until then no vendor product can be bought), and task 1.7 (Firebase console).
+**Outside Core:** the app side of B8 (sending operation ids, copying each release's manifest into Core before publishing). The Expo app's preview and production builds send ids since 2026-12-22; copying each release's list into Core stays a release step (`app-expo/docs/architecture.md`, section 20). Local development still sends text. Also the website's `/p/` and `/c/` pages and `assetlinks.json` (B30), the vendor portal sending `vendor.commission_changed`, brand profiles and size charts (until then no vendor product can be bought), and task 1.7 (Firebase console).
 
 ## Task plan (Core, in order)
 

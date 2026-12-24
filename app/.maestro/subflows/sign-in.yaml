@@ -1,0 +1,25 @@
+# Sign in from the swipe screen with an existing account. Needs EMAIL and PASSWORD.
+appId: com.shazlo.mobile
+---
+- tapOn:
+    id: join-now
+- tapOn:
+    id: auth-tab-login
+- tapOn:
+    id: login-email
+- inputText: ${EMAIL}
+- tapOn:
+    id: login-password
+- inputText: ${PASSWORD}
+# A tap on the logo closes the keyboard (Maestro's hideKeyboard presses Back on Android).
+- tapOn:
+    id: auth-logo
+- tapOn:
+    id: auth-submit
+# Signed in: back on the swipe screen, with the profile icon instead of JOIN NOW.
+- extendedWaitUntil:
+    visible:
+      id: swipe-card
+    timeout: 60000
+- assertNotVisible:
+    id: join-now

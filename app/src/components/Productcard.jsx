@@ -225,33 +225,7 @@ const ProductCard = ({ item, visible, onClose }) => {
                 ))}
               </View>
 
-                 {item?.link && (<View style={{
-                  position:'absolute',
-                  bottom:60,
-                  right:10,
-                  zIndex:20
-                                // marginLeft:300
-                              }}>
-                                <TouchableOpacity  onPress={() => {
-                      const url = item.link;
-                      if (url) {
-  if (url.startsWith("/")) {
-    console.log('url')
-    Linking.openURL(`https://www.marksandspencer.in${url}`);
-  } else {
-    Linking.openURL(url);
-  }
-}
-                    }}
-                                  style={{ padding: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                >
-                                  <Image
-                                    source={require('../assets/images/follow.png')}
-                                    style={{ width: 24, height: 24, tintColor: 'white' }}
-                                  />
-                                </TouchableOpacity>
-                              </View>
-              )}
+              {/* No link to the brand's website: orders are placed in the app, cash on delivery. */}
 
               {/* Product Info Gradient */}
               <LinearGradient

@@ -1,0 +1,105 @@
+# Buying from the bag (seed: buyer@shazlo.test has Bag Pick 1 and 2, no sizes, no address):
+# pick sizes, Buy, address and phone, Review, Place order. Payment is cash on delivery and
+# the brand gets the order by email (the test API writes it to a file; CI keeps it).
+appId: com.shazlo.mobile
+tags: [account, bag, order]
+env:
+  API_URL: http://localhost:8000
+---
+- runFlow: subflows/start-as-guest.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: buyer@shazlo.test
+      PASSWORD: shazlo-device-test
+- tapOn:
+    id: tab-bag
+- assertVisible:
+    id: bag-item-title
+    text: Bag Pick 1
+- assertVisible:
+    id: bag-item-title
+    text: Bag Pick 2
+- assertVisible: Pick a size for 2 items
+
+# Sizes.
+- tapOn:
+    id: bag-size-M
+    childOf:
+      id: bag-item
+      containsDescendants:
+        - text: Bag Pick 1
+- tapOn:
+    id: bag-size-L
+    childOf:
+      id: bag-item
+      containsDescendants:
+        - text: Bag Pick 2
+- assertVisible: "Size: M"
+- assertVisible: "Size: L"
+# ₹1,299 + ₹899.
+- assertVisible: "Buy · ₹2,?198"
+- takeScreenshot: buy-01-sizes
+
+# Address and phone.
+- tapOn:
+    id: bag-checkout
+- assertVisible:
+    id: bag-header
+    text: Delivery
+- tapOn:
+    id: address-line
+- inputText: 12 Test Street
+- tapOn:
+    id: address-form-title
+- tapOn:
+    id: address-landmark
+- inputText: Near Test Mall
+- tapOn:
+    id: address-form-title
+- tapOn:
+    id: address-city
+- inputText: Ahmedabad
+- tapOn:
+    id: address-form-title
+- tapOn:
+    id: address-state
+- inputText: Gujarat
+- tapOn:
+    id: address-form-title
+- tapOn:
+    id: address-pincode
+- inputText: "380015"
+- tapOn:
+    id: address-form-title
+- tapOn:
+    id: address-phone
+- inputText: "9876543210"
+- tapOn:
+    id: address-form-title
+- takeScreenshot: buy-02-address
+- tapOn:
+    id: bag-checkout
+
+# Review.
+- assertVisible:
+    id: bag-header
+    text: Review order
+- assertVisible: Cash on delivery
+- assertVisible: ".*12 Test Street.*"
+- assertVisible: "Place order · ₹2,?198"
+- takeScreenshot: buy-03-review
+- tapOn:
+    id: bag-checkout
+
+# Placed.
+- extendedWaitUntil:
+    visible:
+      id: order-placed
+    timeout: 30000
+- assertVisible: 'SHZ-\d{4}-[0-9A-F]{8}'
+- takeScreenshot: buy-04-placed
+- tapOn:
+    id: bag-checkout
+- assertVisible:
+    id: bag-empty

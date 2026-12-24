@@ -8,6 +8,7 @@ import { createCache } from '../../../infrastructure/graphql/cache';
 import { CART_ADD } from '../api/addToBag';
 import { BAG } from '../api/bag';
 import { useBagVariantIds } from '../api/bagVariants';
+import { answersFrom, heldAnswers, type HeldAnswers } from '../../../test/heldAnswers';
 
 let mockSession: { status: string; uid?: string } = { status: 'customer', uid: 'u1' };
 jest.mock('../../../session/SessionProvider', () => ({ useSessionState: () => mockSession }));
@@ -32,9 +33,9 @@ function line(id: string, variantId: string, size: string) {
 }
 const cart = (lines: ReturnType<typeof line>[]) => ({ __typename: 'Cart', subtotalPaise: 100, lines });
 
-function variantIds(mocks: MockedResponse[]) {
+function variantIds(mocks: MockedResponse[] | HeldAnswers) {
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <MockedProvider mocks={mocks} cache={createCache()}>
+    <MockedProvider {...answersFrom(mocks)} cache={createCache()}>
       {children}
     </MockedProvider>
   );
@@ -47,10 +48,12 @@ beforeEach(() => {
 
 describe('the sizes already in the bag', () => {
   it('holds the variant id of every line in the bag', async () => {
-    const { result } = await variantIds([
+    const answers = heldAnswers([
       { request: { query: BAG }, result: { data: { cart: cart([line('l1', 'p1-s', 'S'), line('l2', 'p1-m', 'M')]) } } },
     ]);
+    const { result } = await variantIds(answers);
     expect(result.current.ids.size).toBe(0);
+    await act(async () => answers.release());
     await waitFor(() => expect([...result.current.ids].sort()).toEqual(['p1-m', 'p1-s']));
     expect(result.current.ids.has('p1-l')).toBe(false);
   });
