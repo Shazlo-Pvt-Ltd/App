@@ -67,12 +67,14 @@ def test_a_deleted_customer_without_orders_needs_no_event() -> None:
 
 
 def test_an_order_that_slipped_in_after_the_erasure_is_erased_and_told_too() -> None:
-    """A checkout already running when the account was deleted can still place an order."""
+    """Checkout refuses a deleted account (lock_person), so none should. The sweep works from the
+    orders, so it would still erase one."""
     person = customer()
     place_order(person)
     user_anonymise(person)
     deleted_customers_erase()
-    late, _ = place_order(person)
+    late, _ = place_order()
+    Order.objects.filter(pk=late.pk).update(customer=person)
     assert deleted_customers_erase() == 1
     assert blanked(late)
     assert OutboxEvent.objects.filter(type="customer.deleted").count() == 2
