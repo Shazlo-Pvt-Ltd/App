@@ -429,7 +429,7 @@ A nightly job in each service compares versions with the other (`GET /internal/v
 | --- | --- |
 | Core API availability | 99.5% a month (about 3.6 hours down allowed) |
 | Checkout success (excluding customer errors) | 99% |
-| Feed p95 latency | under 800 ms |
+| Feed p95 latency | under 800 ms (measured: `load-test.md`) |
 | Event delivery p95 | under 2 minutes |
 | Vendor-admin availability | 99% (customers unaffected) |
 | Backups | RPO 24 hours at launch, **15 minutes after WAL archiving** is set up (first month after launch); RTO 4 hours |
