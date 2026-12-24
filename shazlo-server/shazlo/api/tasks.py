@@ -6,6 +6,7 @@ from datetime import timedelta
 from celery import shared_task
 from django.utils import timezone
 
+from shazlo.api.guests import guests_purge
 from shazlo.api.models import IdempotencyKey
 
 logger = logging.getLogger(__name__)
@@ -24,3 +25,11 @@ def purge_old_idempotency_keys() -> int:
     if deleted:
         logger.info("forgot %d old idempotency keys", deleted)
     return deleted
+
+
+@shared_task(time_limit=300)
+def purge_old_guests() -> None:
+    """Delete guests nobody has used for 60 days. Safe to run twice."""
+    deleted = guests_purge()
+    if deleted:
+        logger.info("deleted %d guests nobody has used for 60 days", deleted)

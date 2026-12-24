@@ -24,6 +24,14 @@ updates:
       - dependency-name: python
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
+  # deploy/docker-compose.prod.yml: Redis, Caddy and the collector, pinned to a version and its
+  # digest. core-ci's smoke test runs that file.
+  - package-ecosystem: docker-compose
+    directory: /shazlo-server/deploy
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
   # app/: the React Native app, tested by app-ci (release bundle, lint, npm audit). app-ci does
   # not build the native apps, so build Android and iOS before merging an update to a package
   # with native code (react-native-*, @react-native-firebase/*, ...).
