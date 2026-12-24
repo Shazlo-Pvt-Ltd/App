@@ -60,6 +60,11 @@ tables. Keep the broken one until everything is settled; it may hold what the ba
    ```bash
    docker compose -f docker-compose.prod.yml stop web worker worker-embeddings beat
    ```
+   ```bash
+   docker compose -f docker-compose.prod.yml logs --no-color web worker >before-restore.log
+   ```
+
+   The last one keeps the logs: Docker throws them away with the containers, at the next deploy.
 
    Write down the time, and the time of the backup you will use (it is in the file's name, in UTC).
    Everything between the two is what step 6 is about.
@@ -98,7 +103,7 @@ tables. Keep the broken one until everything is settled; it may hold what the ba
 
    | What | Do |
    | --- | --- |
-   | People who deleted their account are back | First, because it is their right. The logs have a line `Firebase deletion waiting for the sweep` with the `user` id for each. Delete them again with the command below |
+   | People who deleted their account are back | First, because it is their right. The old database still knows them, if it can be read: `SELECT id FROM users_user WHERE deleted_at > '<time of the backup>'`. If not, look for `Firebase deletion waiting for the sweep` in Grafana and in `before-restore.log`: each line has the `user` id. Delete them again with the command below |
    | Orders are missing | vendor-admin keeps its own copy of each order, and vendors may be packing them. Compare with it, call those customers and vendors. New orders start 1,000 numbers higher, so no number is used twice |
    | Money was paid for an order that is gone | Razorpay's dashboard lists the payments since the backup. Refund there each one whose order does not exist. `PaymentsNeedAPerson` rings for the ones whose webhook arrives later |
    | Orders are at an older step than they were | Razorpay and vendor-admin are right, Core is behind. Repeat the step from vendor-admin. Core's version numbers of these orders are behind too, so vendor-admin ignores Core's next events about them until they catch up |
@@ -113,10 +118,12 @@ tables. Keep the broken one until everything is settled; it may hold what the ba
 
 ## The whole VM is gone
 
-1. A new VM with Docker (Compose 2.32 or newer) and the ports 80 and 443 open.
+1. A new VM with Docker (Compose 2.32 or newer) and only the ports 22, 80 and 443 open, in the host's
+   own firewall. `ufw` on the VM does nothing for the ports Docker opens. Caddy lets only Cloudflare
+   in by itself ([`deploy.md`](deploy.md)).
 2. `/srv/shazlo`: the contents of `shazlo-server/deploy/` at the running commit, and from the password
    manager the files listed in [`deploy.md`](deploy.md).
-3. `docker login ghcr.io` with a token that can read packages.
+3. `docker login ghcr.io` with a token that can read packages (GitHub, Settings, Developer settings).
 4. If the database was on that machine: a new Postgres 17 with pgvector, then "Restore" above from
    step 2. If it was not, let the new address in at its firewall.
 5. `./deploy.sh <commit>`, with the last commit known to be live (GitHub, Actions, `core-ci`).

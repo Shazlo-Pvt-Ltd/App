@@ -19,11 +19,19 @@ export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 IMAGE_TAG="${IMAGE_TAG:-$(tail -n 1 releases.log 2>/dev/null | cut -d' ' -f2 || true)}"
 export IMAGE_TAG="${IMAGE_TAG:-none}"
 
-# One line of .env.backup. Read, never run: a password may hold anything.
-setting() { sed -n "s/^$1=//p" .env.backup | tail -n 1; }
+# One line of an env file. Read, never run: a password may hold anything.
+setting() { sed -n "s/^$1=//p" "${2:-.env.backup}" 2>/dev/null | tail -n 1; }
+# A setting that must be there: without PGDATABASE, Postgres would take the user's
+# name for it, and the backup would end up in the wrong database.
+need() { # NAME FILE
+  [ -n "$(setting "$1" "$2")" ] || { echo "$1 is missing in $2" >&2; exit 78; }
+}
+need PGDATABASE "$target"
 
 file="$1"
 if [ "$file" = latest ]; then
+  need PGDATABASE .env.backup
+  need BACKUP_BUCKET_URL .env.backup
   database="$(setting PGDATABASE)"
   bucket="$(setting BACKUP_BUCKET_URL)"
   region="$(setting BACKUP_REGION)"
@@ -33,13 +41,24 @@ if [ "$file" = latest ]; then
         --aws-sigv4 "aws:amz:${region:-auto}:s3" --config - "$@"
   }
   # The names end in the time, so the last one in the alphabet is the newest.
-  newest="$(s3 "$bucket?list-type=2&prefix=$database-" |
-    grep -o "<Key>[^<]*</Key>" | sed 's/<[^>]*>//g' | sort | tail -n 1)"
+  listed="$(s3 "$bucket?list-type=2&prefix=$database-")" || {
+    status=$?
+    echo "the bucket did not answer" >&2
+    exit "$status"
+  }
+  newest="$(grep -o "<Key>[^<]*" <<<"$listed" | cut -c 6- | sort | tail -n 1 || true)"
   [ -n "$newest" ] || { echo "the bucket holds no backup of $database" >&2; exit 1; }
   mkdir -p backups
   file="backups/$newest"
-  echo "== Fetching $newest"
-  s3 --output "$file" "$bucket/$newest"
+  if [ -e "$file" ]; then
+    echo "== $newest, the newest in the bucket, is still here"
+  else
+    echo "== Fetching $newest"
+    partial="backups/.$newest.partial"
+    trap 'rm -f "$partial"' EXIT
+    s3 --output "$partial" "$bucket/$newest"
+    mv "$partial" "$file"
+  fi
 fi
 [ -s "$file" ] || { echo "$file does not exist or is empty" >&2; exit 66; }
 

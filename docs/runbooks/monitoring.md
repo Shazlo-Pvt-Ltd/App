@@ -25,7 +25,7 @@ does. Which one to use is not decided yet.
    the severity `page` at whoever is on call and `ticket` at a channel or mailbox.
 4. Add an uptime check from outside on `https://api.shazlo.store/readyz`. Everything above runs on or
    watches from the VM, so only this one notices that Cloudflare or DNS is the problem.
-5. Try it: stop `beat` for ten minutes (`docker compose stop beat`). `SchedulerStopped` must ring.
+5. Try it: stop `beat` for ten minutes (`dc stop beat`, `dc` as below). `SchedulerStopped` must ring.
 
 To see the dashboard on your own machine: `docker compose -f deploy/monitoring/docker-compose.yml up -d`.
 
