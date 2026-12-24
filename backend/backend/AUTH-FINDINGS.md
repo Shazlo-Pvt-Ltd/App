@@ -87,8 +87,8 @@ another branch.
 | D4 | `GET /v1/items/getall` | `item_views.py:262` | Returns the whole catalogue, with each product's 512-number embedding, in one response. It is an easy way to overload the server. | Medium | no |
 | D5 | `POST /v1/seller-signup/`, `POST /v1/seller-login/` | `brand_views.py:11`, `:62` | Brand accounts get no session or token. Signup echoes the bank account number and IFSC back. Login always fails with HTTP 500 because it reads `brand.id`, which does not exist. | Medium | no (the website's form posts to a LAN address) |
 | D6 | `POST /v1/order` | `razorpay_views.py:17` | Creates Razorpay orders for any amount. | Low | `CartScreen.jsx:174` |
-| D7 | `/admin/` | `backend/urls.py` | The Django admin login is public. No models are registered. | Low | no |
-| D8 | `/schema/`, `/docs/`, `/redoc/` | `backend/urls.py` | A public, machine-readable description of every route above. | Low | no |
+| D7 | `/admin/` | `backend/urls.py` | The Django admin login is public. No models of ours are registered. **Limited (December 2026):** 10 attempts an hour per username (`backend/admin_login.py`), and an `Authorization: Basic` header is no longer read on any route: a wrong admin password used to get a 403 and the right one the normal answer. | Low | no |
+| D8 | `/schema/`, `/docs/`, `/redoc/` | `backend/urls.py` | A public, machine-readable description of every route above. **Closed (December 2026):** served only with `DJANGO_DEBUG=true`, as are DRF's browsable pages. | Low | no |
 
 ## E. Other issues found on the way
 

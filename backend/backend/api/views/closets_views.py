@@ -1,4 +1,3 @@
-import traceback
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
@@ -11,6 +10,7 @@ from ..models.items_model import Item
 from ..models.action_model import Action
 from ..models.cart_model import Cart
 from ..services.ids import parse_uuid
+from ..utils.errors import error_answer
 from ..utils.model_training import train_model
 from drf_spectacular.utils import extend_schema
 
@@ -89,8 +89,7 @@ def create_closet(request):
         }, status=status.HTTP_201_CREATED)
 
     except Exception as e:
-        print(traceback.format_exc())
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
 
 @extend_schema(
     responses={
@@ -125,11 +124,8 @@ def get_user_closets(request, user_id):
         return Response(result, status=status.HTTP_200_OK)
 
     except Exception as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
 
-
-    except Exception as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 @extend_schema(
     request={
         "application/json": {
@@ -197,8 +193,7 @@ def add_item_to_closets(request):
         )
 
     except Exception as e:
-        traceback.print_exc()
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
 @extend_schema(
     request={
         "application/json": {
@@ -276,8 +271,7 @@ def add_collaborator(request):
         return Response(closet_data, status=status.HTTP_200_OK)
 
     except Exception as e:
-        traceback.print_exc()
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
 @extend_schema(
     request={
         "application/json": {
@@ -337,8 +331,7 @@ def delete_closet(request):
         }, status=status.HTTP_200_OK)
 
     except Exception as e:
-        traceback.print_exc()
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
     
 @extend_schema(
     request={
@@ -499,4 +492,4 @@ def delete_items_from_closet(request):
             "removed_item_ids": list(items.values_list("item_id", flat=True))
         },
         status=status.HTTP_200_OK
-    )
+    )

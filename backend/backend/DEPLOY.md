@@ -126,6 +126,10 @@ open Closets.
 - **Step 2 deploy fails or the app misbehaves**: put back the old Start Command (from
   "Before you start"), save and deploy. The new settings run fine under `runserver`, so this
   keeps the debug page closed. Render's **Rollback** on the previous deploy also works.
+- **The admin login answers "Too many login attempts"**: ten attempts an hour are allowed per
+  username, and someone else may have used them up. Restart the service to clear the count.
+- **An answer says "Something went wrong. Please try again."**: the real error and its traceback
+  are in the Render log, under `Unexpected error answered with`.
 - **Do not turn DEBUG on to diagnose a problem in production.** Errors and tracebacks now go
   to the Render log (the `LOGGING` block in `backend/settings.py`), which is where to look.
 
