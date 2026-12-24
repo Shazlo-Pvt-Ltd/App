@@ -140,6 +140,19 @@ groups:
 
   - name: background-work
     rules:
+      - alert: BackupMissing
+        # One a night, and two hours to spare. The second half: there has never been one.
+        expr: |
+          max by (deployment_environment) (backup_age_seconds) > 26 * 3600
+          or (
+            group by (deployment_environment) (tasks_queued{deployment_environment="production"})
+            unless on (deployment_environment) backup_age_seconds
+          )
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: For over a day there is no new backup of the database that can be restored
+
       - alert: FirebaseDeletionPending
         expr: max by (deployment_environment) (firebase_deletions_oldest_age_seconds) > 3600
         labels: { severity: ticket }

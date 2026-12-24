@@ -21,6 +21,7 @@ PROMTOOL = (
 )
 ENV = 'deployment_environment="production"'
 MINUTES = 26 * 60
+MISSED = {"BackupMissing"}
 # One sample a minute. "5x1560": stays 5. "0+3x1560": a counter that grows by 3 a minute.
 FLAT, GROWS = "{}x" + str(MINUTES), "0+{}x" + str(MINUTES)
 
@@ -78,6 +79,7 @@ HEALTHY = {
     gauge("embeddings_waiting_oldest_age_seconds"): FLAT.format(600),
     gauge("embeddings_failed"): FLAT.format(0),
     gauge("firebase_deletions_oldest_age_seconds"): FLAT.format(600),
+    gauge("backup_age_seconds"): FLAT.format(20 * 3600),
     gauge("system_filesystem_utilization_ratio"): FLAT.format(0.5),
     MEMORY: FLAT.format(0.5),
     gauge("tlscheck_time_left_seconds"): FLAT.format(90 * 86400),
@@ -94,7 +96,16 @@ FAULTS: list[tuple[str, dict[str, str], set[str]]] = [
             name: GONE
             for name in HEALTHY
             if name.startswith(
-                ("tasks_", "orders_", "outbox_", "embed", "fire", "payments_", "refunds_")
+                (
+                    "tasks_",
+                    "orders_",
+                    "outbox_",
+                    "embed",
+                    "fire",
+                    "payments_",
+                    "refunds_",
+                    "backup_",
+                )
             )
         },
         {"SchedulerStopped"},
@@ -166,6 +177,8 @@ FAULTS: list[tuple[str, dict[str, str], set[str]]] = [
         {gauge("firebase_deletions_oldest_age_seconds"): FLAT.format(3700)},
         {"FirebaseDeletionPending"},
     ),
+    ("last night's backup failed", {gauge("backup_age_seconds"): FLAT.format(100_000)}, MISSED),
+    ("there has never been a backup", {gauge("backup_age_seconds"): "_x1560"}, MISSED),
     (
         "the embedding service is down",
         {

@@ -44,9 +44,12 @@ app build in people's hands needs for its queries (ADR 0011).
 | --- | --- |
 | `.env` | The settings, as in `shazlo-server/.env.example`. `DATABASE_URL` uses the role `core_app` |
 | `.env.migrate` | One line: `DATABASE_URL` for the role `core_migrate`. Only the `migrate` container reads it |
+| `.env.backup` | What `backup.sh` needs ([`backup.md`](backup.md)) |
+| `secrets/firebase.json` | The Firebase service account ([`keys.md`](keys.md)) |
 | `certs/origin.pem`, `certs/origin-key.pem` | The Cloudflare origin certificate |
 
-All of them `chmod 600`, owned by the user who deploys. The database roles are made once with
+All of them `chmod 600`, owned by the user who deploys. `secrets/firebase.json`
+must also be readable by uid 1000, the user inside the container. The database roles are made with
 `db-roles.sql`. For a Postgres that is not on this machine add `?sslmode=verify-full` to both
 addresses.
 

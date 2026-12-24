@@ -30,7 +30,8 @@ def test_images_are_pinned(name: str) -> None:
         # Ours: the tag must be given. "latest" would deploy whatever was pushed last.
         assert re.fullmatch(r"\$\{IMAGE:\?[^}]+\}:\$\{IMAGE_TAG:\?[^}]+\}", image)
     else:
-        assert re.fullmatch(r"[\w./-]+:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", image), image
+        version = r"\d+\.\d+\.\d+(-pg17)?"  # pgvector also names its Postgres
+        assert re.fullmatch(rf"[\w./-]+:{version}@sha256:[0-9a-f]{{64}}", image), image
 
 
 def test_the_base_images_are_pinned() -> None:

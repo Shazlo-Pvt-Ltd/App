@@ -42,6 +42,9 @@ services:
       - path: .env
       - path: .env.migrate
         required: false
+    volumes: &secrets
+      # Files that are secret: the Firebase service account (docs/runbooks/keys.md).
+      - ./secrets:/etc/shazlo:ro
     restart: "no"
     depends_on: {}
 
@@ -71,6 +74,7 @@ services:
   worker:
     <<: *app
     command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "default,notifications", "--concurrency=4"]
+    volumes: *secrets  # it deletes Firebase users and sends push messages
     mem_limit: ${WORKER_MEMORY:-1g}
     # A task cut off by a kill is only handed out again after two hours (visibility_timeout).
     stop_grace_period: 60s
@@ -96,6 +100,23 @@ services:
     <<: *app
     command: ["python", "manage.py", "consume_swipes"]
     profiles: ["consumer"]  # off until consume_swipes is implemented
+
+  # Not running: the tools for backup.sh and restore.sh, which start it for one command at a time.
+  # Its Postgres must not be older than the server's, 17.12 and 17.10 included: an older pg_dump can
+  # write a file that no server takes. restore-test.sh finds that out.
+  backup:
+    image: pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    profiles: [backup]
+    env_file:
+      - path: ${BACKUP_ENV:-.env.backup}
+        required: false
+    user: postgres
+    command: ["pg_dump", "--version"]
+    mem_limit: 512m
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
 
   redis-state:
     image: redis:8.12.2@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71

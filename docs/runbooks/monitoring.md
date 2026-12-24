@@ -61,6 +61,7 @@ First look at the top row of the dashboard and at "Errors in the logs". Did it s
 | `OrderUnconfirmed` | A vendor has not confirmed for 36 hours | Call the vendor. The order is cancelled at 48 hours |
 | `OutboxBacklog` | vendor-admin has not taken an event for half an hour | Is vendor-admin up? Events go out in order once it is |
 | `OutboxFailed` | Events were given up on, and hold back later ones of the same order | Django admin, Outbox events, delivery "Failed". Fix what `last_error` says, select them, "Send the selected failed events again" |
+| `BackupMissing` | The newest backup that was also restored as a test is over 26 hours old, or there is none | `tail -50 backup.log` says why. Then by hand: `./backup.sh`, `./restore-test.sh` ([`backup.md`](backup.md)) |
 | `FirebaseDeletionPending` | A deleted account still has its Firebase user | The log says `not configured` (is `FIREBASE_SERVICE_ACCOUNT_FILE` set?) or `failed`. It is tried every ten minutes |
 | `ProductsNotEmbedded` | An approved product waits for its vector and is not in the feed | Is the embedding service up? `dc logs --tail=100 worker-embeddings` |
 | `EmbeddingsFailed` | Some photos could not be read for a day | `dc logs worker-embeddings \| grep "embedding rejected"` lists the products: the vendor must replace the photo. It is tried again once a day |

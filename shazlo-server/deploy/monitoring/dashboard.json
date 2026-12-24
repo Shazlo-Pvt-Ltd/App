@@ -1725,7 +1725,7 @@
    "gridPos": {
     "x": 0,
     "y": 40,
-    "w": 8,
+    "w": 6,
     "h": 6
    },
    "description": "Share of all CPUs in use",
@@ -1797,9 +1797,9 @@
    "type": "timeseries",
    "title": "Memory",
    "gridPos": {
-    "x": 8,
+    "x": 6,
     "y": 40,
-    "w": 8,
+    "w": 6,
     "h": 6
    },
    "description": "Share in use, without what Linux only uses as a cache",
@@ -1888,9 +1888,9 @@
    "type": "timeseries",
    "title": "Disk",
    "gridPos": {
-    "x": 16,
+    "x": 12,
     "y": 40,
-    "w": 8,
+    "w": 6,
     "h": 6
    },
    "description": "Dashed: 80%",
@@ -1976,6 +1976,72 @@
   },
   {
    "id": 28,
+   "type": "stat",
+   "title": "Last good backup",
+   "gridPos": {
+    "x": 18,
+    "y": 40,
+    "w": 6,
+    "h": 6
+   },
+   "description": "Made every night by backup.sh, and copied off this machine",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${metrics}"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(backup_age_seconds{deployment_environment=\"$env\"})",
+     "legendFormat": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${metrics}"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 93600
+       }
+      ]
+     },
+     "mappings": [],
+     "noValue": "never",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background_solid",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   }
+  },
+  {
+   "id": 29,
    "type": "row",
    "title": "Errors in the logs",
    "gridPos": {
@@ -1988,7 +2054,7 @@
    "panels": []
   },
   {
-   "id": 29,
+   "id": 30,
    "type": "logs",
    "title": "Errors, newest first",
    "gridPos": {

@@ -163,7 +163,7 @@ Nothing in the data network is reachable from the internet. If Postgres is a man
 | **A vendor confirms an order** | Browser 1, Caddy 3, Vendor API reads its order copy 7, sends the **command** over 4 to Core, which changes the order in `shazlo_core` 6 and pushes to the customer 12; the new state returns on 4 and the event follows on 5. |
 | **A vendor publishes a product** | Portal 1 and 3, Vendor API writes `shazlo_vendor` 7 (photos go straight to Cloudinary 16); the admin approves; the outbox publisher sends `product.published` over 5 to Core, which stores the catalog copy 6 and requests the embedding from Modal 11. |
 | **An online payment completes** (switch on) | The app pays in Razorpay's hosted checkout; Razorpay's signed webhook reaches Core over 14 and 2; Core verifies it, updates `shazlo_core` 6, and sends `payment.captured` to Vendor-admin over 5. |
-| **A backup runs** | Cron runs `pg_dump` as `backup_ro` against both databases and uploads the files to object storage 10; a weekly job restores them into staging. |
+| **A backup runs** | Cron runs `pg_dump` as `backup_ro` against both databases and uploads the files to object storage 10; the newest one is then restored into a database that is thrown away afterwards (`docs/runbooks/backup.md`). |
 
 ## 3. Technology map
 
@@ -451,8 +451,8 @@ Both services and Postgres share one VM at launch: one failure takes everything 
 ### 9.4 Monitoring and alerts
 Metrics, logs and traces share `request_id` across both services. The alerts are in `shazlo-server/deploy/monitoring/alerts.yaml` and what to do about each in `docs/runbooks/monitoring.md`: `readyz` failing, error rate, checkout failures, GraphQL refusals with `persisted_query_not_found` (the metric `graphql.refused`) rising after an app release, event outbox backlog or failed events, orders unconfirmed too long, unpaid online orders, embedding backlog, disk over 80%, backup not completed, certificate expiry. `/readyz` does not fail just because the other service is down.
 
-### 9.5 Runbooks (to be written before launch)
-Deploy and rollback per service; restore both databases; rebuild the VM; rotate a leaked secret or the internal HMAC secret; replay or resync events; fix a payment or order mismatch; handle a vendor dispute; turn the payments switch on or off.
+### 9.5 Runbooks
+Core's are in `docs/runbooks/`: [deploy and go back](runbooks/deploy.md); [back up, restore, rebuild the VM](runbooks/backup.md); [replace a key](runbooks/keys.md); [alerts](runbooks/monitoring.md), which covers failed events, payment mismatches and the payments switch; [being on call](runbooks/on-call.md). To be written before launch: the same for vendor-admin, and handling a vendor dispute.
 
 ### 9.6 Deploy and rollback
 Each repo's pipeline builds an image tagged with the commit, pushes it to the registry, then over SSH runs that service's migrations (Django `migrate`, Alembic `upgrade`) and only when they succeed replaces its containers (Core: `deploy/deploy.sh <tag>`). Migrations are additive first (expand, then contract in a later release). Rollback is the previous tag; destructive migrations are never in the same release as the code that depends on them. Contract changes ship receiver first. The app's persisted queries are such a contract (ADR 0011): a Core deploy carrying a release's documents is live and healthy before that app build is submitted or that update published, and Core is never rolled back past a document release a live app depends on (revert forward instead).
