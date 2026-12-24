@@ -1,10 +1,13 @@
 import importlib
 import sys
+import time
 from types import ModuleType
 
 import pytest
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.db import connection
+from psycopg_pool import PoolTimeout
 
 
 def test_firebase_defaults_are_safe() -> None:
@@ -222,14 +225,44 @@ def test_options_in_the_database_url_are_kept(monkeypatch: pytest.MonkeyPatch) -
         monkeypatch, DATABASE_URL="postgres://u:p@db.example/shazlo?sslmode=verify-full"
     )
     options = module.DATABASES["default"]["OPTIONS"]  # type: ignore[attr-defined]
-    assert options == {"sslmode": "verify-full", "pool": True}
+    assert options == {"sslmode": "verify-full", "pool": {"timeout": 5.0}}
 
 
 def test_the_database_pool_is_on_without_options_in_the_url(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     module = import_production(monkeypatch, DATABASE_URL="postgres://u:p@db.example/shazlo")
-    assert module.DATABASES["default"]["OPTIONS"] == {"pool": True}  # type: ignore[attr-defined]
+    options = module.DATABASES["default"]["OPTIONS"]  # type: ignore[attr-defined]
+    assert options == {"pool": {"timeout": 5.0}}
+
+
+def test_a_worker_may_wait_longer_for_the_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = import_production(
+        monkeypatch, DATABASE_URL="postgres://u:p@db.example/shazlo", DB_POOL_TIMEOUT="30"
+    )
+    options = module.DATABASES["default"]["OPTIONS"]  # type: ignore[attr-defined]
+    assert options == {"pool": {"timeout": 30.0}}
+
+
+def test_the_pool_takes_these_options() -> None:
+    """With the database away, a request fails after the timeout and not after the pool's own 30
+    seconds."""
+    from django.db.backends.postgresql.base import DatabaseWrapper
+
+    nowhere = {
+        **connection.settings_dict,
+        "HOST": "127.0.0.1",
+        "PORT": "9",
+        "OPTIONS": {"pool": {"timeout": 0.2}},
+    }
+    wrapper = DatabaseWrapper(nowhere, "nowhere")
+    started = time.monotonic()
+    try:
+        with pytest.raises(PoolTimeout, match=r"after 0\.20 sec"):
+            wrapper.connect()
+    finally:
+        wrapper.close_pool()
+    assert time.monotonic() - started < 5
 
 
 @pytest.mark.parametrize("version", ["4", "4.1", "4.10.0", "4.0.0.1"])

@@ -61,7 +61,11 @@ TEMPLATES = [
 DATABASES = {"default": env.db("DATABASE_URL")}
 # psycopg3 pool; under ASGI this replaces CONN_MAX_AGE persistent connections.
 # Added to the options in the URL (`?sslmode=verify-full`), which must not be lost.
-DATABASES["default"].setdefault("OPTIONS", {})["pool"] = True
+# timeout: how long a request waits for a connection, also while the database is away. The pool's
+# own 30 seconds would leave a phone hanging, and requests would pile up behind it.
+DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
+    "timeout": env.float("DB_POOL_TIMEOUT", default=5.0)
+}
 
 AUTH_USER_MODEL = "users.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
