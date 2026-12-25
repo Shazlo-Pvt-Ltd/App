@@ -61,7 +61,7 @@ another branch.
 
 | # | Route | Code | Identity from | What anyone can do | Severity | App |
 |---|---|---|---|---|---|---|
-| C1 | `POST /v1/order-db/` | `order_views.py:9` | body `user_id`, `total_amount`, items, address | Create orders for any user at any total. Nothing ties the order to a verified payment. | High | `Payment.jsx:48` |
+| C1 | `POST /v1/order-db/` | `order_views.py:9` | body `user_id`, `total_amount`, items, address | Create orders for any user at any total. Nothing ties the order to a verified payment. | High | store builds only (`Payment.jsx`, since removed) |
 | C2 | `POST /v1/user/register_fcm` | `user_views.py:553` | body | Replace any user's push token, so their notifications go to the caller's device. | Medium | `notificationsetup.jsx:83` |
 | C3 | `POST /v1/user/update_rewards` | `user_views.py:510` | body `user_id` + dwell and click figures the caller reports | Add 2 reward points to any account per call, without limit. This becomes High if points ever buy anything. | Medium | `SwipeUI.jsx:697`, `SwipeUIDiscover.jsx:626` |
 | C4 | `POST /v1/address/` | `address_views.py:8` | body | Add addresses to any account. | Medium | `CartScreen.jsx:137` |
@@ -89,7 +89,7 @@ another branch.
 | D6 | `POST /v1/order` | `razorpay_views.py:17` | Creates Razorpay orders for any amount. | Low | `CartScreen.jsx:174` |
 | D7 | `/admin/` | `backend/urls.py` | The Django admin login is public. No models of ours are registered. **Limited (December 2026):** 10 attempts an hour per username (`backend/admin_login.py`), and an `Authorization: Basic` header is no longer read on any route: a wrong admin password used to get a 403 and the right one the normal answer. | Low | no |
 | D8 | `/schema/`, `/docs/`, `/redoc/` | `backend/urls.py` | A public, machine-readable description of every route above. **Closed (December 2026):** served only with `DJANGO_DEBUG=true`, as are DRF's browsable pages. | Low | no |
-| D9 | `GET /v1/razorpay-checkout/` | `razorpay_views.py` | The payment page took Razorpay's account key from its own link, so anyone could send a link on Shazlo's address that opened a payment window titled "Shazlo" and paid into another account. **Closed (December 2026):** the page uses the server's key and ignores the link's. | Medium | `Payment.jsx:73` |
+| D9 | `GET /v1/razorpay-checkout/` | `razorpay_views.py` | The payment page took Razorpay's account key from its own link, so anyone could send a link on Shazlo's address that opened a payment window titled "Shazlo" and paid into another account. **Closed (December 2026):** the page uses the server's key and ignores the link's. The app's `payment` link, which opened this page with the sender's order and amount, is removed with its screen (`Payment.jsx`); builds already installed keep it. | Medium | store builds only |
 
 ## E. Other issues found on the way
 
