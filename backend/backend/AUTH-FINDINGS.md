@@ -100,6 +100,7 @@ another branch.
 | E3 | `/v1/auth/login` | No rate limit or lockout, so passwords can be guessed without limit. | Medium |
 | E4 | `requirements.txt` | Django 5.2.3 (June 2025) is far behind the current 5.2.19, and nothing updates `backend/`: Dependabot covers only `shazlo-server/`, `app/` and the GitHub Actions. | Medium |
 | E5 | most views | Error responses return `str(e)`, which can expose internals even with DEBUG off. | Low |
+| E6 | `auth/signup`, `auth/login` | Sign-up stored the caller's `email`, and login tried one account per identifier, email first: signing up with another person's phone number as the email stopped them signing in. **Closed (December 2026):** the email is not stored, and login checks the accounts with that phone number first, then those with that email. | High |
 
 ## Proposed fix: a signed token issued when the app first gets a user
 
