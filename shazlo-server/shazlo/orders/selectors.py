@@ -16,6 +16,7 @@ from django.db import models
 
 from shazlo.catalog.graphql import Variant, variants_of
 from shazlo.catalog.models import CatalogItem
+from shazlo.core.cursors import cursor_time
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.models import CartItem, CheckoutAttempt, Inventory, Order, OrderItem
 from shazlo.users.models import User
@@ -115,7 +116,7 @@ def order_cursor(order: Order) -> str:
 def _parse_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
     try:
         stamp, order_id = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
-        return datetime.fromisoformat(stamp), uuid.UUID(order_id)
+        return cursor_time(stamp), uuid.UUID(order_id)
     except (ValueError, UnicodeDecodeError):
         raise ApplicationError(
             "Invalid cursor",

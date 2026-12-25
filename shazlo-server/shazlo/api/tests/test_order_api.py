@@ -1,5 +1,6 @@
 """orderPlace, orders and order over GraphQL."""
 
+import base64
 import uuid
 from typing import Any
 
@@ -310,3 +311,18 @@ def test_a_guest_cannot_read_orders(graphql: GraphQL, firebase: FirebaseKit) -> 
     _, token = make_guest(firebase)
     assert code_of(graphql(LIST, token=token)) == "signup_required"
     assert code_of(graphql(ONE, {"id": str(uuid.uuid4())}, token=token)) == "signup_required"
+
+
+@pytest.mark.parametrize(
+    "stamp",
+    [
+        "9999-12-31T23:59:59-23:59",  # past the end of the calendar in UTC
+        "0001-01-01T00:00:00+23:59",  # before its start
+        "2026-11-01T09:00:00",  # no zone
+    ],
+)
+def test_a_cursor_with_an_impossible_time_is_refused(
+    graphql: GraphQL, asha: tuple[User, str], stamp: str
+) -> None:
+    cursor = base64.urlsafe_b64encode(f"{stamp}|{uuid.uuid4()}".encode()).decode()
+    assert code_of(graphql(LIST, {"cursor": cursor}, token=asha[1])) == "validation_error"
