@@ -83,10 +83,11 @@ curl -s https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6
 
 An address that is missing: set `ORIGIN_ALLOWED_RANGES` in `.env` to the whole new list and deploy the
 same version again. To see that the lock works, call the VM from your own computer. It must **fail to
-connect**:
+connect**. `<DOMAIN>` is the name set in `.env`; with any other name the call fails for that reason
+alone, and shows nothing:
 
 ```bash
-curl -k -i --resolve api.shazlo.store:443:<the VM's address> https://api.shazlo.store/readyz
+curl -k -i --resolve <DOMAIN>:443:<the VM's address> https://<DOMAIN>/readyz
 ```
 
 The collector checks `/readyz` on a port of Caddy's that is open inside the Docker network only.

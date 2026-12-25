@@ -128,7 +128,7 @@ tables. Keep the broken one until everything is settled; it may hold what the ba
 4. If the database was on that machine: a new Postgres 17 with pgvector, then "Restore" above from
    step 2. If it was not, let the new address in at its firewall.
 5. `./deploy.sh <commit>`, with the last commit known to be live (GitHub, Actions, `core-ci`).
-6. Point `api.shazlo.store` in Cloudflare at the new address.
+6. Point the API's name (`DOMAIN` in `.env`) in Cloudflare at the new address.
 7. The crontab from "Set it up", and `./backup.sh`.
 
 What was in Redis is gone: queued tasks (the timers find their work again in Postgres), rate limits,

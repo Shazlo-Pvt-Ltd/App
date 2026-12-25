@@ -11,6 +11,11 @@ key into a chat, a ticket or a file in git: type it into the `.env` of the machi
 
 Commands marked `powershell` run on your computer from `shazlo-server`. Commands marked `bash` run in Git Bash.
 
+The server has no `uv`. There, after `cd /srv/shazlo` and
+`export IMAGE_TAG=$(tail -1 releases.log | cut -d' ' -f2)`, write
+`docker compose -f docker-compose.prod.yml exec web python manage.py ...` instead of
+`uv run python manage.py ...`.
+
 ## What has been tried for real, and what has not
 
 | Piece | State on 2026-12-24 |
@@ -239,7 +244,7 @@ Run it on staging, with a real phone, after sections 1 to 6. Write down the resu
 | --- | --- |
 | In the portal, as a new shop: brand page, then 12 products in 3 clearly different categories. The portal asks for 9 photos of each (front, back, detail, worn, 5 try-on) and allows 60 uploads an hour per person, so use two people or two hours | Photos appear at `res.cloudinary.com` under the staging folder |
 | As admin, approve the brand page and the products | The portal's `/v1/admin/outbox/stats` shows `pending` falling to 0 and `dead` at 0 |
-| Wait two minutes, then `embed_missing --dry-run` | 0 waiting |
+| Wait 15 minutes, then `embed_missing --dry-run` (it leaves out products changed in the last 10) | 0 waiting, and no line about more with a job queued. A refused photo is not counted: `worker-embeddings` logs `embedding rejected` |
 | Set commission and stock | The products appear in the app's feed |
 | Change a product's first photo and approve it | The new photo shows in the app, and nothing is left waiting |
 | Set one size's stock to 0 | That size is crossed out |

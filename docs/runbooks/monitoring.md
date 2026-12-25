@@ -23,7 +23,7 @@ does. Which one to use is not decided yet.
 2. Import `dashboard.json` in Grafana (Dashboards, New, Import).
 3. Load the alerts: `mimirtool rules load alerts.yaml --address=... --id=... --key=...`, then point
    the severity `page` at whoever is on call and `ticket` at a channel or mailbox.
-4. Add an uptime check from outside on `https://api.shazlo.store/readyz`. Everything above runs on or
+4. Add an uptime check from outside on `https://<DOMAIN>/readyz` (`DOMAIN` as set in `.env`). Everything above runs on or
    watches from the VM, so only this one notices that Cloudflare or DNS is the problem.
 5. Try it: stop `beat` for ten minutes (`dc stop beat`, `dc` as below). `SchedulerStopped` must ring.
 
