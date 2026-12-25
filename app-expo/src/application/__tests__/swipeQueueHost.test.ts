@@ -10,7 +10,7 @@ import type { Database } from '../../infrastructure/storage/userDb';
 import { openUserDb } from '../../infrastructure/storage/userDb';
 import type { SessionState } from '../../session/domain/session';
 import { fakeUserDbPlatform } from '../../test/fakeUserDbPlatform';
-import { createSwipeQueueHost } from '../swipeQueueHost';
+import { createSwipeQueueHost, OPEN_RETRY_BASE_MS } from '../swipeQueueHost';
 
 let dir: string;
 let state: SessionState;
@@ -241,6 +241,47 @@ describe('swipe queue host', () => {
     stop();
     flushers[0]?.onDrained();
     expect(liked).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a database that could not be opened', () => {
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] }));
+    afterEach(() => jest.useRealTimers());
+
+    const full = () => Promise.reject(new Error('database or disk is full'));
+    const database = () => openUserDb(fakeUserDbPlatform(dir).platform, 'A', 'none', jest.fn()).then((o) => o.db);
+
+    it('is tried again while that identity is on, waiting longer each time', async () => {
+      const openDatabase = jest.fn<Promise<Database>, [string]>(full);
+      const host = build(openDatabase);
+      setState({ status: 'guest', uid: 'A' }, fakeClient('A'));
+      await settle();
+      expect(host.isReady()).toBe(false);
+
+      jest.advanceTimersByTime(OPEN_RETRY_BASE_MS);
+      await settle();
+      expect(openDatabase).toHaveBeenCalledTimes(2);
+
+      // Twice as long before the third try.
+      openDatabase.mockImplementation(database);
+      jest.advanceTimersByTime(OPEN_RETRY_BASE_MS);
+      expect(openDatabase).toHaveBeenCalledTimes(2);
+      jest.advanceTimersByTime(OPEN_RETRY_BASE_MS);
+      await settle();
+      await settle();
+      expect(host.isReady()).toBe(true);
+      expect(host.record(swipe())).toBe('queued');
+      expect(flushers[0]?.client).toEqual({ name: 'A' });
+    });
+
+    it('is not tried again once that identity has gone', async () => {
+      const openDatabase = jest.fn<Promise<Database>, [string]>(full);
+      build(openDatabase);
+      setState({ status: 'guest', uid: 'A' }, fakeClient('A'));
+      await settle();
+      setState({ status: 'unauthenticated' });
+      jest.advanceTimersByTime(60_000);
+      expect(openDatabase).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('tells listeners when the queue opens and closes', async () => {

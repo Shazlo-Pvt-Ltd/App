@@ -269,7 +269,7 @@ Clean-code rules:
 - **One database is open at a time,** and it always belongs to the current Firebase uid. Opening checks that the file's stored uid hash matches the current uid.
 - **Retention:** a database left on the device after sign-out keeps only `swipe_events` and `checkout_attempt`, because the snapshot is deleted at sign-out. Such a database is deleted after 30 days without that user signing in again.
 - **`accountDelete`, and an abandoned guest,** delete that uid's file and key immediately. (Amended 2026-12-21: account deletion also removes the remembered Discover collection in prefs at once, and so does a leave for `revoked` or `account_deleted`, which Core sends only for a deleted account: that leave deletes the uid's file and key too.)
-- **Key loss** (missing key, open failure, or canary mismatch): the file is deleted and recreated, and the event is reported. This is the single accepted loss path (section 14).
+- **Key loss** (missing key, a file SQLite cannot read, or canary mismatch): the file is deleted and recreated, and the event is reported. This is the single accepted loss path (section 14). Any other failure to open (a full disk, an I/O error, a schema newer than the app) keeps the file, and the swipe queue tries to open it again with a growing wait while that person stays signed in.
 - `android.allowBackup: false`, so a backup restore can never pair a database with a missing key.
 
 ---

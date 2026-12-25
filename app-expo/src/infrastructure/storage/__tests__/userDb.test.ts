@@ -113,6 +113,79 @@ describe('openUserDb', () => {
     reopened.db.closeSync();
   });
 
+  it.each([
+    ['the disk is full', 'database or disk is full'],
+    ['the file is busy', 'database is locked'],
+    ['reading fails', 'disk I/O error'],
+  ])('keeps the file, and throws, when %s', async (_case, message) => {
+    const { platform } = fakeUserDbPlatform(dir);
+    const first = await openUserDb(platform, UID, 'sqlcipher', jest.fn());
+    first.db.runSync(
+      "INSERT INTO swipe_events (client_event_id, product_id, action, state, created_at) VALUES ('e1', 'p1', 'LIKE', 'pending', 1);",
+    );
+    first.db.closeSync();
+
+    const failing = {
+      ...platform,
+      openDatabase: (name: string) => {
+        const db = platform.openDatabase(name);
+        return {
+          ...db,
+          execSync: (source: string) => {
+            if (source.startsWith('PRAGMA journal_mode')) throw new Error(message);
+            db.execSync(source);
+          },
+        };
+      },
+    };
+    const onKeyLoss = jest.fn();
+    await expect(openUserDb(failing, UID, 'sqlcipher', onKeyLoss)).rejects.toThrow(message);
+    expect(onKeyLoss).not.toHaveBeenCalled();
+
+    const again = await openUserDb(platform, UID, 'sqlcipher', onKeyLoss);
+    expect(again.outcome).toBe('opened');
+    expect(again.db.getFirstSync<{ n: number }>('SELECT count(*) AS n FROM swipe_events;')?.n).toBe(1);
+    again.db.closeSync();
+  });
+
+  it('keeps a file written by a newer version of the app, and throws', async () => {
+    const { platform } = fakeUserDbPlatform(dir);
+    const first = await openUserDb(platform, UID, 'sqlcipher', jest.fn());
+    first.db.execSync(`PRAGMA user_version = ${SCHEMA_VERSION + 1};`);
+    first.db.closeSync();
+
+    const onKeyLoss = jest.fn();
+    await expect(openUserDb(platform, UID, 'sqlcipher', onKeyLoss)).rejects.toThrow(/is newer than this app/);
+    expect(onKeyLoss).not.toHaveBeenCalled();
+    expect(existsSync(join(dir, databaseFileName(uidHash)))).toBe(true);
+  });
+
+  it('wipes and reports a corrupt file', async () => {
+    const { platform } = fakeUserDbPlatform(dir);
+    (await openUserDb(platform, UID, 'sqlcipher', jest.fn())).db.closeSync();
+
+    let opens = 0;
+    const corruptOnce = {
+      ...platform,
+      openDatabase: (name: string) => {
+        const db = platform.openDatabase(name);
+        opens += 1;
+        if (opens > 1) return db;
+        return {
+          ...db,
+          getFirstSync: <T>(): T | null => {
+            throw new Error('database disk image is malformed');
+          },
+        };
+      },
+    };
+    const onKeyLoss = jest.fn();
+    const reopened = await openUserDb(corruptOnce, UID, 'sqlcipher', onKeyLoss);
+    expect(reopened.outcome).toBe('recreated_after_key_loss');
+    expect(onKeyLoss).toHaveBeenCalledWith('database disk image is malformed');
+    reopened.db.closeSync();
+  });
+
   it('in Tier B opens without a key and stores no secret', async () => {
     const { platform, secrets } = fakeUserDbPlatform(dir);
     const opened = await openUserDb(platform, UID, 'none', jest.fn());
