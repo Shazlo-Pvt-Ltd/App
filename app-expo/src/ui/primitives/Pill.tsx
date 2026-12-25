@@ -2,7 +2,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useColors } from '../theme';
 import { fontFamily, type ColorToken } from '../tokens';
-import { KitOrIonicon, type IconName, type IoniconName } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
 /**
@@ -21,8 +21,8 @@ export type PillTone = 'neutral' | 'shipped' | 'brand' | 'viewer' | 'return' | '
 export interface PillProps {
   label: string;
   tone?: PillTone;
-  /** A kit icon or any Ionicons glyph, 13 before the label. */
-  icon?: IconName | IoniconName;
+  /** A kit icon, 13 before the label. */
+  icon?: IconName;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -50,7 +50,7 @@ export function Pill({ label, tone = 'neutral', icon, testID, style }: PillProps
   const colours = TONES[tone];
   return (
     <View testID={testID} style={[styles.pill, { backgroundColor: c[colours.fill] }, style]}>
-      {icon ? <KitOrIonicon name={icon} size={ICON_DP} color={colours.label} /> : null}
+      {icon ? <Icon name={icon} size={ICON_DP} color={colours.label} /> : null}
       <Text variant="caption" color={colours.label} numberOfLines={1} style={styles.label}>
         {label}
       </Text>

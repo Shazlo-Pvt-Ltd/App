@@ -366,10 +366,10 @@ describe('WelcomeScreen, the way in to Sign in (S-01)', () => {
 /** The first host node of a render: the screen's root. */
 const rootOf = (tree: HostTree) => (Array.isArray(tree) ? tree[0] : tree) as HostNode;
 
-/** The Ionicons glyphs among a node's children (Icon draws them too). */
+/** The icons among a node's children (each a tinted picture). */
 const glyphsBeside = (node: { parent: unknown }) =>
   ((node.parent as HostNode).children ?? []).filter(
-    (child): child is HostNode => typeof child !== 'string' && styleOf(child).fontFamily === 'ionicons',
+    (child): child is HostNode => typeof child !== 'string' && styleOf(child).tintColor !== undefined,
   );
 
 describe('SignInScreen in dark (S-06)', () => {
@@ -414,7 +414,7 @@ describe('SignInScreen in dark (S-06)', () => {
     await fillAndSubmit();
     const message = await screen.findByTestId('error-Password');
     expect(message).toHaveStyle({ color: '#FFB08A' });
-    expect(glyphsBeside(message).map((glyph) => styleOf(glyph).color)).toEqual(['#E8875A']);
+    expect(glyphsBeside(message).map((icon) => styleOf(icon).tintColor)).toEqual(['#E8875A']);
     expect(screen.getByLabelText('Password')).toHaveStyle({ borderColor: '#E8875A' });
   });
 

@@ -28,7 +28,6 @@ function line(variantId: string, size: string | null) {
       images: [],
       minPricePaise: 100,
       buyable: true,
-      externalUrl: null,
     },
   };
 }

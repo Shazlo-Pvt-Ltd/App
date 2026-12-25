@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { initI18n } from '../../../lib/i18n';
@@ -16,9 +15,6 @@ import type { FilterSection } from '../domain/filters';
 beforeAll(() => {
   initI18n();
 });
-
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
 
 const onOpen = jest.fn();
 
@@ -131,7 +127,7 @@ describe('FilterBar', () => {
 
   describe('in each theme (S-10, S-16 selected-chip look)', () => {
     const HIDDEN = { includeHiddenElements: true };
-    const filterIcon = () => screen.getByText(glyph(Ionicons.glyphMap['options-outline']), HIDDEN);
+    const filterIcon = () => screen.getByTestId('filter-icon', HIDDEN);
     const ui = (active: ReadonlySet<FilterSection> = NONE) => (
       <FilterBar active={active} anyActive={active.size > 0} onOpen={onOpen} />
     );
@@ -147,7 +143,7 @@ describe('FilterBar', () => {
         });
       }
       expect(screen.getByText('Price')).toHaveStyle({ color: '#FFFCE3' });
-      expect(filterIcon()).toHaveStyle({ color: '#FFFCE3' });
+      expect(filterIcon()).toHaveStyle({ tintColor: '#FFFCE3' });
       expect(screen.getByTestId('filter-divider')).toHaveStyle({ backgroundColor: '#3A302A' });
       expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
       expect(await findUnchangedColours(ui())).toEqual([]);
@@ -162,7 +158,7 @@ describe('FilterBar', () => {
       });
       expect(screen.getByText('Price')).toHaveStyle({ color: '#FFFCE3' });
       expect(screen.getByTestId('filter-button')).toHaveStyle({ backgroundColor: '#241D19', borderColor: '#FAB62A' });
-      expect(filterIcon()).toHaveStyle({ color: '#FFFCE3' });
+      expect(filterIcon()).toHaveStyle({ tintColor: '#FFFCE3' });
       expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
       expect(await findUnchangedColours(ui(SOME))).toEqual([]);
     });

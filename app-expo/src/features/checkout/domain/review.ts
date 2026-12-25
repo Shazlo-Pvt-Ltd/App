@@ -70,12 +70,6 @@ export function copyIsCurrent(snapshot: SnapshotAddress, addressId: string, save
   return fingerprintOf(addressId, saved) === addressFingerprint(snapshot);
 }
 
-/** "12 Satellite Road, Ahmedabad 380015" (the design's second line). */
-export function deliveryLine(address: SnapshotAddress): string {
-  const street = [address.line1, address.line2].filter((part) => part.trim()).join(', ');
-  return `${street}, ${address.city} ${address.pincode}`;
-}
-
 /**
  * The saved address an attempt's snapshot was taken from, recognised by name, street and pincode
  * (the snapshot carries no id). Null when none matches: it was edited or deleted since.

@@ -1,8 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { render, screen } from '@testing-library/react-native';
 
 import { renderInScheme, styleOf } from '../../../test/theme';
-import { Icon, KitOrIonicon } from '../../primitives/Icon';
+import { Icon } from '../../primitives/Icon';
+import { KIT_ICONS } from '../../primitives/kitIcons';
 import { Text } from '../../primitives/Text';
 import type { ColorScheme } from '../../tokens';
 
@@ -44,10 +44,7 @@ describe('Text in each theme', () => {
 });
 
 describe('Icon in each theme', () => {
-  const iconColour = (testID: string) => styleOf(screen.getByTestId(testID, HIDDEN)).color;
-  /** The node that draws an Ionicons glyph (a Text holding its character). */
-  const ionicon = (name: keyof typeof Ionicons.glyphMap) =>
-    screen.getByText(String.fromCodePoint(Ionicons.glyphMap[name] as number), HIDDEN);
+  const iconColour = (testID: string) => styleOf(screen.getByTestId(testID, HIDDEN)).tintColor;
 
   it.each([
     ['light', '#143A5E'],
@@ -58,30 +55,10 @@ describe('Icon in each theme', () => {
     expect(iconColour('icon')).toBe(colour);
   });
 
-  it.each([
-    ['light', '#143A5E'],
-    ['dark', '#FAB62A'],
-  ] as const)('resolves an Ionicons name through KitOrIonicon in %s as %s', async (scheme, colour) => {
-    await draw(<KitOrIonicon name="paper-plane-outline" size={20} color="brand" />, scheme);
+  it("draws the Appearance row's contrast icon", async () => {
+    await draw(<Icon name="contrast" size={22} testID="contrast" />, 'dark');
 
-    expect(styleOf(ionicon('paper-plane-outline')).color).toBe(colour);
-  });
-
-  it.each([
-    ['light', '#143A5E'],
-    ['dark', '#FAB62A'],
-  ] as const)('resolves a kit name through KitOrIonicon in %s as %s', async (scheme, colour) => {
-    await draw(<KitOrIonicon name="check" size={20} color="brand" />, scheme);
-
-    expect(styleOf(ionicon('checkmark')).color).toBe(colour);
-  });
-
-  it("draws the Appearance row's contrast glyph", async () => {
-    await draw(<Icon name="contrast" testID="contrast" />, 'dark');
-
-    expect(screen.getByTestId('contrast', HIDDEN)).toHaveTextContent(
-      String.fromCodePoint(Ionicons.glyphMap['contrast-outline'] as number),
-    );
-    expect(styleOf(ionicon('contrast-outline')).color).toBe('#FFFCE3');
+    expect(screen.getByTestId('contrast', HIDDEN).props.source).toEqual(KIT_ICONS.contrast[0]?.source);
+    expect(iconColour('contrast')).toBe('#FFFCE3');
   });
 });

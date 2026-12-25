@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type { MockedResponse } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
@@ -73,9 +72,6 @@ const answer = (stores: object[], gender: 'WOMEN' | 'MEN' | null = 'WOMEN'): Moc
 
 /** Icons are hidden from screen readers, so queries for them must look at hidden elements too. */
 const HIDDEN = { includeHiddenElements: true };
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
-
 const onOpenStore = jest.fn();
 const onRetrySession = jest.fn();
 
@@ -140,9 +136,10 @@ describe('Stores', () => {
     expect(field.props.cursorColor).toBeUndefined();
     expect(field.props.selectionHandleColor).toBeUndefined();
     expect(field).toHaveStyle({ fontFamily: fontFamily.regular, fontSize: 16, color: lightColors.textPrimary });
-    expect(screen.getByText(glyph(Ionicons.glyphMap['search-outline']), HIDDEN)).toHaveStyle({
-      fontSize: 22,
-      color: lightColors.textTertiary,
+    expect(screen.getByTestId('icon-search', HIDDEN)).toHaveStyle({
+      width: 22,
+      height: 22,
+      tintColor: lightColors.textTertiary,
     });
     expect(screen.getByText('Swipe one store at a time')).toHaveStyle({
       fontFamily: fontFamily.semibold,
@@ -194,9 +191,10 @@ describe('Stores', () => {
       backgroundColor: lightColors.cardPlaceholder,
     });
     expect(screen.getByTestId('store-LABEL-Bonkers Corner-photo-0-none')).toBeTruthy();
-    expect(screen.getAllByText(glyph(Ionicons.glyphMap['chevron-forward']), HIDDEN)[0]).toHaveStyle({
-      fontSize: 20,
-      color: lightColors.textPrimary,
+    expect(screen.getAllByTestId('icon-chevR', HIDDEN)[0]).toHaveStyle({
+      width: 20,
+      height: 20,
+      tintColor: lightColors.textPrimary,
     });
   });
 
@@ -379,7 +377,7 @@ describe('Stores in dark (S-38)', () => {
     // The dark cursor (paper) and handles (amber).
     expect(field.props.cursorColor).toBe('#FFFCE3');
     expect(field.props.selectionHandleColor).toBe('#FAB62A');
-    expect(screen.getByText(glyph(Ionicons.glyphMap['search-outline']), HIDDEN)).toHaveStyle({ color: '#B5AA9C' });
+    expect(screen.getByTestId('icon-search', HIDDEN)).toHaveStyle({ tintColor: '#B5AA9C' });
     expect(screen.getByText('Swipe one store at a time')).toHaveStyle({ color: '#B5AA9C' });
     const card = screen.getByTestId('store-LABEL-Zara');
     expect(card).toHaveStyle({ backgroundColor: '#1A1512' });
@@ -387,8 +385,8 @@ describe('Stores in dark (S-38)', () => {
     expect(screen.getByText('ZARA')).toHaveStyle({ color: '#FFFCE3' });
     expect(screen.getAllByText('Women · Men')[0]).toHaveStyle({ color: '#B5AA9C' });
     expect(screen.getByTestId(`store-LOCAL-${VENDOR}-photo-1-none`)).toHaveStyle({ backgroundColor: '#241D19' });
-    expect(screen.getAllByText(glyph(Ionicons.glyphMap['chevron-forward']), HIDDEN)[0]).toHaveStyle({
-      color: '#FFFCE3',
+    expect(screen.getAllByTestId('icon-chevR', HIDDEN)[0]).toHaveStyle({
+      tintColor: '#FFFCE3',
     });
   });
 

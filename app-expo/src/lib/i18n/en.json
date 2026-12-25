@@ -317,7 +317,6 @@
     "emptyBody": "Swipe right on anything you love and it will wait for you here.",
     "startSwiping": "Start swiping",
     "open": "Open {{title}} card",
-    "buyOnSite": "Buy on the label's site",
     "pickSize": "Pick a size first.",
     "soldOut": "This piece is sold out.",
     "gone": "This piece is no longer available.",
@@ -328,8 +327,7 @@
     "notKept_other": "{{count}} items are no longer available.",
     "addToCloset": "Add to closet",
     "addPieceToBag": "Add {{title}} to bag",
-    "addPieceToCloset": "Add {{title}} to a closet",
-    "buyPieceOnSite": "Buy {{title}} on the label's site"
+    "addPieceToCloset": "Add {{title}} to a closet"
   },
   "products": {
     "loading": "Loading the details",
@@ -795,7 +793,6 @@
     "addToBag": "Add to bag",
     "pickSize": "Pick a size first.",
     "soldOut": "This piece is sold out.",
-    "buyOnSite": "Buy on the label's site",
     "gone": "This piece is no longer in the closet."
   },
   "saveToCloset": {

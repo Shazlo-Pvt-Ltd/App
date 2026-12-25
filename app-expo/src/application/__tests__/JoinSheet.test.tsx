@@ -266,7 +266,7 @@ describe('the Join Shazlo sheet in dark (S-09 Phase C values)', () => {
     expect(sheet).toHaveStyle({ backgroundColor: '#1A1512' });
     expect(sheet.children[0]).toHaveStyle({ width: 40, height: 5, backgroundColor: '#4A3F37' });
     expect(screen.getByTestId('join-sheet-circle')).toHaveStyle({ width: 72, height: 72, backgroundColor: '#241D19' });
-    expect(screen.getByTestId('join-sheet-bag', { includeHiddenElements: true })).toHaveStyle({ color: '#FFFCE3' });
+    expect(screen.getByTestId('join-sheet-bag', { includeHiddenElements: true })).toHaveStyle({ tintColor: '#FFFCE3' });
   });
 
   it('draws the title Paper, the reason #D9CFC2, an amber Create account and a dark outlined Google', async () => {

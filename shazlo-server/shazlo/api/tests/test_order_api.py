@@ -16,7 +16,7 @@ from shazlo.orders.order_graphql import OrderStatusType, PaymentMethodType, Paym
 from shazlo.orders.services import cart_add
 from shazlo.orders.states import OrderStatus, PaymentMethod, PaymentStatus
 from shazlo.orders.tests.factories import InventoryFactory, OrderFactory, OrderItemFactory
-from shazlo.users.models import ServiceablePincode, User, UserProfile
+from shazlo.users.models import Address, ServiceablePincode, User, UserProfile
 from shazlo.users.tests.factories import AddressFactory
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("firebase")]
@@ -297,6 +297,84 @@ def test_one_order_shows_its_items_and_history(graphql: GraphQL, asha: tuple[Use
     data = graphql(ONE, {"id": str(order.pk)}, token=asha[1])["data"]["order"]
     assert data["number"] == order.number
     assert [i["title"] for i in data["items"]] == ["Cotton kurta"]
+
+
+WHERE = """
+query ($id: UUID!) {
+  order(id: $id) {
+    deliveryAddress { recipientName phone line1 line2 landmark city state pincode }
+  }
+}
+"""
+
+
+def test_an_order_keeps_the_address_it_was_placed_with(
+    graphql: GraphQL, asha: tuple[User, str]
+) -> None:
+    _, variant_id = shop()
+    cart_add(asha[0], variant_id, 1)
+    (placed,) = place(graphql, *asha)["data"]["orderPlace"]["orders"]
+    address = Address.objects.get(user=asha[0])
+    kept = {
+        "recipientName": address.recipient_name,
+        "phone": address.phone,
+        "line1": address.line1,
+        "line2": address.line2,
+        "landmark": address.landmark,
+        "city": address.city,
+        "state": address.state,
+        "pincode": address.pincode,
+    }
+    Address.objects.filter(pk=address.pk).update(line1="Moved since")
+
+    data = graphql(WHERE, {"id": placed["id"]}, token=asha[1])["data"]["order"]
+
+    assert data["deliveryAddress"] == kept
+
+
+@pytest.mark.parametrize("snapshot", [{}, {"recipient_name": "", "line1": "", "pincode": ""}])
+def test_an_order_with_no_address_left_has_none(
+    graphql: GraphQL, asha: tuple[User, str], snapshot: dict[str, str]
+) -> None:
+    order = OrderFactory.create(customer=asha[0], address_snapshot=snapshot)
+    data = graphql(WHERE, {"id": str(order.pk)}, token=asha[1])["data"]["order"]
+    assert data == {"deliveryAddress": None}
+
+
+ADDRESS = {
+    "recipient_name": "Asha",
+    "phone": "+919876543210",
+    "line1": "4 Law Garden",
+    "line2": "",
+    "landmark": "",
+    "city": "Ahmedabad",
+    "state": "Gujarat",
+    "pincode": "380009",
+}
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [
+        {name: value for name, value in ADDRESS.items() if name != "landmark"},
+        ADDRESS | {"label": "home"},
+        ADDRESS | {"state": None},
+    ],
+    ids=["a field is missing", "a field is not known here", "a field is null"],
+)
+def test_an_address_another_release_stored_does_not_fail_the_whole_list(
+    graphql: GraphQL, asha: tuple[User, str], snapshot: dict[str, str | None]
+) -> None:
+    """During a deploy or after a rollback, Core reads copies a newer or older Core has written."""
+    OrderFactory.create(customer=asha[0], address_snapshot=ADDRESS)
+    odd = OrderFactory.create(customer=asha[0], address_snapshot=snapshot)
+
+    listed = graphql("{ orders { id } }", token=asha[1])
+    assert "errors" not in listed, listed
+    assert len(listed["data"]["orders"]) == 2
+
+    shown = graphql(WHERE, {"id": str(odd.pk)}, token=asha[1])["data"]["order"]["deliveryAddress"]
+    assert (shown["line1"], shown["pincode"]) == ("4 Law Garden", "380009")
 
 
 def test_someone_elses_order_looks_like_one_that_does_not_exist(

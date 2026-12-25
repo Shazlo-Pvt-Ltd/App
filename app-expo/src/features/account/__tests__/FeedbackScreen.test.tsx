@@ -27,11 +27,11 @@ function hostNodes(tree: HostTree | HostNode): HostNode[] {
   ]);
 }
 
-/** The colours of the Ionicons glyphs under a node. */
+/** The colours of the icons under a node. */
 const iconColours = (node: HostTree | HostNode) =>
   hostNodes(node)
-    .filter((child) => styleOf(child).fontFamily === 'ionicons')
-    .map((icon) => styleOf(icon).color);
+    .filter((child) => styleOf(child).tintColor !== undefined)
+    .map((icon) => styleOf(icon).tintColor);
 
 let openURL: jest.SpyInstance;
 

@@ -1,5 +1,3 @@
-import Feather from '@expo/vector-icons/Feather';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type { MockedResponse } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
@@ -27,9 +25,6 @@ beforeAll(() => {
 
 /** Icons are hidden from screen readers, so queries for them must look at hidden elements too. */
 const HIDDEN = { includeHiddenElements: true };
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
-
 const member = (id: string, firstName: string, role: string) => ({ __typename: 'ClosetMember', id, firstName, role });
 const closetNamed = (name: string) => ({
   __typename: 'Closet',
@@ -110,8 +105,8 @@ describe('Share closet', () => {
     const viewer = screen.getByTestId('closet-share-role-u3');
     expect(viewer).toHaveStyle({ backgroundColor: lightColors.viewerPill });
     expect(within(viewer).getByText('Viewer')).toHaveStyle({ color: lightColors.viewerText });
-    expect(within(viewer).getByText(glyph(Ionicons.glyphMap['eye-outline']), HIDDEN)).toBeTruthy();
-    expect(within(owner).queryByText(glyph(Ionicons.glyphMap['eye-outline']), HIDDEN)).toBeNull();
+    expect(within(viewer).getByTestId('icon-eye', HIDDEN)).toBeTruthy();
+    expect(within(owner).queryByTestId('icon-eye', HIDDEN)).toBeNull();
   });
 
   it('says what an editor link allows, with the closet name in bold', async () => {
@@ -134,7 +129,7 @@ describe('Share closet', () => {
     });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Share invite link' })).toBeEnabled());
     // The kit's send arrow, 18, before the label.
-    expect(screen.getByText(glyph(Feather.glyphMap.send), HIDDEN)).toHaveStyle({ fontSize: 18 });
+    expect(screen.getByTestId('icon-send', HIDDEN)).toHaveStyle({ width: 18, height: 18 });
     await fireEvent.press(screen.getByRole('button', { name: 'Share invite link' }));
     await waitFor(() =>
       expect(share).toHaveBeenCalledWith({
