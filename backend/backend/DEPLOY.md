@@ -68,6 +68,10 @@ lives in process memory, so several processes would race on those files and each
 own copy of the catalogue. That is the same shape as `runserver` today. The file fixes the
 worker count, so a `WEB_CONCURRENCY` variable cannot raise it.
 
+The feed is ranked by how close each item is to the user's preference vector. Swipes still
+train the model, but since December 2026 nothing reads it to rank: it scored every item the
+same for every user.
+
 `collectstatic` runs at build time and needs the same environment variables as the app,
 which Render provides to builds.
 
