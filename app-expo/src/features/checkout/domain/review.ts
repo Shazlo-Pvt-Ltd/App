@@ -147,3 +147,15 @@ export function startFailureKey(code: string): string {
       return 'other';
   }
 }
+
+/** A size and how many of it, as a line of the bag or of a quote holds it. */
+export interface Piece {
+  variantId: string;
+  quantity: number;
+}
+
+/** Whether a quote and the bag hold the same sizes and numbers, in any order. */
+export function sameBag(quote: readonly Piece[], bag: readonly Piece[]): boolean {
+  const key = (pieces: readonly Piece[]) => JSON.stringify(pieces.map((p) => `${p.variantId}:${p.quantity}`).sort());
+  return key(quote) === key(bag);
+}

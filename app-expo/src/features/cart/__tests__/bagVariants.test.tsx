@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { createCache } from '../../../infrastructure/graphql/cache';
 import { CART_ADD } from '../api/addToBag';
 import { BAG } from '../api/bag';
-import { useBagVariantIds } from '../api/bagVariants';
+import { useBagPieces, useBagVariantIds } from '../api/bagVariants';
 import { answersFrom, heldAnswers, type HeldAnswers } from '../../../test/heldAnswers';
 
 let mockSession: { status: string; uid?: string } = { status: 'customer', uid: 'u1' };
@@ -91,5 +91,27 @@ describe('the sizes already in the bag', () => {
       await result.current.client.mutate({ mutation: CART_ADD, variables: { variantId: 'p1-m', quantity: 1 } });
     });
     expect(result.current.ids.has('p1-m')).toBe(true);
+  });
+});
+
+describe('the bag as the checkout review compares it', () => {
+  it('is null until the bag is read, then each size with how many of it', async () => {
+    const answers = heldAnswers([
+      { request: { query: BAG }, result: { data: { cart: cart([line('l1', 'p1-s', 'S'), line('l2', 'p1-m', 'M')]) } } },
+    ]);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <MockedProvider {...answersFrom(answers)} cache={createCache()}>
+        {children}
+      </MockedProvider>
+    );
+    const { result } = await renderHook(() => useBagPieces(), { wrapper });
+    expect(result.current).toBeNull();
+    await act(async () => answers.release());
+    await waitFor(() =>
+      expect(result.current).toEqual([
+        { variantId: 'p1-s', quantity: 1 },
+        { variantId: 'p1-m', quantity: 1 },
+      ]),
+    );
   });
 });
