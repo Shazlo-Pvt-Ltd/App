@@ -55,9 +55,11 @@ def closet_get(user: User, closet_id: uuid.UUID) -> Closet | None:
 
 
 def closets_get_many(user: User, closet_ids: Sequence[uuid.UUID]) -> list[Closet]:
-    """The user's closets among these ids, in the order asked."""
-    found = {c.pk: c for c in _closets().filter(pk__in=closet_ids, memberships__user=user)}
-    return [found[i] for i in closet_ids if i in found]
+    """The user's closets among these ids, in the order asked, each once. A request naming one id
+    two thousand times must not build that closet two thousand times."""
+    wanted = list(dict.fromkeys(closet_ids))
+    found = {c.pk: c for c in _closets().filter(pk__in=wanted, memberships__user=user)}
+    return [found[i] for i in wanted if i in found]
 
 
 def closet_products(
