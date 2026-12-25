@@ -96,6 +96,7 @@ export interface SessionLifecycle<C> {
   /**
    * A guest or customer signs in to an existing account (section 9, account switch). `signIn` does
    * the Firebase sign-in (Google credential or email and password) and resolves when it is done.
+   * A guest left behind that way is abandoned (ADR 0009): what the phone kept for them is deleted.
    * If it throws, the person goes back to whoever Firebase still holds, and the error is passed on.
    * If the account signed in to was deleted, the person ends as a fresh guest and
    * `IdentityDeletedError` is thrown.
@@ -296,6 +297,9 @@ export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<
     },
 
     async switchAccount(signIn) {
+      const before = snapshot.state;
+      // Both are guests to Core: `upgrading` is a guest part of the way through signing up.
+      const guestUid = before.status === 'guest' || before.status === 'upgrading' ? before.uid : null;
       if (dispatch({ type: 'leave_requested', reason: 'account_switch' }) !== 'moved') {
         throw new Error('Cannot switch account in the current state');
       }
@@ -309,7 +313,11 @@ export function createSessionLifecycle<C extends ApiClient>(deps: LifecycleDeps<
       }
       // An account switch finishes into `initializing` either way. The start that follows reads
       // who Firebase holds now: the new account, or, after a failed sign-in, the same guest.
+      // Leaving `leaving` also makes the swipe queue host close the guest's database at once.
       dispatch({ type: 'leave_finished' });
+      // Only once someone else is signed in: after a failed sign-in this guest carries on.
+      const now = deps.currentUid();
+      if (guestUid !== null && now !== null && now !== guestUid) await destroyDataOf(guestUid);
       await start();
       if (failure) throw failure.error;
       // The account signed in to was deleted: the start signed it out, and the person is a fresh guest.
