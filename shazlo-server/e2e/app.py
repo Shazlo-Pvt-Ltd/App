@@ -64,8 +64,8 @@ def _vendor_desk(core: run.Core) -> ThreadingHTTPServer:
         raise TimeoutError(f"{brand} never showed under Stores: {found}")
 
     def deliver(order: str) -> dict[str, str]:
-        for step, body in (("confirm", {}), ("ship", {}), ("deliver", {})):
-            vendor.send("POST", f"/internal/v1/orders/{order}/{step}", body).raise_for_status()
+        for step in ("confirm", "ship", "deliver"):
+            vendor.send("POST", f"/internal/v1/orders/{order}/{step}", {}).raise_for_status()
         return {"order": order}
 
     class Handler(BaseHTTPRequestHandler):
