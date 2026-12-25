@@ -540,7 +540,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 5. **Cart edits are always allowed:** a mismatch can only end a pending confirm as `rejected` / `cart_changed`.
 6. **Sign-out during checkout:** section 9. The pointer stays in that user's own database and is reconciled the next time they sign in.
 
-(Amended 2026-12-17, P4.) **The stored phase is never `reconciling`.** The pointer keeps the last request sent (`starting`, `open`, `confirming`, `cancelling`) or the known end (`committed`, `closed`), because the reconciliation table needs that last request. `reconciling` is the state shown while Core is asked, and any stored phase other than `idle` is reconciled when the app opens. Unknown outcomes are asked about again with full-jitter backoff (1 s base, 30 s cap), never in a tight loop.
+(Amended 2026-12-17, P4.) **The stored phase is never `reconciling`.** The pointer keeps the last request sent (`starting`, `open`, `confirming`, `cancelling`) or the known end (`committed`, `closed`), because the reconciliation table needs that last request. `reconciling` is the state shown while Core is asked, and any stored phase other than `idle` is reconciled when the app opens. Unknown outcomes are asked about again with full-jitter backoff (1 s base, 30 s cap), never in a tight loop. A pointer already `committed` when the app opens is shown as the earlier order ("Your earlier order went through"), never as one just placed.
 
 **Gate cases (P4), defined 2026-12-17:**
 
