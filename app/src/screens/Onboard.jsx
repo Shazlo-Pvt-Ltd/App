@@ -133,7 +133,6 @@ const OnboardScreen = () => {
         return;
       }
 
-      console.log(userdata);
       dispatch(setlogin({ user: userdata.user }));
 
       const completed = await AsyncStorage.getItem('tutorialCompleted');
