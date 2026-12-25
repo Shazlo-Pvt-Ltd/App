@@ -19,7 +19,7 @@ erased by the next run, with a new event.
 import uuid
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from shazlo.orders.checkout import address_snapshot
@@ -40,8 +40,9 @@ def _blank_address() -> dict[str, str]:
 
 def _still_personal(blank: dict[str, str]) -> QuerySet[Order]:
     """Orders of deleted accounts that still hold any personal detail."""
-    return Order.objects.filter(customer__deleted_at__isnull=False).exclude(
-        customer_name="", customer_phone="", address_snapshot=blank, note=""
+    typed_reason = Q(cancelled_by=Actor.CUSTOMER.value) & ~Q(cancel_reason="")
+    return Order.objects.filter(customer__deleted_at__isnull=False).filter(
+        ~Q(customer_name="", customer_phone="", address_snapshot=blank, note="") | typed_reason
     )
 
 
@@ -77,9 +78,19 @@ def _erase(customer_id: uuid.UUID, blank: dict[str, str]) -> None:
             order.customer_phone = ""
             order.address_snapshot = blank
             order.note = ""
+            if order.cancelled_by == Actor.CUSTOMER.value:
+                order.cancel_reason = ""  # a shop's reason stays
             order.updated_at = now
         Order.objects.bulk_update(
-            orders, ["customer_name", "customer_phone", "address_snapshot", "note", "updated_at"]
+            orders,
+            [
+                "customer_name",
+                "customer_phone",
+                "address_snapshot",
+                "note",
+                "cancel_reason",
+                "updated_at",
+            ],
         )
         _erase_copies(customer_id, blank)
         customer_deleted_add(customer_id, when=now)
