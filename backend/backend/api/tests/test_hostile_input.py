@@ -65,13 +65,9 @@ class TempModelMixin:
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
         path = os.path.join(directory, "saved_model.pkl")
         shutil.copy(settings.BASE_DIR / "model" / "saved_model.pkl", path)
-        for target, value in (
-            ("model.recommendation_model.MODEL_PATH", path),
-            ("api.views.recommendation_views.TRAIN_COUNT_PATH", os.path.join(directory, "train_count.txt")),
-        ):
-            patcher = mock.patch(target, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        patcher = mock.patch("model.recommendation_model.MODEL_PATH", path)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         ITEM_CACHE["items"] = None
         self.addCleanup(ITEM_CACHE.update, items=None)
 
