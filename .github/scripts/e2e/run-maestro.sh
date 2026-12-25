@@ -68,7 +68,14 @@ say_what_it_saw() { # FLOW LINES_LOGGED_BEFORE_IT
       tail -n "+$(($2 + 1))" "$out/logcat.txt" |
         grep -E '(ActivityManager|ActivityTaskManager|lowmemorykiller).*com\.shazlo|F/libc|F/DEBUG|FATAL EXCEPTION|E/AndroidRuntime' |
         cut -c1-240 | tail -60
+      echo "--- What the app said"
+      grep -E 'ReactNativeJS' "$out/logcat.txt" | grep -iE 'message|error|warn|swipe|vector' | cut -c1-240 | tail -20
     fi
+  fi
+  # Whether a tap or swipe got as far as a request.
+  if [ -f "$out/api.log" ]; then
+    echo "--- What the test API was asked"
+    grep -E '"(GET|POST|PUT|DELETE) /v1' "$out/api.log" | grep -v getimage | cut -c1-200 | tail -20
   fi
 }
 
