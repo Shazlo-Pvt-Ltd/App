@@ -89,9 +89,9 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^v1=[0-9a-f]{64}$"
+              "pattern": "^v2=[0-9a-f]{64}$"
             },
-            "description": "v1= and the hex HMAC-SHA256 of \"{timestamp}.{raw body}\"."
+            "description": "v2= and the hex HMAC-SHA256 of the method, path, query and raw body: see publishing/vendor-portal-contract-v0.2.md, section 2."
           },
           {
             "name": "Idempotency-Key",

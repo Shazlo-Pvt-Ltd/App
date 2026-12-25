@@ -5,17 +5,19 @@ development and tests) it returns a deterministic stand-in instead, so nothing n
 The stand-in carries its own model version (see `current_model_version`), so a vector that came
 from it is never mistaken for a real one and can be replaced once the real service is on.
 
-The service's contract, as recorded against the live endpoint on 2026-11-10:
+The service is ours: embedder/service.py, deployed on Modal. Its contract:
 
 * `POST MODAL_EMBED_URL?image_url=<url>`: the URL goes in the query string, not in a body.
-  No key is needed today. If MODAL_TOKEN is set it is sent as a bearer token, ready for the day
-  the service asks for one.
+  MODAL_TOKEN is sent as a bearer token; it is a Modal proxy token, `<token id>.<token secret>`,
+  and Modal answers 401 to a call without a valid one.
 * Success: HTTP 200 and `{"embedding": [512 numbers]}`, already unit length, identical for the
   same photo every time.
-* Failure: the service answers HTTP 200 and `[{"error": "<reason>"}, <code>]` (a list, not an
-  error status). A photo that is not an image says "cannot identify image file"; a photo it
-  could not download says why. A cold start makes the first call after a quiet period slow
-  (10 seconds seen).
+* Failure: 422 for a file that is not a photo, 502 for a photo it could not fetch. A cold start
+  makes the first call after a quiet period slow (20 seconds seen).
+
+The service it replaces (the same model, on a personal account, with no key) answered a failure
+with HTTP 200 and `[{"error": "<reason>"}, <code>]`: "cannot identify image file", or why the
+photo could not be downloaded. That form is still understood, so either can be configured.
 
 Only `_call_modal` and its helpers know any of this.
 

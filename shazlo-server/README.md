@@ -78,4 +78,4 @@ It starts web, both workers and beat from `deploy/docker-compose.prod.yml`, plus
 ## Deploy
 
 Push to `main` → image `ghcr.io/<org>/shazlo-server:<sha>` → SSH to the VM → `migrate` → `up -d`.
-The VM's `/srv/shazlo` holds `deploy/*` plus a `.env` (with `IMAGE=ghcr.io/<org>/shazlo-server`) and `certs/` (Cloudflare origin cert). Postgres is managed, not in compose.
+The VM's `/srv/shazlo` holds `deploy/*` plus a `.env` (with `IMAGE=ghcr.io/<org>/shazlo-server`) and `certs/` (Cloudflare origin cert, and the CA of the certificate Cloudflare presents to us). Postgres is managed, not in compose.
