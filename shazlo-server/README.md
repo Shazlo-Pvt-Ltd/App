@@ -85,7 +85,7 @@ Core as production runs it: production settings, gunicorn with `deploy/gunicorn.
 DATABASE_URL=postgres://... REDIS_URL=redis://localhost:6379 uv run python -m e2e.run
 ```
 
-CI runs it on every change to `shazlo-server/` or to the app's documents (`core-ci`, job `e2e`). It fails when a journey fails, when an operation the app can send was never run, or when a server log has a traceback or an error. `E2E_APP_DOCUMENTS` points it at another build's documents; `E2E_LOG_DIR` keeps the logs. It does not cover Razorpay (online payment is off), push notifications, or the app's screens.
+CI runs it on every change to `shazlo-server/` or to the app's documents (`core-ci`, job `e2e`), and then opens every page of the admin in Chromium, Firefox and WebKit (`python -m e2e.browsers`; WebKit on Linux is Safari's engine, not Safari itself). It fails when a journey fails, when an operation the app can send was never run, or when a server log has a traceback or an error. `E2E_APP_DOCUMENTS` points it at another build's documents; `E2E_LOG_DIR` keeps the logs. It does not cover Razorpay (online payment is off), push notifications, or the app's screens.
 
 ## Deploy
 

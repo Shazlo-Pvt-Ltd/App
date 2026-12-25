@@ -361,6 +361,15 @@ jobs:
           E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs
         run: uv run python -m e2e.run
 
+      # On the same database, so the admin has the orders and closets the journeys made.
+      - name: The admin in Chromium, Firefox and WebKit
+        env:
+          E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs/browsers
+          PLAYWRIGHT: playwright==1.63.0
+        run: |
+          uv run --with "$PLAYWRIGHT" playwright install --with-deps chromium firefox webkit
+          uv run --with "$PLAYWRIGHT" python -m e2e.browsers chromium firefox webkit
+
       - name: Keep the server logs of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
