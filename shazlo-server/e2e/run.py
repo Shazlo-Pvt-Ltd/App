@@ -21,6 +21,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
@@ -92,7 +95,23 @@ def _wait_for(url: str, process: subprocess.Popen[bytes], log: Path) -> None:
     raise SystemExit(f"Core did not come up.\n{log.read_text()[-4000:]}")
 
 
-def main() -> int:
+@dataclass
+class Core:
+    """A running Core: its address, what signs calls to it, and where its logs are."""
+
+    base: str
+    identity: services.Identity
+    documents: Path
+    vendor_secret: str
+    publishing_secret: str
+    env: dict[str, str]
+    logs: list[Path]
+
+
+@contextmanager
+def running(extra: Callable[[str], dict[str, str]] = lambda base: {}) -> Iterator[Core]:
+    """Core as production runs it, on an empty database, until the block ends. `extra` adds
+    settings that need the address it listens on."""
     if not os.environ.get("DATABASE_URL"):
         raise SystemExit("Set DATABASE_URL to an empty database this run may write to.")
     documents_path = Path(os.environ.get("E2E_APP_DOCUMENTS", APP_DOCUMENTS))
@@ -102,9 +121,9 @@ def main() -> int:
     fake_url = f"http://127.0.0.1:{fake.server_address[1]}"
     vendor_secret = secrets.token_urlsafe(48)
     publishing_secret = secrets.token_hex(32)
-    env = _environment(fake_url, vendor_secret, publishing_secret)
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
+    env = _environment(fake_url, vendor_secret, publishing_secret) | extra(base)
     logs = Path(os.environ.get("E2E_LOG_DIR") or tempfile.mkdtemp(prefix="core-e2e-"))
     logs.mkdir(parents=True, exist_ok=True)
 
@@ -159,19 +178,15 @@ def main() -> int:
                     )
                 )
         _wait_for(f"{base}/healthz", processes[0], web_log)
-
-        report = journeys.Report()
-        journeys.run_all(
-            report,
-            base=base,
-            identity=identity,
-            documents=Documents(documents_path),
-            vendor=Vendor(base, vendor_secret, publishing_secret),
+        yield Core(
+            base,
+            identity,
+            documents_path,
+            vendor_secret,
+            publishing_secret,
+            env,
+            [web_log, worker_log],
         )
-        journeys.check_logs(report, [web_log, worker_log])
-        report.summary()
-        print(f"Server logs: {logs}")
-        return 1 if report.failures else 0
     finally:
         for process in processes:
             if process.poll() is None:
@@ -183,6 +198,22 @@ def main() -> int:
                 os.killpg(process.pid, signal.SIGKILL)
         RELEASE_COPY.unlink(missing_ok=True)
         fake.shutdown()
+
+
+def main() -> int:
+    with running() as core:
+        report = journeys.Report()
+        journeys.run_all(
+            report,
+            base=core.base,
+            identity=core.identity,
+            documents=Documents(core.documents),
+            vendor=Vendor(core.base, core.vendor_secret, core.publishing_secret),
+        )
+        journeys.check_logs(report, core.logs)
+        report.summary()
+        print(f"Server logs: {core.logs[0].parent}")
+        return 1 if report.failures else 0
 
 
 if __name__ == "__main__":
