@@ -108,6 +108,8 @@ def test_nothing_personal_is_left_in_events_history_returns_or_the_bag() -> None
     return_request(person, order.pk, [i.pk for i in order.items.all()], "Call me on 98000 00000")
     open_order, _ = place_order(person)
     order_cancel(person, open_order.pk, "I moved to 12 New Lane")
+    by_shop, _ = place_order(person)
+    Order.objects.filter(pk=by_shop.pk).update(cancelled_by="vendor", cancel_reason="Out of stock")
     _, variant_id = shop()
     cart_add(person, variant_id, 1)
     name = order.customer_name
@@ -123,6 +125,8 @@ def test_nothing_personal_is_left_in_events_history_returns_or_the_bag() -> None
     assert not OrderStatusEvent.objects.filter(actor_type="customer").exclude(reason="").exists()
     assert set(Return.objects.values_list("reason", flat=True)) == {""}
     assert not CartItem.objects.filter(cart__user=person).exists()
+    assert Order.objects.get(pk=open_order.pk).cancel_reason == ""
+    assert Order.objects.get(pk=by_shop.pk).cancel_reason == "Out of stock"  # the shop's own words
 
 
 def test_the_bag_of_a_deleted_guest_goes_too() -> None:
