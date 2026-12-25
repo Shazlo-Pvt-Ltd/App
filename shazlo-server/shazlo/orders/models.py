@@ -577,7 +577,8 @@ class WebhookEvent(models.Model):
     provider = models.CharField(max_length=20)
     type = models.CharField(max_length=60)
     payload = models.JSONField()
-    # processed, ignored, malformed, unknown_payment, unknown_refund, amount_mismatch
+    # processed, ignored, malformed, unknown_payment, unknown_refund, amount_mismatch,
+    # second_payment
     outcome = models.CharField(max_length=30, blank=True)
     received_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
