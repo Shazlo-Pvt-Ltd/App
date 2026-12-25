@@ -39,7 +39,7 @@ import {
 export type ImmediateLeaveReason = Extract<LeaveReason, 'sign_out' | 'revoked' | 'account_deleted'>;
 
 /** How long sign-out and an account switch wait for queued swipes to be sent (section 12). */
-export const BEFORE_LEAVE_TIMEOUT_MS = 3_000;
+export const BEFORE_LEAVE_TIMEOUT_MS = 5_000;
 
 export interface ApiClient {
   stop(): void;

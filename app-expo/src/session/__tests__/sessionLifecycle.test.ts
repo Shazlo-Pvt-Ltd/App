@@ -537,7 +537,7 @@ describe('sending what is queued before leaving', () => {
     expect(beforeLeave).not.toHaveBeenCalled();
   });
 
-  it('waits at most three seconds, then leaves anyway and says so', async () => {
+  it('waits at most five seconds, then leaves anyway and says so', async () => {
     jest.useFakeTimers();
     try {
       const { lifecycle, deps, calls } = setup({ beforeLeave: () => new Promise<void>(() => undefined) });
@@ -545,7 +545,7 @@ describe('sending what is queued before leaving', () => {
       await jest.advanceTimersByTimeAsync(0);
       await started;
       const leaving = lifecycle.leave('sign_out');
-      await jest.advanceTimersByTimeAsync(2_999);
+      await jest.advanceTimersByTimeAsync(4_999);
       expect(calls).not.toContain('signOut');
       await jest.advanceTimersByTimeAsync(1);
       await leaving;
