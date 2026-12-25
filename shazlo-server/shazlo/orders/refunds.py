@@ -14,14 +14,20 @@ import uuid
 from datetime import datetime
 
 from django.db import transaction
-from django.db.models import F, Sum
+from django.db.models import Exists, F, OuterRef, QuerySet, Sum
 from django.utils import timezone
 
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.models import Order, Payment, Refund, ReturnItem
 from shazlo.orders.notifications import Kind, notify_after_commit
 from shazlo.orders.outbox import outbox_add
-from shazlo.orders.payments import is_of_second_payment, refund_create, set_payment_status
+from shazlo.orders.payments import (
+    SECOND_PAYMENT,
+    is_of_second_payment,
+    refund_create,
+    refund_second_payment,
+    set_payment_status,
+)
 from shazlo.orders.states import Actor, OrderStatus, PaymentStatus, RefundStatus
 from shazlo.orders.transitions import order_move
 
@@ -45,7 +51,43 @@ def refund_issue(
         order = Order.objects.select_for_update().filter(pk=order_id).first()
         if order is None:
             raise _not_found()
+        if _stuck_second_payment_refunds(order).exists():
+            # refund_create takes money out of the payment that counts. A "replacement" for a
+            # second payment's refund would refund the order itself and leave the second charge.
+            raise ApplicationError(
+                "A second payment's refund failed: send that one again first",
+                {"code": "second_payment_refund_failed"},
+            )
         return refund_create(order, amount_paise, reason, actor=actor)
+
+
+def _stuck_second_payment_refunds(order: Order) -> QuerySet[Refund]:
+    """This order's failed refunds of a second payment that have not been sent again."""
+    sent_again = Refund.objects.filter(
+        payment=OuterRef("payment"),
+        status__in=[RefundStatus.PENDING.value, RefundStatus.PROCESSED.value],
+    )
+    return Refund.objects.filter(
+        order=order,
+        status=RefundStatus.FAILED.value,
+        reason=SECOND_PAYMENT,
+        requested_by=Actor.SYSTEM.value,
+    ).exclude(Exists(sent_again))
+
+
+def refund_second_payment_again(refund_id: uuid.UUID) -> Refund:
+    """Send back a second payment whose first refund failed, out of that same payment."""
+    order_id = Refund.objects.filter(pk=refund_id).values_list("order_id", flat=True).first()
+    if order_id is None:
+        raise _not_found()
+    with transaction.atomic():
+        order = Order.objects.select_for_update().get(pk=order_id)  # the order first
+        if not _stuck_second_payment_refunds(order).filter(pk=refund_id).exists():
+            raise ApplicationError(
+                "This is not a failed refund of a second payment", {"code": "refund_not_failed"}
+            )
+        refund = Refund.objects.select_related("payment").get(pk=refund_id)
+        return refund_second_payment(order, refund.payment)
 
 
 def refund_process(
@@ -147,7 +189,13 @@ def refund_fail(refund_id: uuid.UUID, *, provider_refund_id: str = "") -> Refund
         if provider_refund_id and not refund.provider_refund_id:
             refund.provider_refund_id = provider_refund_id
         refund.save(update_fields=["status", "provider_refund_id", "updated_at"])
-        logger.error("refund %s failed at the provider: issue a replacement", refund.pk)
+        if is_of_second_payment(refund):
+            logger.error(
+                "refund %s of a second payment failed: send it again from the admin (Refunds)",
+                refund.pk,
+            )
+        else:
+            logger.error("refund %s failed at the provider: issue a replacement", refund.pk)
         return refund
 
 

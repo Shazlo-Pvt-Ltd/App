@@ -78,6 +78,7 @@
 | `nothing_to_refund` | 409 | core | Refund for an order with no money paid |
 | `refund_too_large` | 409 | core | Refund of more than is still refundable; `extra.refundable` |
 | `refund_not_pending` | 409 | core | Completing a refund that is not pending; `extra.status` (`close-return`): refund it instead |
+| `second_payment_refund_failed` | 409 | core | A refund asked for while a second payment's failed refund has not been sent again (Django admin, Refunds) |
 | `refund_sent_by_provider` | 409 | core | Completing by hand an online refund the payment provider sends (a service rule: no internal command raises it today) |
 | `refund_due` | 409 | core | Closing a returned order while paid money is still owed back (a service rule: no internal command raises it today) |
 | `conflict` | 409 | core | Two writes collided and a retry gave up (a first stock count of one variant); send it again |

@@ -18,8 +18,14 @@ from shazlo.orders.online import (
     online_payment_start,
     payment_captured,
     payment_failed,
+    refunds_failed,
 )
-from shazlo.orders.refunds import refund_issue, refund_process
+from shazlo.orders.refunds import (
+    refund_fail,
+    refund_issue,
+    refund_process,
+    refund_second_payment_again,
+)
 from shazlo.orders.services import cart_add
 from shazlo.orders.tests.fake_razorpay import FakeRazorpay
 from shazlo.orders.tests.support import customer, make_serviceable, shop
@@ -349,3 +355,34 @@ def test_a_failed_attempt_on_the_first_payment_does_not_stop_the_second(
     assert start([dropped, kept]) == rest
     assert payment_captured(rest.razorpay_order_id, "pay_1", 49900, {}) == "processed"
     assert reload(kept).payment_status == "paid"
+
+
+def test_a_second_payments_failed_refund_is_sent_again_from_that_payment(
+    razorpay: FakeRazorpay, django_capture_on_commit_callbacks: Any
+) -> None:
+    """A replacement taken from the payment that counts would refund the order itself and leave
+    the customer charged twice."""
+    user = customer()
+    dropped, kept = checkout(user, 79900, 49900)
+    both = start([dropped, kept])
+    order_cancel(user, dropped.pk)
+    rest = start([dropped, kept])
+    payment_captured(rest.razorpay_order_id, "pay_rest", 49900, {})
+    payment_captured(both.razorpay_order_id, "pay_both", 129800, {})
+    failed = Refund.objects.get(order=kept)
+    refund_fail(failed.pk)
+
+    with pytest.raises(ApplicationError) as refused:
+        refund_issue(kept.pk, 49900, "replacement")
+    assert refused.value.extra["code"] == "second_payment_refund_failed"
+
+    again = refund_second_payment_again(failed.pk)
+
+    assert (again.payment_id, again.amount_paise) == (failed.payment_id, 49900)
+    assert refunds_failed().filter(order=kept).count() == 0
+    with pytest.raises(ApplicationError):
+        refund_second_payment_again(failed.pk)  # once
+    refund_process(again.pk, provider_refund_id="rfnd_again")
+    after = reload(kept)
+    assert (after.status, after.payment_status) == ("placed", "paid")
+    assert refund_issue(kept.pk, 100, "goodwill").payment_id != failed.payment_id

@@ -1925,7 +1925,7 @@
         }
       },
       "Conflict": {
-        "description": "The request is fine but the state forbids it (invalid_transition, stale_version, below_reserved, payment_pending, already_decided, not_delivered, amount_mismatch, online_payment, invalid_payment_state, nothing_to_refund, refund_too_large, refund_not_pending, refund_sent_by_provider, refund_due, conflict, idempotency_conflict). Some carry numbers in `extra`: stale_version {version}, below_reserved {reserved}, amount_mismatch {expected}, refund_too_large {refundable}, invalid_transition {from, to} (courier details give from only), invalid_payment_state {from, to}, not_delivered {status}, refund_not_pending {status}. Do not retry unchanged; idempotency_conflict means the key was used for a different request.",
+        "description": "The request is fine but the state forbids it (invalid_transition, stale_version, below_reserved, payment_pending, already_decided, not_delivered, amount_mismatch, online_payment, invalid_payment_state, nothing_to_refund, refund_too_large, refund_not_pending, refund_sent_by_provider, refund_due, second_payment_refund_failed, conflict, idempotency_conflict). Some carry numbers in `extra`: stale_version {version}, below_reserved {reserved}, amount_mismatch {expected}, refund_too_large {refundable}, invalid_transition {from, to} (courier details give from only), invalid_payment_state {from, to}, not_delivered {status}, refund_not_pending {status}. Do not retry unchanged; idempotency_conflict means the key was used for a different request.",
         "content": {
           "application/json": {
             "schema": {
