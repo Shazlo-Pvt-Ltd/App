@@ -1,12 +1,24 @@
 """A deleted account's orders keep the money and lose the person: the sweep blanks the name, phone,
 address and note on them and tells the vendor-admin service (customer.deleted)."""
 
+import json
+
 import pytest
 
 from shazlo.orders.erasure import BATCH, deleted_customers_erase
-from shazlo.orders.models import Order, OutboxEvent
-from shazlo.orders.tests.support import customer, make_serviceable, place_order
+from shazlo.orders.models import CartItem, Order, OrderStatusEvent, OutboxEvent, Return
+from shazlo.orders.returns import return_request
+from shazlo.orders.services import cart_add
+from shazlo.orders.tests.support import (
+    customer,
+    delivered_order,
+    make_serviceable,
+    place_order,
+    shop,
+)
+from shazlo.orders.transitions import order_cancel
 from shazlo.users.services import user_anonymise
+from shazlo.users.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -88,3 +100,35 @@ def test_a_backlog_is_worked_off_over_several_runs() -> None:
     assert deleted_customers_erase() == BATCH
     assert deleted_customers_erase() == 1
     assert deleted_customers_erase() == 0
+
+
+def test_nothing_personal_is_left_in_events_history_returns_or_the_bag() -> None:
+    person = customer()
+    order, _ = delivered_order(person, returnable=True, return_window_days=7)
+    return_request(person, order.pk, [i.pk for i in order.items.all()], "Call me on 98000 00000")
+    open_order, _ = place_order(person)
+    order_cancel(person, open_order.pk, "I moved to 12 New Lane")
+    _, variant_id = shop()
+    cart_add(person, variant_id, 1)
+    name = order.customer_name
+
+    user_anonymise(person)
+    deleted_customers_erase()
+
+    events = OutboxEvent.objects.filter(aggregate_id__in=[order.pk, open_order.pk])
+    text = json.dumps([e.payload for e in events])
+    assert name not in text and "98000" not in text and "New Lane" not in text
+    placed = events.get(aggregate_id=order.pk, type="order.placed")
+    assert placed.payload["customer_name"] == "" and set(placed.payload["address"].values()) == {""}
+    assert not OrderStatusEvent.objects.filter(actor_type="customer").exclude(reason="").exists()
+    assert set(Return.objects.values_list("reason", flat=True)) == {""}
+    assert not CartItem.objects.filter(cart__user=person).exists()
+
+
+def test_the_bag_of_a_deleted_guest_goes_too() -> None:
+    guest = UserFactory.create()
+    _, variant_id = shop()
+    cart_add(guest, variant_id, 1)
+    user_anonymise(guest)
+    assert deleted_customers_erase() == 0
+    assert not CartItem.objects.exists()

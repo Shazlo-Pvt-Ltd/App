@@ -120,6 +120,12 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 300.0,
         "options": {"expires": 300.0},
     },
+    # Deletes a deleted account's swipes and taste (users cannot reach the feed either).
+    "forget-deleted-accounts": {
+        "task": "shazlo.feed.tasks.forget_deleted_accounts",
+        "schedule": 3600.0,
+        "options": {"expires": 3600.0},
+    },
     # Passes a closet on when its owner's account is gone: to the longest-standing editor, or
     # deletes it if no one is left. Account deletion relies on it, since users cannot reach
     # closets. shazlo/closets/services.py.
