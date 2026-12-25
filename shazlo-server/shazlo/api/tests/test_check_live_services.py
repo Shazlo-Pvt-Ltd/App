@@ -24,14 +24,21 @@ class Bucket:
 
     def __init__(self) -> None:
         self.files: dict[str, bytes] = {}
+        self.signed: dict[str, dict[str, str]] = {}  # the headers each upload link was signed with
         self.checks_size = True
         self.private = True
         self.accepts_uploads = True
         self.deletes = True
 
     def upload_link(self, key: str, *, content_type: str, size: int, seconds: int) -> Upload:
+        # The headers are the real store's own (signing needs no network), so a new one cannot
+        # be missed here.
+        real = r2.R2Store(
+            endpoint_url="https://r2.test", access_key_id="a", secret_access_key="b", bucket="b"
+        ).upload_link(key, content_type=content_type, size=size, seconds=seconds)
+        self.signed[key] = {k: v for k, v in real.headers.items() if k != "Content-Length"}
         url = f"{BUCKET_URL}{key}?signature=s3cr3t&size={size}"
-        return Upload(url=url, headers={"Content-Type": content_type, "Content-Length": str(size)})
+        return Upload(url=url, headers=real.headers)
 
     def view_link(self, key: str, *, seconds: int) -> str:
         return f"{BUCKET_URL}{key}?signature=s3cr3t"
@@ -47,6 +54,10 @@ class Bucket:
     def answer(self, request: httpx.Request) -> httpx.Response:
         key = request.url.path.removeprefix("/bucket/")
         if request.method == "PUT":
+            if any(request.headers.get(k) != v for k, v in self.signed[key].items()):
+                return httpx.Response(403)  # a signed header is missing or changed
+            if key in self.files:
+                return httpx.Response(412)  # write once
             wrong_size = str(len(request.content)) != request.url.params["size"]
             if not self.accepts_uploads or (wrong_size and self.checks_size):
                 return httpx.Response(403)
