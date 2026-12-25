@@ -7,6 +7,7 @@
  * - When the uid changes or goes, the flusher stops and the database closes. Swipes still unsent
  *   stay in that database and go out the next time that identity opens it, never as anyone else.
  * - If the identity changes while its database is still opening, the late database is closed.
+ * - A database that could not be opened is tried again, less and less often, while that identity is on.
  */
 import type { ApolloClient } from '@apollo/client';
 
@@ -31,6 +32,10 @@ export interface SwipeQueueHostDeps {
   onDatabaseOpen?(db: Database, client: ApolloClient): () => void;
   log: { error(message: string, data?: Record<string, unknown>): void };
 }
+
+/** The wait before the second try to open a database; it doubles up to the longest wait. */
+export const OPEN_RETRY_BASE_MS = 1_000;
+const OPEN_RETRY_MAX_MS = 30_000;
 
 export interface SwipeQueueHost extends SwipeQueue {
   /** Sends what is due now (app to background, before leaving). Resolves at once with no queue. */
@@ -64,6 +69,8 @@ export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
   /** The uid being opened or open; a database that finishes opening for another uid is closed. */
   let wanted: string | null = null;
   let capacity: Capacity = 'ok';
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let failures = 0;
 
   function notify(): void {
     listeners.forEach((listener) => listener());
@@ -99,6 +106,11 @@ export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
       db = await deps.openDatabase(uid);
     } catch (error) {
       deps.log.error('Swipe queue could not open', { message: error instanceof Error ? error.message : 'unknown' });
+      // A passing failure (a full disk, say) must not leave this person without a queue until a restart.
+      if (wanted !== uid) return;
+      const wait = Math.min(OPEN_RETRY_MAX_MS, OPEN_RETRY_BASE_MS * 2 ** failures);
+      failures += 1;
+      retryTimer = setTimeout(() => void openFor(uid, client), wait);
       return;
     }
     if (wanted !== uid) {
@@ -118,6 +130,8 @@ export function createSwipeQueueHost(deps: SwipeQueueHostDeps): SwipeQueueHost {
     const uid = activeUid(state);
     if (uid === wanted) return;
     wanted = uid;
+    clearTimeout(retryTimer);
+    failures = 0;
     close();
     if (uid !== null) void openFor(uid, client);
   }
