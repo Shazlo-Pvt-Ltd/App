@@ -33,7 +33,10 @@ export interface CheckoutState {
   attempt: CoreAttempt | null;
   /** `closed`: how Core ended the attempt. */
   ended: { status: AttemptStatus; reason: AttemptReason | null } | null;
-  /** `committed` found by a fence or a conflict, not by this confirm: "your earlier order went through". */
+  /**
+   * `committed` found by a fence or a conflict, or left over from an earlier run, not by this
+   * confirm: "your earlier order went through".
+   */
   earlierOrder: boolean;
   /** The last request was refused (the bag is empty, the address is not served, ...). */
   failure: AppError | null;
@@ -261,7 +264,9 @@ export function createCheckoutEngine(deps: CheckoutEngineDeps): CheckoutEngine {
       case 'review':
       case 'committed':
       case 'closed':
-        apply(pointer, attempt!);
+        // Stored as committed before this run (the app was closed on the result, or before it): the
+        // order is shown as the earlier one, never as one just placed from the bag as it is now.
+        apply(pointer, attempt!, pointer.phase === 'committed');
         return;
     }
   }

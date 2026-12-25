@@ -273,6 +273,37 @@ describe('T7: the app is closed while an order is being placed', () => {
     expect(sim.orders).toHaveLength(1);
   });
 
+  it('shows an order it had already recorded as the earlier one, not as just placed', async () => {
+    const before = engineFor(sim);
+    await before.start(COD);
+    await before.confirm();
+    // Closed on the result screen: never acknowledged, so the pointer is still `committed`.
+    before.dispose();
+    expect(store.read()?.phase).toBe('committed');
+
+    sim.cart = [line('b')];
+    const after = engineFor(sim);
+    await after.resume();
+    expect(after.getState()).toMatchObject({ phase: 'committed', earlierOrder: true });
+    expect(sim.orders).toHaveLength(1);
+  });
+
+  it('still shows it as the earlier one when Core is only reached on a later try', async () => {
+    const before = engineFor(sim);
+    await before.start(COD);
+    await before.confirm();
+    before.dispose();
+
+    sim.network.down = true;
+    const after = engineFor(sim);
+    await after.resume();
+    expect(after.getState()).toMatchObject({ phase: 'reconciling', orderSent: false });
+    sim.network.down = false;
+    tick();
+    await until(after, 'committed');
+    expect(after.getState().earlierOrder).toBe(true);
+  });
+
   it('keeps the pointer through sign-out, and places the order once on the next sign-in', async () => {
     const before = engineFor(sim);
     await before.start(COD);
