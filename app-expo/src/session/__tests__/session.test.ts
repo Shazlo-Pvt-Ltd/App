@@ -200,7 +200,7 @@ describe('screens that need an account', () => {
     ['guest', guest, 'join'],
     ['upgrading', upgrading, 'join'],
     ['unauthenticated', { status: 'unauthenticated' }, 'join'],
-    ['error', { status: 'error', failure: 'offline' }, 'join'],
+    ['error', { status: 'error', failure: 'offline' }, 'unavailable'],
     // Still starting or changing identity: wait rather than flash the gate or someone else's screen.
     ['initializing', INITIAL_STATE, 'waiting'],
     ['leaving', { status: 'leaving', uid: 'u1', reason: 'sign_out' }, 'waiting'],

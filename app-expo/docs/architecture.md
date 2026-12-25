@@ -331,7 +331,7 @@ State machine (`session/domain/session.ts`):
 | `upgrading` | link, verify, re-authenticate, `completeSignUp` | `customer`, `guest` (given up, or stepped back from the verify or details screen; an email already linked stays on the guest) |
 | `customer` | role CUSTOMER | `leaving` |
 | `leaving` | sign-out, account switch, deletion, or `revoked`/`account_deleted` received | `unauthenticated` (then a fresh guest) or `initializing` (new account) |
-| `error` | `service_unavailable`, or no network at boot without a snapshot | `initializing` (Try again on Discover, Stores or Liked, or the app back in the foreground; never on a timer) |
+| `error` | `service_unavailable`, or no network at boot without a snapshot | `initializing` (Try again on Discover, Stores, Liked, Profile, Sign in, Sign up, a closet invite or any screen that needs an account, or the app back in the foreground; never on a timer) |
 
 `guest` and `customer` both go to `leaving` for any identity change. While in `leaving`, the deck, cart and checkout accept no new actions.
 
@@ -339,6 +339,7 @@ Carry-over rules:
 - **Linking (same uid):** swipes carry over, and so does the same database file. Guests have no cart, addresses or orders to carry.
 - **Returning-user sign-in (different uid):** the guest's data is abandoned (ADR 0009). See the account-switch sequence below.
 - **Guest gating:** an up-swipe, cart, checkout or addresses opens the "Join Shazlo" sheet.
+- **In `error`, nobody is treated as a guest:** Firebase may hold a signed-in customer, so a screen that needs an account, and Profile, say the session could not start and offer Try again, never the join gate.
 
 **Isolation rules, which apply to every sequence below:**
 - A user's swipe events are only ever sent with **that user's** Firebase token.

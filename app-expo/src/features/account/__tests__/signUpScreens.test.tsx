@@ -79,6 +79,7 @@ describe('SignUpScreen', () => {
         onSignIn={onSignIn}
         onFinishSignUp={onFinishSignUp}
         onBack={onBack}
+        onRetrySession={jest.fn()}
       />,
     );
 
@@ -635,6 +636,7 @@ describe('SignUpScreen in dark (S-07)', () => {
       onSignIn={jest.fn()}
       onFinishSignUp={jest.fn()}
       onBack={jest.fn()}
+      onRetrySession={jest.fn()}
     />
   );
 

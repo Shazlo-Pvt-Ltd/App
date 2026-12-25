@@ -75,6 +75,7 @@ describe('ProfileScreen', () => {
     onHelp: jest.fn(),
     onDeleteAccount: jest.fn(),
     onSignedOut: jest.fn(),
+    onRetrySession: jest.fn(),
   };
   const open = (extra: Partial<ProfileScreenProps> = {}) => render(<ProfileScreen {...handlers} {...extra} />);
   const rowNames = () =>
@@ -98,6 +99,22 @@ describe('ProfileScreen', () => {
     const header = screen.getByRole('header', { name: 'Profile' });
     expect(header).toHaveStyle({ opacity: 0, position: 'absolute' });
     expect(screen.getAllByRole('header')).toHaveLength(1);
+  });
+
+  it('never shows a guest view while the session could not start: it says so and offers Try again', async () => {
+    mockState = { status: 'error', failure: 'offline' };
+    await open();
+    expect(screen.getByRole('header', { name: 'You are offline' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Join Shazlo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'I have an account' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(handlers.onRetrySession).toHaveBeenCalledTimes(1);
+
+    // While the start runs, it waits rather than asking anyone to join.
+    mockState = { status: 'initializing' };
+    await screen.rerender(<ProfileScreen {...handlers} />);
+    expect(screen.getByLabelText('Loading')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Join Shazlo' })).toBeNull();
   });
 
   it('lists the six rows of the design, in order, with Appearance after Addresses', async () => {
@@ -291,6 +308,7 @@ describe('ProfileScreen in dark (S-40)', () => {
     onHelp: jest.fn(),
     onDeleteAccount: jest.fn(),
     onSignedOut: jest.fn(),
+    onRetrySession: jest.fn(),
   };
   const ui = <ProfileScreen {...handlers} />;
 
@@ -364,6 +382,7 @@ describe('ProfileScreen Appearance row', () => {
     onHelp: jest.fn(),
     onDeleteAccount: jest.fn(),
     onSignedOut: jest.fn(),
+    onRetrySession: jest.fn(),
   };
   const ui = <ProfileScreen {...handlers} />;
   const rowNames = () =>

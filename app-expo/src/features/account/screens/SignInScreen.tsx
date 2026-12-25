@@ -5,8 +5,9 @@ import { useTranslation } from '../../../lib/i18n';
 import { useAccountActions, useSessionState, useSignUpActions } from '../../../session/SessionProvider';
 import type { PasswordResetOutcome, SignInOutcome } from '../../../session/accountActions';
 import type { SignInFailure } from '../../../session/signInFailure';
-import { Button, Divider, Text, TextField } from '../../../ui';
+import { Button, Divider, SessionErrorNotice, Text, TextField } from '../../../ui';
 import { FormPage, LogoHeader, TextLink } from '../components/AuthParts';
+import { useDoneOnceRecovered } from '../useDoneOnceRecovered';
 import { SIGN_UP_FAILURE_KEYS } from '../signUpMessages';
 
 export interface SignInScreenProps {
@@ -18,6 +19,8 @@ export interface SignInScreenProps {
   onFinishSignUp: () => void;
   /** The back arrow: close the sign-in without signing in. */
   onBack: () => void;
+  /** Try again after a start that failed. */
+  onRetrySession: () => void;
 }
 
 const FAILURE_KEYS: Record<SignInFailure, string> = {
@@ -61,7 +64,7 @@ function messageFor(outcome: SignInOutcome): Message | null {
 }
 
 /** The design screen S-06 "Sign in", with Forgot password. */
-export function SignInScreen({ onDone, onCreateAccount, onFinishSignUp, onBack }: SignInScreenProps) {
+export function SignInScreen({ onDone, onCreateAccount, onFinishSignUp, onBack, onRetrySession }: SignInScreenProps) {
   const { t } = useTranslation();
   const actions = useAccountActions();
   const signUp = useSignUpActions();
@@ -75,6 +78,7 @@ export function SignInScreen({ onDone, onCreateAccount, onFinishSignUp, onBack }
 
   // Only a guest can switch to an account; anything else is mid-change or has nobody to switch from.
   const unavailable = busy || resetting || session.status !== 'guest';
+  useDoneOnceRecovered(session.status, onDone);
 
   async function run(attempt: () => Promise<SignInOutcome>) {
     setBusy(true);
@@ -127,6 +131,10 @@ export function SignInScreen({ onDone, onCreateAccount, onFinishSignUp, onBack }
         <Text variant="body" color="textSecondary" style={styles.subtitle}>
           {t('signIn.subtitle')}
         </Text>
+
+        {session.status === 'error' ? (
+          <SessionErrorNotice offline={session.failure === 'offline'} onRetry={onRetrySession} style={styles.retry} />
+        ) : null}
 
         <Button
           label={t('signIn.google')}
@@ -214,6 +222,7 @@ const styles = StyleSheet.create({
   title: { marginTop: 32 },
   // 15/400 with a 1.2 line height.
   subtitle: { marginTop: 6, lineHeight: 18 },
+  retry: { marginTop: 20 },
   google: { marginTop: 26 },
   // The 18-high label row is centred on the line, so it starts 23 under Google and ends 23 above Email.
   divider: { marginTop: 23, marginBottom: 23 },

@@ -177,6 +177,12 @@
     "replyWithinADay": "Write to us and we will reply within a day.",
     "emailUs": "Email us"
   },
+  "sessionError": {
+    "offlineTitle": "You are offline",
+    "offlineBody": "Shazlo could not check your account. Check your connection, then try again.",
+    "title": "Could not connect to Shazlo",
+    "body": "Something went wrong on our side. Try again in a moment."
+  },
   "joinGate": {
     "haveAccount": "I have an account",
     "loading": "Loading",

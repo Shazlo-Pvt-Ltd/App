@@ -20,7 +20,7 @@ import {
   type HostTree,
 } from '../../../test/theme';
 
-let mockSession: { status: string } = { status: 'customer' };
+let mockSession: { status: string; failure?: string } = { status: 'customer' };
 jest.mock('../../../session/SessionProvider', () => ({ useSessionState: () => mockSession }));
 
 beforeAll(() => {
@@ -54,7 +54,7 @@ const closets: MockedResponse = {
 /** The avatar's letter is hidden from screen readers (the name is written beside it). */
 const HIDDEN = { includeHiddenElements: true };
 
-const handlers = { onJoined: jest.fn(), onJoin: jest.fn(), onClose: jest.fn() };
+const handlers = { onJoined: jest.fn(), onJoin: jest.fn(), onClose: jest.fn(), onRetrySession: jest.fn() };
 const open = (mocks: MockedResponse[]) =>
   render(
     <MockedProvider mocks={mocks} cache={createCache()}>
@@ -125,6 +125,15 @@ describe('Closet invite', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Join Shazlo to join this closet' }));
     expect(handlers.onJoin).toHaveBeenCalled();
     expect(handlers.onJoined).not.toHaveBeenCalled();
+  });
+
+  it('starts a session that could not start again, instead of asking the person to join', async () => {
+    mockSession = { status: 'error', failure: 'offline' };
+    await open([preview(invite())]);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Join closet' }));
+    expect(handlers.onRetrySession).toHaveBeenCalledTimes(1);
+    expect(handlers.onJoin).not.toHaveBeenCalled();
+    expect(screen.getByText('Could not reach Shazlo. Try again when you are back online.')).toBeTruthy();
   });
 
   it.each([
