@@ -38,8 +38,11 @@ def vector(axis: int, noise_axis: int) -> list[float]:
 
 
 def product(category: tuple[str, str], axis: int, noise_axis: int, **fields: object) -> CatalogItem:
-    item = CatalogItemFactory.create(
-        category_slug=category[0], category_name=category[1], **{"feed_eligible": True, **fields}
+    item = VendorCatalogItemFactory.create(
+        in_stock=True,
+        category_slug=category[0],
+        category_name=category[1],
+        **{"feed_eligible": True, **fields},
     )
     ProductEmbeddingFactory.create(product=item, embedding=vector(axis, noise_axis))
     return item
@@ -221,8 +224,8 @@ def test_the_shortlist_is_the_nearest_products_not_the_farthest(user: User) -> N
 
 def test_the_best_match_inside_a_category_comes_first(user: User) -> None:
     near = product(KURTAS, 0, 100)
-    far = CatalogItemFactory.create(
-        category_slug="kurtas", category_name="Kurtas", feed_eligible=True
+    far = VendorCatalogItemFactory.create(
+        category_slug="kurtas", category_name="Kurtas", feed_eligible=True, in_stock=True
     )
     wide = [0.0] * EMBEDDING_DIMENSIONS
     wide[0], wide[1] = 0.6, 0.8  # leans well away from the taste

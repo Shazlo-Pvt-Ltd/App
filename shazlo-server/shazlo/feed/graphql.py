@@ -315,8 +315,9 @@ class FeedQuery:
     async def stores(
         self, info: Info, gender: ProductGender | None = None, search: str = ""
     ) -> list[StoreCard]:
-        """The Stores screen: local stores and big labels with something to swipe in the
-        collection, by name; `search` matches part of the name, ignoring case."""
+        """The Stores screen: local stores with something to swipe in the collection, by name;
+        `search` matches part of the name, ignoring case. No LABEL card is listed today: a big
+        label's pieces cannot be bought here, so they are not in the feed."""
         if len(search) > MAX_STORE_SEARCH:
             raise ApplicationError(
                 "Search is too long", {"code": "validation_error", "field": "search"}

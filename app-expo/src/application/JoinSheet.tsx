@@ -80,7 +80,7 @@ export function JoinSheetProvider({ children }: { children: ReactNode }) {
       >
         <View style={styles.content}>
           <View style={styles.circle} testID="join-sheet-circle">
-            <Icon name="bag" size={26} color="textPrimary" testID="join-sheet-bag" />
+            <Icon name="bag" size={26} weight={1.8} color="textPrimary" testID="join-sheet-bag" />
           </View>
           <Text variant="pageTitle" accessibilityRole="header" style={[styles.centered, styles.title]}>
             {t('joinSheet.title')}

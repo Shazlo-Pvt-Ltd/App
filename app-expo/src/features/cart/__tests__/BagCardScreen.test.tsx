@@ -34,7 +34,6 @@ const product = {
   images: [{ __typename: 'ProductImage', url: 'https://img.example/p1.jpg', position: 0 }],
   minPricePaise: 179_900,
   buyable: true,
-  externalUrl: null,
   shareUrl: 'https://www.shazlo.store/p/grey-muse-casual-shirt--p1',
 };
 

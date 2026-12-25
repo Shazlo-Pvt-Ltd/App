@@ -75,7 +75,6 @@ function line({
       images: [{ __typename: 'ProductImage', url: `https://img.example/${id}.jpg`, position: 0 }],
       minPricePaise: pricePaise,
       buyable: true,
-      externalUrl: null,
     },
   };
 }

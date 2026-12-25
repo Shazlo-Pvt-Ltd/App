@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppError } from '../../../infrastructure/graphql/errors';
@@ -84,10 +84,7 @@ export function ClosetPieceScreen({
   function add(): void {
     if (!product) return;
     const action = bagActionFor(product, picked);
-    if (action.kind === 'external') {
-      void Linking.openURL(action.url).catch(() => undefined);
-      return;
-    }
+    if (action.kind === 'not_sold') return setNotice(t('cart.addNotBuyable'));
     if (action.kind === 'sold_out') return setNotice(t('closetPiece.soldOut'));
     if (action.kind === 'pick_size') return setNotice(t('closetPiece.pickSize'));
     if (bagVariantIds.has(action.variantId)) {
@@ -143,7 +140,6 @@ export function ClosetPieceScreen({
         </View>
       );
     }
-    const external = bagActionFor(product, picked).kind === 'external';
     return (
       <View
         style={styles.stage}
@@ -177,9 +173,9 @@ export function ClosetPieceScreen({
             />
           ) : null}
           <Button
-            label={t(external ? 'closetPiece.buyOnSite' : 'closetPiece.addToBag')}
+            label={t('closetPiece.addToBag')}
             size="xsmall"
-            icon={external ? 'open-outline' : 'bag'}
+            icon="bag"
             busy={busy === 'add'}
             disabled={busy !== null}
             onPress={add}

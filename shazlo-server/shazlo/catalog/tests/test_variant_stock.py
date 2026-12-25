@@ -50,10 +50,10 @@ def test_a_vendor_item_with_every_size_sold_out_leaves_the_feed() -> None:
     assert not in_feed(item)
 
 
-def test_a_scraped_item_is_in_the_feed_without_any_stock() -> None:
-    """The shopper buys it on the brand's own site, so Core's stock does not apply."""
+def test_a_scraped_item_is_never_in_the_feed() -> None:
+    """Nobody can buy it here, and the app no longer links out to the brand's site."""
     scraped = CatalogItemFactory.create(feed_eligible=True)
-    assert in_feed(scraped)
+    assert not in_feed(scraped)
 
 
 def test_a_size_the_product_no_longer_offers_does_not_keep_it_in_the_feed() -> None:

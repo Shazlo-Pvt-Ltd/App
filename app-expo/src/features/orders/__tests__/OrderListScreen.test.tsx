@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type { MockedResponse } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
@@ -57,8 +56,6 @@ const unanswered = (cursor: string): MockedResponse => ({ request: page([], curs
 
 const handlers = { onBack: jest.fn(), onOpen: jest.fn(), onStartSwiping: jest.fn() };
 
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
 /** Icons are hidden from screen readers, so queries for them must look at hidden elements too. */
 const HIDDEN = { includeHiddenElements: true };
 
@@ -167,27 +164,28 @@ describe('Your orders', () => {
       color: lightColors.textTertiary,
       marginTop: 1,
     });
-    expect(screen.getByText(glyph(Ionicons.glyphMap['chevron-forward']), HIDDEN)).toHaveStyle({
-      fontSize: 20,
-      color: lightColors.textPrimary,
+    expect(screen.getByTestId('order-o123-chevron', HIDDEN)).toHaveStyle({
+      width: 20,
+      height: 20,
+      tintColor: lightColors.textPrimary,
     });
   });
 
   it.each([
-    ['PLACED', 'Placed', lightColors.surface, lightColors.textPrimary, 'time-outline'],
-    ['CONFIRMED', 'Confirmed', lightColors.surface, lightColors.textPrimary, 'checkmark'],
-    ['SHIPPED', 'Shipped', lightColors.shippedSoft, lightColors.shippedText, 'cube-outline'],
-    ['DELIVERED', 'Delivered', lightColors.brandSoft, lightColors.textBrand, 'checkmark'],
-    ['CANCELLED', 'Cancelled', lightColors.surface, lightColors.textPrimary, 'close'],
-    ['RETURN_REQUESTED', 'Return requested', lightColors.returnSoft, lightColors.returnText, 'return-up-back-outline'],
-    ['RETURNED', 'Returned', lightColors.returnSoft, lightColors.returnText, 'return-up-back-outline'],
-    ['REFUNDED', 'Refunded', lightColors.returnSoft, lightColors.returnText, 'return-up-back-outline'],
+    ['PLACED', 'Placed', lightColors.surface, lightColors.textPrimary, 'clock'],
+    ['CONFIRMED', 'Confirmed', lightColors.surface, lightColors.textPrimary, 'check'],
+    ['SHIPPED', 'Shipped', lightColors.shippedSoft, lightColors.shippedText, 'box'],
+    ['DELIVERED', 'Delivered', lightColors.brandSoft, lightColors.textBrand, 'check'],
+    ['CANCELLED', 'Cancelled', lightColors.surface, lightColors.textPrimary, 'x'],
+    ['RETURN_REQUESTED', 'Return requested', lightColors.returnSoft, lightColors.returnText, 'returns'],
+    ['RETURNED', 'Returned', lightColors.returnSoft, lightColors.returnText, 'returns'],
+    ['REFUNDED', 'Refunded', lightColors.returnSoft, lightColors.returnText, 'returns'],
   ] as const)("draws a %s order's pill as the kit does", async (status, label, fill, ink, icon) => {
     await open([page([order(123, { status })])]);
     const pill = await screen.findByTestId('order-o123-status');
     expect(pill).toHaveStyle({ backgroundColor: fill, minHeight: 22, borderRadius: 11 });
     expect(within(pill).getByText(label)).toHaveStyle({ color: ink, fontSize: 13, fontFamily: fontFamily.semibold });
-    expect(within(pill).getByText(glyph(Ionicons.glyphMap[icon]), HIDDEN)).toHaveStyle({ fontSize: 13, color: ink });
+    expect(within(pill).getByTestId(`icon-${icon}`, HIDDEN)).toHaveStyle({ width: 13, height: 13, tintColor: ink });
   });
 
   it('opens an order, and goes back to Profile', async () => {
@@ -427,9 +425,7 @@ describe('Your orders in dark (S-35)', () => {
     }
     const shipped = screen.getByTestId('order-o3-status');
     expect(within(shipped).getByText('Shipped')).toHaveStyle({ color: '#9CC3E6' });
-    expect(within(shipped).getByText(glyph(Ionicons.glyphMap['cube-outline']), HIDDEN)).toHaveStyle({
-      color: '#9CC3E6',
-    });
+    expect(within(shipped).getByTestId('icon-box', HIDDEN)).toHaveStyle({ tintColor: '#9CC3E6' });
     expect(within(screen.getByTestId('order-o1-status')).getByText('Placed')).toHaveStyle({ color: '#FFFCE3' });
     // The return tones: the dark rust label on the pill fill.
     expect(within(screen.getByTestId('order-o6-status')).getByText('Return requested')).toHaveStyle({

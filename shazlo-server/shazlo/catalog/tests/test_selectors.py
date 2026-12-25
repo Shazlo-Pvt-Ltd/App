@@ -12,7 +12,8 @@ pytestmark = pytest.mark.django_db
 
 
 def eligible(**fields: object) -> CatalogItem:
-    return CatalogItemFactory.create(feed_eligible=True, **fields)
+    """A product in the feed: a vendor's, with a size in stock."""
+    return VendorCatalogItemFactory.create(feed_eligible=True, in_stock=True, **fields)
 
 
 def titles(filters: ProductFilters | None = None) -> set[str]:
@@ -89,12 +90,22 @@ def test_category_and_vendor_and_source_filters() -> None:
     vendor_item = VendorCatalogItemFactory.create(
         title="vendor kurta", feed_eligible=True, in_stock=True
     )
-    eligible(title="scraped kurta")
-    eligible(title="scraped saree", category_slug="sarees")
+    eligible(title="other kurta")
+    eligible(title="other saree", category_slug="sarees")
     assert vendor_item.vendor_id is not None
-    assert titles(ProductFilters(categories=["sarees"])) == {"scraped saree"}
+    assert titles(ProductFilters(categories=["sarees"])) == {"other saree"}
     assert titles(ProductFilters(vendor_ids=[vendor_item.vendor_id])) == {"vendor kurta"}
-    assert titles(ProductFilters(source="scraped")) == {"scraped kurta", "scraped saree"}
+    assert titles(ProductFilters(source="vendor")) == {"vendor kurta", "other kurta", "other saree"}
+    assert titles(ProductFilters(source="scraped")) == set()
+
+
+def test_pieces_that_cannot_be_bought_here_stay_out_of_the_feed() -> None:
+    """The app offers only Add to bag: a scraped piece, or a vendor's piece whose commission is
+    not known yet, would be a card nobody can buy."""
+    eligible(title="buyable")
+    CatalogItemFactory.create(title="scraped", feed_eligible=True)
+    eligible(title="no commission yet", commission_bps=None)
+    assert titles() == {"buyable"}
 
 
 def test_every_filter_must_match() -> None:

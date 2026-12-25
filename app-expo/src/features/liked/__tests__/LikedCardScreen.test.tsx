@@ -1,7 +1,7 @@
 import type { MockedResponse } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Linking, Text } from 'react-native';
+import { Text } from 'react-native';
 
 import { initI18n } from '../../../lib/i18n';
 import { LIKED_CARD } from '../api/likedCard';
@@ -46,7 +46,6 @@ function product(overrides: Record<string, unknown> = {}) {
     ],
     minPricePaise: 99_900,
     buyable: true,
-    externalUrl: null,
     shareUrl: 'https://www.shazlo.store/p/denim-shorts--a',
     // As Core sends a piece with under 3 approved reviews and no size chart.
     rating: null,
@@ -178,24 +177,13 @@ describe('a liked piece on its card', () => {
     expect(handlers.onAddToBag).not.toHaveBeenCalled();
   });
 
-  it("offers the label's own site for a piece sold there", async () => {
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  it('offers Add to bag for a piece not sold here, and says it cannot be added', async () => {
     mockSession = { status: 'guest' };
-    await open([answer(product({ buyable: false, externalUrl: 'https://label.example/a' }))]);
-    await fireEvent.press(await screen.findByRole('button', { name: "Buy on the label's site" }));
-    expect(openURL).toHaveBeenCalledWith('https://label.example/a');
-    expect(handlers.onJoin).not.toHaveBeenCalled();
-    expect(handlers.onAddToBag).not.toHaveBeenCalled();
-  });
-
-  it('neither offers nor opens a link that is not a web page', async () => {
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-    await open([answer(product({ buyable: false, externalUrl: 'tel:+919876543210' }))]);
+    await open([answer(product({ buyable: false }))]);
     await screen.findByText('Denim Shorts');
-    expect(screen.queryByRole('button', { name: "Buy on the label's site" })).toBeNull();
     await fireEvent.press(addToBag());
-    expect(screen.getByText('This piece is sold out.')).toBeTruthy();
-    expect(openURL).not.toHaveBeenCalled();
+    expect(screen.getByText('This piece cannot be added to the bag.')).toBeTruthy();
+    expect(handlers.onJoin).not.toHaveBeenCalled();
     expect(handlers.onAddToBag).not.toHaveBeenCalled();
   });
 

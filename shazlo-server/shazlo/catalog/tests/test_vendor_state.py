@@ -16,6 +16,7 @@ from shazlo.catalog.selectors import (
     is_buyable,
     product_get,
     product_list,
+    products_visible,
     vendor_ids_blocked,
 )
 from shazlo.catalog.tests.factories import CatalogItemFactory, VendorCatalogItemFactory, variant
@@ -153,13 +154,14 @@ def test_a_blocked_vendors_products_leave_the_feed_and_come_back() -> None:
 
     status_event("suspended", 1)
     visible = set(product_list(ProductFilters()).values_list("pk", flat=True))
-    assert visible == {other.pk, scraped.pk}
+    assert visible == {other.pk}
     assert product_get(blocked.pk) is None
     assert product_get(other.pk) is not None
+    assert product_get(scraped.pk) is not None
 
     status_event("approved", 2)
     visible = set(product_list(ProductFilters()).values_list("pk", flat=True))
-    assert visible == {blocked.pk, other.pk, scraped.pk}
+    assert visible == {blocked.pk, other.pk}
     assert product_get(blocked.pk) is not None
 
 
@@ -167,7 +169,7 @@ def test_scraped_items_with_no_vendor_are_never_hidden_by_this() -> None:
     """A NULL vendor id must not fall out of the list: in SQL, NOT (NULL IN (...)) is not true."""
     scraped = in_shop(None)
     status_event("suspended", 1)
-    assert product_list(ProductFilters()).filter(pk=scraped.pk).exists()
+    assert products_visible().filter(pk=scraped.pk).exists()
 
 
 # --- commission -----------------------------------------------------------------------------

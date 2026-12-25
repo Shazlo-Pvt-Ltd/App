@@ -70,7 +70,7 @@ export function FilterBar({ active, anyActive, hideBrand = false, onOpen }: Filt
         ]}
         testID="filter-button"
       >
-        <Icon name="filter" size={ICON_DP} color={anyActive ? 'textBrand' : 'textPrimary'} />
+        <Icon name="filter" size={ICON_DP} color={anyActive ? 'textBrand' : 'textPrimary'} testID="filter-icon" />
       </Pressable>
       <View style={styles.divider} testID="filter-divider" />
       {pills.map((pill) => {

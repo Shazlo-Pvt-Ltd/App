@@ -13,8 +13,8 @@ pytestmark = pytest.mark.django_db
 
 
 def shown(**fields: Any) -> CatalogItem:
-    """A scraped product in the feed (no stock needed)."""
-    return CatalogItemFactory.create(feed_eligible=True, **fields)
+    """A vendor's product in the feed, every size in stock, and no brand profile (so no city)."""
+    return VendorCatalogItemFactory.create(feed_eligible=True, in_stock=True, **fields)
 
 
 def titles(**filters: Any) -> set[str]:
@@ -73,7 +73,7 @@ def test_a_city_filter_keeps_products_of_stores_in_that_city_ignoring_case() -> 
         VendorCatalogItemFactory.create(
             title=title, vendor_id=vendor_id, feed_eligible=True, in_stock=True
         )
-    shown(title="scraped")  # no store, so no city
+    shown(title="no profile")  # no published store, so no city
     assert titles(cities=[" ahmedabad "]) == {"amd"}
     assert titles(cities=["Ahmedabad", "MUMBAI"]) == {"amd", "bom"}
 

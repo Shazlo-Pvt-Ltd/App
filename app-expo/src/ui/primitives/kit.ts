@@ -4,7 +4,7 @@ export type { ButtonSize, ButtonVariant } from './Button';
 export { CheckboxMark } from './Checkbox';
 export { Chip, type ChipKind, type ChipProps } from './Chip';
 export { Divider, type DividerProps } from './Divider';
-export { Icon, isIconName, type IconName, type IconProps, type IoniconName } from './Icon';
+export { Icon, type IconName, type IconProps } from './Icon';
 export { Pill, type PillProps, type PillTone } from './Pill';
 export { Radio, RadioRow, type RadioProps, type RadioRowProps } from './Radio';
 export { RangeSlider, type RangeSliderProps } from './RangeSlider';

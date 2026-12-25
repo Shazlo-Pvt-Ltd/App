@@ -376,8 +376,9 @@ describe('Review your order', () => {
     // S-31 draws Change, its pencil and its label, in ink like the screen's other controls.
     expect(screen.getByText('Change')).toHaveStyle({ fontSize: 14, color: lightColors.textPrimary });
     expect(screen.getByTestId('checkout-change-icon', { includeHiddenElements: true })).toHaveStyle({
-      fontSize: 15,
-      color: lightColors.textPrimary,
+      width: 15,
+      height: 15,
+      tintColor: lightColors.textPrimary,
     });
     await fireEvent.press(screen.getByRole('button', { name: 'Change the delivery address' }));
     expect(handlers.onChangeAddress).toHaveBeenCalledWith('address-1');
@@ -521,7 +522,7 @@ describe('Review your order in dark (S-31)', () => {
     // S-31 draws Change in ink, so it is paper in dark.
     expect(screen.getByText('Change')).toHaveStyle({ color: '#FFFCE3' });
     expect(screen.getByTestId('checkout-change-icon', { includeHiddenElements: true })).toHaveStyle({
-      color: '#FFFCE3',
+      tintColor: '#FFFCE3',
     });
     // The picked way to pay: a paper ring and dot; the others a #4A3F37 ring.
     const on = firstChild(firstChild(screen.getByRole('radio', { name: 'Cash on delivery' })));

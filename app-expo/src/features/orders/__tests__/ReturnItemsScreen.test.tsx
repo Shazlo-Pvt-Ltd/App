@@ -75,6 +75,7 @@ function order(overrides: Record<string, unknown> = {}) {
     vendor: { __typename: 'Vendor', id: 'v1', name: 'Kalki Studio' },
     items: [SHORTS, KURTA, DUPATTA],
     history: delivered,
+    deliveryAddress: null,
     ...overrides,
   };
 }
@@ -511,7 +512,7 @@ describe('Return items in dark (S-37)', () => {
     // The checkbox: on amber with an ink tick, off the card colour with a #4A3F37 line.
     const on = piece(SHORTS_ROW).children[0] as Parameters<typeof styleOf>[0] & { children: unknown[] };
     expect(on).toHaveStyle({ backgroundColor: '#FAB62A', borderColor: '#FAB62A' });
-    expect(on.children[0]).toHaveStyle({ color: '#17120E' });
+    expect(on.children[0]).toHaveStyle({ tintColor: '#17120E' });
     expect(piece(KURTA_ROW).children[0]).toHaveStyle({ backgroundColor: '#1A1512', borderColor: '#4A3F37' });
 
     // The radio: on a paper ring and dot, off a #4A3F37 ring.

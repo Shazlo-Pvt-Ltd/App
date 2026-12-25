@@ -25,7 +25,12 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
-from shazlo.catalog.models import EMBEDDING_DIMENSIONS, CatalogItem, ProductEmbedding
+from shazlo.catalog.models import (
+    EMBEDDING_DIMENSIONS,
+    CatalogItem,
+    ProductEmbedding,
+    VariantStock,
+)
 from shazlo.feed.models import SwipeEvent
 from shazlo.feed.selectors import catalog_mean_embedding
 from shazlo.feed.services import SwipeData, feed_get, swipe_record
@@ -116,20 +121,28 @@ def _seed_catalog(size: int, categories: int, rng: random.Random) -> None:
     ]
     items: list[CatalogItem] = []
     embeddings: list[ProductEmbedding] = []
+    stock: list[VariantStock] = []
+    vendor_id = uuid.uuid4()  # one shop sells everything: the feed shows only buyable pieces
     for n in range(size):
         category = n % categories
+        variant_id = uuid.uuid4()
+        price = {"price_paise": 50000, "mrp_paise": 50000}
         item = CatalogItem(
-            source=CatalogItem.Source.SCRAPED,
+            source=CatalogItem.Source.VENDOR,
+            vendor_id=vendor_id,
+            vendor_name="Benchmark shop",
+            commission_bps=1500,
             title=f"Benchmark product {n}",
             category_slug=f"cat-{category}",
             category_name=f"Category {category}",
             gender=CatalogItem.Gender.WOMEN,
             min_price_paise=50000,
             max_price_paise=50000,
-            external_url=f"https://bench.example.test/p/{uuid.uuid4()}",
+            variants=[{"id": str(variant_id), "size": "M", "color": "Red", **price}],
             feed_eligible=True,
         )
         items.append(item)
+        stock.append(VariantStock(variant_id=variant_id, product=item, in_stock=True))
         vector = _unit([c + rng.gauss(0, NOISE) for c in centres[category]])
         embeddings.append(
             ProductEmbedding(
@@ -141,6 +154,7 @@ def _seed_catalog(size: int, categories: int, rng: random.Random) -> None:
         )
     CatalogItem.objects.bulk_create(items, batch_size=500)
     ProductEmbedding.objects.bulk_create(embeddings, batch_size=500)
+    VariantStock.objects.bulk_create(stock, batch_size=500)
 
 
 def _simulate(

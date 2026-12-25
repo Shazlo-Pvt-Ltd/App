@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text as NativeText, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { deliveryLine } from '../../../lib/address';
 import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
 import { spacedPhone } from '../../../lib/phone';
@@ -12,7 +13,6 @@ import { useCheckout } from '../CheckoutContext';
 import {
   addressToQuote,
   copyIsCurrent,
-  deliveryLine,
   editedSince,
   endedKey,
   fingerprintOf,

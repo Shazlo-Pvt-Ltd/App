@@ -7,7 +7,7 @@ import pytest
 from conftest import GraphQL
 from shazlo.auth.tests.firebase_support import FirebaseKit
 from shazlo.catalog.models import CatalogItem
-from shazlo.catalog.tests.factories import CatalogItemFactory
+from shazlo.catalog.tests.factories import VendorCatalogItemFactory
 from shazlo.feed.models import SwipeEvent
 from shazlo.feed.selectors import liked_products
 from shazlo.feed.services import SwipeData, feed_get, feed_restart, swipe_record
@@ -23,7 +23,9 @@ def user() -> User:
 
 
 def shelf(count: int) -> list[CatalogItem]:
-    return [CatalogItemFactory.create(feed_eligible=True) for _ in range(count)]
+    return [
+        VendorCatalogItemFactory.create(feed_eligible=True, in_stock=True) for _ in range(count)
+    ]
 
 
 def swipe(user: User, item: CatalogItem, action: str = SwipeEvent.Action.DISLIKE) -> None:

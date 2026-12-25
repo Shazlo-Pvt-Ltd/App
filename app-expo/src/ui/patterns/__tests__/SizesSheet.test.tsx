@@ -19,7 +19,6 @@ function product(id: string, title: string, variants: CardProduct['variants']): 
     variants,
     minPricePaise: Math.min(...variants.map((variant) => variant.pricePaise)),
     buyable: true,
-    externalUrl: null,
     shareUrl: null,
   };
 }

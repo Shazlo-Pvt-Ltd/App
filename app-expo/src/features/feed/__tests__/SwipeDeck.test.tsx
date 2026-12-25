@@ -23,7 +23,6 @@ const piece = (id: string): CardProduct => ({
   variants: [{ id: `${id}-m`, size: 'M', pricePaise: 99_900, mrpPaise: 99_900, inStock: true }],
   minPricePaise: 99_900,
   buyable: true,
-  externalUrl: null,
   shareUrl: null,
   rating: null,
   sizeChart: null,

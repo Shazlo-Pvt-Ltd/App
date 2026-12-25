@@ -1,7 +1,7 @@
 import { useApolloClient } from '@apollo/client/react';
 import { Image } from 'expo-image';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import { AppState, Linking, View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppError } from '../../../infrastructure/graphql/errors';
@@ -103,8 +103,6 @@ export function DeckScreen({
   // Someone else signed in (or the first person since launch) gets their own filters from this very
   // render, so the deck is never asked for another person's first.
   const { uid: filtersUid, filters, settled, store: filtersStore } = useFeedFilters();
-  // Blue behind MEN, as the legacy deck was; lilac behind WOMEN and All.
-  const wash = filters.gender === 'MEN' ? w.deckMen : w.deck;
   const chooseCollection = usePickCollection(filtersStore);
   // Price, category, fabric and colour apply to every deck; a store's deck asks for that store only.
   const deck = useDeck(toFeedInput(filters, store), { active });
@@ -205,14 +203,19 @@ export function DeckScreen({
 
   /** Before an up-swipe flies: everything here is known on the phone, so the card never waits. */
   function canUpSwipe(product: CardProduct, pickedVariantId: string | null): boolean {
+    const up = bagActionFor(product, pickedVariantId);
+    // Nothing to join for: no account can buy it (as in Liked).
+    if (up.kind === 'not_sold') {
+      show('cart.addNotBuyable');
+      return false;
+    }
     if (!isCustomer) {
       onJoin();
       return false;
     }
-    const up = bagActionFor(product, pickedVariantId);
     if (up.kind === 'sold_out') show('deck.soldOut');
     if (up.kind === 'pick_size') show('deck.pickSize');
-    return up.kind === 'add' || up.kind === 'external';
+    return up.kind === 'add';
   }
 
   /** Before a down-swipe flies: closets need an account. */
@@ -226,10 +229,6 @@ export function DeckScreen({
     const top = deck.cards[0];
     if (action === 'SAVE' && top) return saveHeld(top.product);
     const up = action === 'CART' && top ? bagActionFor(top.product, pickedSizes[top.product.id] ?? null) : null;
-    if (up?.kind === 'external') {
-      // Sold on the label's own site: the swipe counts once its page is opened (section 12).
-      void Linking.openURL(up.url).catch(() => undefined);
-    }
     if (up?.kind === 'add') return addHeld(up.variantId);
     const outcome = deck.swipe(action);
     refused(outcome);
@@ -353,7 +352,7 @@ export function DeckScreen({
   const shownActive = inStore ? new Set([...picked].filter((section) => section !== 'brand')) : picked;
 
   return (
-    <Gradient colors={wash.colors} locations={wash.locations} style={styles.root}>
+    <Gradient colors={w.deck.colors} locations={w.deck.locations} style={styles.root}>
       <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
         <DiscoverHeader
           collection={filters.gender}
@@ -383,12 +382,12 @@ export function DeckScreen({
 }
 
 // From the top: the top bar (54), the filters row 10 under it (32), then the deck area, padded 16,
-// with the card 12 under the row, or the offline banner 12 under the row and the card 13 under the
-// banner (S-19). You have seen it all is centred in what is left above the tab bar. In dark the wash is
+// with the card 12 under the row and ending 2 above the tab bar, or the offline banner 12 under the row
+// and the card 13 under the banner (S-19). You have seen it all is centred in what is left above the tab bar. In dark the wash is
 // flat ink (S-10, S-39).
 const useStyles = makeStyles((c) => ({
   root: { flex: 1 },
-  deckArea: { flex: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
+  deckArea: { flex: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 2 },
   deckAreaOffline: { paddingTop: 13 },
   notice: {
     position: 'absolute',

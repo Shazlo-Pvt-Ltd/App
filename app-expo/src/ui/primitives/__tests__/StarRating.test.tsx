@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 
 import {
@@ -12,9 +11,6 @@ import { StarRating } from '../StarRating';
 
 const onChange = jest.fn<void, [number]>();
 const starLabel = (stars: number) => (stars === 1 ? '1 star' : `${stars} stars`);
-/** The filled star glyph, which is hidden from screen readers. */
-const code = Ionicons.glyphMap.star;
-const STAR = typeof code === 'number' ? String.fromCodePoint(code) : code;
 const HIDDEN = { includeHiddenElements: true };
 
 beforeEach(() => {
@@ -29,7 +25,8 @@ const open = (value: number) =>
 /** The row: a radio group, not itself focusable, so a screen reader still reaches each star. */
 const row = () => screen.getByLabelText('How is Shazlo so far?');
 const star = (stars: number) => screen.getByRole('radio', { name: starLabel(stars) });
-const glyphOf = (stars: number) => within(star(stars)).getByText(STAR, HIDDEN);
+/** The star's filled picture, which is hidden from screen readers. */
+const glyphOf = (stars: number) => within(star(stars)).getByTestId('icon-star-filled', HIDDEN);
 
 describe('StarRating', () => {
   it('is a named group of five radios, each named by starLabel', async () => {
@@ -54,9 +51,9 @@ describe('StarRating', () => {
   it('lights stars 1 to 4 in amber and leaves 5 grey at a rating of 4, all the same filled star', async () => {
     await open(4);
     for (const stars of [1, 2, 3, 4]) {
-      expect(glyphOf(stars)).toHaveStyle({ fontSize: 26, color: lightColors.accent });
+      expect(glyphOf(stars)).toHaveStyle({ width: 26, height: 26, tintColor: lightColors.accent });
     }
-    expect(glyphOf(5)).toHaveStyle({ fontSize: 26, color: lightColors.chipBorder });
+    expect(glyphOf(5)).toHaveStyle({ width: 26, height: 26, tintColor: lightColors.chipBorder });
     expect(star(4)).toBeChecked();
     expect(star(3)).not.toBeChecked();
   });
@@ -87,8 +84,8 @@ describe('StarRating in dark', () => {
 
   it('fills the rated stars amber and leaves the rest #4A3F37', async () => {
     const result = await renderInScheme(ui, 'dark');
-    for (const stars of [1, 2, 3, 4]) expect(glyphOf(stars)).toHaveStyle({ color: '#FAB62A' });
-    expect(glyphOf(5)).toHaveStyle({ color: '#4A3F37' });
+    for (const stars of [1, 2, 3, 4]) expect(glyphOf(stars)).toHaveStyle({ tintColor: '#FAB62A' });
+    expect(glyphOf(5)).toHaveStyle({ tintColor: '#4A3F37' });
     expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
     // Amber is the same in both themes, so the sweep allows it by default; the empty star must change.
     expect(await findUnchangedColours(ui)).toEqual([]);

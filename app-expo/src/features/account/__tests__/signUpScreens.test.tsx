@@ -619,11 +619,11 @@ function hostNodes(tree: HostTree | HostNode): HostNode[] {
   ]);
 }
 
-/** The colours of the Ionicons glyphs under a node (Icon draws them too). */
+/** The colours of the icons under a node (each a tinted picture). */
 const glyphColours = (node: HostTree | HostNode) =>
   hostNodes(node)
-    .filter((child) => styleOf(child).fontFamily === 'ionicons')
-    .map((glyph) => styleOf(glyph).color);
+    .filter((child) => styleOf(child).tintColor !== undefined)
+    .map((icon) => styleOf(icon).tintColor);
 
 const asNode = (element: unknown) => element as HostNode;
 

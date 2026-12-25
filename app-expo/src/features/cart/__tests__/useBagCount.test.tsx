@@ -23,7 +23,6 @@ function line(id: string, quantity: number) {
       images: [],
       minPricePaise: 100,
       buyable: true,
-      externalUrl: null,
     },
   };
 }

@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppError } from '../../../infrastructure/graphql/errors';
+import { deliveryLine } from '../../../lib/address';
 import { dayLabel } from '../../../lib/dates';
 import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
@@ -22,6 +23,7 @@ export interface OrderDetailScreenProps {
 }
 
 const NO_PHOTO_DP = 18;
+const PIN_DP = 18;
 const NOTICE_MS = 3_000;
 /** The cards' 1px line is drawn inside them, so each padding gives that pixel back. */
 const CARD_BORDER_DP = 1;
@@ -35,13 +37,14 @@ const HELP_SLOP = { top: 2, bottom: 2 };
 
 /**
  * Order details (S-36): the number and status, the timeline with its dates, each piece with its size,
- * quantity and price, the total and how it is paid, Return items once delivered, and Get help.
+ * quantity and price, the total and how it is paid, where it goes, Return items once delivered, and
+ * Get help. The address is the order's own copy, so editing a saved address does not change it.
  *
  * Added: Cancel order while the shop has not sent it (P4 gate), asking first, in Return items' place.
  * Return items shows only while the order is delivered: after a return is asked for, approved or
  * refunded there is no second one. Until Core says which pieces can go back (core-asks P1 #3), it
  * shows on every delivered order, and each piece's return line ("Returnable until 21 Nov") stays
- * empty. Left out until Core has it (core-asks P1 #4): the delivery address.
+ * empty.
  */
 export function OrderDetailScreen({ orderId, onBack, onHelp, onReturn }: OrderDetailScreenProps) {
   const { t } = useTranslation();
@@ -218,6 +221,18 @@ function Details({ order }: { order: OrderDetail }) {
           <Text style={styles.total}>{formatPaise(order.totalPaise)}</Text>
         </View>
       </View>
+
+      {order.deliveryAddress ? (
+        <View style={styles.address} testID="order-address">
+          <Icon name="pin" size={PIN_DP} />
+          <View style={styles.addressText}>
+            <Text variant="strong">{order.deliveryAddress.recipientName}</Text>
+            <Text variant="body" color="textSecondary" style={styles.addressLine}>
+              {deliveryLine(order.deliveryAddress)}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -265,9 +280,11 @@ function Message({ text, children }: { text: string; children?: ReactNode }) {
 // apart, labels 15/600 10 after the dot, dates 14/400 16 from the right, and 21 below the last centre.
 // Items: the header 12/600 20 from the top, pieces 22 below it and 72 apart (48 by 64 photos, 8
 // corners, text 4 below the photo's top), then 18 below the last photo the pay line 15/400 and the
-// total 20/700 on one baseline, 22 above the card's bottom. The footer has no line: the help link is
-// 15/600, 44 high, 23 above the bottom, and Return items (52, outlined, with an 18 rotate-left icon)
-// sits 11 above it. Cancel order takes the same place while the order can still be cancelled.
+// total 20/700 on one baseline, 22 above the card's bottom. The address has no card: 18 under the
+// items card, an 18 pin at x16 and, 12 after it, the name 15/600 and 4 below it the line 15/400. The
+// footer has no line: the help link is 15/600, 44 high, 23 above the bottom, and Return items (52,
+// outlined, with an 18 rotate-left icon) sits 11 above it. Cancel order takes the same place while the
+// order can still be cancelled.
 const useStyles = makeStyles((c) => ({
   root: { flex: 1, backgroundColor: c.background },
   body: { flex: 1 },
@@ -330,6 +347,9 @@ const useStyles = makeStyles((c) => ({
   payRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginTop: 18 },
   payText: { flex: 1, minWidth: 0 },
   total: { fontFamily: fontFamily.bold, fontSize: 20, lineHeight: 24 },
+  address: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 18 },
+  addressText: { flex: 1, minWidth: 0 },
+  addressLine: { marginTop: 4 },
   message: { flex: 1, justifyContent: 'center', gap: 12, paddingHorizontal: 32 },
   centered: { textAlign: 'center' },
   footer: { gap: 11, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 23 },

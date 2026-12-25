@@ -1,7 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { AppState, Linking, processColor, Text } from 'react-native';
+import { AppState, processColor, Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createGestureController } from 'react-native-gesture-handler/jest-utils';
 
@@ -79,7 +77,6 @@ function product(id: string, overrides: Partial<CardProduct> = {}): CardProduct 
     ],
     minPricePaise: 149_900,
     buyable: true,
-    externalUrl: null,
     shareUrl: `https://www.shazlo.store/p/kurta-${id}--${id}`,
     // As Core sends a piece with under 3 approved reviews and no size chart.
     rating: null,
@@ -365,24 +362,24 @@ describe('Discover deck', () => {
     expect(mockDeck.hold).not.toHaveBeenCalled();
   });
 
-  it("opens a label's own page for a product sold elsewhere, then records the swipe", async () => {
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-    mockDeck.cards = [cardOf(product('a', { buyable: false, externalUrl: 'https://label.example/a' }))];
+  it('keeps the card and says why when an up-swiped piece is not sold here', async () => {
+    mockDeck.cards = [cardOf(product('a', { buyable: false }))];
     mockDeck.status = 'ready';
     await open();
     await act$('addToBag');
-    expect(openURL).toHaveBeenCalledWith('https://label.example/a');
-    expect(mockDeck.swipe).toHaveBeenCalledWith('CART');
+    expect(screen.getByText('This piece cannot be added to the bag.')).toBeTruthy();
+    expect(mockDeck.swipe).not.toHaveBeenCalled();
+    expect(mockDeck.hold).not.toHaveBeenCalled();
   });
 
-  it('opens nothing and keeps the card when the link is not a web page', async () => {
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-    mockDeck.cards = [cardOf(product('a', { buyable: false, externalUrl: 'tel:+919876543210' }))];
+  it('does not ask a guest to join for a piece no account can buy', async () => {
+    mockSession = { status: 'guest', uid: 'g1' };
+    mockDeck.cards = [cardOf(product('a', { buyable: false }))];
     mockDeck.status = 'ready';
     await open();
     await act$('addToBag');
-    expect(screen.getByText('This piece is sold out.')).toBeTruthy();
-    expect(openURL).not.toHaveBeenCalled();
+    expect(screen.getByText('This piece cannot be added to the bag.')).toBeTruthy();
+    expect(handlers.onJoin).not.toHaveBeenCalled();
     expect(mockDeck.swipe).not.toHaveBeenCalled();
   });
 
@@ -454,7 +451,8 @@ describe('Discover deck', () => {
     await fireEvent.press(screen.getAllByLabelText('Select M')[0]!);
     await fireEvent.press(screen.getAllByLabelText('Flip card for details').at(-1)!);
     expect(screen.getByText('₹1,799')).toBeTruthy();
-    expect(screen.queryByText('10% off')).toBeNull();
+    expect(screen.getByText('₹1,999')).toHaveStyle({ textDecorationLine: 'line-through' });
+    expect(screen.getByText('10% off')).toBeTruthy();
   });
 
   it('shows the offline notice while cards remain', async () => {
@@ -1150,26 +1148,19 @@ describe('the deck in each theme (S-10, S-14, S-19, S-39)', () => {
   const HIDDEN = { includeHiddenElements: true };
   const OFFLINE = 'You are offline. Keep swiping: we save your swipes and send them when you are back.';
   const NOTICE = 'Your swipes are still being saved. Try again in a moment.';
-  const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
-
   const wash = () => {
     // The screen's first gradient is its wash; the card's photo shades come after it.
     const [gradient] = screen.container.queryAll((node) => node.type === 'ViewManagerAdapter_ExpoLinearGradient');
     if (!gradient) throw new Error('no wash');
     return gradient.props.colors as unknown;
   };
-  const offlineIcon = () =>
-    within(screen.getByTestId('offline-banner')).getByText(glyph(MaterialCommunityIcons.glyphMap['wifi-off']), HIDDEN);
+  const offlineIcon = () => within(screen.getByTestId('offline-banner')).getByTestId('icon-wifiOff', HIDDEN);
   const cardIcons = () => ({
-    share: styleOf(
-      within(screen.getByRole('button', { name: 'Share' })).getByText(glyph(Ionicons.glyphMap['arrow-redo']), HIDDEN),
-    ).color,
+    share: styleOf(within(screen.getByRole('button', { name: 'Share' })).getByTestId('icon-share-filled', HIDDEN))
+      .tintColor,
     info: styleOf(
-      within(screen.getByRole('button', { name: 'Flip card for details' })).getByText(
-        glyph(Ionicons.glyphMap['information-circle-outline']),
-        HIDDEN,
-      ),
-    ).color,
+      within(screen.getByRole('button', { name: 'Flip card for details' })).getByTestId('icon-info', HIDDEN),
+    ).tintColor,
   });
 
   /** One card, offline, with the toast up: every part of S-10 and S-19 at once. */
@@ -1189,7 +1180,7 @@ describe('the deck in each theme (S-10, S-14, S-19, S-39)', () => {
     expect(wash()).toEqual(['#0E0B09', '#0E0B09'].map((colour) => processColor(colour)));
     expect(screen.getByTestId('offline-banner')).toHaveStyle({ backgroundColor: '#241D19', borderWidth: 0 });
     expect(screen.getByText(OFFLINE)).toHaveStyle({ color: '#FFFCE3' });
-    expect(offlineIcon()).toHaveStyle({ color: '#FFFCE3' });
+    expect(offlineIcon()).toHaveStyle({ tintColor: '#FFFCE3' });
     expect(screen.getByTestId('deck-notice')).toHaveStyle({ backgroundColor: 'rgba(58, 48, 42, 0.96)' });
     expect(screen.getByText(NOTICE)).toHaveStyle({ color: '#FFFCE3' });
     expect(screen.getByTestId('coins-pill')).toHaveStyle({ backgroundColor: '#241D19', borderColor: '#3A302A' });
@@ -1212,11 +1203,9 @@ describe('the deck in each theme (S-10, S-14, S-19, S-39)', () => {
     expect(screen.getByText(NOTICE)).toHaveStyle({ color: '#FFFFFF' });
   });
 
-  it('turns the wash blue on MEN, as the legacy deck did, and lilac again on WOMEN', async () => {
+  it('keeps the lilac wash on MEN, as the design draws it (S-11)', async () => {
     await offlineWithToast('light');
     await fireEvent.press(screen.getByRole('tab', { name: 'MEN' }));
-    expect(wash()).toEqual(['#536374', '#90A0AF', '#D1DAE2', '#F1F5F8', '#FFFFFF'].map((c) => processColor(c)));
-    await fireEvent.press(screen.getByRole('tab', { name: 'WOMEN' }));
     expect(wash()).toEqual(['#5F5770', '#9C94AC', '#D8D3E0', '#F4F2F7', '#FFFFFF'].map((c) => processColor(c)));
   });
 
