@@ -208,6 +208,59 @@ def _give_up(user: User, orders: list[Order]) -> None:
         order_cancel_by(order.pk, actor=Actor.SYSTEM, reason=NOT_STARTED)
 
 
+# --- what is stored of Razorpay's messages --------------------------------------------------
+
+# What support and a dispute need from a Razorpay entity. Razorpay also sends the payer's email,
+# phone, UPI id and card holder, which Core never uses, so they are never stored.
+_KEPT_FIELDS = frozenset(
+    [
+        "acquirer_data",
+        "amount",
+        "amount_refunded",
+        "bank",
+        "captured",
+        "created_at",
+        "currency",
+        "entity",
+        "error_code",
+        "error_description",
+        "error_reason",
+        "error_source",
+        "error_step",
+        "fee",
+        "id",
+        "method",
+        "notes",
+        "order_id",
+        "payment_id",
+        "receipt",
+        "refund_status",
+        "speed_processed",
+        "status",
+        "tax",
+        "wallet",
+    ]
+)
+
+
+def _kept(entity: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in entity.items() if key in _KEPT_FIELDS}
+
+
+def _without_payer(payload: dict[str, Any]) -> dict[str, Any]:
+    """A webhook as it is stored: its envelope, and each entity cut to the fields above."""
+    envelope = ("account_id", "contains", "created_at", "entity", "event")
+    stored = {key: payload[key] for key in envelope if key in payload}
+    wrapped = payload.get("payload")
+    if isinstance(wrapped, dict):
+        stored["payload"] = {
+            kind: {"entity": _kept(value["entity"])}
+            for kind, value in wrapped.items()
+            if isinstance(value, dict) and isinstance(value.get("entity"), dict)
+        }
+    return stored
+
+
 # --- money arriving -----------------------------------------------------------------------
 
 
@@ -253,7 +306,7 @@ def payment_captured(
             locked.provider_payment_id = provider_payment_id
             locked.status = PaymentStatus.PAID.value
             locked.captured_at = when
-            locked.raw = raw
+            locked.raw = _kept(raw)
             locked.save()
             set_payment_status(order, PaymentStatus.PAID)
             order.version += 1
@@ -300,7 +353,7 @@ def _send_back_second(
     payment.provider_payment_id = provider_payment_id
     payment.status = PaymentStatus.REFUNDED.value
     payment.captured_at = when
-    payment.raw = raw
+    payment.raw = _kept(raw)
     payment.save()
     refund_second_payment(order, payment)
 
@@ -318,7 +371,7 @@ def payment_failed(provider_order_id: str, raw: dict[str, Any]) -> str:
             if locked.status != PaymentStatus.PENDING.value:
                 continue
             locked.status = PaymentStatus.FAILED.value
-            locked.raw = raw
+            locked.raw = _kept(raw)
             locked.save(update_fields=["status", "raw", "updated_at"])
             if order.payment_status == PaymentStatus.PENDING.value:
                 set_payment_status(order, PaymentStatus.FAILED)
@@ -485,7 +538,10 @@ def webhook_handle(event_id: str, payload: dict[str, Any]) -> str:
         try:
             with transaction.atomic():  # a savepoint: a duplicate must not spoil the outer one
                 WebhookEvent.objects.create(
-                    event_id=event_id, provider=PROVIDER, type=event_type, payload=payload
+                    event_id=event_id,
+                    provider=PROVIDER,
+                    type=event_type,
+                    payload=_without_payer(payload),
                 )
         except IntegrityError:
             return "duplicate"

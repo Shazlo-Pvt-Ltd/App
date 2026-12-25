@@ -6,6 +6,11 @@ and note on every order of a deleted account and writes `customer.deleted` in th
 so the vendor-admin service blanks its copy too. A customer without orders needs no event: the
 vendor side knows customers only through their orders.
 
+The same details, and what the customer typed as a reason, are also copied into the events waiting
+for or already sent to the vendor-admin service, the order history and return requests, so those
+are blanked with the orders. The bag goes too. (Swipes and taste: feed.tasks. Payment provider
+messages never hold the payer's details: online.py stores only the fields support needs.)
+
 It works from the orders, not from a record of what was done. Checkout refuses a deleted account
 (checkout.lock_person), but an order that slipped in after the deletion all the same would be
 erased by the next run, with a new event.
@@ -18,11 +23,14 @@ from django.db.models import QuerySet
 from django.utils import timezone
 
 from shazlo.orders.checkout import address_snapshot
-from shazlo.orders.models import Order
+from shazlo.orders.models import CartItem, Order, OrderStatusEvent, OutboxEvent, Return
 from shazlo.orders.outbox import customer_deleted_add
+from shazlo.orders.states import Actor
 from shazlo.users.models import Address
 
 BATCH = 100  # customers per run; a backlog is worked off over several runs
+# What an event's payload copies from a person. The keys stay, so the event still fits its schema.
+_PERSONAL_TEXT = ("customer_name", "customer_phone", "note", "reason")
 
 
 def _blank_address() -> dict[str, str]:
@@ -39,6 +47,7 @@ def _still_personal(blank: dict[str, str]) -> QuerySet[Order]:
 
 def deleted_customers_erase() -> int:
     """Erase the orders of up to a batch of deleted customers. Returns how many customers."""
+    CartItem.objects.filter(cart__user__deleted_at__isnull=False).delete()
     blank = _blank_address()
     customers = list(
         _still_personal(blank)
@@ -72,4 +81,24 @@ def _erase(customer_id: uuid.UUID, blank: dict[str, str]) -> None:
         Order.objects.bulk_update(
             orders, ["customer_name", "customer_phone", "address_snapshot", "note", "updated_at"]
         )
+        _erase_copies(customer_id, blank)
         customer_deleted_add(customer_id, when=now)
+
+
+def _erase_copies(customer_id: uuid.UUID, blank: dict[str, str]) -> None:
+    """Blank what was copied out of this customer's orders, however long ago."""
+    orders = Order.objects.filter(customer_id=customer_id).values("pk")
+    OrderStatusEvent.objects.filter(order__in=orders, actor_type=Actor.CUSTOMER.value).exclude(
+        reason=""
+    ).update(reason="")
+    Return.objects.filter(order__in=orders).exclude(reason="").update(reason="")
+    events = list(
+        OutboxEvent.objects.select_for_update().filter(aggregate_id__in=orders).order_by("pk")
+    )
+    for event in events:
+        for key in _PERSONAL_TEXT:
+            if key in event.payload:
+                event.payload[key] = ""
+        if "address" in event.payload:
+            event.payload["address"] = blank
+    OutboxEvent.objects.bulk_update(events, ["payload"])
