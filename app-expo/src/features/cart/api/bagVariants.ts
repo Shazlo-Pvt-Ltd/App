@@ -20,3 +20,16 @@ export function useBagVariantIds(): ReadonlySet<string> {
   const lines = isCustomer ? bag?.lines : undefined;
   return useMemo(() => (lines ? new Set(lines.map((line) => line.variant.id)) : NONE), [lines]);
 }
+
+/**
+ * The sizes and how many of each in the bag of the person signed in, for the checkout review to tell
+ * whether an older quote is still for this bag. Null until the bag is read.
+ */
+export function useBagPieces(): readonly { variantId: string; quantity: number }[] | null {
+  const { data } = useQuery(BAG, { fetchPolicy: 'cache-first' });
+  const bag = useFragment(BAG_CART, data?.cart);
+  return useMemo(
+    () => (bag ? bag.lines.map((line) => ({ variantId: line.variant.id, quantity: line.quantity })) : null),
+    [bag],
+  );
+}
