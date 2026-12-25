@@ -113,6 +113,10 @@ services:
     env_file:
       - path: ${BACKUP_ENV:-.env.backup}
         required: false
+    # The image has no certificate authorities of its own, so checking a managed database's
+    # certificate (PGSSLROOTCERT, docs/runbooks/backup.md) needs the VM's.
+    volumes:
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
     user: postgres
     command: ["pg_dump", "--version"]
     mem_limit: 512m
@@ -162,7 +166,9 @@ services:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /proc:/hostfs/proc:ro
-    # Docker's log files can be read by root only. Root here has no capabilities at all.
+    # Docker's log files can be read by root only. Root here has no capabilities, but that does not
+    # keep it from reading: it can also open each container's config.v2.json, with its environment
+    # variables. So the collector is as trusted as the host, and its image is pinned by digest.
     user: "0:0"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

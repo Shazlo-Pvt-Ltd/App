@@ -57,8 +57,15 @@ app build in people's hands needs for its queries (ADR 0011).
 
 All of them `chmod 600`, owned by the user who deploys. The exception is `secrets/firebase.json`: it
 must belong to uid 1000, the user inside the container (`sudo chown 1000 secrets/firebase.json`). The database roles are made with
-`db-roles.sql`. For a Postgres that is not on this machine add `?sslmode=verify-full` to both
-addresses.
+`db-roles.sql`. For a Postgres that is not on this machine add
+`?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt` to both addresses: without
+`sslrootcert` the certificate check has no authorities to check against and the deploy fails.
+
+The VM must be able to read the image from ghcr.io. Once, with a token that may only read packages:
+
+```bash
+docker login ghcr.io -u <github user>
+```
 
 ## Only Cloudflare gets in
 

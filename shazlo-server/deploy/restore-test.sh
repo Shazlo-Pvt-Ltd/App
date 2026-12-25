@@ -38,7 +38,7 @@ docker exec -i "$name" psql -Xq -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d s
   -v core_migrate_pw="'$password'" -v core_app_pw="'$password'" -v backup_ro_pw="'$password'" \
   <db-roles.sql
 
-RESTORE_ENV="$work/target.env" ./restore.sh "${1:-latest}" | tee "$work/restore.log"
+RESTORE_FETCH=1 RESTORE_ENV="$work/target.env" ./restore.sh "${1:-latest}" | tee "$work/restore.log"
 
 echo "== Core works with it"
 django() {

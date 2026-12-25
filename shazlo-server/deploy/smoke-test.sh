@@ -395,6 +395,14 @@ fails_with 22 "the bucket did not answer" 'exit 22' latest
 # The newest in the bucket is one that is still here: neither fetched nor written over.
 fails_with 1 "that database is not empty" "echo '<Key>$(basename "$dump")</Key>'" latest
 [ "$(sha256sum "$dump")" = "$sum" ] || { echo "restore.sh wrote over a good local dump" >&2; exit 1; }
+# The nightly restore test asks for the bucket's copy even so, and the local dump stays as it was.
+fetch_log="$work/fetched"
+RESTORE_FETCH=1 fails_with 1 "that database is not empty" "case \"\$*\" in
+  *list-type*) echo '<Key>$(basename "$dump")</Key>' ;;
+  *) while [ \"\$1\" != --output ]; do shift; done; echo copy >\"\$2\"; touch '$fetch_log' ;;
+esac" latest
+[ -e "$fetch_log" ] || { echo "restore.sh did not fetch the bucket's copy" >&2; exit 1; }
+[ "$(sha256sum "$dump")" = "$sum" ] || { echo "restore.sh wrote over a good local dump" >&2; exit 1; }
 # One that breaks off on the way leaves nothing that looks like a backup.
 # shellcheck disable=SC2016  # for the made-up curl to expand
 fails_with 18 "Fetching shazlo_core-29991231T000000Z.dump" 'case "$*" in
