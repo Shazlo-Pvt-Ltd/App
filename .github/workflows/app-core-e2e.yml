@@ -1,0 +1,91 @@
+name: app-core-e2e
+
+# The new app's screens against a running Core: app-expo/e2e, started by shazlo-server/e2e/app.py.
+# A change on either side can break the other in ways their own tests, with stand-ins for each
+# other, cannot see. About 4 minutes a run on Linux.
+on:
+  push:
+    branches: [main]
+    paths: ["app-expo/**", "shazlo-server/**", ".github/workflows/app-core-e2e.yml"]
+  pull_request:
+    paths: ["app-expo/**", "shazlo-server/**", ".github/workflows/app-core-e2e.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: app-core-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  journeys:
+    name: App screens against Core
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: shazlo
+          POSTGRES_PASSWORD: shazlo
+          POSTGRES_DB: shazlo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U shazlo -d shazlo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: app-expo/.nvmrc
+          cache: npm
+          cache-dependency-path: app-expo/package-lock.json
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.3"
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: shazlo-server/uv.lock
+
+      - name: Install the app (locked)
+        working-directory: app-expo
+        run: npm ci
+
+      - name: Install Core (locked)
+        working-directory: shazlo-server
+        run: uv sync --locked
+
+      - name: The app's screens, one phone from first launch on
+        working-directory: shazlo-server
+        env:
+          DATABASE_URL: postgres://shazlo:shazlo@localhost:5432/shazlo
+          REDIS_URL: redis://localhost:6379
+          E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs
+        run: uv run python -m e2e.app
+
+      - name: Keep the server logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-core-e2e-logs-${{ github.sha }}
+          path: ${{ runner.temp }}/e2e-logs/
+          retention-days: 7
+          if-no-files-found: warn

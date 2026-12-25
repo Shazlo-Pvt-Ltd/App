@@ -69,7 +69,8 @@
     "format": "prettier --check .",
     "test": "jest",
     "codegen": "graphql-codegen --config codegen.ts",
-    "doctor": "expo-doctor"
+    "doctor": "expo-doctor",
+    "e2e:core": "jest --config jest.e2e.config.js"
   },
   "overrides": {
     "@firebase/firestore": {

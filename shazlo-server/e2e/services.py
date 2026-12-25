@@ -3,6 +3,7 @@
 - Google's public certificates, so Core verifies ID tokens signed with a key made for this run.
   Core's own checks (signature, issuer, audience, expiry, sign-in time, provider) stay in force.
 - The embedding service (USE_MODAL).
+- Firebase sign-in for the app run (e2e/app.py): a token for whoever it asks for.
 
 Nothing here is imported by the server.
 """
@@ -115,7 +116,10 @@ def serve(identity: Identity) -> ThreadingHTTPServer:
                 self.send_error(404)
 
         def do_POST(self) -> None:
-            if self.path.startswith("/embed"):
+            if self.path == "/token":  # the app's stand-in for Firebase sign-in (e2e/app.py)
+                asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                self._send({"token": identity.token(**asked)})
+            elif self.path.startswith("/embed"):
                 self._send({"embedding": embedding_for(self.path)})
             else:
                 self.send_error(404)

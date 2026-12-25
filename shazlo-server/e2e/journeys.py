@@ -179,17 +179,10 @@ def tokens(world: World) -> None:
 # --- what the vendor portal publishes -----------------------------------------------------
 
 
-def publishing(world: World) -> None:
-    """A new store and product arrive from the vendor portal, reach the app and are bought."""
-    r, vendor = world.report, world.vendor
-    store, product, variant = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
-    brand = f"Indigo Lane {store[:8]}"
-    stamp = "2026-10-23T10:15:00Z"
-
-    def sent(name: str, response: httpx.Response, status: int, result: str = "") -> None:
-        ok = response.status_code == status and (not result or response.json()["status"] == result)
-        r.check(name, ok, f"{response.status_code} {response.text[:300]}")
-
+def a_store(
+    store: str, product: str, variant: str, brand: str, stamp: str
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """What the vendor portal publishes for a shop and its one kurti (contracts/publishing)."""
     profile = {
         "vendor_id": store,
         "slug": f"indigo-{store[:8]}",
@@ -236,6 +229,21 @@ def publishing(world: World) -> None:
         "return_window_days": 7,
         "published_at": stamp,
     }
+    return profile, published
+
+
+def publishing(world: World) -> None:
+    """A new store and product arrive from the vendor portal, reach the app and are bought."""
+    r, vendor = world.report, world.vendor
+    store, product, variant = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    brand = f"Indigo Lane {store[:8]}"
+    stamp = "2026-10-23T10:15:00Z"
+
+    def sent(name: str, response: httpx.Response, status: int, result: str = "") -> None:
+        ok = response.status_code == status and (not result or response.json()["status"] == result)
+        r.check(name, ok, f"{response.status_code} {response.text[:300]}")
+
+    profile, published = a_store(store, product, variant, brand, stamp)
 
     sent(
         "event: forged signature",
