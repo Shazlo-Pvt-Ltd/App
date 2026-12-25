@@ -656,8 +656,8 @@ Every phase change is one SQLite transaction, committed **before** the network c
   2. Remove `persist:root`, `user_cart`, `FCMToken1`/`FCMToken`/`fcmToken`, `tutorialCompleted`, `tutorialSeen`, `hasShownDynamicIsland`, and the default MMKV instance's `seen_ids`.
   3. Set `legacyCleanupDone` in prefs.
 
-  No legacy personal data is read. The new app uses only named MMKV instances.
-- **One-time notice,** shown only when legacy data was found: "Shazlo has a new sign-in system. Accounts from earlier versions are not carried over, so please sign up again. Orders, addresses, likes and closets from the old version are not available in this version." The final wording depends on U12 and U14.
+  No legacy personal data is read. The new app uses only named MMKV instances. On that first launch the app draws nothing and keeps the splash screen until the cleanup has finished.
+- **One-time notice,** shown only when legacy data was found: "Shazlo has a new sign-in system. Accounts from earlier versions are not carried over, so please sign up again. Orders, addresses, likes and closets from the old version are not available in this version." The final wording depends on U12 and U14. It is a dialog over the first screen (`application/LegacyNotice.tsx`), owed until the person closes it.
 - **Rollback:** Play cannot downgrade a binary. Rollback means halting the staged rollout, then fixing forward or shipping an EAS Update for JavaScript-only faults. The legacy backend keeps serving old app versions until `minAppVersion` (B1) is raised.
 - **Host routing between legacy and Core** on `api.shazlo.store`: decision U13, settled before staging.
 
