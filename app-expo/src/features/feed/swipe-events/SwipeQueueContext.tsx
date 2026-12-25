@@ -16,6 +16,8 @@ export interface SwipeQueue {
   /** Products with a swipe Core has not answered, or answered at or after `answeredSince` (the slate filter). */
   swipedProductIds(answeredSince: number): ReadonlySet<string>;
   capacity(): Capacity;
+  /** Sends what is waiting now. Resolves once a sending round is over, sent or not. */
+  flush(): Promise<void>;
   /** Likes on their way to Core, and likes it answered without keeping since `since`. */
   likeProgress(since: number): LikeProgress;
   /**

@@ -21,6 +21,7 @@ function fakeQueue() {
     record: () => 'queued',
     swipedProductIds: () => new Set(),
     capacity: () => 'ok',
+    flush: async () => undefined,
     likeProgress: (since) => {
       state.askedSince.push(since);
       return state.progress;

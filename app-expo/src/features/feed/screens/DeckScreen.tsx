@@ -275,6 +275,8 @@ export function DeckScreen({
   async function onStartAgain(): Promise<void> {
     setRestarting(true);
     try {
+      // A swipe that reached Core after the restart would hide its piece again.
+      await deck.sendSwipes();
       await restartFeed(client);
       deck.reload();
       // Pieces seen before come back; a size picked on one then is not a pick for this round.
