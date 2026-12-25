@@ -14,13 +14,21 @@ function mockScreen(name) {
     return createElement(require('react-native').Text, null, name);
   };
 }
+// The real ones read the signed-in user like this, and crash when there is none.
+function mockUserScreen(name) {
+  return function Screen() {
+    const { createElement } = require('react');
+    const user = require('react-redux').useSelector(state => state.auth.user);
+    return createElement(require('react-native').Text, null, `${name} of ${user.name}`);
+  };
+}
 
-jest.mock('../src/screens/Home', () => mockScreen('Home'));
-jest.mock('../src/screens/LikedScreen', () => mockScreen('Liked'));
+jest.mock('../src/screens/Home', () => mockUserScreen('Home'));
+jest.mock('../src/screens/LikedScreen', () => mockUserScreen('Liked'));
 jest.mock('../src/screens/Onboard', () => mockScreen('Sign in'));
 jest.mock('../src/screens/GetStarted', () => mockScreen('Auth'));
 jest.mock('../src/screens/SplashScreen', () => mockScreen('Splash'));
-jest.mock('../src/tutorials/HomewithTutorial', () => mockScreen('Tutorial'));
+jest.mock('../src/tutorials/HomewithTutorial', () => mockUserScreen('Tutorial'));
 jest.mock('react-native-webview', () => ({
   WebView: ({ source }) => require('react').createElement(require('react-native').Text, null, `Web page ${source.uri}`),
 }));
@@ -112,5 +120,28 @@ test('a link opens the screen it names', async () => {
 test('no link opens a payment page filled in by whoever wrote the link', async () => {
   await open('shazlo://open/payment?razorpay_key_id=rzp_live_other&order_id=order_other&amount=4999', riya);
   expect(shown().join()).not.toContain('Web page');
-  expect(shown()).toContain('Home');
+  expect(shown()).toContain('Home of Riya');
+});
+
+test('an invite link opens the closet for someone signed in', async () => {
+  await open('https://www.shazlo.store/closet/abc', riya);
+  expect(shown()).toContain('Home of Riya');
+});
+
+test.each(['closet/abc', 'liked', 'product/abc', 'tutorial', ''])(
+  'signed out, a link to "/%s" opens sign-in',
+  async path => {
+    await open(`https://www.shazlo.store/${path}`, null);
+    expect(shown()).toEqual(['Sign in']);
+  },
+);
+
+test('signed out, an invite link that arrives while the app is open leads to sign-in', async () => {
+  await open(undefined, null);
+  const [, receive] = Linking.addEventListener.mock.calls.filter(([type]) => type === 'url').pop();
+
+  await act(async () => { receive({ url: 'https://www.shazlo.store/closet/abc' }); });
+  await wait(100);
+
+  expect(shown()).toEqual(['Sign in']);
 });

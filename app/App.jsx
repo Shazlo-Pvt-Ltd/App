@@ -180,11 +180,15 @@ const linking = {
   async getInitialURL() {
     // Handle case when app was closed and opened by a link
     const url = await Linking.getInitialURL();
-    return url;
+    // The screens a link opens read the user, so someone signed out starts at sign-in instead.
+    // PersistGate has restored the stored user by the time the container asks.
+    return store.getState().auth.user ? url : null;
   },
   subscribe(listener) {
     // Listen to incoming deep links while app is running
-    const onReceiveURL = ({ url }) => listener(url);
+    const onReceiveURL = ({ url }) => {
+      if (store.getState().auth.user) listener(url);
+    };
     const subscription = Linking.addEventListener('url', onReceiveURL);
 
     return () => subscription.remove();
