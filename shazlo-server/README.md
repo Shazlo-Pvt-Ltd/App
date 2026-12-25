@@ -76,6 +76,17 @@ IMAGE=shazlo-server IMAGE_TAG=smoke deploy/smoke-test.sh
 
 It deploys `deploy/docker-compose.prod.yml` with `deploy/deploy.sh`, plus a throwaway Postgres with the roles of `deploy/db-roles.sql`. It then checks that the app's own role cannot change the schema, that Caddy serves the API, lets only Cloudflare in and keeps `/internal` closed, that both workers run every beat task, that a deploy whose migrations fail leaves the running version serving, that one with a crashing worker fails, and that nothing restarts.
 
+## End-to-end run
+
+Core as production runs it: production settings, gunicorn with `deploy/gunicorn.conf.py`, a Celery worker, and a real Postgres (with pgvector) and Redis. It plays customer journeys over HTTP using only the documents in the app build's `persisted-documents.json`, plus the vendor side's published events and signed commands. Firebase and the embedding service are stand-ins started by the run.
+
+```bash
+# DATABASE_URL must name an empty database: the run migrates it and writes to it.
+DATABASE_URL=postgres://... REDIS_URL=redis://localhost:6379 uv run python -m e2e.run
+```
+
+CI runs it on every change to `shazlo-server/` or to the app's documents (`core-ci`, job `e2e`). It fails when a journey fails, when an operation the app can send was never run, or when a server log has a traceback or an error. `E2E_APP_DOCUMENTS` points it at another build's documents; `E2E_LOG_DIR` keeps the logs. It does not cover Razorpay (online payment is off), push notifications, or the app's screens.
+
 ## Deploy
 
 `core-ci` on `main` → image `ghcr.io/<org>/shazlo-server:<sha>` → SSH to the VM → `/srv/shazlo/deploy.sh <sha>`, which runs the migrations and only then replaces the containers. Steps, rollback and the files the VM needs: [`docs/runbooks/deploy.md`](../docs/runbooks/deploy.md).
