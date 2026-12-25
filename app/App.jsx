@@ -10,7 +10,6 @@ import OnboardScreen from './src/screens/Onboard';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import AuthScreen from './src/screens/GetStarted';
 import LikedScreen from './src/screens/LikedScreen';
-import PaymentScreen from './src/screens/Payment';
 import HomeT from './src/tutorials/HomewithTutorial';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import SplashScreen from './src/screens/SplashScreen';
@@ -135,7 +134,6 @@ useEffect(() => {
       <Stack.Screen name="Home" component={HomeScreen} />
       <Stack.Screen name="Auth" component={AuthScreen} />
       <Stack.Screen name="Liked" component={LikedScreen} />
-      <Stack.Screen name="Payment" component={PaymentScreen} />
       <Stack.Screen name="Closet" component={HomeScreen} />
 
     </Stack.Navigator>
@@ -174,7 +172,6 @@ const linking = {
       Home: '',
       Auth: 'auth',
       Liked: 'liked',
-      Payment: 'payment',
        Closet: 'closet/:id',
        Liked:'product/:id',
       
