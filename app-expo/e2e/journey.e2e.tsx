@@ -288,6 +288,7 @@ it('covers the screens around the main path: saved things, filters, addresses, c
   await pickSize();
   await taken('CartAdd', () => swipe('addToBag'));
   await go('/cart');
+  await taken('CartSetQuantity', () => press(/^One more /));
   await taken('BagCard', () => press(/^Open .* card$/));
 
   // Addresses: add, edit, delete.
@@ -374,6 +375,9 @@ it('covers the screens around the main path: saved things, filters, addresses, c
   await go({ pathname: '/p/[slug]', params: { slug } });
   await seeButton('Add to bag');
   await see('Block print kurti');
+  // Turning the card over fetches what is written on its back, and its reviews.
+  await taken('ProductDetails', () => press('Flip card for details', 'last'));
+  await see('Cotton.');
 
   expectNothingRefused();
   expect(errors.mock.calls).toEqual([]);
