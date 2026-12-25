@@ -203,11 +203,12 @@ export function DeckScreen({
 
   /** Before an up-swipe flies: everything here is known on the phone, so the card never waits. */
   function canUpSwipe(product: CardProduct, pickedVariantId: string | null): boolean {
-    if (!isCustomer) {
+    const up = bagActionFor(product, pickedVariantId);
+    // A guest is not asked to join for a piece no account can buy.
+    if (!isCustomer && up.kind !== 'not_sold') {
       onJoin();
       return false;
     }
-    const up = bagActionFor(product, pickedVariantId);
     if (up.kind === 'sold_out') show('deck.soldOut');
     if (up.kind === 'pick_size') show('deck.pickSize');
     if (up.kind === 'not_sold') show('cart.addNotBuyable');

@@ -43,8 +43,7 @@ const BOTTOM_DP = 15;
  * A piece in a closet on its own card (S-25): the card with its short photo over a dark base, which
  * turns over for its details (S-12) or its size guide (S-13), with its sizes to pick, Share, Remove
  * (owners and editors) and Add to bag, which goes on to the bag. The bag holds one line per size, so
- * a size already in it is refused. A piece sold on the label's own site gets "Buy on the label's
- * site", as on Liked.
+ * a size already in it is refused. A piece Core does not sell says it cannot be added, as on Liked.
  *
  * The design draws the tab bar under the card; this page stays a pushed page without it, and keeps
  * the card's dark segments and icons (both the plan's defaults).
