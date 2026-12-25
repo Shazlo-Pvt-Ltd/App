@@ -70,7 +70,7 @@ another branch.
 | C7 | `POST /v1/user/calculatevector` | `recommendation_views.py:333` | body `user_id` + previous vector | Overwrite any user's preference vector, which sets their feed. | Medium | `SwipeUI.jsx:880`, `SwipeUIDiscover.jsx:730` |
 | C8 | `POST /v1/closets/delete` | `closets_views.py:311` | body `closet_id` + `user_id` | Remove any member from any closet. Removing the last member deletes the closet. | Medium | `ClosetDets.jsx:299` |
 | C9 | `POST /v1/closets/delete-item` | `closets_views.py:470` | body. It checks membership, but of the `user_id` the caller claims. | Remove products from any closet, given one member's id. | Medium | `ClosetDets.jsx:81` |
-| C10 | `POST /v1/closets/add-item/` | `closets_views.py:160` | none (only `closet_ids`) | Add products to any closet. It records a swipe for every member and trains the shared model. | Medium | `SelectClosetSheet.jsx:174` |
+| C10 | `POST /v1/closets/add-item/` | `closets_views.py:160` | none (only `closet_ids`) | Add products to any closet. It records a swipe for every member and trains the shared model. **Bounded (December 2026):** one call records one swipe per member and trains once, for at most 50 closets; repeated ids used to repeat all of it. | Medium | `SelectClosetSheet.jsx:174` |
 | C11 | `POST /v1/closets/create/` | `closets_views.py:72` | body | Create closets in any account. | Low | `SelectClosetSheet.jsx:141`, `NewCloset.jsx:47` |
 | C12 | `POST /v1/closets/add-to-cart` | `closets_views.py:382` | body, no membership check | Copy a closet's products into any user's bag. | Low | `ClosetDets.jsx:263` |
 | C13 | `POST /v1/user/mark_seen_bulk` | `user_views.py:467` | body | Hide products from any user's feed. | Low | `SwipeUIDiscover.jsx:612` |

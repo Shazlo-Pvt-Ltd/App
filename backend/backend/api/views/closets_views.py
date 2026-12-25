@@ -10,9 +10,13 @@ from ..models.items_model import Item
 from ..models.action_model import Action
 from ..models.cart_model import Cart
 from ..services.ids import parse_uuid
+from ..services.interactions import SAVE_TO_CLOSET
 from ..utils.errors import error_answer
 from ..utils.model_training import train_model
 from drf_spectacular.utils import extend_schema
+
+# Closets one save can name. The app sends the ones ticked in its list.
+MAX_CLOSETS_PER_SAVE = 50
 
 ERROR_SCHEMA = {
     "type": "object",
@@ -162,30 +166,35 @@ def add_item_to_closets(request):
         preference_vector = request.data.get('preference_vector')
         if not closet_ids or not isinstance(closet_ids, list):
             return Response({"error": "closet_ids must be a non-empty list"}, status=status.HTTP_400_BAD_REQUEST)
+        # A repeated id is one closet: each copy used to repeat all the work below.
+        closet_ids = list(dict.fromkeys(map(str, closet_ids)))
+        if len(closet_ids) > MAX_CLOSETS_PER_SAVE:
+            return Response(
+                {"error": f"Pick at most {MAX_CLOSETS_PER_SAVE} closets at a time."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         item = get_object_or_404(Item, item_id=item_id)
-        
-        for cid in closet_ids:
-            closet = get_object_or_404(Closet, closet_id=cid)
-            
-            # add item once
-            closet.items.add(item)
+        # All are found before anything is written.
+        closets = [get_object_or_404(Closet, closet_id=cid) for cid in closet_ids]
 
-            # log action for every collaborator in that closet
-            for collaborator in closet.users.all():
-                Action.objects.create(
-                    user_id=collaborator.user_id,
-                    item_id=item_id,
-                    like_status="1.5"
-                )
-                user = User.objects.get(user_id=collaborator.user_id)
+        with transaction.atomic():
+            for closet in closets:
+                closet.items.add(item)
 
-                seen = user.seen_items or []
+            # One swipe for each collaborator, however many of these closets they are in.
+            members = list(User.objects.filter(closets__in=closets).distinct())
+            Action.objects.bulk_create(
+                [Action(user=member, item=item, like_status=SAVE_TO_CLOSET) for member in members]
+            )
+            for member in members:
+                seen = member.seen_items or []
                 if str(item.item_id) not in seen:
-                    seen.append(str(item.item_id))
+                    member.seen_items = seen + [str(item.item_id)]
+            User.objects.bulk_update(members, ['seen_items'])
 
-                User.objects.filter(user_id=collaborator.user_id).update(seen_items=seen)
-                train_model(preference_vector, item.embedding, 1.5)
+        if members:
+            train_model(preference_vector, item.embedding, 1.5)
 
         return Response(
             {"message": f"Item added to {len(closet_ids)} closet(s) and synced for all collaborators"},
