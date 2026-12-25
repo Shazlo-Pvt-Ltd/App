@@ -106,6 +106,7 @@ class Core:
     publishing_secret: str
     env: dict[str, str]
     logs: list[Path]
+    fake: str  # where the stand-ins listen
 
 
 @contextmanager
@@ -186,6 +187,7 @@ def running(extra: Callable[[str], dict[str, str]] = lambda base: {}) -> Iterato
             publishing_secret,
             env,
             [web_log, worker_log],
+            fake_url,
         )
     finally:
         for process in processes:
