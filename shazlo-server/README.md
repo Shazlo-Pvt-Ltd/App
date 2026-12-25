@@ -92,4 +92,4 @@ The same Core can also serve the app's own screens: `python -m e2e.app` starts i
 ## Deploy
 
 `core-ci` on `main` → image `ghcr.io/<org>/shazlo-server:<sha>` → SSH to the VM → `/srv/shazlo/deploy.sh <sha>`, which runs the migrations and only then replaces the containers. Steps, rollback and the files the VM needs: [`docs/runbooks/deploy.md`](../docs/runbooks/deploy.md).
-The VM's `/srv/shazlo` holds `deploy/*` plus a `.env` (with `IMAGE=ghcr.io/<org>/shazlo-server`) and `certs/` (Cloudflare origin cert). Postgres is managed, not in compose.
+The VM's `/srv/shazlo` holds `deploy/*` plus a `.env` (with `IMAGE=ghcr.io/<org>/shazlo-server`) and `certs/` (Cloudflare origin cert, and the CA of the certificate Cloudflare presents to us). Postgres is managed, not in compose.

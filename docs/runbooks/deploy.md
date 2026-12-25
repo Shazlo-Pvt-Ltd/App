@@ -31,6 +31,7 @@ is replaced, requests wait a few seconds; only if it takes over 10 does Caddy an
 | `worker keeps crashing` (or another process) | The app works, but nothing is sent, embedded or cancelled in time | Its log is printed below. Go back, or fix a missing setting in `.env` and run it again |
 | `another deploy is running` | Someone else is deploying | Wait |
 | It is live, but the app and the browser get `403` with no text | Caddy does not know the address the call came from | See "Only Cloudflare gets in" below |
+| It is live, but Cloudflare shows its own error page (520 to 526) | Caddy refuses Cloudflare's connection: Authenticated Origin Pulls is off, or `certs/cloudflare-client-ca.pem` is another authority's | [Production runbook](../production-runbook.md), section 4 |
 
 ## Go back
 
@@ -54,6 +55,7 @@ app build in people's hands needs for its queries (ADR 0011).
 | `.env.backup` | What `backup.sh` needs ([`backup.md`](backup.md)) |
 | `secrets/firebase.json` | The Firebase service account ([`keys.md`](keys.md)) |
 | `certs/origin.pem`, `certs/origin-key.pem` | The Cloudflare origin certificate |
+| `certs/cloudflare-client-ca.pem` | The authority behind the certificate Cloudflare presents to us. Caddy does not start without it ([production runbook](../production-runbook.md), section 4) |
 
 All of them `chmod 600`, owned by the user who deploys. The exception is `secrets/firebase.json`: it
 must belong to uid 1000, the user inside the container (`sudo chown 1000 secrets/firebase.json`). The database roles are made with
@@ -69,20 +71,25 @@ docker login ghcr.io -u <github user>
 
 ## Only Cloudflare gets in
 
-Caddy answers 403 to a call that does not come from Cloudflare: Core believes the caller's address
-Cloudflare sends along, and rate limits count by it. The list of Cloudflare's addresses is in
-`docker-compose.prod.yml`. Cloudflare announces changes, which are rare. To compare:
+Two locks, since Core believes the caller's address Cloudflare sends along and rate limits count by
+it. Caddy accepts a connection only with the client certificate our Cloudflare zone presents
+([production runbook](../production-runbook.md), section 4), and answers 403 to a call from an address
+outside Cloudflare's. The list of addresses is in `docker-compose.prod.yml`; Cloudflare announces
+changes, which are rare. To compare:
 
 ```bash
 curl -s https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6
 ```
 
 An address that is missing: set `ORIGIN_ALLOWED_RANGES` in `.env` to the whole new list and deploy the
-same version again. To see that it works, call the VM from your own computer. It must say 403:
+same version again. To see that the lock works, call the VM from your own computer. It must **fail to
+connect**:
 
 ```bash
-curl -k -s -o /dev/null -w '%{http_code}\n' -H 'CF-Connecting-IP: 1.2.3.4' --resolve api.shazlo.store:443:<the VM's address> https://api.shazlo.store/healthz
+curl -k -i --resolve api.shazlo.store:443:<the VM's address> https://api.shazlo.store/readyz
 ```
+
+The collector checks `/readyz` on a port of Caddy's that is open inside the Docker network only.
 
 ## Other things you may need
 

@@ -46,6 +46,21 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$host" \
   -addext "subjectAltName=DNS:$host" \
   -keyout "$work/certs/origin-key.pem" -out "$work/certs/origin.pem" 2>/dev/null
 
+# Stands in for Authenticated Origin Pulls (docs/production-runbook.md, section 4): our own
+# authority, and the client certificate Cloudflare would present. And one from a stranger.
+client_certificate() { # authority's files, then the client's
+  openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$1 authority" \
+    -keyout "$work/$1.key" -out "$2" 2>/dev/null
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=$1 client" \
+    -keyout "$work/$1-client.key" -out "$work/$1-client.csr" 2>/dev/null
+  printf 'basicConstraints=CA:FALSE\nextendedKeyUsage=clientAuth\n' >"$work/$1-client.ext"
+  openssl x509 -req -days 1 -in "$work/$1-client.csr" -CA "$2" -CAkey "$work/$1.key" \
+    -CAcreateserial -extfile "$work/$1-client.ext" -out "$work/$1-client.crt" 2>/dev/null
+  cat "$work/$1-client.crt" "$work/$1-client.key"
+}
+cloudflare_client="$(client_certificate cloudflare "$work/certs/cloudflare-client-ca.pem")"
+stranger_client="$(client_certificate stranger "$work/stranger-ca.pem")"
+
 migrate_password="smoke-migrate-$(openssl rand -hex 8)"
 echo "DATABASE_URL=postgres://core_migrate:$migrate_password@postgres:5432/shazlo_core" \
   >"$work/.env.migrate"
@@ -265,17 +280,22 @@ print("signed ping ok, replay refused, wrong route refused, wrong secret refused
 PY
 
 step "Through Caddy"
-compose exec -T web python - <<'PY'
+compose exec -T -e CLOUDFLARE_CLIENT="$cloudflare_client" web python - <<'PY'
 import http.client
 import json
 import os
 import socket
 import ssl
+import tempfile
 import time
 
 host = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
 context = ssl.create_default_context()
 context.check_hostname, context.verify_mode = False, ssl.CERT_NONE  # made for this run
+with tempfile.NamedTemporaryFile("w") as file:
+    file.write(os.environ["CLOUDFLARE_CLIENT"])
+    file.flush()
+    context.load_cert_chain(file.name)
 
 
 def call(method, target, body=""):
@@ -493,17 +513,27 @@ step "Only Cloudflare gets past Caddy, and a changed Caddyfile is used after a d
 sed 's/@internal 404/@internal 410/' "$work/Caddyfile" >"$work/Caddyfile.new"
 mv "$work/Caddyfile.new" "$work/Caddyfile"
 ORIGIN_ALLOWED_RANGES='' "$work/deploy.sh" "$IMAGE_TAG" 2>&1 | tail -n 1
-compose exec -T web python - <<'PY'
+compose exec -T -e CLOUDFLARE_CLIENT="$cloudflare_client" -e STRANGER_CLIENT="$stranger_client" web python - <<'PY'
 import http.client
 import os
 import socket
 import ssl
+import tempfile
 
 host = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
-context = ssl._create_unverified_context()  # this test's own self-made certificate
 
 
-def call(method, target, headers):
+def presenting(variable):
+    context = ssl._create_unverified_context()  # this test's own self-made server certificate
+    if variable:
+        with tempfile.NamedTemporaryFile("w") as file:
+            file.write(os.environ[variable])
+            file.flush()
+            context.load_cert_chain(file.name)
+    return context
+
+
+def call(method, target, headers, context):
     connection = http.client.HTTPSConnection(host, timeout=10)
     raw = socket.create_connection(("caddy", 443), timeout=10)
     connection.sock = context.wrap_socket(raw, server_hostname=host)
@@ -511,13 +541,36 @@ def call(method, target, headers):
     return connection.getresponse().status
 
 
+cloudflare = presenting("CLOUDFLARE_CLIENT")
 faked = [{}] + [{name: "173.245.48.1"} for name in ("CF-Connecting-IP", "X-Forwarded-For")]
 for headers in faked:
     for target in ("/graphql", "/admin/", "/healthz", "/readyz/../graphql", "/webhooks/razorpay"):
-        assert call("POST", target, headers) == 403, (target, headers)
-assert call("GET", "/readyz", {}) == 200  # the collector's own check, and nothing to protect
-assert call("GET", "/internal/v1/ping", {}) == 410, "the old Caddyfile is still in use"
-print("refused, whatever the headers say")
+        assert call("POST", target, headers, cloudflare) == 403, (target, headers)
+assert call("GET", "/internal/v1/ping", {}, cloudflare) == 410, "the old Caddyfile is still in use"
+
+# Without Cloudflare's certificate there is no answer at all, whatever the headers say.
+for stranger in (presenting(None), presenting("STRANGER_CLIENT")):
+    try:
+        status = call("GET", "/readyz", {"CF-Connecting-IP": "173.245.48.1"}, stranger)
+    except OSError:  # includes ssl.SSLError
+        pass
+    else:
+        raise AssertionError(f"a caller without Cloudflare's certificate got {status}")
+
+# The collector's two checks need no certificate: readiness on its own port, and the date of the
+# origin certificate, which the handshake shows before the client's is asked for.
+collector = http.client.HTTPConnection("caddy", 8081, timeout=10)
+collector.request("GET", "/readyz")
+answer = collector.getresponse()
+assert answer.status == 200, (answer.status, answer.read())
+answer.read()
+collector.request("GET", "/admin/")
+assert collector.getresponse().status == 404
+with presenting(None).wrap_socket(
+    socket.create_connection(("caddy", 443), timeout=10), server_hostname=host
+) as handshake:
+    assert handshake.getpeercert(binary_form=True)
+print("refused without Cloudflare's certificate; the collector's checks answer")
 PY
 
 step "The next deploy replaces web, and says what to go back to"

@@ -2,6 +2,7 @@
 
 - Status: accepted (2026-11-25)
 - Deciders: product owner, Core
+- Updated: 2026-12-24. The portal changed its signing on 2026-12-23 to cover the method, path and query too (`v2=`). Core's copy and its receiver follow; the table below shows the first version
 - Related: ADR 0007 (Core and the vendor-admin service), `contracts/publishing/`, the vendor portal's ADR 0003 ("Central-app publishing contract", `Shazlo-Pvt-Ltd/shazlo-vendor-portal-web`)
 
 ## Context

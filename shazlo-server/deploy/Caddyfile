@@ -1,7 +1,17 @@
 # Cloudflare (SSL mode: Full strict) → Caddy → gunicorn.
 # certs/ holds a Cloudflare Origin Certificate, so no ACME challenge through the proxy.
 {$DOMAIN} {
-	tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin-key.pem
+	# Only Cloudflare may connect: it presents a client certificate signed by our own CA
+	# (Authenticated Origin Pulls with an uploaded certificate, docs/production-runbook.md). Without
+	# this anyone who finds the server's address could skip Cloudflare and send a made-up
+	# CF-Connecting-IP, which Core trusts for its rate limits. Cloudflare's shared certificate is
+	# not enough: every Cloudflare customer's traffic carries it.
+	tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin-key.pem {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/certs/cloudflare-client-ca.pem
+		}
+	}
 	encode zstd gzip
 
 	# The internal API (/internal/v1, signed calls between Core and vendor-admin) is for the Docker
@@ -13,14 +23,8 @@
 
 	# Only Cloudflare gets in. CF-Connecting-IP says who is calling, and rate limits count by it;
 	# someone who finds this machine's own address could write anything there. The list is in
-	# docker-compose.prod.yml. The collector asks /readyz from the Docker network.
-	@outside {
-		not remote_ip {$ORIGIN_ALLOWED_RANGES}
-		not {
-			path /readyz
-			remote_ip private_ranges
-		}
-	}
+	# docker-compose.prod.yml. A second lock beside the certificate above.
+	@outside not remote_ip {$ORIGIN_ALLOWED_RANGES}
 	respond @outside 403
 
 	# Stops a huge body before Django buffers it. Looser than Core's own limit on /graphql
@@ -41,5 +45,20 @@
 		# only tries again when it could not connect, so nothing is ever sent twice.
 		lb_try_duration 10s
 		lb_try_interval 250ms
+	}
+}
+
+# The collector's check of /readyz, through Caddy as a customer's call goes, but on the Docker
+# network only: this port is not published. It cannot use the public site, which asks every caller
+# for Cloudflare's certificate.
+http://:8081 {
+	handle /readyz {
+		reverse_proxy web:8000 {
+			header_up Host {$DOMAIN}
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle {
+		respond 404
 	}
 }

@@ -430,7 +430,7 @@ def test_413_is_in_the_status_map() -> None:
 # --- the publishing door: the vendor portal's own signing ----------------------------------------
 #
 # POST /events is signed the vendor portal's way (contracts/publishing): X-Shazlo-Key-Id,
-# X-Shazlo-Timestamp and X-Shazlo-Signature, `v1=` and the HMAC-SHA256 of "{timestamp}.{body}".
+# X-Shazlo-Timestamp and X-Shazlo-Signature, `v2=` over the method, path, query and body.
 
 EVENTS = "/internal/v1/events"
 UNAUTHENTICATED = {"message": "Unauthenticated", "extra": {"code": "unauthenticated"}}
@@ -483,9 +483,14 @@ def _bad_publishing_headers(body: bytes, event_id: str) -> dict[str, dict[str, A
         "a timestamp that is not a number": {**good, "HTTP_X_SHAZLO_TIMESTAMP": "yesterday"},
         "a signature without its scheme": {
             **good,
-            "HTTP_X_SHAZLO_SIGNATURE": good["HTTP_X_SHAZLO_SIGNATURE"].removeprefix("v1="),
+            "HTTP_X_SHAZLO_SIGNATURE": good["HTTP_X_SHAZLO_SIGNATURE"].removeprefix("v2="),
         },
-        "a wrong signature": {**good, "HTTP_X_SHAZLO_SIGNATURE": "v1=" + "0" * 64},
+        "a wrong signature": {**good, "HTTP_X_SHAZLO_SIGNATURE": "v2=" + "0" * 64},
+        "signed for another path": published_headers(
+            body, event_id=event_id, path="/internal/v1/versions"
+        ),
+        "signed for another method": published_headers(body, event_id=event_id, method="GET"),
+        "signed for another query": published_headers(body, event_id=event_id, query="a=1"),
         "Core's own command signing": {
             **signed_headers(body, method="POST", path=EVENTS),
             "HTTP_IDEMPOTENCY_KEY": event_id,
@@ -560,7 +565,7 @@ def test_a_refused_event_is_logged_with_its_reason_but_not_the_signature(
     caplog.set_level(logging.WARNING)
     event = an_event()
     body = json.dumps(event).encode()
-    signature = "v1=" + "ab" * 32
+    signature = "v2=" + "ab" * 32
     headers = published_headers(
         body, event_id=event["event_id"], timestamp=int(time.time()) - 3600, signature=signature
     )
@@ -579,7 +584,7 @@ def test_an_event_body_over_256_kb_is_refused_with_413_before_the_signature_is_c
     headers = (
         published_headers(body, event_id=str(EVENT["event_id"]))
         if signed
-        else {"HTTP_X_SHAZLO_SIGNATURE": "v1=" + "0" * 64}
+        else {"HTTP_X_SHAZLO_SIGNATURE": "v2=" + "0" * 64}
     )
     response = client.post(EVENTS, data=body, content_type="application/json", **headers)
     assert response.status_code == 413
