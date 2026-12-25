@@ -48,7 +48,7 @@ First look at the top row of the dashboard and at "Errors in the logs". Did it s
 | `CheckoutFailing` | A customer could not buy | As above. `payment_unavailable`: look at Razorpay's status page; cash on delivery still works, and `ONLINE_PAYMENTS_ENABLED=false` hides online payment |
 | `AppQueriesUnknown` | The app in people's hands asks for queries this version does not have | Deploy the Core version that carries that app release's queries. Never go back past it (ADR 0011) |
 | `PaymentsNeedAPerson` | Money arrived that matches no order | `dc logs worker \| grep "need a person"` lists the event ids. Find the payment in Razorpay's dashboard, then refund it there or correct the order. The alert ends a week after the last one |
-| `RefundsStuck` | A refund failed, or Razorpay has not finished it within a day | `dc logs worker \| grep refund`. Look the payment up in Razorpay's dashboard. Is there enough balance? |
+| `RefundsStuck` | A refund failed, or Razorpay has not finished it within a day | `dc logs worker \| grep refund`. Look the payment up in Razorpay's dashboard. Is there enough balance? A failed refund of a *second* payment (reason "The order was already paid") is sent again from the admin, Refunds; never issue it as a new refund of the order |
 | `OrderTimersStuck` | An order past 48 hours was not cancelled | The log of `worker` says why, `could not cancel order ...` |
 | `UnpaidOnlineOrders` | An unpaid online order still holds stock after an hour | Usually Razorpay cannot be asked whether it was paid (`cannot ask razorpay about ...`). It is not cancelled until it can be, on purpose |
 | `DiskAlmostFull` | Over 92% | `docker system df`; `docker image prune -a` removes old versions. Then `du -xh / \| sort -h \| tail` |

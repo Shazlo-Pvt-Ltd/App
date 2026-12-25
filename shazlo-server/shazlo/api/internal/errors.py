@@ -40,6 +40,7 @@ _STATUS_BY_CODE: dict[str, HTTPStatus] = {
     "nothing_to_refund": HTTPStatus.CONFLICT,
     "refund_too_large": HTTPStatus.CONFLICT,
     "refund_not_pending": HTTPStatus.CONFLICT,
+    "second_payment_refund_failed": HTTPStatus.CONFLICT,
     "refund_sent_by_provider": HTTPStatus.CONFLICT,
     "refund_due": HTTPStatus.CONFLICT,
     "conflict": HTTPStatus.CONFLICT,

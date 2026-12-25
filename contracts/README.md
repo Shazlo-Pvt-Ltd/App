@@ -80,7 +80,7 @@ The sender calls Core over the Docker network (`http://web:8000` in `shazlo-serv
 | 401 | `unauthenticated` (the body is always exactly `{"message": "Unauthenticated", "extra": {"code": "unauthenticated"}}`) |
 | 403 | `forbidden` (a vendor user calling an admin-only command), `vendor_not_approved` |
 | 404 | `not_found` (missing, or not that vendor's: the same answer for both) |
-| 409 | `invalid_transition`, `payment_pending`, `already_decided`, `not_delivered`, `amount_mismatch`, `online_payment`, `invalid_payment_state`, `nothing_to_refund`, `refund_too_large`, `refund_not_pending`, `refund_sent_by_provider`, `refund_due`, `stale_version`, `below_reserved`, `conflict`, `idempotency_conflict` |
+| 409 | `invalid_transition`, `payment_pending`, `already_decided`, `not_delivered`, `amount_mismatch`, `online_payment`, `invalid_payment_state`, `nothing_to_refund`, `refund_too_large`, `refund_not_pending`, `refund_sent_by_provider`, `refund_due`, `second_payment_refund_failed`, `stale_version`, `below_reserved`, `conflict`, `idempotency_conflict` |
 | 413 | `payload_too_large` (the body is over 2,621,440 bytes, Django's limit; answered after `X-Service` and before the signature is looked at, so nothing is learned from it) |
 | 422 | `validation_error` (also a body that is not JSON, a text with a NUL character, a number above its limit in `internal-api.openapi.json`, a bulk stock call listing a variant twice; `extra.problems` holds at most 20 lines), `invalid_event`, `unknown_event_type` |
 | 429 | `rate_limited` |
@@ -92,7 +92,7 @@ Core's services call two codes `stale_version` and `below_reserved`; `docs/05-ap
 
 ## Open points for the vendor-admin team to confirm
 
-1. The error codes the design doc did not list when this was written, with the statuses given above: `unauthenticated`, `forbidden`, `invalid_event`, `unknown_event_type`, `already_decided`, `not_delivered`, `amount_mismatch`, `online_payment`, `invalid_payment_state`, `nothing_to_refund`, `refund_too_large`, `refund_not_pending`, `refund_sent_by_provider`, `refund_due`, `conflict`, `payload_too_large`, `service_unavailable`.
+1. The error codes the design doc did not list when this was written, with the statuses given above: `unauthenticated`, `forbidden`, `invalid_event`, `unknown_event_type`, `already_decided`, `not_delivered`, `amount_mismatch`, `online_payment`, `invalid_payment_state`, `nothing_to_refund`, `refund_too_large`, `refund_not_pending`, `refund_sent_by_provider`, `refund_due`, `second_payment_refund_failed`, `conflict`, `payload_too_large`, `service_unavailable`.
 2. `payment.captured` and `payment.refunded` carry `order_ids` (a list). Core sends one event per order, so the list has one entry. Is that acceptable, or should one payment covering several orders be one event?
 3. The values of `payment_method` (`cod`, `upi_on_delivery`, `online`) and `payment_status` (`pending`, `paid`, `failed`, `refunded`).
 4. `product.updated` is the same payload as `product.published`.

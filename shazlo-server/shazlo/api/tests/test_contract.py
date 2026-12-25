@@ -666,6 +666,7 @@ NOT_REACHABLE_FROM_THE_INTERNAL_API = {
     "return_not_allowed",
     "stock_unavailable",
     "payment_unavailable",
+    "refund_not_failed",  # the Django admin's "send again" only
 }
 INTERNAL_CALLS = ("transitions", "payments", "refunds", "returns", "inventory", "resend")
 
