@@ -70,7 +70,7 @@ PROVIDER = "razorpay"
 # A worker sending a refund to Razorpay claims it for this long. A claim older than this belongs
 # to a worker that died, and the refund may be sent again (after asking Razorpay if it already was).
 REFUND_CLAIM_LEASE = timedelta(minutes=5)
-UNRECONCILED_OUTCOMES = ("amount_mismatch", "unknown_payment", "malformed")
+UNRECONCILED_OUTCOMES = ("amount_mismatch", "unknown_payment", "second_payment", "malformed")
 BATCH = 100
 NOT_STARTED = "Online payment could not be started"  # the cancel reason, see _give_up
 
@@ -274,7 +274,8 @@ def payment_captured(
 ) -> str:
     """Razorpay says this payment was captured. Mark every order of the checkout paid.
 
-    Returns what happened: processed, unknown_payment or amount_mismatch. Repeating it is fine.
+    Returns what happened: processed, unknown_payment, amount_mismatch, or second_payment when the
+    checkout was already paid with another payment. Repeating it is fine.
     """
     when = now or timezone.now()
     payments = list(
@@ -294,6 +295,7 @@ def payment_captured(
         )
         return "amount_mismatch"
 
+    paid_before = False
     with transaction.atomic():
         for payment in payments:  # ascending order id: the same order every change locks in
             order = Order.objects.select_for_update().get(pk=payment.order_id)
@@ -302,7 +304,9 @@ def payment_captured(
                 _send_back_second(order, locked, provider_payment_id, raw, when)
                 continue
             if locked.status not in (PaymentStatus.PENDING.value, PaymentStatus.FAILED.value):
-                continue  # already recorded or refunded: a replay changes nothing
+                # Already recorded or refunded: a replay changes nothing.
+                paid_before |= locked.provider_payment_id != provider_payment_id
+                continue
             locked.provider_payment_id = provider_payment_id
             locked.status = PaymentStatus.PAID.value
             locked.captured_at = when
@@ -334,6 +338,15 @@ def payment_captured(
                     "Payment arrived after the order was cancelled",
                     actor=Actor.SYSTEM,
                 )
+    if paid_before:
+        # The customer paid twice. Core holds no payment to refund this one from, so a person sends
+        # it back in Razorpay's dashboard.
+        logger.error(
+            "second payment %s for provider order %s, which was already paid: send it back",
+            provider_payment_id,
+            provider_order_id,
+        )
+        return "second_payment"
     return "processed"
 
 

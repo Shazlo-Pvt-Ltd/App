@@ -67,6 +67,9 @@ DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
     "timeout": env.float("DB_POOL_TIMEOUT", default=5.0)
 }
 
+# Try a pooled connection before a request gets it: after a Postgres restart they are all dead.
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+
 AUTH_USER_MODEL = "users.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
