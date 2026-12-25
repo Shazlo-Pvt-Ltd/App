@@ -23,6 +23,11 @@ for _ in $(seq 24); do
   sleep 5
 done
 echo "The phone's load before the first flow: $(adb shell cat /proc/loadavg)"
+# A busy emulator's own apps stop responding now and then, and the system's dialog about it covers
+# the app under test ("Pixel Launcher isn't responding" once failed every flow). Hide those dialogs
+# and clear one already up. A crash or hang of our app still fails its flow and is in the log.
+adb shell settings put global hide_error_dialogs 1
+adb shell am force-stop com.google.android.apps.nexuslauncher || true
 adb logcat -c || true
 adb logcat -v time > "$out/logcat.txt" 2>&1 &
 logcat_pid=$!
