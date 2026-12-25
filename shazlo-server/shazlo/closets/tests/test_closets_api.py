@@ -483,3 +483,14 @@ def test_a_closet_id_does_not_work_as_a_preview_link(
 ) -> None:
     closet = create(graphql, asha[1])
     assert preview(client, closet["id"]).status_code == 404
+
+
+def test_a_closet_named_many_times_is_answered_once(
+    graphql: GraphQL, asha: tuple[User, str]
+) -> None:
+    # One 64 KB request used to build the same closet about 1,800 times, past a gigabyte of memory.
+    first, second = create(graphql, asha[1], "A"), create(graphql, asha[1], "B")
+    item = CatalogItemFactory.create()
+    ids = [second["id"], first["id"], second["id"]] * 100
+    body = graphql(ADD, {"ids": ids, "product": str(item.pk)}, token=asha[1])
+    assert [c["id"] for c in body["data"]["closetAddItem"]] == [second["id"], first["id"]]
