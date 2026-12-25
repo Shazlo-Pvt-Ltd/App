@@ -24,15 +24,14 @@ receivers:
         metrics:
           system.filesystem.utilization: { enabled: true }
 
-  # The way a customer reaches it, minus Cloudflare: through Caddy, Postgres and Redis included.
-  # Caddy's certificate is Cloudflare's own (origin certificate), which no public list trusts.
+  # Through Caddy to web, Postgres and Redis included, on the port Caddy keeps for this check
+  # (Caddyfile): the public site asks for Cloudflare's client certificate.
   httpcheck:
     collection_interval: 30s
     targets:
-      - endpoint: https://${env:DOMAIN}/readyz
+      - endpoint: http://caddy:8081/readyz
         method: GET
         timeout: 10s
-        tls: { insecure_skip_verify: true }
 
   tlscheck:
     collection_interval: 5m

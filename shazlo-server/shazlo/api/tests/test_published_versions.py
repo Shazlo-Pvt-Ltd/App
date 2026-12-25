@@ -18,8 +18,9 @@ URL = "/internal/v1/versions"
 
 
 def portal_asks(client: Client, query: str, **header_changes: Any) -> Any:
-    """A GET signed the portal's way (over the empty body)."""
-    return client.get(f"{URL}?{query}", **published_headers(b"", **header_changes))
+    """A GET signed the portal's way: over its method, path and query, and the empty body."""
+    signed = {"method": "GET", "path": URL, "query": query} | header_changes
+    return client.get(f"{URL}?{query}", **published_headers(b"", **signed))
 
 
 def held(response: Any) -> list[tuple[str, int, str]]:
@@ -124,9 +125,15 @@ def test_cores_own_caller_may_not_use_the_portals_parameters(client: Client) -> 
     assert command(client, "GET", URL, actor=None).status_code == 200  # its own call still works
 
 
+def test_a_captured_reconciliation_is_good_only_for_the_page_it_asked_for(client: Client) -> None:
+    captured = published_headers(b"", method="GET", path=URL, query="aggregate_type=product")
+    assert client.get(f"{URL}?aggregate_type=product", **captured).status_code == 200
+    assert client.get(f"{URL}?aggregate_type=vendor", **captured).status_code == 401
+
+
 @pytest.mark.parametrize(
     "changes",
-    [{"key_id": "k9"}, {"secret": "x" * 40}, {"timestamp": 1}, {"signature": "v1=" + "0" * 64}],
+    [{"key_id": "k9"}, {"secret": "x" * 40}, {"timestamp": 1}, {"signature": "v2=" + "0" * 64}],
 )
 def test_a_badly_signed_reconciliation_is_refused(client: Client, changes: dict[str, Any]) -> None:
     response = portal_asks(client, "aggregate_type=product", **changes)

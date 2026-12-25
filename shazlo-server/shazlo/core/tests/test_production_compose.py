@@ -121,6 +121,16 @@ def test_only_cloudflare_may_call_caddy() -> None:
         assert found == (address in inside), address
 
 
+def test_the_collector_checks_readiness_on_a_port_that_is_not_published() -> None:
+    """The public site asks for Cloudflare's client certificate, which the collector has not."""
+    caddyfile = (DEPLOY / "Caddyfile").read_text("utf-8")
+    collector = (DEPLOY / "otel-collector.yaml").read_text("utf-8")
+    assert "mode require_and_verify" in caddyfile
+    assert "http://:8081 {" in caddyfile
+    assert "endpoint: http://caddy:8081/readyz" in collector
+    assert SERVICES["caddy"]["ports"] == ["80:80", "443:443"]
+
+
 def test_a_changed_configuration_file_replaces_its_container() -> None:
     """deploy.sh passes a checksum of each file; compose itself does not look into them."""
     script = (DEPLOY / "deploy.sh").read_text("utf-8")

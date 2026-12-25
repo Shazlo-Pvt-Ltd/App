@@ -14,7 +14,7 @@ from typing import Any
 
 import httpx
 
-from shazlo.core.publishing_signature import publishing_signature
+from shazlo.core.publishing_signature import PublishedRequest, publishing_signature
 from shazlo.core.signing import SignedRequest, sign
 
 _OPERATION = re.compile(r"\b(?:query|mutation)\s+(\w+)")
@@ -175,13 +175,14 @@ class Vendor:
             }
         ).encode()
         timestamp = int(time.time())
+        signed = PublishedRequest(method="POST", path="/internal/v1/events", query="", body=body)
         headers = {
             "Content-Type": "application/json",
             "Idempotency-Key": event_id,
             "X-Shazlo-Key-Id": "k1",
             "X-Shazlo-Timestamp": str(timestamp),
             "X-Shazlo-Signature": publishing_signature(
-                secret or self.publishing_secret, timestamp, body
+                secret or self.publishing_secret, timestamp, signed
             ),
         }
         return self.http.post("/internal/v1/events", content=body, headers=headers)

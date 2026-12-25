@@ -396,12 +396,14 @@ class Core:
         body = json.dumps(event).encode()
         key_id, secret = self._publishing
         stamp = str(int(time.time()))
-        made = hmac.new(secret.encode(), f"{stamp}.".encode() + body, hashlib.sha256).hexdigest()
+        # v2: the version, time, method, path and query, then the body, joined by line feeds.
+        signed = f"v2\n{stamp}\nPOST\n{EVENTS_PATH}\n".encode() + body
+        made = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
         headers = {
             "Content-Type": "application/json",
             "X-Shazlo-Key-Id": key_id,
             "X-Shazlo-Timestamp": stamp,
-            "X-Shazlo-Signature": f"v1={made}",
+            "X-Shazlo-Signature": f"v2={made}",
             "Idempotency-Key": event["event_id"],
         }
         return self._send("POST", EVENTS_PATH, body, headers)

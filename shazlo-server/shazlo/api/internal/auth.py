@@ -24,9 +24,9 @@ from ninja.errors import AuthenticationError
 from shazlo.api.internal import replay
 from shazlo.api.internal.idempotency import sent_key
 from shazlo.core.exceptions import ApplicationError
-from shazlo.core.publishing_signature import PublishingVerdict, verify_publishing
+from shazlo.core.publishing_signature import PublishedRequest, PublishingVerdict, verify_publishing
 from shazlo.core.rate_limit import Rule, hit
-from shazlo.core.signing import SignedRequest, Verdict, verify
+from shazlo.core.signing import SignedRequest, Verdict, canonical_path, verify
 
 logger = logging.getLogger(__name__)
 
@@ -79,8 +79,8 @@ class InternalAuth:
 
 class PublishingAuth:
     """The door for the vendor portal's publishing events, which use the portal's own signing
-    (contracts/README.md, "Signing"): `X-Shazlo-Key-Id`, `X-Shazlo-Timestamp` and
-    `X-Shazlo-Signature` over `"{timestamp}.{raw body}"`.
+    (contracts/publishing): `X-Shazlo-Key-Id`, `X-Shazlo-Timestamp` and `X-Shazlo-Signature` over
+    the method, path, query and raw body.
 
     A refusal is the same fixed 401 as for commands. There is no nonce: a replay inside the
     60-second window is harmless because Core de-duplicates on `event_id`. A body over the
@@ -99,7 +99,12 @@ class PublishingAuth:
             key_id,
             request.headers.get("X-Shazlo-Timestamp", ""),
             request.headers.get("X-Shazlo-Signature", ""),
-            body,
+            PublishedRequest(
+                method=request.method or "",
+                path=canonical_path(request.path),
+                query=request.META.get("QUERY_STRING", ""),
+                body=body,
+            ),
             now=int(time.time()),
             max_skew_seconds=settings.VENDOR_PUBLISHING_MAX_SKEW_SECONDS,
         )
