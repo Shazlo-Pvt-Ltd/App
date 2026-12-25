@@ -34,7 +34,10 @@ import { logger } from '../monitoring/logger';
 import { describeIdToken } from './tokenClaims';
 
 export interface FirebaseConfig {
-  /** `debug` in development builds (register the logged token in the console), Play Integrity otherwise. */
+  /**
+   * `debug` in development builds (register the logged token in the console), Play Integrity
+   * otherwise. An iPhone uses `debug` then too, and Apple's attestation for `playIntegrity`.
+   */
   appCheckProvider: 'debug' | 'playIntegrity';
 }
 
@@ -44,7 +47,12 @@ let appCheck: AppCheck | undefined;
 export function initFirebase(config: FirebaseConfig): void {
   if (appCheck) return;
   const provider = new ReactNativeFirebaseAppCheckProvider();
-  provider.configure({ android: { provider: config.appCheckProvider } });
+  provider.configure({
+    android: { provider: config.appCheckProvider },
+    // React Native Firebase throws at start on an iPhone without one. Release builds use App Attest,
+    // or DeviceCheck on a phone that cannot attest.
+    apple: { provider: config.appCheckProvider === 'debug' ? 'debug' : 'appAttestWithDeviceCheckFallback' },
+  });
   appCheck = initializeAppCheck(getApp(), { provider, isTokenAutoRefreshEnabled: true });
 }
 
