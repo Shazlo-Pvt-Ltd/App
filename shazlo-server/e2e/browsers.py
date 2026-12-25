@@ -34,7 +34,15 @@ def _walk(browser: Any, base: str, password: str, address: str) -> tuple[int, li
     def note(what: str) -> None:
         problems.append(f"{where[0]}: {what[:300]}")
 
-    page.on("console", lambda m: note(m.text) if m.type == "error" else None)
+    # Core has no favicon: an engine that asks for one and reports the 404 is not a finding.
+    page.on(
+        "console",
+        lambda m: (
+            note(m.text)
+            if m.type == "error" and not m.location["url"].endswith("/favicon.ico")
+            else None
+        ),
+    )
     page.on("pageerror", lambda error: note(str(error)))
     page.on("response", lambda r: note(f"HTTP {r.status} {r.url}") if r.status >= 400 else None)
 
