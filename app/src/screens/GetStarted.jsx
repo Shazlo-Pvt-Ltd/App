@@ -115,7 +115,6 @@ const triggerShake = (key) => {
     college:university,
     identifier:emailOrPhone
     };
-    console.log(data)
     try {
       const response=await fetch(`${API_BASE_URL}/v1/auth/${mode}`,{
         method:'POST',

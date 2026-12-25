@@ -171,12 +171,7 @@ const OnboardScreen = () => {
   
       await GoogleSignin.signOut(); // optional
   
-      const userInfo = await GoogleSignin.signIn();
-  
-      const idToken = userInfo.data?.idToken || userInfo.idToken;
-  
-      console.log("USER:", userInfo);
-      console.log("TOKEN:", idToken);
+      await GoogleSignin.signIn();
   
     } catch (err) {
       console.log(err);
