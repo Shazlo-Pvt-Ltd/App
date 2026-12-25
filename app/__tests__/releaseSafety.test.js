@@ -31,6 +31,13 @@ test('no password or token is written to the log', () => {
   expect(calls.filter(call => /console\.\w+\(.*\b(password|idToken|userInfo|fcmToken|newToken)\b/.test(call))).toEqual([]);
 });
 
+// The account, its closets and its bag hold names, email addresses, phone numbers and the user id,
+// which the legacy API treats as proof of who is calling.
+test('the account and what belongs to it are not written to the log', () => {
+  const personal = /console\.\w+\(\s*(user|userdata|userInfo|cartItems|address)\b|Closets\.jsx: console\.\w+\(returneddata\b/;
+  expect(calls.filter(call => personal.test(call))).toEqual([]);
+});
+
 // On the sign-in screens `data` is the request, with the password in it.
 test('the sign-in screens do not log what they send', () => {
   expect(calls.filter(call => /(GetStarted|AuthScreenProfile)\.jsx: console\.\w+\(data\b/.test(call))).toEqual([]);

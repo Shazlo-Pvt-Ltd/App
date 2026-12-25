@@ -110,7 +110,6 @@ const MoodBoardsScreen = ({ setclosets, handleScreenChange}) => {
       const returneddata=await response.json();
       setClosets(returneddata)
       setLoading(false);
-      console.log(returneddata)
     }
     getclosets();
   },[])
