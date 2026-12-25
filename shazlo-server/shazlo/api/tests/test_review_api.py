@@ -329,6 +329,7 @@ def test_a_customer_gets_an_upload_link_and_its_headers(
     assert {h["name"]: h["value"] for h in upload_link["headers"]} == {
         "Content-Type": "image/png",
         "Content-Length": "2048",
+        "If-None-Match": "*",
     }
 
 
