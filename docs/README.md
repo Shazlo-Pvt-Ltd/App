@@ -29,6 +29,7 @@ These documents describe who Shazlo is for, how users move through it, how the s
 | - | [Core build and migration plan](core-build-plan.md) | The month-long plan to build Core in `shazlo-server`, migrate the old data, then migrate the app |
 | - | [Open questions](open-questions.md) | Decisions the team still has to make, each with a default |
 | - | [Decision records](adr/) | Why the big choices were made |
+| - | [Testing](testing.md) | What is tested on each platform, and what is not |
 
 ## Decision records
 
