@@ -62,3 +62,21 @@ class ClosetMemberIdsTests(TestCase):
 
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(Closet.objects.filter(closet_id=solo.closet_id).exists())
+
+    def test_an_error_from_an_invite_link_is_one_installed_apps_survive(self):
+        """Closets.jsx in the store builds lists whatever comes back, unless it says the caller
+        is already a member; a body without "items" then crashes the app."""
+        caller = str(self.caller.user_id)
+        cases = {
+            "the closet was deleted": {"closet_id": "00000000-0000-0000-0000-000000000000", "user_id": caller},
+            "the link is cut off": {"closet_id": str(self.closet.closet_id)[:20], "user_id": caller},
+            "nothing sent": {},
+        }
+        for label, body in cases.items():
+            with self.subTest(label):
+                resp = post_json(self.client, "/v1/closets/add-collab", body)
+
+                self.assertEqual(resp.status_code, 400)
+                self.assertEqual(resp.json()["already_member"], "True")
+                self.assertIn("error", resp.json())
+                self.assert_no_member_ids(resp)

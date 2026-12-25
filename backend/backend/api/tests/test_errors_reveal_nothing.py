@@ -12,18 +12,20 @@ from api.utils.errors import UNEXPECTED
 SECRET = 'connection to server at "db.internal" (10.0.0.7), user "shazlo" failed'
 NOBODY = "00000000-0000-0000-0000-000000000000"
 LOGGER = "api.utils.errors"
+# add-collab's errors also carry what keeps installed apps from listing them (test_closet_members.py).
+EXTRA = {"/v1/closets/add-collab": {"already_member": "True"}}
 
 
 class UnexpectedErrorTests(ApiTestCase):
-    def assert_hidden(self, resp, status, message=UNEXPECTED):
+    def assert_hidden(self, resp, status, message=UNEXPECTED, extra=()):
         self.assertEqual(resp.status_code, status)
-        self.assertEqual(json.loads(resp.content), {"error": message})
+        self.assertEqual(json.loads(resp.content), {"error": message, **dict(extra)})
 
-    def check(self, target, status, call, error=OperationalError):
+    def check(self, target, status, call, error=OperationalError, extra=()):
         """`target` breaks while the route runs: the answer is the fixed text, the log has it all."""
         with mock.patch(target, side_effect=error(SECRET)), self.assertLogs(LOGGER, "ERROR") as logs:
             resp = call()
-        self.assert_hidden(resp, status)
+        self.assert_hidden(resp, status, extra=extra)
         self.assertIn(SECRET, "\n".join(logs.output))
 
     def test_creating_a_payment(self):
@@ -50,7 +52,7 @@ class UnexpectedErrorTests(ApiTestCase):
         ):
             with self.subTest(path):
                 self.check("api.views.closets_views.get_object_or_404", 400,
-                           lambda path=path, body=body: self.post(path, body))
+                           lambda path=path, body=body: self.post(path, body), extra=EXTRA.get(path, ()))
 
     def test_feed(self):
         self.check("api.views.recommendation_views.get_all_items_cached", 500,
@@ -80,7 +82,7 @@ class ExpectedErrorTests(ApiTestCase):
         ):
             with self.subTest(path), self.assertNoLogs(LOGGER, "ERROR"):
                 resp = self.post(path, body)
-                self.assertEqual((resp.status_code, resp.json()), (400, {"error": "Not found"}))
+                self.assertEqual((resp.status_code, resp.json()), (400, {"error": "Not found", **EXTRA.get(path, {})}))
 
     def test_an_id_that_is_not_an_id(self):
         for path, body in (
@@ -90,7 +92,7 @@ class ExpectedErrorTests(ApiTestCase):
             with self.subTest(path), self.assertNoLogs(LOGGER, "ERROR"):
                 resp = self.post(path, body)
                 self.assertEqual(resp.status_code, 400)
-                self.assertEqual(resp.json(), {"error": "Invalid value in the request."})
+                self.assertEqual(resp.json(), {"error": "Invalid value in the request.", **EXTRA.get(path, {})})
         self.assertEqual(self.client.get("/v1/closets/x/").status_code, 400)
 
     def test_a_name_that_is_too_long(self):

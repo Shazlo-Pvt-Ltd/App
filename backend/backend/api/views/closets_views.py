@@ -203,6 +203,18 @@ def add_item_to_closets(request):
 
     except Exception as e:
         return error_answer(e, status.HTTP_400_BAD_REQUEST)
+
+
+def _nothing_to_list(response):
+    """An error from add-collab, answered so that installed apps do not crash on it.
+
+    Following an invite link, they add whatever comes back to the closet list unless it says
+    "already_member": "True", and a body without "items" crashes them.
+    """
+    response.data['already_member'] = "True"
+    return response
+
+
 @extend_schema(
     request={
         "application/json": {
@@ -241,7 +253,9 @@ def add_collaborator(request):
         user_id = request.data.get('user_id')
         # print(closet_id)
         if not closet_id or not user_id:
-            return Response({"error": "closet_id and user_id are required"}, status=status.HTTP_400_BAD_REQUEST)
+            return _nothing_to_list(
+                Response({"error": "closet_id and user_id are required"}, status=status.HTTP_400_BAD_REQUEST)
+            )
 
         # fetch both entities
         closet = get_object_or_404(Closet, closet_id=closet_id)
@@ -280,7 +294,7 @@ def add_collaborator(request):
         return Response(closet_data, status=status.HTTP_200_OK)
 
     except Exception as e:
-        return error_answer(e, status.HTTP_400_BAD_REQUEST)
+        return _nothing_to_list(error_answer(e, status.HTTP_400_BAD_REQUEST))
 @extend_schema(
     request={
         "application/json": {
