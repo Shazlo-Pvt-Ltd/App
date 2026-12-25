@@ -8,7 +8,7 @@ import pytest
 from conftest import GraphQL
 from shazlo.auth.tests.firebase_support import FirebaseKit
 from shazlo.catalog.derive import COLOR_FAMILIES
-from shazlo.catalog.tests.factories import CatalogItemFactory, variant
+from shazlo.catalog.tests.factories import VendorCatalogItemFactory, variant
 from shazlo.feed.graphql import ColorFamily
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("firebase")]
@@ -34,12 +34,15 @@ def feed_titles(graphql: GraphQL, token: str, **filters: Any) -> set[str]:
 
 
 def test_the_app_can_ask_for_a_discount_and_a_colour(graphql: GraphQL, token: str) -> None:
-    CatalogItemFactory.create(
+    VendorCatalogItemFactory.create(
         title="navy sale",
         feed_eligible=True,
+        in_stock=True,
         variants=[variant(70000, mrp_paise=100000, color="Navy")],
     )
-    CatalogItemFactory.create(title="pink", feed_eligible=True, variants=[variant(color="Pink")])
+    VendorCatalogItemFactory.create(
+        title="pink", feed_eligible=True, in_stock=True, variants=[variant(color="Pink")]
+    )
     assert feed_titles(graphql, token, minDiscountPercent=30) == {"navy sale"}
     assert feed_titles(graphql, token, colors=["PINK"]) == {"pink"}
 
@@ -84,8 +87,9 @@ def test_an_unknown_colour_is_refused_by_the_schema(graphql: GraphQL, token: str
 
 
 def test_a_guest_gets_the_filter_screens_options(graphql: GraphQL, token: str) -> None:
-    CatalogItemFactory.create(
+    VendorCatalogItemFactory.create(
         feed_eligible=True,
+        in_stock=True,
         gender="women",
         category_slug="kurtas",
         category_name="Kurtas",

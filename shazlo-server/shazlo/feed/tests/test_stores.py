@@ -1,4 +1,5 @@
-"""The Stores screen (stores) and the feed's Stores filter (vendorIds and brands), B11."""
+"""The Stores screen (stores) and the feed's Stores filter (vendorIds; brands matches nothing
+since scraped pieces left the feed), B11."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -40,14 +41,15 @@ def vendor_product(vendor_id: uuid.UUID, gender: str = "women", photo: str = "a"
 
 
 def label_product(brand: str, gender: str = "women", **fields: Any) -> CatalogItem:
+    """A scraped piece of a big label: in the catalog, but nobody can buy it here."""
     return CatalogItemFactory.create(brand_name=brand, gender=gender, feed_eligible=True, **fields)
 
 
-def test_local_stores_and_labels_are_listed_together_by_name() -> None:
+def test_only_local_stores_are_listed_since_a_label_has_nothing_to_buy() -> None:
     asha = local_store("Asha")
     vendor_product(asha)
     label_product("Zara")
-    assert [(s.kind, s.name) for s in stores_list()] == [("local", "Asha"), ("label", "Zara")]
+    assert [(s.kind, s.name) for s in stores_list()] == [("local", "Asha")]
 
 
 def test_a_store_card_shows_its_city_logo_collections_and_two_newest_photos() -> None:
@@ -78,27 +80,19 @@ def test_a_store_with_nothing_in_the_feed_or_an_unpublished_profile_is_not_liste
 def test_the_collection_and_the_search_narrow_the_list() -> None:
     vendor_product(local_store("Asha"), gender="women")
     vendor_product(local_store("Bela"), gender="men")
-    label_product("Zara", gender="unisex")
-    assert [s.name for s in stores_list("men")] == ["Bela", "Zara"]
-    assert [s.name for s in stores_list(search="ZA")] == ["Zara"]
+    vendor_product(local_store("Zoya"), gender="unisex")
+    assert [s.name for s in stores_list("men")] == ["Bela", "Zoya"]
+    assert [s.name for s in stores_list(search="ZO")] == ["Zoya"]
 
 
-def test_labels_differing_only_in_letter_case_are_one_store() -> None:
-    label_product("Zara")
-    label_product("ZARA")
-    assert len(stores_list()) == 1
-
-
-def test_the_feed_can_be_narrowed_to_local_stores_and_labels_together() -> None:
+def test_the_feed_can_be_narrowed_to_some_stores() -> None:
     asha, bela = local_store("Asha"), local_store("Bela")
     mine = vendor_product(asha)
     vendor_product(bela)
-    zara = label_product("Zara")
-    label_product("Mango")
+    label_product("Zara")
     chosen = product_list(ProductFilters(vendor_ids=[asha], brands=["zara"]))
-    assert {item.pk for item in chosen} == {mine.pk, zara.pk}
-    only_labels = product_list(ProductFilters(brands=[" ZARA "]))
-    assert {item.pk for item in only_labels} == {zara.pk}
+    assert {item.pk for item in chosen} == {mine.pk}
+    assert not product_list(ProductFilters(brands=[" ZARA "])).exists()
 
 
 @pytest.mark.usefixtures("firebase")

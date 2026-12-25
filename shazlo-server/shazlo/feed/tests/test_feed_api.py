@@ -8,7 +8,11 @@ import pytest
 from conftest import GraphQL
 from shazlo.auth.tests.firebase_support import FirebaseKit
 from shazlo.catalog.models import CatalogItem
-from shazlo.catalog.tests.factories import CatalogItemFactory, ProductEmbeddingFactory, unit_vector
+from shazlo.catalog.tests.factories import (
+    ProductEmbeddingFactory,
+    VendorCatalogItemFactory,
+    unit_vector,
+)
 from shazlo.core.rate_limit import Rule
 
 pytestmark = pytest.mark.django_db
@@ -33,7 +37,7 @@ def guest_token(graphql: GraphQL, firebase: FirebaseKit) -> str:
 def stock(count: int, **fields: Any) -> list[CatalogItem]:
     items = []
     for position in range(count):
-        item = CatalogItemFactory.create(feed_eligible=True, **fields)
+        item = VendorCatalogItemFactory.create(feed_eligible=True, in_stock=True, **fields)
         ProductEmbeddingFactory.create(product=item, embedding=unit_vector(position))
         items.append(item)
     return items

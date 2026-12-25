@@ -2,9 +2,9 @@
 variants are in stock, and what Core holds of the vendor portal's aggregates.
 
 Only approved items of approved vendors are ever shown. The feed goes one step further and
-shows only items that also have an embedding (`feed_eligible`) and, for a vendor's item, a size
-in stock; `product_list` enforces both. A product page still opens for a sold-out item, with
-every size shown as sold out.
+shows only items that also have an embedding (`feed_eligible`), can be bought here (a vendor's,
+with a known commission; never a scraped one) and have a size in stock; `product_list` enforces
+all three. A product page still opens for a sold-out item, with every size shown as sold out.
 """
 
 import uuid
@@ -149,17 +149,23 @@ def variants_in_stock(variant_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
 
 
 def _has_something_to_sell() -> Q:
-    """A vendor item needs at least one size it still offers in stock. A scraped item is never
-    sold here (the shopper is sent to the brand), so stock does not apply to it."""
+    """What `is_buyable` says, plus at least one size still offered in stock. A scraped item is
+    never sold here and the app no longer links out to its shop, so it stays out of the feed
+    and the Stores screen; so does a vendor's item whose commission is not known yet."""
     sellable_variant = VariantStock.objects.filter(
         product=OuterRef("pk"), in_stock=True, listed=True
     )
-    return Q(source=CatalogItem.Source.SCRAPED) | Q(Exists(sellable_variant))
+    return Q(
+        Exists(sellable_variant),
+        source=CatalogItem.Source.VENDOR,
+        vendor_id__isnull=False,
+        commission_bps__isnull=False,
+    )
 
 
 def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]:
     """Items that can appear in the feed (approved, of an approved vendor, with an embedding,
-    and for a vendor's item, something in stock) and match the filters.
+    buyable here and with something in stock) and match the filters.
 
     - gender: an item for "unisex" matches a women's or a men's search too.
     - price: an item matches when any part of its price range falls inside the asked range
@@ -167,8 +173,7 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
     - fabrics: compared ignoring case.
     - discount: some size is at least this much below its MRP.
     - colours: some size is in one of these colour families.
-    - cities: the vendor's published brand profile names one of these cities, ignoring case. A
-      scraped item has no store city, so a city filter leaves it out.
+    - cities: the vendor's published brand profile names one of these cities, ignoring case.
     Several values in one filter mean "any of these"; different filters all must match.
     Ordered newest first, which is only a stable default: the feed ranks by similarity.
     """
@@ -188,7 +193,8 @@ def product_list(filters: ProductFilters | None = None) -> QuerySet[CatalogItem]
         items = items.filter(category_slug__in=filters.categories)
     if filters.vendor_ids or filters.brands:
         # Local stores (by vendor) and big labels (scraped items, by brand name, ignoring case)
-        # may be picked together on the Stores filter: either kind matches.
+        # may be picked together on the Stores filter. Scraped items are no longer in the feed,
+        # so `brands` matches nothing today; the input stays for app builds that still send it.
         stores = Q(vendor_id__in=filters.vendor_ids) if filters.vendor_ids else Q(pk__in=[])
         if filters.brands:
             wanted = [brand.strip().lower() for brand in filters.brands]
@@ -292,8 +298,9 @@ PREVIEW_IMAGES = 2  # the design shows two photos on each store card
 
 @dataclass(frozen=True)
 class Store:
-    """A local store (a vendor with a published brand profile) or a big label (scraped items of
-    one brand). `vendor_id` or `brand` is what the feed's Stores filter takes."""
+    """A local store (a vendor with a published brand profile). `vendor_id` is what the feed's
+    Stores filter takes. A big label (scraped items of one brand, `kind="label"`) is no longer
+    listed: its pieces cannot be bought here, so the feed leaves them out."""
 
     kind: Literal["local", "label"]
     vendor_id: uuid.UUID | None
@@ -313,10 +320,9 @@ def _genders(found: Iterable[str]) -> list[str]:
 
 
 def stores_list(gender: str | None = None, search: str = "") -> list[Store]:
-    """Every store with something to swipe in the collection, local stores and labels together,
-    by name. Built from the feed's own set, so a store with nothing in the feed is not listed and
-    its counts and photos are what the shopper will see. Two grouped queries and one for profiles.
-    """
+    """Every local store with something to swipe in the collection, by name. Built from the
+    feed's own set, so a store with nothing in the feed is not listed and its counts and photos
+    are what the shopper will see. One grouped query and one for profiles."""
     items = product_list(ProductFilters(gender=gender))
     first_photo = KeyTextTransform("url", KeyTransform(0, "images"))
     by_vendor = {
@@ -343,31 +349,6 @@ def stores_list(gender: str | None = None, search: str = "") -> list[Store]:
             ],
         )
         for profile in BrandProfile.objects.filter(published=True, vendor_id__in=list(by_vendor))
-    ]
-    labels = (
-        items.filter(source=CatalogItem.Source.SCRAPED)
-        .exclude(brand_name="")
-        .annotate(key=Lower("brand_name"))
-        .values("key")
-        .annotate(
-            name=Max("brand_name"),
-            genders=ArrayAgg("gender", distinct=True),
-            photos=ArrayAgg(first_photo, order_by="-created_at"),
-        )
-        .order_by()
-    )
-    stores += [
-        Store(
-            kind="label",
-            vendor_id=None,
-            brand=row["name"],
-            name=row["name"],
-            city="",
-            logo_url="",
-            genders=_genders(row["genders"]),
-            preview_images=[p for p in row["photos"] if p][:PREVIEW_IMAGES],
-        )
-        for row in labels
     ]
     wanted = search.strip().casefold()
     return sorted(
