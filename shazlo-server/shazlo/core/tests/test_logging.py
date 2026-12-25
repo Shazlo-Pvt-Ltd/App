@@ -7,6 +7,7 @@ import sys
 
 import pytest
 from django.conf import settings
+from django.test import Client
 
 from shazlo.core.observability import logging as obs_logging
 
@@ -74,3 +75,13 @@ def test_a_logged_exception_keeps_its_traceback_but_not_the_frames_local_variabl
     assert exception["exc_type"] == "RuntimeError"
     assert exception["exc_value"] == "service said no (1 header)"
     assert any(frame["name"] == "call_the_service" for frame in exception["frames"])
+
+
+@pytest.mark.parametrize("sent", ["x" * 65, "two\tparts", ""])
+def test_a_long_or_odd_request_id_is_replaced(client: Client, sent: str) -> None:
+    answered = client.get("/healthz", HTTP_X_REQUEST_ID=sent)["X-Request-Id"]
+    assert answered != sent and len(answered) == 32
+
+
+def test_a_plain_request_id_is_kept(client: Client) -> None:
+    assert client.get("/healthz", HTTP_X_REQUEST_ID="abc-123")["X-Request-Id"] == "abc-123"
