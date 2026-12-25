@@ -67,6 +67,16 @@ class BrowsablePagesTests(ApiTestCase):
             self.assertIn(b"checkout.razorpay.com", resp.content)
 
 
+class AdminCookieTests(TestCase):
+    def test_the_admin_cookies_only_travel_over_https(self):
+        get_user_model().objects.create_superuser("boss", "boss@example.test", "the-right-one-1")
+        page = self.client.get("/admin/login/")
+        signed_in = self.client.post("/admin/login/", {"username": "boss", "password": "the-right-one-1"})
+
+        self.assertTrue(page.cookies["csrftoken"]["secure"])
+        self.assertTrue(signed_in.cookies["sessionid"]["secure"])
+
+
 class AdminPasswordTests(ApiTestCase):
     LOGIN = "/admin/login/"
 

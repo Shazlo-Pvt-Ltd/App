@@ -50,6 +50,10 @@ CSRF_TRUSTED_ORIGINS = config(
     cast=Csv(),
 )
 
+# The admin's cookies only travel over https. A developer's machine (DEBUG) serves plain http.
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
 # Application definition
 
 INSTALLED_APPS = [

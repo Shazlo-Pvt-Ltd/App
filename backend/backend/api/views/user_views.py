@@ -417,7 +417,7 @@ def create_shadow_user(request):
         name="shadow_user_" + str(uuid.uuid4())[:8],
         email=None,
         phone_number=None,
-        password=make_password(uuid.uuid4().hex),  # unusable password
+        password=make_password(None),  # unusable, and costs no hashing
         preference_vector=item.embedding,
         is_shadow=True
     )
@@ -588,14 +588,12 @@ def update_rewards(request):
     avgdwell=request.data.get("dwell_time")
     avgclicks=request.data.get("clicks")
     isShadow=request.data.get("shadow")
-    print(isShadow)
     rewards=0
     score=0
     if(not isShadow):
         if not (is_number(avgdwell) and is_number(avgclicks)):
             return Response({"error": "dwell_time and clicks must be numbers"}, status=status.HTTP_400_BAD_REQUEST)
         score=0.4*avgdwell+0.6*avgclicks
-    print(score)
     if(score>2):
         user = User.objects.filter(user_id=user_id).first()
         if user is None:
