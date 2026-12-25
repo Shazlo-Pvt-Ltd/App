@@ -187,6 +187,27 @@ def test_a_wrong_amount_is_acknowledged_but_not_accepted(
     assert WebhookEvent.objects.get().outcome == "amount_mismatch"
 
 
+def test_a_second_payment_for_a_paid_order_is_reported_for_a_person_to_send_back(
+    client: Client, razorpay: FakeRazorpay, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The customer was charged twice. It answered `processed`, and nobody was told."""
+    order, provider_order = awaiting_payment()
+    first = captured(provider_order, order.total_paise, "pay_1")
+    second = captured(provider_order, order.total_paise, "pay_2")
+    assert post(client, first, event_id="evt_a").json() == {"status": "processed"}
+    version = Order.objects.get(pk=order.pk).version
+
+    assert post(client, second, event_id="evt_b").json() == {"status": "second_payment"}
+
+    assert "pay_2" in caplog.text
+    assert Payment.objects.get().provider_payment_id == "pay_1"
+    assert Order.objects.get(pk=order.pk).version == version
+    assert online.report_unreconciled_payments() == 1
+    # The first payment told again is still only a replay.
+    assert post(client, first, event_id="evt_c").json() == {"status": "processed"}
+    assert online.report_unreconciled_payments() == 1
+
+
 def test_a_payment_for_an_unknown_order_is_acknowledged_and_recorded_as_unknown(
     client: Client, razorpay: FakeRazorpay
 ) -> None:

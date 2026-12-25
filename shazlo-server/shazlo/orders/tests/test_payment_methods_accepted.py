@@ -1,6 +1,8 @@
 """The payment methods the app is offered are exactly the ones checkout accepts at that moment."""
 
+import importlib
 import itertools
+import sys
 from typing import Any
 
 import pytest
@@ -51,3 +53,10 @@ def test_online_is_offered_only_when_it_is_switched_on_and_razorpay_is_configure
     assert PaymentMethod.ONLINE in payment_methods_accepted()
     configure(settings, (True, True, True, True, False))  # on, but a key is missing
     assert PaymentMethod.ONLINE not in payment_methods_accepted()
+
+
+def test_online_payment_is_off_unless_someone_turns_it_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The test settings set the switch themselves, so only this looks at the real default."""
+    monkeypatch.delenv("ONLINE_PAYMENTS_ENABLED", raising=False)
+    monkeypatch.delitem(sys.modules, "config.settings.orders", raising=False)
+    assert importlib.import_module("config.settings.orders").ONLINE_PAYMENTS_ENABLED is False
