@@ -16,3 +16,5 @@ deploy/backups/
 
 # Celery beat keeps its schedule state here when run locally
 celerybeat-schedule*
+# Written and removed by the end-to-end run (e2e/run.py); never commit it.
+shazlo/api/persisted_documents/zz-e2e-app.json
