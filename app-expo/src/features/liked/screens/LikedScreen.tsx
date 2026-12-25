@@ -81,10 +81,15 @@ export function LikedScreen({
     if (visit > 1) refresh();
   }, [visit, refresh]);
 
-  // Fewer likes saving means Core has answered some: ask for the list again to show them.
+  // Fewer likes saving means Core has answered some: ask for the list again to show them. Until it
+  // is back, an empty list does not mean nothing is liked.
+  const [catchingUp, setCatchingUp] = useState(false);
   const lastSaving = useRef(saving);
   useEffect(() => {
-    if (saving < lastSaving.current) refresh();
+    if (saving < lastSaving.current) {
+      setCatchingUp(true);
+      void refresh().then(() => setCatchingUp(false));
+    }
     lastSaving.current = saving;
   }, [saving, refresh]);
 
@@ -154,7 +159,7 @@ export function LikedScreen({
     [onOpen, onRemove, removing, addToCloset, addToBag, adding],
   );
 
-  if (state.kind === 'ready' && state.products.length === 0 && saving === 0) {
+  if (state.kind === 'ready' && state.products.length === 0 && saving === 0 && !catchingUp) {
     return (
       <SafeAreaView style={styles.emptyRoot} edges={['top', 'left', 'right']}>
         <View style={styles.header}>
