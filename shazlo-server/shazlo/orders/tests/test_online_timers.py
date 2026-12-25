@@ -10,8 +10,8 @@ import pytest
 from shazlo.integrations.razorpay import ProviderPayment
 from shazlo.orders import timers
 from shazlo.orders.checkout import order_place
-from shazlo.orders.models import Inventory, Order, Payment
-from shazlo.orders.online import online_payment_start
+from shazlo.orders.models import Inventory, Order, Payment, Refund
+from shazlo.orders.online import online_payment_start, payment_captured
 from shazlo.orders.services import cart_add
 from shazlo.orders.tests.fake_razorpay import FakeRazorpay
 from shazlo.orders.tests.support import customer, make_serviceable, shop
@@ -131,3 +131,52 @@ def test_an_order_inside_the_window_is_not_even_looked_at(razorpay: FakeRazorpay
     razorpay.down = True  # would block a check, so the order must not be checked
     assert timers.cancel_unpaid_online(NOW) == 0
     assert reload(order).status == "placed"
+
+
+def test_an_order_whose_money_needs_a_person_is_never_cancelled_as_unconfirmed(
+    razorpay: FakeRazorpay,
+) -> None:
+    """The customer paid, but not the amount asked. The vendor never sees such an order as paid, so
+    nobody confirms it, and the timer for unconfirmed orders cancelled it and kept the money."""
+    order, provider_order, variant_id = unpaid_online(49 * 60 * MINUTE)
+    razorpay.payments[provider_order] = [
+        ProviderPayment("pay_odd", provider_order, order.total_paise + 1, "captured")
+    ]
+
+    assert timers.cancel_unpaid_online(NOW) == 0
+    assert timers.cancel_unconfirmed(NOW) == 0
+
+    assert reload(order).status == "placed"
+    assert Inventory.objects.get(pk=variant_id).reserved == 2
+
+
+def test_an_unpaid_online_order_is_not_cancelled_as_unconfirmed_while_razorpay_is_down(
+    razorpay: FakeRazorpay,
+) -> None:
+    order, _, _ = unpaid_online(49 * 60 * MINUTE)
+    razorpay.down = True
+    assert timers.cancel_unpaid_online(NOW) == 0
+    assert timers.cancel_unconfirmed(NOW) == 0
+    assert reload(order).status == "placed"
+
+
+@pytest.mark.parametrize("payment_status", ["pending", "failed"])
+def test_an_unpaid_online_order_still_ends_through_its_own_timer(
+    razorpay: FakeRazorpay, payment_status: str
+) -> None:
+    order, _, variant_id = unpaid_online(49 * 60 * MINUTE)
+    Order.objects.filter(pk=order.pk).update(payment_status=payment_status)
+    assert timers.cancel_unconfirmed(NOW) == 0
+    assert timers.cancel_unpaid_online(NOW) == 1
+    assert reload(order).status == "cancelled"
+    assert Inventory.objects.get(pk=variant_id).reserved == 0
+
+
+def test_a_paid_online_order_nobody_confirms_is_cancelled_and_refunded(
+    razorpay: FakeRazorpay,
+) -> None:
+    order, provider_order, _ = unpaid_online(49 * 60 * MINUTE)
+    payment_captured(provider_order, "pay_1", order.total_paise, {})
+    assert timers.cancel_unconfirmed(NOW) == 1
+    assert reload(order).status == "cancelled"
+    assert Refund.objects.get().amount_paise == order.total_paise
