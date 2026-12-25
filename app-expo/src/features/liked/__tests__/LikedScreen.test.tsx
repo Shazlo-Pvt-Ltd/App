@@ -466,6 +466,15 @@ describe('Liked Stuff', () => {
     expect(screen.queryByText(/Saving/)).toBeNull();
   });
 
+  it('does not say nothing is liked while it fetches the likes just sent', async () => {
+    const mocks = [page([]), { ...page(['a']), delay: 50 }];
+    const view = await open(mocks, { saving: 1 });
+    await waitFor(() => expect(screen.queryByTestId('liked-loading')).toBeNull());
+    await view.rerender(screenWith(mocks, { saving: 0 }));
+    expect(screen.queryByText('Nothing liked yet!')).toBeNull();
+    expect(await screen.findByText('Kurta a')).toBeTruthy();
+  });
+
   it('says once, quietly, when Core did not keep a like', async () => {
     const mocks = [page(['a'])];
     const view = await open(mocks, { saving: 2 });
