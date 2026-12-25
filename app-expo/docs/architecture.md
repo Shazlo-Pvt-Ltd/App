@@ -364,8 +364,8 @@ For a guest who signs out, the guest's credentials are gone after step 6, so its
 1. Enter `leaving`.
 2. Flush the guest's queue with the **guest's** token, at most 5 s, **before** calling `signInWithCredential`. After that call, the guest's credentials are gone.
 3. Stop the flusher, then stop and discard the client.
-4. Delete the guest's database file and key. The guest is abandoned (ADR 0009), and the count of unsent swipes is reported.
-5. `signInWithCredential` for the account, then `startSession`.
+4. `signInWithCredential` for the account. If it fails, the guest carries on with their database.
+5. Once another user is signed in, delete the guest's database file and key. The guest is abandoned (ADR 0009). (Amended 2026-12-25: the deletion used to be listed before the sign-in, which would lose a guest's unsent swipes to a wrong password. The count of unsent swipes is not reported yet.) Then `startSession`.
 6. Open that account's database, which may hold its own events from an earlier session. Its flusher resumes them with that account's token. Then create a new client and restore the snapshot (Tier A).
 
 **Account deletion:**
