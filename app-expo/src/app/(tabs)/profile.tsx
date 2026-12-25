@@ -2,10 +2,12 @@ import { useRouter } from 'expo-router';
 
 import { useJoinSheet } from '../../application/JoinSheet';
 import { ProfileScreen } from '../../features/account';
+import { useRetrySession } from '../../session/SessionProvider';
 
 export default function ProfileRoute() {
   const router = useRouter();
   const joinSheet = useJoinSheet();
+  const retrySession = useRetrySession();
   return (
     <ProfileScreen
       onSignIn={() => router.push('/sign-in')}
@@ -23,6 +25,7 @@ export default function ProfileRoute() {
         if (router.canDismiss()) router.dismissAll();
         router.replace('/welcome');
       }}
+      onRetrySession={retrySession}
     />
   );
 }

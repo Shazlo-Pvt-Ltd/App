@@ -87,6 +87,7 @@ describe('SignInScreen', () => {
         onCreateAccount={onCreateAccount}
         onFinishSignUp={onFinishSignUp}
         onBack={onBack}
+        onRetrySession={jest.fn()}
       />,
     );
 
@@ -373,7 +374,13 @@ const glyphsBeside = (node: { parent: unknown }) =>
 
 describe('SignInScreen in dark (S-06)', () => {
   const ui = (
-    <SignInScreen onDone={jest.fn()} onCreateAccount={jest.fn()} onFinishSignUp={jest.fn()} onBack={jest.fn()} />
+    <SignInScreen
+      onDone={jest.fn()}
+      onCreateAccount={jest.fn()}
+      onFinishSignUp={jest.fn()}
+      onBack={jest.fn()}
+      onRetrySession={jest.fn()}
+    />
   );
 
   it('draws the page, text, fields, Google and Sign in in ink and paper', async () => {

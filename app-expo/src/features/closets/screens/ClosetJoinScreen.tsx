@@ -19,6 +19,8 @@ export interface ClosetJoinScreenProps {
   onJoin: () => void;
   /** Close and Not now. */
   onClose: () => void;
+  /** Try again after a start that failed. */
+  onRetrySession: () => void;
 }
 
 const NOTICE_MS = 4_000;
@@ -34,13 +36,14 @@ const MEMBERS_MAX = 20;
  * shows no one's details but the inviter's first name before joining, and the design file draws
  * that row off the screen.
  */
-export function ClosetJoinScreen({ token, onJoined, onJoin, onClose }: ClosetJoinScreenProps) {
+export function ClosetJoinScreen({ token, onJoined, onJoin, onClose, onRetrySession }: ClosetJoinScreenProps) {
   const { t } = useTranslation();
   const styles = useStyles();
   const c = useColors();
   const state = useClosetInvite(token);
   const join = useClosetJoin();
-  const access = accountAccess(useSessionState());
+  const session = useSessionState();
+  const access = accountAccess(session);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -51,6 +54,11 @@ export function ClosetJoinScreen({ token, onJoined, onJoin, onClose }: ClosetJoi
   }, [notice]);
 
   async function onJoinPress(): Promise<void> {
+    // The session could not start, so the person may well be signed in: start it again, do not ask them to join.
+    if (session.status === 'error') {
+      setNotice(t(session.failure === 'offline' ? 'closetJoin.lost' : 'closetJoin.failed'));
+      return onRetrySession();
+    }
     if (access !== 'allowed') return onJoin();
     setBusy(true);
     try {

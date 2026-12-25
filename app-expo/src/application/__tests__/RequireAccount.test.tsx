@@ -18,9 +18,11 @@ import { RequireAccount } from '../RequireAccount';
 import { ThemedNavigation } from '../ThemedNavigation';
 
 let mockState: SessionState;
+const mockRetrySession = jest.fn();
 
 jest.mock('../../session/SessionProvider', () => ({
   useSessionState: () => mockState,
+  useRetrySession: () => mockRetrySession,
   useSignUpActions: () => ({ continueWithGoogle: jest.fn() }),
 }));
 
@@ -55,13 +57,31 @@ describe('RequireAccount', () => {
   it.each<[string, SessionState]>([
     ['guest', { status: 'guest', uid: 'g1' }],
     ['upgrading', { status: 'upgrading', uid: 'g1' }],
-    ['error', { status: 'error', failure: 'offline' }],
   ])('shows a %s the join gate instead, never the screen', async (_name, state) => {
     mockState = state;
     await openBag();
     expect(screen.getByRole('header', { name: 'Your bag lives in your account' })).toBeTruthy();
     expect(screen.queryByText('The bag itself')).toBeNull();
   });
+
+  // The phone may hold a signed-in customer then: asking them to join would read as signed out.
+  it.each([
+    ['offline', 'You are offline'],
+    ['service_unavailable', 'Could not connect to Shazlo'],
+  ] as const)(
+    'when the session could not start (%s), says so and offers Try again, not the gate',
+    async (failure, title) => {
+      mockRetrySession.mockClear();
+      mockState = { status: 'error', failure };
+      await openBag();
+      expect(screen.getByRole('header', { name: title })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Join Shazlo' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'I have an account' })).toBeNull();
+      expect(screen.queryByText('The bag itself')).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+      expect(mockRetrySession).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('Join Shazlo opens the Join sheet, whose Create account opens sign-up', async () => {
     mockState = { status: 'guest', uid: 'g1' };

@@ -168,9 +168,11 @@ export function flushesSwipesBeforeLeaving(reason: LeaveReason): boolean {
 /**
  * What a screen that needs an account (bag, orders, addresses, checkout) may show (section 9, guest
  * gating). Only a customer sees it. While the session starts or changes identity the screen waits,
- * so it neither flashes the join gate nor shows the person leaving. Everyone else is asked to join.
+ * so it neither flashes the join gate nor shows the person leaving. When the session could not start,
+ * nobody knows who this is (Firebase may hold a signed-in customer), so the screen offers Try again.
+ * Everyone else is asked to join.
  */
-export type AccountAccess = 'allowed' | 'waiting' | 'join';
+export type AccountAccess = 'allowed' | 'waiting' | 'unavailable' | 'join';
 
 export function accountAccess(state: SessionState): AccountAccess {
   switch (state.status) {
@@ -179,6 +181,8 @@ export function accountAccess(state: SessionState): AccountAccess {
     case 'initializing':
     case 'leaving':
       return 'waiting';
+    case 'error':
+      return 'unavailable';
     default:
       return 'join';
   }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTranslation } from '../../../lib/i18n';
@@ -12,9 +12,11 @@ import {
   makeStyles,
   MIN_TOUCH_TARGET_DP,
   radii,
+  SessionErrorNotice,
   Text,
   type IconName,
   useAppearance,
+  useColors,
 } from '../../../ui';
 import { useProfileSummary, type ProfileSummary } from '../api/profile';
 import { AppearanceSheet } from '../components/AppearanceSheet';
@@ -36,6 +38,8 @@ export interface ProfileScreenProps {
   onDeleteAccount: () => void;
   /** Sign out finished: the queued swipes were sent and a fresh guest is ready. The route leaves Profile. */
   onSignedOut: () => void;
+  /** Try again after a start that failed. */
+  onRetrySession: () => void;
 }
 
 const AVATAR_DP = 56;
@@ -109,16 +113,29 @@ function SheetLink({ label, hint, onPress }: { label: string; hint: string; onPr
  * The design screen "Profile" (S-40). A customer sees their initial, name and email, the account
  * card, Sign out and Delete my account. The screen has no visible title; screen readers still get a
  * "Profile" heading first. A guest (no design) sees a Profile title with Join Shazlo and I have an
- * account in their place, and the same card.
+ * account in their place, and the same card. While the session starts they wait for it, and when it
+ * could not start they say so with Try again: a signed-in person is never shown as a guest.
  *
  * Sign out waits for the whole sequence: queued swipes are sent (up to 3 s), the account is dropped
  * and a fresh guest boots. The button stays busy, the rows do not open, and the screen keeps what it
  * showed until then, then onSignedOut lets the route leave for Welcome.
  */
 export function ProfileScreen(props: ProfileScreenProps) {
-  const { onSignIn, onJoin, onOrders, onAddresses, onFeedback, onAbout, onHelp, onDeleteAccount, onSignedOut } = props;
+  const {
+    onSignIn,
+    onJoin,
+    onOrders,
+    onAddresses,
+    onFeedback,
+    onAbout,
+    onHelp,
+    onDeleteAccount,
+    onSignedOut,
+    onRetrySession,
+  } = props;
   const { t } = useTranslation();
   const styles = useStyles();
+  const c = useColors();
   const session = useSessionState();
   const actions = useAccountActions();
   const isCustomer = session.status === 'customer';
@@ -191,8 +208,16 @@ export function ProfileScreen(props: ProfileScreenProps) {
             <Text variant="title" accessibilityRole="header">
               {t('screens.profile')}
             </Text>
-            <Button label={t('joinGate.joinShazlo')} onPress={onJoin} />
-            <Button label={t('joinGate.haveAccount')} variant="secondary" onPress={onSignIn} />
+            {session.status === 'error' ? (
+              <SessionErrorNotice offline={session.failure === 'offline'} onRetry={onRetrySession} />
+            ) : session.status === 'initializing' ? (
+              <ActivityIndicator color={c.brand} accessibilityLabel={t('joinGate.loading')} />
+            ) : (
+              <>
+                <Button label={t('joinGate.joinShazlo')} onPress={onJoin} />
+                <Button label={t('joinGate.haveAccount')} variant="secondary" onPress={onSignIn} />
+              </>
+            )}
           </View>
         )}
 
