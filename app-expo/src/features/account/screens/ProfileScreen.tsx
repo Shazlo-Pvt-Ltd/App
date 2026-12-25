@@ -116,7 +116,7 @@ function SheetLink({ label, hint, onPress }: { label: string; hint: string; onPr
  * account in their place, and the same card. While the session starts they wait for it, and when it
  * could not start they say so with Try again: a signed-in person is never shown as a guest.
  *
- * Sign out waits for the whole sequence: queued swipes are sent (up to 3 s), the account is dropped
+ * Sign out waits for the whole sequence: queued swipes are sent (up to 5 s), the account is dropped
  * and a fresh guest boots. The button stays busy, the rows do not open, and the screen keeps what it
  * showed until then, then onSignedOut lets the route leave for Welcome.
  */

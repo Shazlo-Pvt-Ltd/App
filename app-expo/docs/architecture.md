@@ -630,7 +630,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 - Dead-letter: at most 200 `rejected` rows. Pruning removes only those, each one reported. Capacity limits count open rows only.
 
 **Flushing**
-- Triggers: 5 pending, 3 s idle, app to background, network regained, sign-out (best-effort, 3 s).
+- Triggers: 5 pending, 3 s idle, app to background, network regained, sign-out (best-effort, 5 s).
 - Batches of up to 50, oldest first.
 - Backoff starts at 1 s with full jitter and is capped at 5 min.
 
