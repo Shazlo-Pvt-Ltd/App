@@ -13,7 +13,8 @@ Everything happens in `/srv/shazlo`.
    that bucket. Give the bucket a lifecycle rule that deletes objects after the time you want to keep
    them: the scripts never delete anything there.
 2. Write `.env.backup` (`chmod 600`). For a Postgres that is not on this machine add
-   `PGSSLMODE=verify-full` and `PGSSLROOTCERT=system`:
+   `PGSSLMODE=verify-full` and `PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt` (the VM's certificate
+   authorities, mounted into the container; for a provider with its own authority, its file instead):
 
    ```
    PGHOST=<the database server>
@@ -81,8 +82,8 @@ tables. Keep the broken one until everything is settled; it may hold what the ba
    ```bash
    psql -U postgres -h <server> -d shazlo_core -v ON_ERROR_STOP=1 -v core_migrate_pw="'...'" -v core_app_pw="'...'" -v backup_ro_pw="'...'" -f db-roles.sql
    ```
-3. **Restore.** `.env.restore` says where to. It has the same first four lines as `.env.backup`, but
-   with a superuser. It is all or nothing: after an error the database is still empty.
+3. **Restore.** `.env.restore` says where to. It has the same `PG` lines as `.env.backup`, the two SSL
+   ones included, but with a superuser. It is all or nothing: after an error the database is still empty.
 
    ```bash
    ./restore.sh latest

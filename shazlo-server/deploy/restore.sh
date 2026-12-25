@@ -50,14 +50,20 @@ if [ "$file" = latest ]; then
   [ -n "$newest" ] || { echo "the bucket holds no backup of $database" >&2; exit 1; }
   mkdir -p backups
   file="backups/$newest"
-  if [ -e "$file" ]; then
+  # RESTORE_FETCH (restore-test.sh): read the bucket's copy even when the file is still here, since
+  # it is the copy that has to be good. A local dump is never written over.
+  if [ -e "$file" ] && [ -z "${RESTORE_FETCH:-}" ]; then
     echo "== $newest, the newest in the bucket, is still here"
   else
     echo "== Fetching $newest"
-    partial="backups/.$newest.partial"
+    partial="backups/.partial-$newest"
     trap 'rm -f "$partial"' EXIT
     s3 --output "$partial" "$bucket/$newest"
-    mv "$partial" "$file"
+    if [ -e "$file" ]; then
+      file="$partial"
+    else
+      mv "$partial" "$file"
+    fi
   fi
 fi
 [ -s "$file" ] || { echo "$file does not exist or is empty" >&2; exit 66; }
