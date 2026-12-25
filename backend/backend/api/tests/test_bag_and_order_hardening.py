@@ -167,6 +167,27 @@ class CashOnDeliveryInputTests(ApiTestCase):
         self.assertEqual(self.order(items=lines).status_code, 429)
         self.assertFalse(Order.objects.exists())
 
+    @override_settings(COD_ORDERS_PER_DAY=2)
+    def test_new_accounts_cannot_keep_sending_brands_to_one_number(self):
+        def order_from_a_new_account(phone):
+            user = make_account(phone="70000000%02d" % User.objects.count())
+            Cart.objects.create(user=user, items=[bag_entry(self.item)])
+            return self.post("/v1/order/cod/", order_body(user, self.item, phone=phone))
+
+        # One phone, written as people write it.
+        written = ("+91 98765 43210", "09876543210", "(98765) 43-210")
+        statuses = [order_from_a_new_account(phone).status_code for phone in written]
+        refused = order_from_a_new_account("+919876543210")
+
+        self.assertEqual(statuses, [201, 201, 429])
+        self.assertEqual(refused.status_code, 429)
+        self.assertEqual(refused.json(), {"error": "You have reached today's order limit. Try again tomorrow."})
+        self.assertEqual((Order.objects.count(), len(mail.outbox)), (2, 2))
+        self.assertEqual(order_from_a_new_account("+91 98765 43211").status_code, 201)
+
+        Order.objects.update(created_at=timezone.now() - timedelta(hours=25))
+        self.assertEqual(order_from_a_new_account("9876543210").status_code, 201)
+
     def test_without_a_mail_server_nothing_personal_is_printed(self):
         from backend import email_settings
 
@@ -245,6 +266,27 @@ class SimultaneousRequestTests(TransactionTestCase):
             statuses.append(post("/v1/order/cod/", order_body(self.user, items[i])).status_code)
 
         self.assertEqual(in_threads(6, work), [])
+        self.assertEqual(sorted(statuses), [201] * 2 + [429] * 4)
+
+    @override_settings(COD_ORDERS_PER_DAY=2)
+    def test_accounts_ordering_at_once_cannot_pass_the_limit_of_a_number(self):
+        item = make_item()
+        users = [make_account(phone=f"700000000{i}") for i in range(6)]
+        for user in users:
+            Cart.objects.create(user=user, items=[bag_entry(item)])
+        statuses = []
+        real_create = Order.objects.create
+
+        def slow_create(*args, **kwargs):  # widen the window between counting and writing
+            time.sleep(0.2)
+            return real_create(*args, **kwargs)
+
+        def work(i):
+            statuses.append(post("/v1/order/cod/", order_body(users[i], item)).status_code)
+
+        with mock.patch.object(Order.objects, "create", slow_create):
+            self.assertEqual(in_threads(6, work), [])
+
         self.assertEqual(sorted(statuses), [201] * 2 + [429] * 4)
 
     def test_simultaneous_adds_to_the_bag_keep_every_item(self):

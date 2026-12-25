@@ -216,7 +216,8 @@ LOGGING = {
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Most cash-on-delivery orders (one per store in a checkout) an account may place in 24 hours.
+# Most cash-on-delivery orders (one per store in a checkout) an account may place, or a delivery
+# phone number may receive, in 24 hours.
 COD_ORDERS_PER_DAY = config('COD_ORDERS_PER_DAY', default=20, cast=int)
 
 # Order email settings (cash on delivery). Kept in their own module.

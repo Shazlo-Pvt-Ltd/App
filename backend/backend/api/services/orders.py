@@ -1,11 +1,13 @@
 """Placing a cash-on-delivery order: one order, and one email, per store."""
+import re
 import uuid
 from collections import OrderedDict
 from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models import CharField, F, Func, Value
 from django.utils import timezone
 
 from ..models.action_model import Action
@@ -61,6 +63,30 @@ def _clean_lines(raw_lines):
     return cleaned
 
 
+def _phone_key(phone):
+    """The last ten digits: one number, with or without the country code or a leading zero."""
+    return re.sub(r'\D', '', phone)[-10:]
+
+
+def _cod_orders_today(user, phone):
+    """The larger of today's counts for this account and for this delivery number.
+
+    Holds a lock on the number until the transaction ends, so that accounts sharing it are
+    counted one at a time.
+    """
+    number = _phone_key(phone)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ['cod-phone:' + number])
+    today = Order.objects.filter(
+        payment_method=Order.PAYMENT_COD, created_at__gte=timezone.now() - timedelta(days=1),
+    )
+    digits = Func(F('phone'), Value(r'\D'), Value(''), Value('g'), function='regexp_replace', output_field=CharField())
+    return max(
+        today.filter(user_id=user.user_id).count(),
+        today.annotate(digits=digits).filter(digits__endswith=number).count(),
+    )
+
+
 def place_cod_order(*, user, name, phone, address, raw_lines):
     """Save the orders and email each brand. Returns the saved orders.
 
@@ -101,12 +127,9 @@ def place_cod_order(*, user, name, phone, address, raw_lines):
             )
 
         # Each order emails a brand, who then phones the customer. Requests are not
-        # authenticated, so cap what one account can send. Counted under the user's lock.
-        recent = Order.objects.filter(
-            user_id=user.user_id, payment_method=Order.PAYMENT_COD,
-            created_at__gte=timezone.now() - timedelta(days=1),
-        ).count()
-        if recent + len(by_store) > settings.COD_ORDERS_PER_DAY:
+        # authenticated and anyone can make accounts, so cap what one account can send and
+        # what one phone number can receive.
+        if _cod_orders_today(user, phone) + len(by_store) > settings.COD_ORDERS_PER_DAY:
             raise OrderError("You have reached today's order limit. Try again tomorrow.", status=429)
 
         for store, picks in by_store.items():
