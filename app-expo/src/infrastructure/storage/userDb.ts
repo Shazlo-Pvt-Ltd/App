@@ -140,7 +140,7 @@ async function freshKey(platform: UserDbPlatform, uidHash: string, encryption: E
 
 /**
  * Opens (or creates) the database for `uid`. `onKeyLoss` is told when an unreadable file was
- * wiped, so the caller can report it and show the "check your orders" notice (section 11.2).
+ * wiped, so the caller can report it. The person is not told yet.
  * Rejects, leaving the file alone, when it cannot be opened for a reason that may pass.
  */
 export async function openUserDb(
