@@ -36,6 +36,12 @@ logger = logging.getLogger(__name__)
 
 BATCH = 200
 ASK_RAZORPAY_BUDGET_SECONDS = 200  # the task's limit is 300 seconds
+# An online order whose money has not arrived: its shop cannot confirm it, and only
+# `cancel_unpaid_online` ends it.
+_AWAITING_PAYMENT = Q(
+    payment_method=PaymentMethod.ONLINE.value,
+    payment_status__in=[PaymentStatus.PENDING.value, PaymentStatus.FAILED.value],
+)
 
 
 def _older_than(now: datetime, **delta: float) -> datetime:
@@ -47,6 +53,7 @@ def send_confirmation_reminders(now: datetime | None = None) -> int:
     now = now or timezone.now()
     due = (
         Order.objects.filter(
+            ~_AWAITING_PAYMENT,
             status=OrderStatus.PLACED.value,
             reminder_sent_at__isnull=True,
             placed_at__lte=_older_than(now, hours=settings.ORDER_CONFIRM_REMINDER_HOURS),
@@ -104,13 +111,9 @@ def cancel_unconfirmed(now: datetime | None = None) -> int:
     than was asked, or Razorpay cannot be reached), and cancelling here would keep it.
     """
     now = now or timezone.now()
-    awaiting_payment = Q(
-        payment_method=PaymentMethod.ONLINE.value,
-        payment_status__in=[PaymentStatus.PENDING.value, PaymentStatus.FAILED.value],
-    )
     due = (
         Order.objects.filter(
-            ~awaiting_payment,
+            ~_AWAITING_PAYMENT,
             status=OrderStatus.PLACED.value,
             placed_at__lte=_older_than(now, hours=settings.ORDER_AUTO_CANCEL_HOURS),
         )
