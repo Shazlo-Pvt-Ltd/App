@@ -338,17 +338,23 @@ PY
 
 step "No request is lost when the web processes restart"
 # As each one does by itself after some thousands of requests (gunicorn's max_requests).
-compose run --rm --no-deps -T --entrypoint python migrate - <<'PY' &
+compose run --rm --no-deps -T -e CLOUDFLARE_CLIENT="$cloudflare_client" --entrypoint python \
+  migrate - <<'PY' &
 import http.client
 import os
 import socket
 import ssl
+import tempfile
 import threading
 import time
 from collections import Counter
 
 host = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
 context = ssl._create_unverified_context()  # this test's own self-made certificate
+with tempfile.NamedTemporaryFile("w") as file:
+    file.write(os.environ["CLOUDFLARE_CLIENT"])
+    file.flush()
+    context.load_cert_chain(file.name)
 end = time.monotonic() + 12
 answers = Counter()
 
