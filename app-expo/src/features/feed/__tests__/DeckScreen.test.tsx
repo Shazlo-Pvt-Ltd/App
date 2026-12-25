@@ -30,6 +30,7 @@ const mockDeck = {
   hold: jest.fn((): unknown => mockHeld),
   retry: jest.fn(),
   reload: jest.fn(),
+  sendSwipes: jest.fn(() => Promise.resolve()),
 };
 const mockHeld = { commit: jest.fn(() => 'swiped'), restore: jest.fn() };
 let mockSession: { status: string; uid?: string; failure?: string } = { status: 'customer', uid: 'u1' };
@@ -531,6 +532,16 @@ describe('Discover deck', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Start swiping again' }));
     expect(mockRestart).toHaveBeenCalled();
     expect(mockDeck.reload).toHaveBeenCalled();
+  });
+
+  it('sends the swipes still on the phone before restarting, or Core would hide those pieces again', async () => {
+    mockDeck.status = 'seen_all';
+    const steps: string[] = [];
+    mockDeck.sendSwipes.mockImplementationOnce(async () => void steps.push('send'));
+    mockRestart.mockImplementationOnce(async () => void steps.push('restart'));
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Start swiping again' }));
+    expect(steps).toEqual(['send', 'restart']);
   });
 
   it('forgets the sizes picked before "Start swiping again", so a piece that comes back needs a fresh pick', async () => {
