@@ -177,6 +177,11 @@
     "replyWithinADay": "Write to us and we will reply within a day.",
     "emailUs": "Email us"
   },
+  "legacyNotice": {
+    "title": "Welcome to the new Shazlo",
+    "body": "Shazlo has a new sign-in system. Accounts from earlier versions are not carried over, so please sign up again. Orders, addresses, likes and closets from the old version are not available in this version.",
+    "button": "OK"
+  },
   "sessionError": {
     "offlineTitle": "You are offline",
     "offlineBody": "Shazlo could not check your account. Check your connection, then try again.",
