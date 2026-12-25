@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { processColor } from 'react-native';
 
@@ -32,7 +31,6 @@ const jeans: CardProduct = {
   ],
   minPricePaise: 299_900,
   buyable: true,
-  externalUrl: null,
   shareUrl: null,
   rating: { average: 4.6, count: 4000 },
   sizeChart: {
@@ -68,9 +66,8 @@ const open = (overrides: Partial<CardProduct> = {}, props: Partial<ProductCardFr
     />,
   );
 
-/** Vector icons render as a hidden Text holding the glyph. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
-const STAR = glyph(Ionicons.glyphMap.star);
+/** Icons are hidden from screen readers. */
+const STAR = 'icon-star-filled';
 
 describe('ProductCardFront', () => {
   it('shows the title with no brand line, as the design does', async () => {
@@ -87,8 +84,8 @@ describe('ProductCardFront', () => {
     expect(within(row).getByText('4.6')).toBeTruthy();
     expect(within(row).getByText('|')).toBeTruthy();
     expect(within(row).getByText('4k reviews')).toBeTruthy();
-    const star = within(row).getByText(STAR, { includeHiddenElements: true });
-    expect(star).toHaveStyle({ color: lightColors.accent, fontFamily: Ionicons.getFontFamily() });
+    const star = within(row).getByTestId(STAR, { includeHiddenElements: true });
+    expect(star).toHaveStyle({ tintColor: lightColors.accent, width: 14, height: 14 });
   });
 
   it('says "review" for one, and shows the MRP and % off under the rating', async () => {
@@ -128,7 +125,7 @@ describe('ProductCardFront', () => {
     await open({ rating: null });
     expect(screen.queryByText('4.6')).toBeNull();
     expect(screen.queryByText(/reviews?$/)).toBeNull();
-    expect(screen.queryByText(STAR, { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByTestId(STAR, { includeHiddenElements: true })).toBeNull();
     // The prices stay.
     expect(screen.getByText('₹2,999')).toBeTruthy();
 
@@ -211,7 +208,6 @@ function coloursByPlace(tree: HostTree): Map<string, unknown> {
 }
 
 describe('ProductCardFront in dark', () => {
-  const ICON = (name: keyof typeof Ionicons.glyphMap) => glyph(Ionicons.glyphMap[name]);
   const photos = {
     images: [
       { url: 'https://img.example/p1.jpg', position: 0 },
@@ -234,8 +230,8 @@ describe('ProductCardFront in dark', () => {
   it('keeps the share and info icons, the picked size and the segments in the fixed ink', async () => {
     await renderInScheme(ui(), 'dark');
     const HIDDEN = { includeHiddenElements: true };
-    expect(screen.getByText(ICON('arrow-redo'), HIDDEN)).toHaveStyle({ color: '#111111' });
-    expect(screen.getByText(ICON('information-circle-outline'), HIDDEN)).toHaveStyle({ color: '#111111' });
+    expect(screen.getByTestId('icon-share-filled', HIDDEN)).toHaveStyle({ tintColor: '#111111' });
+    expect(screen.getByTestId('icon-info', HIDDEN)).toHaveStyle({ tintColor: '#111111' });
     expect(screen.getByText('M')).toHaveStyle({ color: '#111111' });
     expect(screen.getByRole('button', { name: 'M, selected' })).toHaveStyle({ backgroundColor: '#FFFFFF' });
     const segments = screen.container.queryAll(

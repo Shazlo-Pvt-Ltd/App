@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { initI18n } from '../../../lib/i18n';
@@ -16,9 +15,6 @@ const onClose = jest.fn();
 beforeAll(() => {
   initI18n();
 });
-
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
 
 beforeEach(() => {
   onClose.mockClear();
@@ -132,8 +128,7 @@ describe('MysteryCoinsSheet', () => {
       if (typeof first !== 'object') throw new Error('no grabber');
       return first;
     };
-    const tileIcon = (name: 'heart-outline' | 'bookmark-outline') =>
-      screen.getByText(glyph(Ionicons.glyphMap[name]), HIDDEN);
+    const tileIcon = (name: 'heart' | 'bookmark') => screen.getByTestId(`icon-${name}`, HIDDEN);
 
     it('draws the dark sheet: #1A1512, the grabber #4A3F37, the amber halo, the ink chip', async () => {
       const result = await renderInScheme(ui(), 'dark');
@@ -148,8 +143,8 @@ describe('MysteryCoinsSheet', () => {
         expect(screen.getByTestId(id)).toHaveStyle({ backgroundColor: '#241D19' });
       }
       expect(screen.getByText('Swipe')).toHaveStyle({ color: '#FFFCE3' });
-      expect(tileIcon('heart-outline')).toHaveStyle({ color: '#FFFCE3' });
-      expect(tileIcon('bookmark-outline')).toHaveStyle({ color: '#FFFCE3' });
+      expect(tileIcon('heart')).toHaveStyle({ tintColor: '#FFFCE3' });
+      expect(tileIcon('bookmark')).toHaveStyle({ tintColor: '#FFFCE3' });
       expect(screen.getByText('Every swipe counts')).toHaveStyle({ color: '#B5AA9C' });
       expect(screen.getByRole('button', { name: 'Got it' })).toHaveStyle({ backgroundColor: '#FAB62A' });
       expect(screen.getByText('Got it')).toHaveStyle({ color: '#17120E' });

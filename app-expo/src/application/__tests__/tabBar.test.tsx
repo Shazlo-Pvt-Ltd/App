@@ -28,7 +28,7 @@ function Probe() {
   );
 }
 
-const BagIcon = tabIcon('bag-outline', 'bag');
+const BagIcon = tabIcon('bag');
 
 async function renderIn(scheme: ColorScheme, ui: ReactElement) {
   return render(
@@ -38,14 +38,14 @@ async function renderIn(scheme: ColorScheme, ui: ReactElement) {
   );
 }
 
-/** The colour the icon glyph draws in (Ionicons renders a Text). */
+/** The colour the icon is tinted. */
 async function iconColour(scheme: ColorScheme, focused: boolean) {
   const { toJSON } = await render(
     <SchemeProvider scheme={scheme}>
       <BagIcon focused={focused} />
     </SchemeProvider>,
   );
-  return styleOf(toJSON() as HostNode).color;
+  return styleOf(toJSON() as HostNode).tintColor;
 }
 
 describe('the tab bar in dark', () => {
@@ -96,9 +96,10 @@ describe('the tab bar sizes', () => {
   it('stay as the kit draws them, taller by the bottom inset', async () => {
     await renderIn('dark', <Probe />);
     expect(styleOf(screen.getByTestId('bar'))).toMatchObject({
-      height: 72 + 34,
+      // The 34 inset takes the place of the design's 18 under the icons.
+      height: 54 + 34,
       paddingTop: 6,
-      paddingBottom: 18 + 34,
+      paddingBottom: 34,
       paddingHorizontal: 10,
       borderTopWidth: 1,
       elevation: 0,

@@ -27,7 +27,6 @@ export const BAG_CARD = graphql(`
       }
       minPricePaise
       buyable
-      externalUrl
       shareUrl
       rating {
         average

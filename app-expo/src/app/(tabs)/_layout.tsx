@@ -43,20 +43,14 @@ export default function TabsLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="closets"
-        options={{ title: t('tabs.closets'), tabBarIcon: tabIcon('bookmark-outline', 'bookmark') }}
-      />
-      <Tabs.Screen
-        name="stores"
-        options={{ title: t('tabs.stores'), tabBarIcon: tabIcon('search-outline', 'search-outline') }}
-      />
-      <Tabs.Screen name="liked" options={{ title: t('tabs.liked'), tabBarIcon: tabIcon('heart-outline', 'heart') }} />
+      <Tabs.Screen name="closets" options={{ title: t('tabs.closets'), tabBarIcon: tabIcon('bookmark') }} />
+      <Tabs.Screen name="stores" options={{ title: t('tabs.stores'), tabBarIcon: tabIcon('search') }} />
+      <Tabs.Screen name="liked" options={{ title: t('tabs.liked'), tabBarIcon: tabIcon('heart') }} />
       <Tabs.Screen
         name="cart"
         options={{
           title: t('tabs.bag'),
-          tabBarIcon: tabIcon('bag-outline', 'bag'),
+          tabBarIcon: tabIcon('bag'),
           tabBarBadge: bagCount ? bagCount : undefined,
           tabBarBadgeStyle: badgeStyle,
           tabBarAccessibilityLabel: bagCount ? t('bag.tab', { count: bagCount }) : t('tabs.bag'),

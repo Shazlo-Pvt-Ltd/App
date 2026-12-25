@@ -2,7 +2,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type Vi
 
 import { useColors } from '../theme';
 import { MIN_TOUCH_TARGET_DP, radii, type ColorToken, type TypographyVariant } from '../tokens';
-import { KitOrIonicon, type IconName, type IoniconName } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
 /**
@@ -37,8 +37,8 @@ export interface ButtonProps {
   size?: ButtonSize;
   /** Overrides the size's label type, for example `buttonSmall` on a 50 button. */
   labelVariant?: TypographyVariant;
-  /** A kit icon or any Ionicons glyph, 18 before the label. */
-  icon?: IconName | IoniconName;
+  /** A kit icon, 18 before the label. */
+  icon?: IconName;
   /** Narrows the button to its label, with 21 each side instead of 30, centred in its parent. */
   hug?: boolean;
   disabled?: boolean;
@@ -129,7 +129,7 @@ export function Button({
     <ActivityIndicator color={c[look.label]} />
   ) : (
     <View style={styles.row}>
-      {icon ? <KitOrIonicon name={icon} size={ICON_DP} color={look.label} /> : null}
+      {icon ? <Icon name={icon} size={ICON_DP} color={look.label} /> : null}
       <Text variant={labelVariant ?? look.labelVariant ?? shape.label} color={look.label}>
         {label}
       </Text>

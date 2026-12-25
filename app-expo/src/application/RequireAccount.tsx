@@ -5,18 +5,17 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useTranslation } from '../lib/i18n';
 import { accountAccess } from '../session/domain/session';
 import { useRetrySession, useSessionState } from '../session/SessionProvider';
-import { JoinGate, Screen, SessionErrorNotice, useColors, type IconName, type IoniconName } from '../ui';
+import { JoinGate, Screen, SessionErrorNotice, useColors, type IconName } from '../ui';
 import { useJoinSheet } from './JoinSheet';
 
 /** The parts of the app that need an account. Each has its own line on the join gate. */
 export type AccountArea = 'bag' | 'orders' | 'addresses' | 'checkout' | 'closets';
 
-/** Kit icons where the kit has one; orders and checkout keep their Ionicons glyphs. */
-const ICONS: Record<AccountArea, IconName | IoniconName> = {
+const ICONS: Record<AccountArea, IconName> = {
   bag: 'bag',
-  orders: 'receipt-outline',
+  orders: 'box',
   addresses: 'pin',
-  checkout: 'card-outline',
+  checkout: 'bag',
   closets: 'bookmark',
 };
 

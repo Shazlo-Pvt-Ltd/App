@@ -17,6 +17,8 @@ export interface SizeGuideFaceProps {
 }
 
 const CLOSE_ICON_DP = 24;
+/** A name shorter than this many letters still gets this much room. */
+const SHORTEST_COLUMN = 5;
 /** Core's size groups that have their own measuring note. */
 const NOTE_GROUPS = ['bottoms', 'tops', 'jackets', 'dresses'] as const;
 const DASH = '–';
@@ -35,6 +37,8 @@ export function SizeGuideFace({ title, sizeChart, onFace }: SizeGuideFaceProps) 
   const styles = useStyles();
   const { columns, rows, unit, photoUrl } = sizeChart;
   const labels = columns.map((column) => t(`sizeGuide.columns.${column}`, { defaultValue: capitalised(column) }));
+  // Each column is as wide as its name needs, so a long one ("Shoulder") does not break mid-word.
+  const widths = labels.map((label) => [styles.valueCell, { flexGrow: Math.max(label.length, SHORTEST_COLUMN) }]);
   const group = sizeChart.sizeGroup.toLowerCase();
   const note = (NOTE_GROUPS as readonly string[]).includes(group) ? group : 'other';
 
@@ -74,7 +78,7 @@ export function SizeGuideFace({ title, sizeChart, onFace }: SizeGuideFaceProps) 
           <View style={styles.headerRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <NativeText style={[styles.sizeCell, styles.headerText]}>{t('sizeGuide.size')}</NativeText>
             {labels.map((label, index) => (
-              <NativeText key={`${columns[index]}-${index}`} style={[styles.valueCell, styles.headerText]}>
+              <NativeText key={`${columns[index]}-${index}`} style={[widths[index], styles.headerText]}>
                 {label}
               </NativeText>
             ))}
@@ -99,7 +103,7 @@ export function SizeGuideFace({ title, sizeChart, onFace }: SizeGuideFaceProps) 
               >
                 <NativeText style={[styles.sizeCell, styles.sizeText]}>{row.size}</NativeText>
                 {values.map((value, index) => (
-                  <NativeText key={`${columns[index]}-${index}`} style={[styles.valueCell, styles.valueText]}>
+                  <NativeText key={`${columns[index]}-${index}`} style={[widths[index], styles.valueText]}>
                     {value ?? DASH}
                   </NativeText>
                 ))}
@@ -126,7 +130,7 @@ function capitalised(column: string): string {
 }
 
 // Exactly as in the screen: the photo box 318x192 at (20, 94) with 14 corners and a 1dp line; the
-// table 36 below it, a 48 Size column then equal columns; rows 34 below the header, then every 36,
+// table 36 below it, a 48 Size column then columns shared by the length of their names; rows 34 below the header, then every 36,
 // with a line 26 below each row's top except the last; the note 16 below the table.
 // Dark (S-13): the photo box #241D19 with a #2E2622 line, the header #B5AA9C and the values paper.
 const useStyles = makeStyles((c) => ({
@@ -148,7 +152,7 @@ const useStyles = makeStyles((c) => ({
   rowLine: { minHeight: 27, marginBottom: 9, borderBottomWidth: 1, borderBottomColor: c.border },
   lastRow: { minHeight: 18 },
   sizeCell: { width: 48 },
-  valueCell: { flex: 1, paddingRight: 4 },
+  valueCell: { flexBasis: 0, paddingRight: 4 },
   sizeText: { color: c.textPrimary, fontFamily: fontFamily.bold, fontSize: 15, lineHeight: 18 },
   valueText: { color: c.textPrimary, fontFamily: fontFamily.regular, fontSize: 15, lineHeight: 18 },
   note: {

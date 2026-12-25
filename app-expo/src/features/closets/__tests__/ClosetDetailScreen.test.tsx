@@ -61,7 +61,6 @@ function product(id: string, title: string, variants: object[], overrides: Recor
     variants,
     minPricePaise: 99_900,
     buyable: true,
-    externalUrl: null,
     shareUrl: `https://www.shazlo.store/p/${id}`,
     // As Core sends a piece with under 3 approved reviews and no size chart.
     rating: null,
@@ -103,7 +102,6 @@ const kurta = product(
 const dupatta = product('p3', 'Bandhani Silk Dupatta', [variant('p3-one', null, false)]);
 const scraped = product('p4', 'Chanderi Anarkali', [variant('p4-one', null)], {
   buyable: false,
-  externalUrl: 'https://label.example/anarkali',
 });
 
 const owner = member('me', 'Riya', 'OWNER');
@@ -897,21 +895,11 @@ describe('A closet piece', () => {
     expect(addVariant).not.toHaveBeenCalled();
   });
 
-  it("opens the label's own site for a piece sold there", async () => {
+  it('offers Add to bag for a piece not sold here, opens nothing, and says it cannot be added', async () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     await openPiece([answer(closet())], EMPTY_BAG, 'p4');
-    await fireEvent.press(await screen.findByRole('button', { name: "Buy on the label's site" }));
-    expect(openURL).toHaveBeenCalledWith('https://label.example/anarkali');
-    expect(addVariant).not.toHaveBeenCalled();
-  });
-
-  it('neither offers nor opens a link that is not a web page', async () => {
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-    const badLink = entry({ ...scraped, externalUrl: 'tel:+919876543210' }, null);
-    await openPiece([answer(closet({ entries: [badLink] }))], EMPTY_BAG, 'p4');
     await fireEvent.press(await screen.findByRole('button', { name: 'Add to bag' }));
-    expect(await screen.findByText('This piece is sold out.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: "Buy on the label's site" })).toBeNull();
+    expect(await screen.findByText('This piece cannot be added to the bag.')).toBeTruthy();
     expect(openURL).not.toHaveBeenCalled();
     expect(addVariant).not.toHaveBeenCalled();
   });

@@ -1,6 +1,3 @@
-import Feather from '@expo/vector-icons/Feather';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -17,15 +14,27 @@ import {
 import { Checkbox, CheckboxMark } from '../Checkbox';
 import { Chip } from '../Chip';
 import { Divider } from '../Divider';
-import { Icon, isIconName } from '../Icon';
+import { Icon, type IconName } from '../Icon';
+import { KIT_ICONS, type KitPicture } from '../kitIcons';
 import { Pill, type PillTone } from '../Pill';
 import { Radio, RadioRow } from '../Radio';
 import { Screen } from '../Screen';
 
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
 /** Icons are hidden from screen readers, so queries for them must look at hidden elements too. */
 const HIDDEN = { includeHiddenElements: true };
+
+/** The generated picture for a name at a size, and at a line weight where the size has two. */
+function pictureOf(name: IconName, size: number, want: { filled?: boolean; weight?: number } = {}) {
+  const pictures: readonly KitPicture[] = KIT_ICONS[name];
+  const found = pictures.find(
+    (picture) =>
+      picture.size === size &&
+      Boolean(picture.filled) === Boolean(want.filled) &&
+      (want.weight === undefined || picture.weight === want.weight),
+  );
+  if (!found) throw new Error(`no ${name} at ${size}`);
+  return found.source;
+}
 
 describe('Checkbox', () => {
   it('reports its state and calls back with the next one', async () => {
@@ -56,9 +65,10 @@ describe('Checkbox', () => {
     });
     expect(on).toBeChecked();
     expect(on.children[0]).toHaveStyle({ backgroundColor: lightColors.brand });
-    expect(screen.getByText(glyph(Ionicons.glyphMap.checkmark), HIDDEN)).toHaveStyle({
-      fontSize: 15,
-      color: lightColors.textOnBrand,
+    expect(screen.getByTestId('icon-check', HIDDEN)).toHaveStyle({
+      width: 15,
+      height: 15,
+      tintColor: lightColors.textOnBrand,
     });
   });
 });
@@ -80,7 +90,7 @@ describe('CheckboxMark', () => {
       borderColor: lightColors.borderControl,
       backgroundColor: lightColors.card,
     });
-    expect(screen.queryByText(glyph(Ionicons.glyphMap.checkmark), HIDDEN)).toBeNull();
+    expect(screen.queryByTestId('icon-check', HIDDEN)).toBeNull();
   });
 
   it('draws the on box navy with a 15 white tick', async () => {
@@ -94,9 +104,10 @@ describe('CheckboxMark', () => {
       backgroundColor: lightColors.brand,
       borderColor: lightColors.brand,
     });
-    expect(screen.getByText(glyph(Ionicons.glyphMap.checkmark), HIDDEN)).toHaveStyle({
-      fontSize: 15,
-      color: lightColors.textOnBrand,
+    expect(screen.getByTestId('icon-check', HIDDEN)).toHaveStyle({
+      width: 15,
+      height: 15,
+      tintColor: lightColors.textOnBrand,
     });
   });
 
@@ -207,9 +218,10 @@ describe('Chip', () => {
       borderColor: lightColors.brand,
       gap: 6,
     });
-    expect(screen.getByText(glyph(Ionicons.glyphMap.checkmark), HIDDEN)).toHaveStyle({
-      fontSize: 14,
-      color: lightColors.textBrand,
+    expect(screen.getByTestId('icon-check', HIDDEN)).toHaveStyle({
+      width: 14,
+      height: 14,
+      tintColor: lightColors.textBrand,
     });
     expect(screen.getByText('Kurtas')).toHaveStyle({ fontSize: 15, color: lightColors.textBrand });
   });
@@ -224,7 +236,7 @@ describe('Chip', () => {
       borderWidth: 1,
       borderColor: lightColors.chipBorder,
     });
-    expect(screen.queryByText(glyph(Ionicons.glyphMap.checkmark), HIDDEN)).toBeNull();
+    expect(screen.queryByTestId('icon-check', HIDDEN)).toBeNull();
     await fireEvent.press(chip);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -272,20 +284,20 @@ describe('Pill', () => {
     expect(screen.getByText('Shipped')).toHaveStyle({ color: label, fontSize: 13 });
   });
 
-  it('draws a kit or Ionicons icon 13 in the label colour', async () => {
+  it('draws a kit icon 13 in the label colour', async () => {
     await render(
       <View>
         <Pill label="Shipped" tone="shipped" icon="box" />
-        <Pill label="Placed" icon="time-outline" />
+        <Pill label="Placed" icon="clock" />
       </View>,
     );
-    expect(screen.getByText(glyph(Ionicons.glyphMap['cube-outline']), HIDDEN)).toHaveStyle({
-      fontSize: 13,
-      color: lightColors.shippedText,
+    expect(screen.getByTestId('icon-box', HIDDEN)).toHaveStyle({
+      width: 13,
+      tintColor: lightColors.shippedText,
     });
-    expect(screen.getByText(glyph(Ionicons.glyphMap['time-outline']), HIDDEN)).toHaveStyle({
-      fontSize: 13,
-      color: lightColors.textPrimary,
+    expect(screen.getByTestId('icon-clock', HIDDEN)).toHaveStyle({
+      width: 13,
+      tintColor: lightColors.textPrimary,
     });
   });
 });
@@ -308,52 +320,50 @@ describe('Divider', () => {
 });
 
 describe('Icon', () => {
-  it('draws the hand from MaterialCommunityIcons', async () => {
+  it("draws the hand from the design's picture, tinted", async () => {
     await render(<Icon name="hand" size={28} testID="icon" />);
-    const icon = screen.getByTestId('icon', HIDDEN);
-    expect(icon).toHaveTextContent(glyph(MaterialCommunityIcons.glyphMap['hand-pointing-up']));
-    expect(icon).toHaveStyle({
-      fontFamily: MaterialCommunityIcons.getFontFamily(),
-      fontSize: 28,
-      color: lightColors.textPrimary,
+    expect(screen.getByTestId('icon', HIDDEN)).toHaveStyle({
+      width: 28,
+      height: 28,
+      tintColor: lightColors.textPrimary,
     });
   });
 
-  it('draws chat as the square bubble with lines', async () => {
+  it('draws each name from its own picture, at the one nearest the size', async () => {
     await render(<Icon name="chat" testID="icon" color="textTertiary" />);
     const icon = screen.getByTestId('icon', HIDDEN);
-    expect(icon).toHaveTextContent(glyph(MaterialCommunityIcons.glyphMap['message-text-outline']));
-    expect(icon).toHaveStyle({ fontSize: 24, color: lightColors.textTertiary });
+    expect(icon.props.source).toEqual(pictureOf('chat', 22));
+    expect(icon).toHaveStyle({ width: 24, height: 24, tintColor: lightColors.textTertiary });
   });
 
-  it('draws pencil, send and trash from Feather', async () => {
-    await render(<Icon name="trash" testID="icon" />);
-    const icon = screen.getByTestId('icon', HIDDEN);
-    expect(icon).toHaveTextContent(glyph(Feather.glyphMap['trash-2']));
-    expect(icon).toHaveStyle({ fontFamily: Feather.getFontFamily() });
-  });
-
-  it('draws returns as Feather rotate-ccw, the Return items glyph', async () => {
+  it("draws returns 18, the Return items button's arrow", async () => {
     await render(<Icon name="returns" size={18} testID="icon" />);
     const icon = screen.getByTestId('icon', HIDDEN);
-    expect(icon).toHaveTextContent(glyph(Feather.glyphMap['rotate-ccw']));
-    expect(icon).toHaveStyle({ fontFamily: Feather.getFontFamily(), fontSize: 18, color: lightColors.textPrimary });
+    expect(icon.props.source).toEqual(pictureOf('returns', 18));
+    expect(icon).toHaveStyle({ width: 18, height: 18, tintColor: lightColors.textPrimary });
   });
 
-  it('draws the solid glyph when filled', async () => {
-    await render(<Icon name="star" filled color="accent" testID="icon" />);
-    expect(screen.getByTestId('icon', HIDDEN)).toHaveTextContent(glyph(Ionicons.glyphMap.star));
+  it('draws the solid picture when filled, and names itself after the icon', async () => {
+    await render(<Icon name="star" filled size={26} color="accent" />);
+    const icon = screen.getByTestId('icon-star-filled', HIDDEN);
+    expect(icon.props.source).toEqual(pictureOf('star', 26, { filled: true }));
+    expect(icon.props.source).not.toEqual(pictureOf('star', 26));
+  });
+
+  it('takes the line a screen asks for where a size is drawn two ways', async () => {
+    await render(
+      <View>
+        <Icon name="check" size={14} testID="usual" />
+        <Icon name="check" size={14} weight={3} testID="heavy" />
+      </View>,
+    );
+    expect(screen.getByTestId('usual', HIDDEN).props.source).toEqual(pictureOf('check', 14, { weight: 2 }));
+    expect(screen.getByTestId('heavy', HIDDEN).props.source).toEqual(pictureOf('check', 14, { weight: 3 }));
   });
 
   it('is hidden from screen readers', async () => {
     await render(<Icon name="heart" testID="icon" />);
     expect(screen.queryByTestId('icon')).toBeNull();
-  });
-
-  it('tells kit names from Ionicons names', () => {
-    expect(isIconName('wifiOff')).toBe(true);
-    expect(isIconName('paper-plane-outline')).toBe(false);
-    expect(isIconName('toString')).toBe(false);
   });
 });
 
@@ -387,7 +397,7 @@ describe('Checkbox in dark', () => {
       backgroundColor: '#FAB62A',
       borderColor: '#FAB62A',
     });
-    expect(screen.getByText(glyph(Ionicons.glyphMap.checkmark), HIDDEN)).toHaveStyle({ color: '#17120E' });
+    expect(screen.getByTestId('icon-check', HIDDEN)).toHaveStyle({ tintColor: '#17120E' });
     expect(await sweep()).toEqual([]);
   });
 
@@ -448,7 +458,7 @@ describe('Chip in dark', () => {
       borderColor: '#FAB62A',
     });
     expect(screen.getByText('Kurtas')).toHaveStyle({ color: '#FFFCE3' });
-    expect(screen.getByText(glyph(Ionicons.glyphMap.checkmark), HIDDEN)).toHaveStyle({ color: '#FFFCE3' });
+    expect(screen.getByTestId('icon-check', HIDDEN)).toHaveStyle({ tintColor: '#FFFCE3' });
     expect(await sweep()).toEqual([]);
   });
 
@@ -473,7 +483,7 @@ describe('Pill in each theme', () => {
     const { sweep } = await drawDark(ui);
     expect(screen.getByTestId('pill')).toHaveStyle({ backgroundColor: fill, borderWidth: 0 });
     expect(screen.getByText('Shipped')).toHaveStyle({ color: label });
-    expect(screen.getByText(glyph(Ionicons.glyphMap['cube-outline']), HIDDEN)).toHaveStyle({ color: label });
+    expect(screen.getByTestId('icon-box', HIDDEN)).toHaveStyle({ tintColor: label });
     expect(await sweep()).toEqual([]);
   });
 
