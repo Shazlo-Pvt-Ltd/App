@@ -172,7 +172,7 @@ Rules, enforced by ESLint boundaries (CI fails on a violation):
 | Item | Why it exists |
 | --- | --- |
 | `bootstrap.ts` | Composition root. Builds the Apollo client, opens the stores, wires the injected callbacks. Called once from `_layout.tsx` |
-| `lifecycle.ts` | Runs the identity-change sequences in section 9: stop the flusher and client, close the database, open the new uid's database, create a new client, restore the snapshot. Also reacts to AppState and NetInfo (swipe flush, checkout reconciliation, foreground revalidation). Replaces revision 3.2's two coordinators |
+| `lifecycle.ts` | Runs the identity-change sequences in section 9: stop the flusher and client, close the database, open the new uid's database, create a new client, restore the snapshot. Also reacts to AppState and NetInfo (swipe flush, checkout reconciliation, foreground revalidation). Replaces revision 3.2's two coordinators. (Not built as of 2026-12-25: the snapshot restore, and anything on NetInfo.) |
 | `legacyCleanup.ts` | One-time cleanup of the live app's local data (section 13) |
 | `use-cases/recordSwipe.ts` | feed + cart: an up-swipe needs a size choice and a cart write before the event is queued |
 | `use-cases/completeCheckout.ts` | cart + addresses + checkout + orders: the B21 attempt lifecycle and cache updates |
@@ -267,7 +267,7 @@ Clean-code rules:
 **Rules:**
 - Each database has a schema version and forward migrations.
 - **One database is open at a time,** and it always belongs to the current Firebase uid. Opening checks that the file's stored uid hash matches the current uid.
-- **Retention:** a database left on the device after sign-out keeps only `swipe_events` and `checkout_attempt`, because the snapshot is deleted at sign-out. Such a database is deleted after 30 days without that user signing in again.
+- **Retention:** a database left on the device after sign-out keeps only `swipe_events` and `checkout_attempt`, because the snapshot is deleted at sign-out. Such a database is deleted after 30 days without that user signing in again. (Not built as of 2026-12-25: nothing deletes it for its age.)
 - **`accountDelete`, and an abandoned guest,** delete that uid's file and key immediately. (Amended 2026-12-21: account deletion also removes the remembered Discover collection in prefs at once, and so does a leave for `revoked` or `account_deleted`, which Core sends only for a deleted account: that leave deletes the uid's file and key too.)
 - **Key loss** (missing key, a file SQLite cannot read, or canary mismatch): the file is deleted and recreated, and the event is reported. This is the single accepted loss path (section 14). Any other failure to open (a full disk, an I/O error, a schema newer than the app) keeps the file, and the swipe queue tries to open it again with a growing wait while that person stays signed in.
 - `android.allowBackup: false`, so a backup restore can never pair a database with a missing key.
@@ -290,6 +290,8 @@ Clean-code rules:
 - The headers link of each client carries that client's `expectedUid` (section 10).
 
 **Persistence (selective snapshot, `apollo_snapshot` table; Tier A only, section 7)**
+
+**Not built as of 2026-12-25.** The table exists, but only the P0 spike writes or reads it: every start loads from the network, and with no network at launch the session ends in `error`. The rules below, and the other mentions of restoring or deleting the snapshot, describe the intended design.
 - Persisted documents: `Me`, `Cart`, `LikedFirstPage`, `OrdersFirstPage`. In Tier B nothing is persisted.
 - Written at most once per second after a cache change. Restored with `writeQuery` once the identity is known.
 - The key is `{CACHE_VERSION}`, a hash of the generated documents plus the runtime version. A mismatch discards the snapshot.
@@ -351,6 +353,7 @@ Carry-over rules:
 1. Enter `leaving`. New swipes and mutations are refused.
 2. Checkout: if the phase is `confirming`, `cancelling` or `reconciling`, try to reconcile it (section 11.2) within 5 s.
    - If it is still unresolved, warn: "An order is still being confirmed. If you sign out now, we'll check it next time you sign in." The person chooses to stay or sign out.
+   - (Not built as of 2026-12-25: sign-out neither reconciles nor warns. The pointer does stay, and is reconciled when that user next signs in.)
    - The attempt pointer stays in the user's own database.
 3. Flush that user's swipe queue with their own token, at most 5 s. Anything unsent stays in their database file; it is never sent under another identity.
 4. Stop the flusher. Abort in-flight requests (an aborted batch stays `in_flight` and becomes `retryable` when this user's database is next opened). Call `client.stop()` and discard the client.
@@ -517,7 +520,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 | `committed` | orders known | result screen, then `idle` |
 | `closed` | terminal non-commit; status and reason as Core reported them | explain, then `idle` |
 
-**Reconciliation with Core.** It runs on launch whenever the phase is not `idle`, on foreground and network regained while `reconciling`, and after `attempt_closed`. Core's answer always replaces the local phase.
+**Reconciliation with Core.** It runs on launch whenever the phase is not `idle`, on foreground and network regained while `reconciling`, and after `attempt_closed`. Core's answer always replaces the local phase. (Not built as of 2026-12-25: the network-regained run. The app has no connectivity listener; the backoff and the foreground cover it.)
 
 | Core says (`checkoutAttempt(attemptId)`, or `checkoutAttemptByKey(startKey)` if `attemptId` is unknown) | Client action |
 | --- | --- |
@@ -630,7 +633,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 - Dead-letter: at most 200 `rejected` rows. Pruning removes only those, each one reported. Capacity limits count open rows only.
 
 **Flushing**
-- Triggers: 5 pending, 3 s idle, app to background, network regained, sign-out (best-effort, 5 s).
+- Triggers: 5 pending, 3 s idle, app to background, network regained, sign-out (best-effort, 5 s). (Not built as of 2026-12-25: a trigger on network regained; a failed send is retried with backoff.)
 - Batches of up to 50, oldest first.
 - Backoff starts at 1 s with full jitter and is capped at 5 min.
 
@@ -684,11 +687,11 @@ Every phase change is one SQLite transaction, committed **before** the network c
 ## 15. Image delivery
 
 - Image URLs pass through from Core. **[Open, P0]** which hosts serve them.
-- On Cloudinary URLs, the app requests `w_{screenWidth × min(pixelRatio, 2)},c_limit,q_auto,f_auto`. Whether the format negotiation produces WebP or AVIF is checked in P2.
+- On Cloudinary URLs, the app requests `w_{screenWidth × min(pixelRatio, 2)},c_limit,q_auto,f_auto`. Whether the format negotiation produces WebP or AVIF is checked in P2. (Not built as of 2026-12-25: every image is loaded at the URL Core gives.)
 - Placeholders are a neutral skeleton until B5 (image metadata) exists, which is post-MVP.
-- Images use `memory-disk` caching with `recyclingKey = product id`, and the memory cache is cleared on a low-memory warning.
+- Images use `memory-disk` caching with `recyclingKey = product id`, and the memory cache is cleared on a low-memory warning. (The clearing is not built as of 2026-12-25.)
 - Prefetch starts with the next 3 cards' first image plus every image of the top card. The window size is benchmarked (3/6/10) in P2. **[Open]** whether a prefetch can be cancelled.
-- A failed image is retried once, then replaced by a fallback tile; the card can still be swiped.
+- A failed image is retried once, then replaced by a fallback tile; the card can still be swiped. (The retry and the tile are not built as of 2026-12-25: the card can be swiped, with an empty photo.)
 - Only 3 cards are mounted at a time.
 
 ---

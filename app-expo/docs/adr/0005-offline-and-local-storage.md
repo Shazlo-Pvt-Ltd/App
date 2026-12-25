@@ -36,6 +36,8 @@ attempt. Other data is a convenience cache. All per-user data is personal data:
 - **Offline:** reads show the cached data (Tier A) with an offline banner. Only swipes are queued.
   Money, stock and account writes are blocked while offline, and are never replayed later without
   the person.
+- (Not built as of 2026-12-25: the snapshot, so no cached data is shown offline, and the
+  30-day deletion of a signed-out user's database. `docs/architecture.md` marks each.)
 
 ## Consequences
 
