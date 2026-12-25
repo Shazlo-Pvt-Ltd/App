@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 
 from ..models.closets_model import Closet
 from ..models.user_model import User
+from django.http import Http404
 from ..models.items_model import Item
 from ..models.action_model import Action
 from ..models.cart_model import Cart
@@ -175,8 +176,11 @@ def add_item_to_closets(request):
             )
 
         item = get_object_or_404(Item, item_id=item_id)
-        # All are found before anything is written.
-        closets = [get_object_or_404(Closet, closet_id=cid) for cid in closet_ids]
+        # One deleted since the app drew its list is passed over: the app does not read the answer,
+        # so refusing them all would lose the save without a word.
+        closets = [c for c in (Closet.objects.filter(closet_id=cid).first() for cid in closet_ids) if c]
+        if not closets:
+            raise Http404("No Closet matches the given query.")
 
         with transaction.atomic():
             for closet in closets:
@@ -197,7 +201,7 @@ def add_item_to_closets(request):
             train_model(preference_vector, item.embedding, 1.5)
 
         return Response(
-            {"message": f"Item added to {len(closet_ids)} closet(s) and synced for all collaborators"},
+            {"message": f"Item added to {len(closets)} closet(s) and synced for all collaborators"},
             status=status.HTTP_200_OK
         )
 
@@ -515,4 +519,4 @@ def delete_items_from_closet(request):
             "removed_item_ids": list(items.values_list("item_id", flat=True))
         },
         status=status.HTTP_200_OK
-    )
+    )

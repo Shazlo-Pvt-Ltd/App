@@ -74,10 +74,23 @@ class SaveToClosetsTests(ApiTestCase):
         train.assert_not_called()
         self.assertEqual(self.save(*[c.closet_id for c in closets[:50]]).status_code, 200)
 
-    def test_a_closet_that_is_gone_leaves_the_others_as_they_were(self, train):
+    def test_a_closet_that_is_gone_does_not_stop_the_others(self, train):
+        # The app does not read the answer, so refusing every closet would lose the save silently.
         closet = self.closet(self.riya)
 
-        response = self.save(closet.closet_id, uuid.uuid4())
+        response = self.save(uuid.uuid4(), closet.closet_id)
+
+        self.assertEqual(
+            (response.status_code, response.json()),
+            (200, {"message": "Item added to 1 closet(s) and synced for all collaborators"}),
+        )
+        self.assertEqual(list(closet.items.all()), [self.item])
+
+    def test_a_save_to_closets_that_are_all_gone_saves_nothing(self, train):
+        closet = self.closet(self.riya)
+
+        response = self.save(uuid.uuid4())
 
         self.assertEqual((response.status_code, response.json()), (400, {"error": "Not found"}))
         self.assert_nothing_saved(closet)
+        train.assert_not_called()
