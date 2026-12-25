@@ -674,7 +674,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 | Secrets and credentials | No token storage. Production Firebase config only in the production profile, through an EAS secret file. Development and preview use the dev Firebase project (U7). Keystore never in git | P0 |
 | Device data | Section 7. Tier A: SQLCipher-encrypted per-user database. Tier B: snapshot disabled; the queue and the checkout pointer are protected by the OS (sandbox, file-based encryption), `allowBackup: false` and retention rules, and declared in data safety; needs U16. Canary check and wipe on key loss | P0 spike 4 decides the tier |
 | Transport | HTTPS only outside development; no certificate pinning in v1 | |
-| Shop links | `externalUrl` is scraped, and Core stores it without checking it. (Added 2026-12-24.) Amended the same day, by the user's decision: the app no longer asks for it, offers it or opens it; a piece Core does not sell says it cannot be added to the bag | Built |
+| Shop links | `externalUrl` is scraped, and Core stores it without checking it. (Added 2026-12-24.) Amended the same day, by the user's decision: the app no longer asks for it, offers it or opens it; a piece Core does not sell says it cannot be added to the bag, to a guest too (it never asks them to join for it). Amended 2026-12-26: Core leaves such pieces out of the feed and Stores, so the Big labels group is empty | Built |
 | Logging | Sentry `beforeSend` drops headers, variables, emails, phones and tokens. No personal data in breadcrumbs | P0 |
 
 ---

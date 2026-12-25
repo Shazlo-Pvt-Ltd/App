@@ -372,6 +372,17 @@ describe('Discover deck', () => {
     expect(mockDeck.hold).not.toHaveBeenCalled();
   });
 
+  it('does not ask a guest to join for a piece no account can buy', async () => {
+    mockSession = { status: 'guest', uid: 'g1' };
+    mockDeck.cards = [cardOf(product('a', { buyable: false }))];
+    mockDeck.status = 'ready';
+    await open();
+    await act$('addToBag');
+    expect(screen.getByText('This piece cannot be added to the bag.')).toBeTruthy();
+    expect(handlers.onJoin).not.toHaveBeenCalled();
+    expect(mockDeck.swipe).not.toHaveBeenCalled();
+  });
+
   it('turns the top card over to its details, pauses swiping, and turns it back', async () => {
     mockDeck.cards = [cardOf(product('a')), cardOf(product('b'), 1)];
     mockDeck.status = 'ready';
