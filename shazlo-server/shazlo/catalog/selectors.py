@@ -348,7 +348,9 @@ def stores_list(gender: str | None = None, search: str = "") -> list[Store]:
                 :PREVIEW_IMAGES
             ],
         )
-        for profile in BrandProfile.objects.filter(published=True, vendor_id__in=list(by_vendor))
+        for profile in BrandProfile.objects.filter(
+            published=True, vendor_id__in=[v for v in by_vendor if v]
+        )
     ]
     labels = (
         items.filter(source=CatalogItem.Source.SCRAPED)

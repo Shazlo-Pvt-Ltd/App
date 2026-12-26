@@ -41,6 +41,7 @@ import IconPressButton from '../components/IconPressButton';
 import FiltersBar from '../components/FilterBar';
 import FiltersNew from '../components/FiltersWithPics';
 import { API_BASE_URL } from '../config/api';
+import usePanResponder from '../utils/usePanResponder';
 // import FiltersBar from '../components/Filters';
 // import FiltersBar from '../components/FilterBar';
 // import FiltersBar from '../components/Filters';
@@ -130,11 +131,11 @@ export default function SwipeUI({ brand, closet, closets, setclosets, setClosets
     return () => backHandler.remove();
   }, [isFlipped]);
 
-  let lastStatus = null;
-
-  let directionLocked = null; // add this above the panResponder
+  // Refs, because the card renders again during a swipe.
+  const lastStatus = useRef(null);
+  const directionLocked = useRef(null);
   // console.log(translateX.)
-  const panResponder = PanResponder.create({
+  const panResponder = usePanResponder({
     onStartShouldSetPanResponder: () => true,
 
     onPanResponderGrant: () => {
@@ -143,8 +144,8 @@ export default function SwipeUI({ brand, closet, closets, setclosets, setClosets
       // 
       translateY.setValue(0);
       setshowslideup(true);
-      lastStatus = null;
-      directionLocked = null; // reset direction lock on new touch
+      lastStatus.current = null;
+      directionLocked.current = null; // reset direction lock on new touch
     },
 
     onPanResponderMove: (event, gestureState) => {
@@ -169,18 +170,18 @@ export default function SwipeUI({ brand, closet, closets, setclosets, setClosets
 
       const DIRECTION_LOCK_THRESHOLD = 20;
 
-      if (!directionLocked) {
+      if (!directionLocked.current) {
         if (Math.abs(dx) > DIRECTION_LOCK_THRESHOLD || Math.abs(dy) > DIRECTION_LOCK_THRESHOLD) {
-          directionLocked = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+          directionLocked.current = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
         } else {
           return; // Don't react to small jitters
         }
       }
 
-      if (directionLocked === 'horizontal') {
+      if (directionLocked.current === 'horizontal') {
         translateX.setValue(dx);
         translateY.setValue(0);
-      } else if (directionLocked === 'vertical' && dy>0) {
+      } else if (directionLocked.current === 'vertical' && dy>0) {
         translateY.setValue(dy);
         translateX.setValue(0);
       }
@@ -201,12 +202,12 @@ export default function SwipeUI({ brand, closet, closets, setclosets, setClosets
         currentStatus = 'dislike';
       }
 
-      if (currentStatus !== lastStatus) {
+      if (currentStatus !== lastStatus.current) {
         // setliking(currentStatus === 'like');
         // setdisliking(currentStatus === 'dislike');
         // setsaving(currentStatus === 'save');
         // setplaying(currentStatus === 'play');
-        lastStatus = currentStatus;
+        lastStatus.current = currentStatus;
       }
       if (currentStatus === 'like' || currentStatus === 'dislike' || currentStatus === 'save' || currentStatus === 'cart') {
         Animated.timing(darkenOpacity, {
@@ -284,8 +285,8 @@ export default function SwipeUI({ brand, closet, closets, setclosets, setClosets
       const { dx, dy, x0 } = gestureState;
 
 
-      directionLocked = null;
-      lastStatus = null;
+      directionLocked.current = null;
+      lastStatus.current = null;
 
       const TAP_THRESHOLD = 5;
       const isTap = Math.abs(dx) < TAP_THRESHOLD && Math.abs(dy) < TAP_THRESHOLD;
