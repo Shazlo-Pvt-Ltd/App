@@ -1,0 +1,8 @@
+# Loads dashboard.json into the local Grafana (docker-compose.yml here).
+apiVersion: 1
+providers:
+  - name: Shazlo
+    type: file
+    allowUiUpdates: true  # try a change in the browser, then export it over dashboard.json
+    options:
+      path: /etc/shazlo/dashboard.json

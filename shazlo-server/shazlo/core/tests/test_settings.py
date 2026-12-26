@@ -1,10 +1,13 @@
 import importlib
 import sys
+import time
 from types import ModuleType
 
 import pytest
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.db import connection
+from psycopg_pool import PoolTimeout
 
 
 def test_firebase_defaults_are_safe() -> None:
@@ -47,6 +50,8 @@ def forget_settings(monkeypatch: pytest.MonkeyPatch, **changes: str) -> None:
     for name in (
         "config.django.production",
         "config.django.base",
+        "config.settings.accounts",
+        "config.settings.catalog",
         "config.settings.internal",
         "config.settings.firebase",
         "config.settings.rate_limit",
@@ -212,3 +217,78 @@ def test_events_are_not_sent_to_vendor_admin_unless_switched_on(
 
 def test_tests_do_not_send_events_unless_a_test_switches_it_on() -> None:
     assert settings.OUTBOX_PUBLISHING_ENABLED is False
+
+
+def test_options_in_the_database_url_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`?sslmode=verify-full` was once dropped, and the connection quietly fell back to TLS that
+    checks nothing."""
+    module = import_production(
+        monkeypatch, DATABASE_URL="postgres://u:p@db.example/shazlo?sslmode=verify-full"
+    )
+    options = module.DATABASES["default"]["OPTIONS"]  # type: ignore[attr-defined]
+    assert options == {"sslmode": "verify-full", "pool": {"timeout": 5.0}}
+
+
+def test_the_database_pool_is_on_without_options_in_the_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = import_production(monkeypatch, DATABASE_URL="postgres://u:p@db.example/shazlo")
+    options = module.DATABASES["default"]["OPTIONS"]  # type: ignore[attr-defined]
+    assert options == {"pool": {"timeout": 5.0}}
+
+
+def test_a_worker_may_wait_longer_for_the_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = import_production(
+        monkeypatch, DATABASE_URL="postgres://u:p@db.example/shazlo", DB_POOL_TIMEOUT="30"
+    )
+    options = module.DATABASES["default"]["OPTIONS"]  # type: ignore[attr-defined]
+    assert options == {"pool": {"timeout": 30.0}}
+
+
+def test_the_pool_takes_these_options() -> None:
+    """With the database away, a request fails after the timeout and not after the pool's own 30
+    seconds."""
+    from django.db.backends.postgresql.base import DatabaseWrapper
+
+    nowhere = {
+        **connection.settings_dict,
+        "HOST": "127.0.0.1",
+        "PORT": "9",
+        "OPTIONS": {"pool": {"timeout": 0.2}},
+    }
+    wrapper = DatabaseWrapper(nowhere, "nowhere")
+    started = time.monotonic()
+    try:
+        with pytest.raises(PoolTimeout, match=r"after 0\.20 sec"):
+            wrapper.connect()
+    finally:
+        wrapper.close_pool()
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize("version", ["4", "4.1", "4.10.0", "4.0.0.1"])
+def test_production_starts_with_any_plain_minimum_app_version(
+    monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    module = import_production(monkeypatch, MIN_APP_VERSION=version)
+    assert version == module.MIN_APP_VERSION  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    "version", ["", "latest", "v4.0.0", "4.0.0-beta", "4..1", "4.0.0\n", "4.0.0.0.0"]
+)
+def test_production_refuses_a_minimum_app_version_the_app_cannot_compare(
+    monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    """The app lets everyone in when it cannot read the minimum, so a typing mistake would quietly
+    switch the forced update off."""
+    with pytest.raises(ImproperlyConfigured, match="MIN_APP_VERSION"):
+        import_production(monkeypatch, MIN_APP_VERSION=version)
+
+
+def test_scraped_products_are_shown_only_where_switched_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Off is what production gets when nobody thinks about it (#159)."""
+    monkeypatch.delenv("SHOW_SCRAPED_PRODUCTS", raising=False)
+    assert import_production(monkeypatch).SHOW_SCRAPED_PRODUCTS is False  # type: ignore[attr-defined]
+    on = import_production(monkeypatch, SHOW_SCRAPED_PRODUCTS="true")
+    assert on.SHOW_SCRAPED_PRODUCTS is True  # type: ignore[attr-defined]

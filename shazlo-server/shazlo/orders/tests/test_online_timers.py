@@ -180,3 +180,14 @@ def test_a_paid_online_order_nobody_confirms_is_cancelled_and_refunded(
     assert timers.cancel_unconfirmed(NOW) == 1
     assert reload(order).status == "cancelled"
     assert Refund.objects.get().amount_paise == order.total_paise
+
+
+def test_a_shop_is_reminded_about_an_online_order_only_once_its_money_is_in(
+    razorpay: FakeRazorpay,
+) -> None:
+    order, provider_order, _ = unpaid_online(13 * 60 * MINUTE)
+    assert timers.send_confirmation_reminders(NOW) == 0
+    assert reload(order).reminder_sent_at is None
+
+    payment_captured(provider_order, "pay_1", order.total_paise, {})
+    assert timers.send_confirmation_reminders(NOW) == 1

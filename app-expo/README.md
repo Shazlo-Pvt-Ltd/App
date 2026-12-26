@@ -24,6 +24,18 @@ npm run doctor         # expo-doctor
 Before a pull request, all six must pass. Add packages with `npx expo install <name>`, never with
 plain `npm install`, so versions match the SDK.
 
+## End to end against Core
+
+`e2e/` mounts the whole app as a release build (registered queries, `https`) in Jest and drives it by its screens against a real Core: first launch, guest swipes, sign-up, bag, cash on delivery, cancel and return, closets and invites, filters, addresses, sign-out and account deletion. Firebase, secure storage and SQLite are stood in for; requests, Core, its database and worker are real. Core must have no refusal for the app (other than `no_account`, which the app answers by starting the session) and no error in its logs, and the app logs no error.
+
+It needs Core's Postgres and Redis, so it is not part of `npm test`:
+
+```sh
+cd ../shazlo-server && DATABASE_URL=postgres://… REDIS_URL=redis://localhost:6379 uv run python -m e2e.app
+```
+
+It is not a device test: gestures, native modules, layout and the two platforms' own behaviour still need a phone or emulator.
+
 ## Structure
 
 ```

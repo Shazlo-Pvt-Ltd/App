@@ -17,8 +17,8 @@ import { findDiscover } from './discover';
 const APP_DIR = join(__dirname, '..', 'app');
 
 /**
- * The session the routes see. Null: the app's own (a guest, as everywhere in these tests). A case
- * that needs a customer sets one; the real session still runs underneath.
+ * The session the routes see. Null: the app's own, which ends in `error` since no Core answers here.
+ * A case that needs a guest or a customer sets one; the real session still runs underneath.
  */
 let mockSession: SessionState | null = null;
 /** Null: the app's own sign-out. A case that needs to hold it sets one. */
@@ -147,6 +147,7 @@ describe('navigation', () => {
   });
 
   it('the Closets tab shows a guest the designed gate', async () => {
+    mockSession = { status: 'guest', uid: 'g1' };
     await renderRouter(APP_DIR, { initialUrl: '/' });
     await findDiscover();
     await fireEvent.press(screen.getByLabelText(/^Closets/));
@@ -250,6 +251,7 @@ describe('leaving a screen for a tab keeps one tab bar', () => {
   });
 
   it("Help's How do closets work? opens the Closets tab under it", async () => {
+    mockSession = { status: 'guest', uid: 'g1' };
     const app = await renderRouter(APP_DIR, { initialUrl: '/profile' });
     await fireEvent.press(await screen.findByRole('button', { name: 'Help and support' }));
     expect(await screen.findByRole('header', { name: 'Help and support' })).toBeTruthy();

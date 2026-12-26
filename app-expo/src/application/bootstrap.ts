@@ -49,6 +49,7 @@ import { createAccountActions, type AccountActions } from '../session/accountAct
 import { runAccountDelete, runAccountProbe } from '../session/api/accountDelete';
 import { runHasOpenOrders } from '../session/api/openOrders';
 import { runCompleteSignUp } from '../session/api/completeSignUp';
+import { runMinAppVersion } from '../session/api/publicConfig';
 import { runStartSession } from '../session/api/startSession';
 import { classifyBootFailure } from '../session/bootFailure';
 import { fetchConsentVersions } from '../session/consent';
@@ -60,6 +61,7 @@ import { flushWhenBackgrounded } from './backgroundFlush';
 import { createCheckoutHost, type CheckoutHost } from './checkoutHost';
 import { restartWhenForegrounded } from './sessionRecovery';
 import { createSwipeQueueHost, type SwipeQueueHost } from './swipeQueueHost';
+import { checkForUpdateWhenForegrounded, createUpdateCheck, type UpdateCheck } from './updateCheck';
 
 /**
  * The live app (react-native-mmkv 2) used MMKV's default instance, whose id is `mmkv.default`.
@@ -73,6 +75,8 @@ export interface AppServices {
   signUp: SignUpActions;
   swipeQueue: SwipeQueueHost;
   checkout: CheckoutHost;
+  /** Whether Core still lets this version of the app run. */
+  update: UpdateCheck;
   prefs: Prefs;
   /** The Appearance choice (Light, Dark or System), kept in prefs; AppThemeProvider reads and writes it. */
   appearance: AppearanceStore;
@@ -201,12 +205,36 @@ export function createAppServices(): AppServices {
     completeSignUp: (input) => runCompleteSignUp(lifecycle.getSnapshot().client, input),
     log: logger,
   });
+  // Its own client, with no identity: an old app must hear that it is old even when its session
+  // cannot start or its account is gone.
+  const anonymous = createApolloClient({
+    uri: settings.graphqlUrl,
+    expectedUid: null,
+    appVersion: settings.appVersion,
+    auth: {
+      currentUid: () => null,
+      getIdToken: async () => null,
+      refreshIdToken: async () => undefined,
+      getAppCheckToken: () => auth.getAppCheckToken(),
+    },
+    session: { ensureSession: async () => undefined, onSignedOut: () => undefined },
+    newRequestId: newId,
+    persistedQueries: settings.persistedQueries,
+  });
+  const update = createUpdateCheck({
+    installed: settings.appVersion,
+    readMinimum: () => runMinAppVersion(anonymous),
+    now: Date.now,
+    log: logger,
+  });
+  checkForUpdateWhenForegrounded(AppState, update);
   return {
     lifecycle,
     actions,
     signUp,
     swipeQueue,
     checkout,
+    update,
     prefs,
     appearance: appearanceStoreOver(prefs),
     monitoringOn,

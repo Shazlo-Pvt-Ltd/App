@@ -2,11 +2,12 @@
 
 import uuid
 
-from django.contrib.auth.hashers import check_password
+from django.contrib.auth.hashers import check_password, is_password_usable
 from django.test import TestCase
 
 from api.models.user_model import User
 from api.tests.auth_helpers import make_guest, make_registered, post_json
+from api.tests.helpers import make_item
 
 SIGNUP = "/v1/auth/signup"
 
@@ -95,3 +96,16 @@ class SignupStillUpgradesGuestsTests(TestCase):
         self.assertEqual(post_json(self.client, SIGNUP, {"name": "x"}).status_code, 400)
         self.assertEqual(post_json(self.client, SIGNUP, signup_body(uuid.uuid4())).status_code, 404)
         self.assertFalse(User.objects.filter(phone_number="8000000001").exists())
+
+
+class NewGuestTests(TestCase):
+    def test_a_new_guest_has_no_password(self):
+        """No password at all, so none is hashed for it, which cost a quarter of a second of CPU
+        for anyone who asked."""
+        make_item()
+
+        resp = post_json(self.client, "/v1/auth/shadow", {})
+
+        self.assertEqual(resp.status_code, 201)
+        guest = User.objects.get(user_id=resp.json()["user"]["user_id"])
+        self.assertFalse(is_password_usable(guest.password))

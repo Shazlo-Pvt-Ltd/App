@@ -13,6 +13,8 @@ from celery.signals import (
     worker_process_init,
 )
 
+from shazlo.core.observability.metrics import meter
+
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.django.local")
 
 app = Celery("shazlo")
@@ -31,10 +33,18 @@ def _init_worker(**_: object) -> None:
 
 @beat_init.connect
 def _init_beat(**_: object) -> None:
+    from shazlo.api import monitoring
     from shazlo.core.observability import setup
 
     setup("shazlo-beat")
+    monitoring.register(meter)
 
+
+TASK_RUNS = meter.create_counter(
+    "tasks.runs",
+    unit="{run}",
+    description="Celery task runs by task and outcome (succeeded, retry, failed)",
+)
 
 # One log line per task run, whatever the task: name, id, outcome and how long it took.
 _task_log = structlog.get_logger("shazlo.tasks")
@@ -50,6 +60,7 @@ def _task_started(task_id: str | None = None, **_: Any) -> None:
 def _log_outcome(
     level: str, task_id: str | None, task_name: str, outcome: str, **fields: Any
 ) -> None:
+    TASK_RUNS.add(1, {"task": task_name, "outcome": outcome})
     began = _started.pop(task_id, None) if task_id else None
     duration_ms = round((time.monotonic() - began) * 1000) if began is not None else None
     getattr(_task_log, level)(

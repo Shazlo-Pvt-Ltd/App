@@ -330,3 +330,33 @@ def test_if_handling_crashes_nothing_is_kept_so_the_providers_retry_works(
     monkeypatch.setattr(online, "_dispatch", real)
     assert post(client, body, event_id="evt_retry").json() == {"status": "processed"}
     assert Order.objects.get(pk=order.pk).payment_status == "paid"
+
+
+def test_the_payers_details_are_never_stored(client: Client, razorpay: FakeRazorpay) -> None:
+    order, provider_order = awaiting_payment()
+    body = webhook_body(
+        "payment.captured",
+        payment={
+            "id": "pay_1",
+            "order_id": provider_order,
+            "amount": order.total_paise,
+            "status": "captured",
+            "method": "upi",
+            "email": "asha@example.com",
+            "contact": "+919812345678",
+            "vpa": "asha@okbank",
+            "card": {"name": "Asha Shah", "last4": "1111"},
+            "upi": {"vpa": "asha@okbank"},
+        },
+    )
+
+    assert post(client, body, event_id="evt_payer").status_code == 200
+
+    stored = WebhookEvent.objects.get(pk="evt_payer").payload
+    payment = Payment.objects.get(order=order)
+    text = json.dumps([stored, payment.raw])
+    for secret in ("asha@example.com", "9812345678", "okbank", "Asha Shah"):
+        assert secret not in text
+    assert stored["event"] == "payment.captured"
+    assert stored["payload"]["payment"]["entity"]["id"] == "pay_1"
+    assert payment.raw["method"] == "upi" and payment.raw["status"] == "captured"

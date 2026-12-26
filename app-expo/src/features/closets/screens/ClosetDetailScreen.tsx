@@ -625,7 +625,7 @@ function PieceTile({
           >
             <View style={styles.tickCircle}>
               <View style={[styles.tickBox, chosen ? styles.tickBoxOn : null]}>
-                {chosen ? <Icon name="check" size={TICK_ICON_DP} color="textOnBrand" /> : null}
+                {chosen ? <Icon name="check" size={TICK_ICON_DP} weight={3} color="textOnBrand" /> : null}
               </View>
             </View>
           </Pressable>

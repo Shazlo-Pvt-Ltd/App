@@ -27,7 +27,6 @@ const product: CardProduct = {
   ],
   minPricePaise: 179_900,
   buyable: true,
-  externalUrl: null,
   shareUrl: URL,
 };
 
@@ -183,10 +182,7 @@ describe('Share in dark', () => {
     expect(screen.getByText(typeof code === 'number' ? String.fromCodePoint(code) : code, HIDDEN)).toHaveStyle({
       color: '#FFFCE3',
     });
-    const close = Ionicons.glyphMap.close;
-    expect(screen.getByText(typeof close === 'number' ? String.fromCodePoint(close) : close, HIDDEN)).toHaveStyle({
-      color: '#FFFCE3',
-    });
+    expect(screen.getByTestId('icon-x', HIDDEN)).toHaveStyle({ tintColor: '#FFFCE3' });
     expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
     // The % off is amber in both themes, so the sweep allows it by default.
     expect(await findUnchangedColours(ui)).toEqual([]);

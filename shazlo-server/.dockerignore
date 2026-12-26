@@ -1,8 +1,15 @@
 .venv
 .env
+.env.*
+# On the VM and in a used checkout these hold keys and database dumps.
+**/.env*
+**/secrets
+**/certs
+deploy/backups
 .git
 **/__pycache__
 .mypy_cache
 .pytest_cache
 .ruff_cache
 staticfiles
+e2e

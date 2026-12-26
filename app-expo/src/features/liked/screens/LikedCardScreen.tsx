@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTranslation } from '../../../lib/i18n';
@@ -39,7 +39,7 @@ const NOTICE_MS = 3_000;
  *
  * The card offers Share when Core gives a link, turns over for its details (S-12) and, when the
  * piece has a size chart, to its Size guide (S-13). Under it: Add to closet, and Add to bag for the
- * size picked on the card. A piece sold on the label's own site gets "Buy on the label's site".
+ * size picked on the card.
  */
 export function LikedCardScreen({
   productId,
@@ -67,10 +67,8 @@ export function LikedCardScreen({
 
   function onBuy(product: LikedCardProduct): void {
     const action = bagActionFor(product, pickedVariantId);
-    if (action.kind === 'external') {
-      void Linking.openURL(action.url).catch(() => undefined);
-      return;
-    }
+    // Nothing to join for: no account can buy it.
+    if (action.kind === 'not_sold') return setNotice(t('cart.addNotBuyable'));
     if (!isCustomer) {
       onJoin();
       return;
@@ -109,7 +107,6 @@ export function LikedCardScreen({
         );
       case 'ready': {
         const { product } = state;
-        const external = bagActionFor(product, pickedVariantId).kind === 'external';
         return (
           <>
             <View style={styles.cardArea} testID="liked-card-area">
@@ -133,9 +130,9 @@ export function LikedCardScreen({
                 style={styles.action}
               />
               <Button
-                label={t(external ? 'liked.buyOnSite' : 'card.addToBag')}
+                label={t('card.addToBag')}
                 size="xsmall"
-                icon={external ? 'open-outline' : 'bag'}
+                icon="bag"
                 busy={adding}
                 onPress={() => onBuy(product)}
                 style={styles.action}

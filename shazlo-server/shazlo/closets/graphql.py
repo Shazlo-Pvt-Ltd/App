@@ -84,10 +84,10 @@ class ClosetEntry:
     added_at: datetime
 
     @staticmethod
-    def from_model(row: ItemModel) -> "ClosetEntry":
+    def from_model(row: ItemModel, product: Product) -> "ClosetEntry":
         adder = row.added_by
         return ClosetEntry(
-            product=Product.from_item(row.product),
+            product=product,
             added_by=(
                 ClosetPerson(id=adder.pk, first_name=adder.first_name)
                 if adder is not None and adder.deleted_at is None
@@ -109,7 +109,8 @@ class Closet:
     @staticmethod
     def from_model(closet: ClosetModel) -> "Closet":
         rows = list(closet.closet_items.all())
-        items = [row.product for row in rows]
+        # Built once and used by both lists: a full closet is 500 rows.
+        items = [Product.from_item(row.product) for row in rows]
         return Closet(
             id=closet.pk,
             name=closet.name,
@@ -117,8 +118,8 @@ class Closet:
                 ClosetMember(id=m.user_id, first_name=m.user.first_name, role=ClosetRole(m.role))
                 for m in closet.memberships.all()
             ],
-            items=[Product.from_item(item) for item in items],
-            entries=[ClosetEntry.from_model(row) for row in rows],
+            items=items,
+            entries=[ClosetEntry.from_model(r, p) for r, p in zip(rows, items, strict=True)],
             item_count=len(items),
         )
 

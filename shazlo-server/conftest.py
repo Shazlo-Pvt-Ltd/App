@@ -15,6 +15,7 @@ from shazlo.auth.firebase import FetchedKeys, GoogleKeySource, get_verifier
 from shazlo.auth.tests import firebase_support
 from shazlo.core.observability import logging as obs_logging
 from shazlo.core.redis import state
+from shazlo.feed.selectors import catalog_mean_forget
 from shazlo.integrations.tests.fake_r2 import FakePhotoStore
 from shazlo.orders.tests.fake_fcm import FakeFcm
 from shazlo.orders.tests.fake_razorpay import KEY_ID, WEBHOOK_SECRET, FakeRazorpay
@@ -54,6 +55,11 @@ def rate_limits(settings: Any) -> Iterator[None]:
     client = state()
     for key in client.scan_iter(match=f"{prefix}:*"):
         client.delete(key)
+
+
+@pytest.fixture(autouse=True)
+def _no_catalog_mean_from_another_test() -> None:
+    catalog_mean_forget()
 
 
 @pytest.fixture

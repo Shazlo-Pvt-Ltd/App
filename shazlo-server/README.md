@@ -56,6 +56,7 @@ deploy/            Dockerfile, prod compose, gunicorn, Caddy, Redis confs, OTel 
 
 - Logs: structlog JSON on stdout through a `QueueHandler`, so the write happens on a listener thread. Every line carries `request_id`, `app_version`, `trace_id`/`span_id`. Sensitive keys are redacted.
 - Traces/metrics: OTLP → `otel-collector` → backend. Set up **per process after fork** (gunicorn `post_fork`, celery `worker_process_init`/`beat_init`, command `handle()`), never at import time.
+- Alerts, dashboard and a Grafana to try them in: `deploy/monitoring/`. What to do when one rings: [`docs/runbooks/monitoring.md`](../docs/runbooks/monitoring.md). A new gauge goes in `shazlo/api/monitoring.py`, with an alert.
 - The app sends 100% of traces; the collector's tail sampling keeps all errors, everything >500 ms, and 10% of the rest.
 
 ## GraphQL contract (client repo)
@@ -73,9 +74,22 @@ docker build -f deploy/Dockerfile -t shazlo-server:smoke .
 IMAGE=shazlo-server IMAGE_TAG=smoke deploy/smoke-test.sh
 ```
 
-It starts web, both workers and beat from `deploy/docker-compose.prod.yml`, plus a throwaway Postgres. It then checks that `check --deploy` passes, migrations apply, the web healthcheck passes, both workers run every beat task, and nothing restarts.
+It deploys `deploy/docker-compose.prod.yml` with `deploy/deploy.sh`, plus a throwaway Postgres with the roles of `deploy/db-roles.sql`. It then checks that the app's own role cannot change the schema, that Caddy serves the API, lets only Cloudflare in and keeps `/internal` closed, that both workers run every beat task, that a deploy whose migrations fail leaves the running version serving, that one with a crashing worker fails, and that nothing restarts.
+
+## End-to-end run
+
+Core as production runs it: production settings, gunicorn with `deploy/gunicorn.conf.py`, a Celery worker, and a real Postgres (with pgvector) and Redis. It plays customer journeys over HTTP using only the documents in the app build's `persisted-documents.json`, plus the vendor side's published events and signed commands. Firebase and the embedding service are stand-ins started by the run.
+
+```bash
+# DATABASE_URL must name an empty database: the run migrates it and writes to it.
+DATABASE_URL=postgres://... REDIS_URL=redis://localhost:6379 uv run python -m e2e.run
+```
+
+CI runs it on every change to `shazlo-server/` or to the app's documents (`core-ci`, job `e2e`), and then opens every page of the admin in Chromium, Firefox and WebKit (`python -m e2e.browsers`; WebKit on Linux is Safari's engine, not Safari itself). It fails when a journey fails, when an operation the app can send was never run, or when a server log has a traceback or an error. `E2E_APP_DOCUMENTS` points it at another build's documents; `E2E_LOG_DIR` keeps the logs. It does not cover Razorpay (online payment is off) or push notifications.
+
+The same Core can also serve the app's own screens: `python -m e2e.app` starts it and runs the suite in `app-expo/e2e` (needs `npm ci` there). The suite's vendor side, publishing a shop and delivering an order, is a small server in `e2e/app.py` that signs as the vendor portal and service do. CI: `app-core-e2e`, on every change to either side.
 
 ## Deploy
 
-Push to `main` → image `ghcr.io/<org>/shazlo-server:<sha>` → SSH to the VM → `migrate` → `up -d`.
+`core-ci` on `main` → image `ghcr.io/<org>/shazlo-server:<sha>` → SSH to the VM → `/srv/shazlo/deploy.sh <sha>`, which runs the migrations and only then replaces the containers. Steps, rollback and the files the VM needs: [`docs/runbooks/deploy.md`](../docs/runbooks/deploy.md).
 The VM's `/srv/shazlo` holds `deploy/*` plus a `.env` (with `IMAGE=ghcr.io/<org>/shazlo-server`) and `certs/` (Cloudflare origin cert, and the CA of the certificate Cloudflare presents to us). Postgres is managed, not in compose.

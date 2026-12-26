@@ -107,7 +107,8 @@ const OnboardScreen = () => {
 
   const test_events=()=>{
       Settings.initializeSDK();
-  Settings.setAdvertiserTrackingEnabled(true);
+  // iPhone only. Off, because the app never asks for Apple's tracking permission.
+  Settings.setAdvertiserTrackingEnabled(false);
   Settings.setAutoLogAppEventsEnabled(true);
 
   setTimeout(() => {
@@ -132,7 +133,6 @@ const OnboardScreen = () => {
         return;
       }
 
-      console.log(userdata);
       dispatch(setlogin({ user: userdata.user }));
 
       const completed = await AsyncStorage.getItem('tutorialCompleted');
@@ -170,12 +170,7 @@ const OnboardScreen = () => {
   
       await GoogleSignin.signOut(); // optional
   
-      const userInfo = await GoogleSignin.signIn();
-  
-      const idToken = userInfo.data?.idToken || userInfo.idToken;
-  
-      console.log("USER:", userInfo);
-      console.log("TOKEN:", idToken);
+      await GoogleSignin.signIn();
   
     } catch (err) {
       console.log(err);

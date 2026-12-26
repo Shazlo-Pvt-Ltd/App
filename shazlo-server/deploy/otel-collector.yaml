@@ -1,18 +1,61 @@
-# App → collector (OTLP) for traces/metrics; container stdout → collector (filelog) for logs.
-# Backend endpoint/auth come from env: OTEL_BACKEND_ENDPOINT, OTEL_BACKEND_AUTH.
+# App → collector (OTLP) for traces and metrics; container stdout → collector (filelog) for logs.
+# It also watches the VM and asks the API whether it is ready, so that an outage shows even when
+# the app itself can no longer say so. Alerts and dashboard: monitoring/.
+# Where it all goes comes from .env: OTEL_BACKEND_ENDPOINT, OTEL_BACKEND_AUTH.
 receivers:
   otlp:
     protocols:
       http:
         endpoint: 0.0.0.0:4318
+
+  # Memory, load, CPU and disk of the VM. Only its /proc is mounted, not its files: the size of "/"
+  # is then read from this container's own root, which lies on the disk that holds /var/lib/docker.
+  host_metrics:
+    root_path: /hostfs
+    collection_interval: 60s
+    scrapers:
+      cpu:
+      load:
+      memory:
+        metrics:
+          system.memory.utilization: { enabled: true }
+      filesystem:
+        include_mount_points: { mount_points: [/], match_type: strict }
+        metrics:
+          system.filesystem.utilization: { enabled: true }
+
+  # Through Caddy to web, Postgres and Redis included, on the port Caddy keeps for this check
+  # (Caddyfile): the public site asks for Cloudflare's client certificate.
+  httpcheck:
+    collection_interval: 30s
+    targets:
+      - endpoint: http://caddy:8081/readyz
+        method: GET
+        timeout: 10s
+
+  tlscheck:
+    collection_interval: 5m
+    targets:
+      - endpoint: ${env:DOMAIN}:443
+
   filelog:
     include: [/var/lib/docker/containers/*/*-json.log]
     operators:
       - type: container
         format: docker
+        add_metadata_from_filepath: false  # that is for Kubernetes, where the path names the pod
+      # Ours are one JSON object a line. Caddy's too; Redis writes plain text, which goes as it
+      # is. "quiet": a complaint about each plain line would itself be a line to complain about.
       - type: json_parser
         parse_from: body
-        on_error: send
+        on_error: send_quiet
+        severity:
+          parse_from: attributes.level
+          on_error: send_quiet
+      - type: move
+        from: attributes.attrs.tag  # the container's name (docker-compose.prod.yml, logging)
+        to: resource["service.name"]
+        on_error: send_quiet
 
 processors:
   memory_limiter:
@@ -20,6 +63,11 @@ processors:
     limit_percentage: 80
     spike_limit_percentage: 20
   batch: {}
+  # What the collector itself saw needs a name too. The app's processes bring their own.
+  resource:
+    attributes:
+      - { key: service.name, value: shazlo-vm, action: insert }
+      - { key: deployment.environment, value: "${env:ENVIRONMENT}", action: insert }
   tail_sampling:
     decision_wait: 10s
     policies:
@@ -46,10 +94,10 @@ service:
       processors: [memory_limiter, tail_sampling, batch]
       exporters: [otlphttp]
     metrics:
-      receivers: [otlp]
-      processors: [memory_limiter, batch]
+      receivers: [otlp, host_metrics, httpcheck, tlscheck]
+      processors: [memory_limiter, resource, batch]
       exporters: [otlphttp]
     logs:
       receivers: [filelog]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, resource, batch]
       exporters: [otlphttp]

@@ -20,6 +20,7 @@ from shazlo.api.internal.actors import admin_only, command_actor, log_command, v
 from shazlo.api.internal.idempotency import Answer, idempotency_key, run_once
 from shazlo.api.internal.schemas import (
     CancelIn,
+    CloseReturnIn,
     ConfirmIn,
     DeliverIn,
     DeliveryIn,
@@ -33,7 +34,7 @@ from shazlo.api.internal.schemas import (
     refund_state,
 )
 from shazlo.orders.payments import payment_collect
-from shazlo.orders.refunds import refund_issue, refund_process
+from shazlo.orders.refunds import order_close_returned, refund_issue, refund_process
 from shazlo.orders.returns import return_decide
 from shazlo.orders.states import Actor
 from shazlo.orders.transitions import (
@@ -152,6 +153,17 @@ def refund(request: HttpRequest, order_id: uuid.UUID, body: RefundIn) -> Status[
 
     status, answer = run_once(request, key, command)
     return Status(status, answer)
+
+
+@router.post("/orders/{order_id}/close-return", response=OrderState)
+def close_return(request: HttpRequest, order_id: uuid.UUID, body: CloseReturnIn) -> OrderState:
+    """A returned order with nothing to refund, which no refund can close."""
+    actor = admin_only(command_actor(request))
+    order = order_close_returned(
+        order_id, actor=actor.actor, actor_id=actor.user_id, note=body.note
+    )
+    log_command("close return", actor, order_id)
+    return order_state(order)
 
 
 @router.post("/returns/{return_id}/decision", response=OrderState)

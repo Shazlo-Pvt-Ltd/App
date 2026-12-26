@@ -33,6 +33,18 @@ class LoginDoesNotLogPasswordTests(TestCase):
         self.assertNotIn(wrong, out.getvalue())
 
 
+class RewardsDoNotLogTheCallersTextTests(TestCase):
+    def test_a_request_cannot_write_its_own_log_lines(self):
+        forged = 'x\n10.0.0.1 - - "GET /admin/" 200'
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            resp = post_json(self.client, "/v1/user/update_rewards", {"shadow": forged})
+
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(out.getvalue(), "")
+
+
 class UploaderDoesNotLogApiKeyTests(TestCase):
     def test_upload_does_not_print_the_cloudinary_api_key(self):
         from api.utils import uploader

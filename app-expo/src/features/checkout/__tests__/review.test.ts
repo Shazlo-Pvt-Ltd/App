@@ -2,7 +2,6 @@ import {
   addressFingerprint,
   addressToQuote,
   copyIsCurrent,
-  deliveryLine,
   editedSince,
   endedKey,
   fingerprintOf,
@@ -38,11 +37,6 @@ const home = { ...snapshot, id: 'home', line2: null, isDefault: true };
 const saved = [work, home];
 
 describe('the review', () => {
-  it('reads the address as the design does', () => {
-    expect(deliveryLine(snapshot)).toBe('12 Satellite Road, Ahmedabad 380015');
-    expect(deliveryLine({ ...snapshot, line2: 'Bodakdev' })).toBe('12 Satellite Road, Bodakdev, Ahmedabad 380015');
-  });
-
   it('recognises the saved address a quote was taken from, or none when it has changed since', () => {
     expect(savedAddressOf(snapshot, saved)).toBe('home');
     expect(savedAddressOf({ ...snapshot, line1: '14 Satellite Road' }, saved)).toBeNull();

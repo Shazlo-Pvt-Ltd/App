@@ -35,7 +35,6 @@ export const LIKED_PRODUCTS = graphql(`
         }
         minPricePaise
         buyable
-        externalUrl
       }
     }
   }
@@ -64,7 +63,7 @@ export type LikedState =
  * The Liked list from Core (architecture section 8: only `likedProducts` counts as liked).
  * `cache-and-network`, refreshed by the caller whenever the tab comes into view.
  */
-export function useLikedProducts(): { state: LikedState; refresh: () => void } {
+export function useLikedProducts(): { state: LikedState; refresh: () => Promise<void> } {
   const { data, error, networkStatus, refetch, client } = useQuery(LIKED_PRODUCTS, {
     variables: { limit: LIKED_PAGE },
     fetchPolicy: 'cache-and-network',
@@ -91,9 +90,15 @@ export function useLikedProducts(): { state: LikedState; refresh: () => void } {
     if (!refreshing && liked && networkStatus !== NetworkStatus.error) setShortPage(liked.length < LIKED_PAGE);
   }
 
-  const refresh = useCallback(() => {
-    void refetch().catch(() => undefined);
-  }, [refetch]);
+  /** Resolves once Core has answered, or the request failed: the query's state says which. */
+  const refresh = useCallback(
+    () =>
+      refetch().then(
+        () => undefined,
+        () => undefined,
+      ),
+    [refetch],
+  );
 
   const complete = shortPage ?? (liked !== undefined && liked.length < LIKED_PAGE);
   const last = liked?.at(-1);

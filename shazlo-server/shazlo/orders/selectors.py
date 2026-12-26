@@ -16,6 +16,7 @@ from django.db import models
 
 from shazlo.catalog.graphql import Variant, variants_of
 from shazlo.catalog.models import CatalogItem
+from shazlo.core.cursors import cursor_time
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.models import CartItem, CheckoutAttempt, Inventory, Order, OrderItem
 from shazlo.users.models import User
@@ -35,16 +36,25 @@ class CartView:
     subtotal_paise: int
 
 
+def line_variant(line: CartItem) -> Variant | None:
+    """What this cart line buys, or None if it was withdrawn: the product is not approved any
+    more, or the variant is gone from it. The cart, checkout and cart_drop_withdrawn all ask
+    here, so checkout can never refuse a line for a reason the cart would not hide it for."""
+    if line.product.status != CatalogItem.Status.APPROVED:
+        return None
+    return next((v for v in variants_of(line.product) if v.id == line.variant_id), None)
+
+
 def cart_get(user: User) -> CartView:
     """The user's cart, oldest line first. Reading never creates a cart."""
     rows = (
-        CartItem.objects.filter(cart__user=user, product__status=CatalogItem.Status.APPROVED)
+        CartItem.objects.filter(cart__user=user)
         .select_related("product")
         .order_by("created_at", "id")
     )
     lines: list[CartLineView] = []
     for row in rows:
-        variant = next((v for v in variants_of(row.product) if v.id == row.variant_id), None)
+        variant = line_variant(row)
         if variant is None:
             continue
         lines.append(
@@ -106,7 +116,7 @@ def order_cursor(order: Order) -> str:
 def _parse_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
     try:
         stamp, order_id = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
-        return datetime.fromisoformat(stamp), uuid.UUID(order_id)
+        return cursor_time(stamp), uuid.UUID(order_id)
     except (ValueError, UnicodeDecodeError):
         raise ApplicationError(
             "Invalid cursor",

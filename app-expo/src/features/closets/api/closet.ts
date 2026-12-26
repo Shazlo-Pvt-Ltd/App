@@ -49,7 +49,6 @@ export const CLOSET = graphql(`
           }
           minPricePaise
           buyable
-          externalUrl
           shareUrl
           rating {
             average

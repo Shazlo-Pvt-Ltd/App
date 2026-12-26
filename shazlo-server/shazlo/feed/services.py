@@ -170,6 +170,14 @@ def feed_restart(user: User) -> None:
         profile.save(update_fields=["feed_restart_after_swipe_id", "updated_at"])
 
 
+def deleted_accounts_forget() -> int:
+    """Delete the swipes and taste of deleted accounts, as docs/04b-database-notes.md section 6
+    promises. A sweep, since users sits below the feed and cannot reach them. Returns the rows."""
+    swipes, _ = SwipeEvent.objects.filter(user__deleted_at__isnull=False).delete()
+    taste, _ = UserTasteCluster.objects.filter(user__deleted_at__isnull=False).delete()
+    return swipes + taste
+
+
 @dataclass(frozen=True)
 class Slate:
     slate_id: uuid.UUID

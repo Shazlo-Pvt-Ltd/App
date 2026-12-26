@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRef, useState } from 'react';
 import { Pressable, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
@@ -115,14 +114,7 @@ export function TextField({
             hitSlop={FIELD_SLOP}
             style={styles.eye}
           >
-            {/* The kit has no eye-off glyph, so the pair stays on Ionicons. */}
-            <Ionicons
-              name={revealed ? 'eye-off-outline' : 'eye-outline'}
-              size={EYE_DP}
-              color={c.textPrimary}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
+            <Icon name={revealed ? 'eyeOff' : 'eye'} size={EYE_DP} />
           </Pressable>
         ) : null}
       </Pressable>

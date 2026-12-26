@@ -33,6 +33,10 @@ const SWITCH_GAP_COMPACT_DP = 4;
 /** A store's name ends 8 before the WOMEN tab, which stays where it is with the logo. */
 const TITLE_GAP_DP = 8;
 const TITLE_TOP_DP = 18;
+/** The longest name the logo's slot holds on one line at the design's 28, "ZARA" or "MANGO". */
+const TITLE_ONE_LINE_CHARS = 5;
+/** Two lines of 16 keep the logo's centre, y34. */
+const TITLE_LONG_TOP_DP = 18;
 const PROFILE_ICON_DP = 28;
 /** The profile box is 40 in the design; this makes its touch area 44. */
 const PROFILE_SLOP = { top: 2, bottom: 2, left: 2, right: 2 };
@@ -75,22 +79,22 @@ export function DiscoverHeader({
   const logoHeight = compact ? LOGO_HEIGHT_COMPACT_DP : LOGO_HEIGHT_DP;
   const logoWidth = logoHeight * LOGO_ASPECT;
   const switchGap = compact ? SWITCH_GAP_COMPACT_DP : SWITCH_GAP_DP;
+  const longTitle = title !== undefined && title.length > TITLE_ONE_LINE_CHARS;
   return (
     // The bar's own box takes no touch, so one under its content that misses every touch area in it
     // still reaches the filters row.
     <View style={styles.header} pointerEvents="box-none" testID="discover-header">
       <View style={styles.left}>
         {title ? (
-          // The logo's slot, so the tabs do not move: a long name shrinks, then ends in an ellipsis.
+          // The logo's slot, so the tabs do not move: a long name takes two smaller lines, then ends in
+          // an ellipsis. Shrinking one line to fit left it unreadable on Android.
           <Text
-            variant="storeTitle"
+            variant={longTitle ? 'storeTitleLong' : 'storeTitle'}
             color="textOnWash"
             accessibilityRole="header"
             accessibilityLabel={title}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.6}
-            style={[styles.title, { width: logoWidth + switchGap - TITLE_GAP_DP }]}
+            numberOfLines={longTitle ? 2 : 1}
+            style={[longTitle ? styles.longTitle : styles.title, { width: logoWidth + switchGap - TITLE_GAP_DP }]}
           >
             {title.toLocaleUpperCase('en-IN')}
           </Text>
@@ -157,13 +161,14 @@ export function DiscoverHeader({
 }
 
 // Positions as in the design (390 wide, y under the safe area): the logo 103.8x30 at (16,19), or a
-// store's name 28/800 at (16,18) in the same slot; the WOMEN tab 70x36 at (128,16) and MEN 46x36 at
-// (202,16), each label 4 in from its tab's left and 10 down, with the 2dp underline 2 below the text;
-// the coins pill at (267,19), 6 before the 40x40 profile box at (336,14), which ends 14 from the right
-// edge. The bar's content ends at y54. The touch areas of the tabs, the pill and the profile box reach
-// a little below that, over the top of the filters row's, so the bar is drawn above the row. Android
-// takes no touch outside a view's parent, so the bar's box reaches 8 below its content, as far as any
-// of those touch areas can, and its negative bottom margin lays the row out from y54 all the same.
+// store's name 28/800 at (16,18) in the same slot (a longer one 13/800 on two lines from y18); the
+// WOMEN tab 70x36 at (128,16) and MEN 46x36 at (202,16), each label 4 in from its tab's left and 10
+// down, with the 2dp underline 2 below the text; the coins pill at (267,19), 6 before the 40x40 profile
+// box at (336,14), which ends 14 from the right edge. The bar's content ends at y54. The touch areas of
+// the tabs, the pill and the profile box reach a little below that, over the top of the filters row's,
+// so the bar is drawn above the row. Android takes no touch outside a view's parent, so the bar's box
+// reaches 8 below its content, as far as any of those touch areas can, and its negative bottom margin
+// lays the row out from y54 all the same.
 
 const useStyles = makeStyles((c) => ({
   header: {
@@ -178,6 +183,7 @@ const useStyles = makeStyles((c) => ({
   },
   left: { flexDirection: 'row', alignItems: 'flex-start', flexShrink: 1 },
   title: { marginTop: TITLE_TOP_DP },
+  longTitle: { marginTop: TITLE_LONG_TOP_DP },
   switch: { flexDirection: 'row', gap: 4, marginTop: 16 },
   // The tab hugs its label: 4 before it and 6 after, so WOMEN is 70 wide and MEN 46.
   tab: { height: 36, paddingTop: 10, paddingLeft: 4, paddingRight: 6 },

@@ -51,7 +51,7 @@ In the Render dashboard, open the service that serves `api.shazlo.store` and wri
 | `DJANGO_ALLOWED_HOSTS` | Leave unset. | Defaults to `api.shazlo.store,localhost,127.0.0.1,[::1]`. Render's own `<name>.onrender.com` address (from `RENDER_EXTERNAL_HOSTNAME`, which Render sets) is added automatically. If another domain ever points at this service, set the full comma-separated list, because setting it replaces the default. |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Leave unset. | Defaults to `https://api.shazlo.store`, which the admin login needs behind Cloudflare. |
 | `CORS_ALLOWED_ORIGINS` | Leave unset for now. | Unset keeps today's open CORS. The website (`www.shazlo.store`) calls `/v1/auth/shadow`, `/v1/items/getinitial`, `/v1/user/swipes` and `/v1/user/calculatevector` from the browser. To restrict later: `https://www.shazlo.store,https://shazlo.store` (plus any preview domains that need it). |
-| `COD_ORDERS_PER_DAY` | Leave unset. | Most cash-on-delivery orders (one per store in a checkout) one account may place in 24 hours; more get a 429. Defaults to 20. |
+| `COD_ORDERS_PER_DAY` | Leave unset. | Most cash-on-delivery orders (one per store in a checkout) that one account may place, or one delivery phone number may receive, in 24 hours; more get a 429. Defaults to 20. |
 | `SECRET_KEY`, `DB_*`, `GOOGLE_CLIENT_ID`, `RAZORPAY_ID`, `RAZORPAY_SECRET`, `SUPABASE_*`, `CLOUDINARY_*` | No change. | Already read from the environment. |
 
 ## Commands
@@ -67,6 +67,10 @@ swipe rewrites `model/saved_model.pkl` and `model/train_count.txt`, and the prod
 lives in process memory, so several processes would race on those files and each hold their
 own copy of the catalogue. That is the same shape as `runserver` today. The file fixes the
 worker count, so a `WEB_CONCURRENCY` variable cannot raise it.
+
+The feed is ranked by how close each item is to the user's preference vector. Swipes still
+train the model, but since December 2026 nothing reads it to rank: it scored every item the
+same for every user.
 
 `collectstatic` runs at build time and needs the same environment variables as the app,
 which Render provides to builds.
@@ -126,6 +130,10 @@ open Closets.
 - **Step 2 deploy fails or the app misbehaves**: put back the old Start Command (from
   "Before you start"), save and deploy. The new settings run fine under `runserver`, so this
   keeps the debug page closed. Render's **Rollback** on the previous deploy also works.
+- **The admin login answers "Too many login attempts"**: ten attempts an hour are allowed per
+  username, and someone else may have used them up. Restart the service to clear the count.
+- **An answer says "Something went wrong. Please try again."**: the real error and its traceback
+  are in the Render log, under `Unexpected error answered with`.
 - **Do not turn DEBUG on to diagnose a problem in production.** Errors and tracebacks now go
   to the Render log (the `LOGGING` block in `backend/settings.py`), which is where to look.
 

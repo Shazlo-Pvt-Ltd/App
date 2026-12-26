@@ -39,6 +39,7 @@ function fakeQueue() {
     swipedProductIds: (answeredSince) =>
       new Set([...state.swiped, ...[...state.answered].filter(([, at]) => at >= answeredSince).map(([id]) => id)]),
     capacity: () => state.capacity,
+    flush: jest.fn(async () => undefined),
     likeProgress: () => ({ saving: 0, notKept: 0 }),
     subscribeRounds: () => () => undefined,
   };

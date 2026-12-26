@@ -31,6 +31,13 @@ export const ORDER = graphql(`
         status
         at
       }
+      deliveryAddress {
+        recipientName
+        line1
+        line2
+        city
+        pincode
+      }
     }
   }
 `);

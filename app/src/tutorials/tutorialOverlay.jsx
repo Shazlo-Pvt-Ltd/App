@@ -10,16 +10,19 @@ import {
   Image,
 } from "react-native";
 import { useTutorial } from "./TutorialManager";
+import useReduceMotion from "../utils/useReduceMotion";
 
 const { width, height } = Dimensions.get("window");
 
 /* 🔹 Pulsing glowing marker for TAP targets */
-const GlowMarker = ({ x, y }) => {
+export const GlowMarker = ({ x, y }) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const opacityAnim = useRef(new Animated.Value(1)).current;
+  const reduceMotion = useReduceMotion();
 
   useEffect(() => {
-    Animated.loop(
+    if (reduceMotion !== false) return undefined; // the marker stays, without the pulse
+    const pulse = Animated.loop(
       Animated.sequence([
         Animated.parallel([
           Animated.timing(scaleAnim, { toValue: 1.4, duration: 800, useNativeDriver: true }),
@@ -30,8 +33,14 @@ const GlowMarker = ({ x, y }) => {
           Animated.timing(opacityAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
         ]),
       ])
-    ).start();
-  }, []);
+    );
+    pulse.start();
+    return () => {
+      pulse.stop();
+      scaleAnim.setValue(1);
+      opacityAnim.setValue(1);
+    };
+  }, [opacityAnim, reduceMotion, scaleAnim]);
 
   return (
     <Animated.View
@@ -57,18 +66,26 @@ const GlowMarker = ({ x, y }) => {
 };
 
 /* 🔹 Orb animation for swipe direction */
-const SwipeOrb = ({ direction }) => {
+export const SwipeOrb = ({ direction }) => {
   const moveAnim = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
 
   useEffect(() => {
-    const loop = () => {
+    if (reduceMotion === null) return undefined;
+    if (reduceMotion) {
+      moveAnim.setValue(1); // still, on the side the swipe goes to
+      return undefined;
+    }
+    moveAnim.setValue(0);
+    const move = Animated.loop(
       Animated.sequence([
         Animated.timing(moveAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
         Animated.timing(moveAnim, { toValue: 0, duration: 1000, useNativeDriver: true }),
-      ]).start(loop);
-    };
-    loop();
-  }, []);
+      ])
+    );
+    move.start();
+    return () => move.stop();
+  }, [moveAnim, reduceMotion]);
 
   const transform =
     direction === "right"
@@ -187,13 +204,15 @@ const GameTutorialOverlay = ({ children }) => {
     }
   }, [stepConfig]);
 
-  if (!tutorialActive) return children;
  const isIntro = stepConfig.intro === true;
  const isFilter = stepConfig.filter === true;
+  // `children` keeps its place in the tree whether the tutorial is on or not. Anywhere else, React
+  // would make a new home screen, which loads the feed again and loses a swipe on the old one.
   return (
    <View style={styles.container}>
   {children}
 
+  {tutorialActive && (<>
   {/* Background overlay at zIndex: 0 */}
   <View style={[styles.darkOverlay, { zIndex: isIntro || isFilter ? 2 : 0 }]} />
 
@@ -273,6 +292,7 @@ const GameTutorialOverlay = ({ children }) => {
       </View>
     )}
   </View>
+  </>)}
 </View>
 
   );

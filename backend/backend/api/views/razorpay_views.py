@@ -8,6 +8,9 @@ from rest_framework import status
 import razorpay
 import os
 from decouple import config
+
+from ..utils.errors import error_answer
+
 RAZORPAY_KEY_ID = config('RAZORPAY_ID')
 RAZORPAY_KEY_SECRET = config('RAZORPAY_SECRET')
 
@@ -35,7 +38,7 @@ def create_order(request):
         })
 
     except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
 
 @api_view(['POST'])
 def verify_payment(request):
@@ -51,15 +54,18 @@ def verify_payment(request):
             hashlib.sha256
         ).hexdigest()
 
-        if hmac.compare_digest(generated_signature, razorpay_signature):
+        # Compared as bytes: compare_digest refuses None, and text that is not ASCII.
+        if hmac.compare_digest(generated_signature.encode(), str(razorpay_signature).encode()):
             # ✅ Payment verified, update DB if needed
             return Response({'status': 'success'})
         else:
             return Response({'status': 'failed', 'reason': 'Invalid signature'}, status=status.HTTP_400_BAD_REQUEST)
 
     except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
+
 @api_view(['GET'])    
 def razorpay_checkout(request):
-    return render(request, "checkout.html")
+    # The page's link carries a key too (older apps send it), but whoever writes a link must not
+    # choose the account that this page, on Shazlo's own address, pays into.
+    return render(request, "checkout.html", {"razorpay_key_id": RAZORPAY_KEY_ID})

@@ -322,6 +322,20 @@ def test_the_owner_can_revoke_and_an_editor_cannot(
     assert code_of(graphql(JOIN, {"token": token}, token=cara_token)) == "not_found"
 
 
+def test_a_withdrawn_piece_nobody_can_see_does_not_fill_the_closet(
+    graphql: GraphQL, asha: tuple[User, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(services, "MAX_ITEMS_PER_CLOSET", 1)
+    closet = create(graphql, asha[1])
+    gone, first, second = (CatalogItemFactory.create() for _ in range(3))
+    graphql(ADD, {"ids": [closet["id"]], "product": str(gone.pk)}, token=asha[1])
+    CatalogItem.objects.filter(pk=gone.pk).update(status=CatalogItem.Status.HIDDEN)
+    body = graphql(ADD, {"ids": [closet["id"]], "product": str(first.pk)}, token=asha[1])
+    assert "errors" not in body
+    body = graphql(ADD, {"ids": [closet["id"]], "product": str(second.pk)}, token=asha[1])
+    assert code_of(body) == "closet_full"
+
+
 def test_a_closet_has_a_member_limit(
     graphql: GraphQL,
     asha: tuple[User, str],
@@ -469,3 +483,14 @@ def test_a_closet_id_does_not_work_as_a_preview_link(
 ) -> None:
     closet = create(graphql, asha[1])
     assert preview(client, closet["id"]).status_code == 404
+
+
+def test_a_closet_named_many_times_is_answered_once(
+    graphql: GraphQL, asha: tuple[User, str]
+) -> None:
+    # One 64 KB request used to build the same closet about 1,800 times, past a gigabyte of memory.
+    first, second = create(graphql, asha[1], "A"), create(graphql, asha[1], "B")
+    item = CatalogItemFactory.create()
+    ids = [second["id"], first["id"], second["id"]] * 100
+    body = graphql(ADD, {"ids": ids, "product": str(item.pk)}, token=asha[1])
+    assert [c["id"] for c in body["data"]["closetAddItem"]] == [second["id"], first["id"]]

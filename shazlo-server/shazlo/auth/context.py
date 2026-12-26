@@ -42,6 +42,9 @@ class AuthContext:
         future = self._checks.get(key)
         if future is None:
             future = asyncio.ensure_future(check())
+            # If the client hangs up, nobody is left to await a check that then fails, and
+            # asyncio would log that as an error. Those still waiting get the failure as before.
+            future.add_done_callback(lambda done: done.cancelled() or done.exception())
             self._checks[key] = future
         # shield: one field being cancelled must not cancel the check the others wait on
         return cast(T, await asyncio.shield(future))

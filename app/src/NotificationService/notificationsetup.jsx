@@ -51,17 +51,14 @@ async function getAndStoreFCMToken(user) {
     if (!fcmToken) {
       fcmToken = await messaging().getToken();
       if (fcmToken) {
-        console.log('📱 New FCM Token:', fcmToken);
         await AsyncStorage.setItem('FCMToken1', fcmToken);
         // 👇 Send token to your backend API
         await registerTokenWithBackend(fcmToken,user);
       }
     } else {
-      console.log('🔄 Existing FCM Token:', fcmToken);
       // still verify it (tokens may rotate)
       const newToken = await messaging().getToken();
       if (newToken !== fcmToken) {
-        console.log('🔁 Token refreshed:', newToken);
         await AsyncStorage.setItem('FCMToken1', newToken);
         await registerTokenWithBackend(newToken,user);
       }

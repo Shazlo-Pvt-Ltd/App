@@ -4,6 +4,7 @@ import uuid
 from typing import Any
 
 import pytest
+from django.conf import settings
 from django.db import IntegrityError
 
 from shazlo.catalog.models import CatalogItem
@@ -12,9 +13,10 @@ from shazlo.core.exceptions import ApplicationError
 from shazlo.feed.models import SwipeEvent, UserTasteCluster
 from shazlo.feed.selectors import taste_get
 from shazlo.feed.services import SwipeData, SwipeResult, swipe_record, swipes_record
+from shazlo.feed.tasks import forget_deleted_accounts
 from shazlo.feed.taste import cosine
 from shazlo.users.models import User
-from shazlo.users.services import user_create_guest
+from shazlo.users.services import user_anonymise, user_create_guest
 
 pytestmark = pytest.mark.django_db
 
@@ -191,3 +193,23 @@ def test_a_batch_says_what_happened_to_each_swipe_and_an_invalid_one_stops_nothi
         (last.client_event_id, SwipeResult.RECORDED, None),
     ]
     assert SwipeEvent.objects.count() == 2
+
+
+def test_a_deleted_accounts_swipes_and_taste_are_removed(user: User) -> None:
+    other = user_create_guest()
+    CatalogItemFactory.create()
+    liked = with_embedding(0)
+    swipe_record(user, swipe(liked))
+    swipe_record(other, swipe(liked))
+    user_anonymise(user)
+
+    forget_deleted_accounts.delay()
+
+    assert not SwipeEvent.objects.filter(user=user).exists()
+    assert not UserTasteCluster.objects.filter(user=user).exists()
+    assert SwipeEvent.objects.filter(user=other).count() == 1
+
+
+def test_forgetting_deleted_accounts_is_on_the_beat_schedule() -> None:
+    scheduled = {entry["task"] for entry in settings.CELERY_BEAT_SCHEDULE.values()}
+    assert forget_deleted_accounts.name in scheduled

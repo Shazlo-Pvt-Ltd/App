@@ -484,16 +484,16 @@ describe('DeleteAccountScreen in dark (S-43)', () => {
     const dialog = screen.getByTestId('delete-account') as unknown as HostNode;
     const circle = hostNodes(dialog).find((node) => styleOf(node).width === 56 && styleOf(node).height === 56);
     expect(circle && styleOf(circle).backgroundColor).toBe('rgba(232, 135, 90, 0.16)');
-    const glyphs = hostNodes(circle as HostNode).filter((node) => styleOf(node).fontFamily === 'ionicons');
-    expect(glyphs.map((glyph) => styleOf(glyph).color)).toEqual(['#E8875A']);
+    const glyphs = hostNodes(circle as HostNode).filter((node) => styleOf(node).tintColor !== undefined);
+    expect(glyphs.map((icon) => styleOf(icon).tintColor)).toEqual(['#E8875A']);
 
     expect(screen.getByRole('header', { name: 'Delete your account?' })).toHaveStyle({ color: '#FFFCE3' });
     expect(screen.getByText(/^This removes your account/)).toHaveStyle({ color: '#D9CFC2' });
     expect(screen.getByText(/^To keep your account safe/)).toHaveStyle({ color: '#B5AA9C' });
     const lock = hostNodes(dialog).filter(
-      (node) => styleOf(node).fontFamily === 'ionicons' && styleOf(node).fontSize === 15,
+      (node) => styleOf(node).tintColor !== undefined && styleOf(node).width === 15,
     );
-    expect(lock.map((glyph) => styleOf(glyph).color)).toEqual(['#B5AA9C']);
+    expect(lock.map((icon) => styleOf(icon).tintColor)).toEqual(['#B5AA9C']);
 
     expect(deleteButton()).toHaveStyle({ backgroundColor: '#E8875A' });
     expect(screen.getByText('Delete my account')).toHaveStyle({ color: '#17120E' });

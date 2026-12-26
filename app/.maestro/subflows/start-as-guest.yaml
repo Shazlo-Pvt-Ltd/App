@@ -34,3 +34,5 @@ appId: com.shazlo.mobile
       id: swipe-card-title
       text: '(Women Look \d+|Liked Pick [A-C]|Bag Pick [12])'
     timeout: 60000
+# The card shows before the screen has finished drawing, and a swipe sent then is sometimes lost.
+- waitForAnimationToEnd

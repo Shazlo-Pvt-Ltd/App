@@ -29,7 +29,7 @@ from shazlo.orders.checkout import order_place
 from shazlo.orders.models import CheckoutAttempt as AttemptModel
 from shazlo.orders.models import Order as OrderModel
 from shazlo.orders.online import online_payment_start
-from shazlo.orders.order_graphql import Order, PaymentMethodType
+from shazlo.orders.order_graphql import CheckoutAddress, Order, PaymentMethodType
 from shazlo.orders.selectors import (
     checkout_attempt_by_key,
     checkout_attempt_get,
@@ -125,18 +125,6 @@ class CheckoutGroup:
 
 
 @strawberry.type
-class CheckoutAddress:
-    recipient_name: str
-    phone: str
-    line1: str
-    line2: str
-    landmark: str
-    city: str
-    state: str
-    pincode: str
-
-
-@strawberry.type
 class CheckoutAttempt:
     """The quote as start stored it, and what became of it. Everything shown on the review
     screen comes from here, never from the cart."""
@@ -189,7 +177,7 @@ class CheckoutAttempt:
                 for group in quote["groups"]
             ],
             total_paise=quote["total_paise"],
-            delivery_address=CheckoutAddress(**quote["address"]),
+            delivery_address=CheckoutAddress.from_snapshot(quote["address"]),
             note=quote["note"] or None,
             orders=[Order.from_model(o) for o in orders],
         )

@@ -90,5 +90,7 @@ export function useDeck(input: FeedInputValue, options: UseDeckOptions = {}) {
   }, [created, deck]);
 
   const snapshot = useSyncExternalStore(deck.subscribe, deck.getSnapshot);
-  return { ...snapshot, swipe: deck.swipe, hold: deck.hold, retry: deck.retry, reload };
+  /** Sends the swipes still on the phone: before a restart, which only covers what Core has. */
+  const sendSwipes = useCallback(() => queue.flush(), [queue]);
+  return { ...snapshot, swipe: deck.swipe, hold: deck.hold, retry: deck.retry, reload, sendSwipes };
 }

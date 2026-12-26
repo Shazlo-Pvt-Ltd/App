@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { TextInput } from 'react-native';
 
@@ -122,10 +121,7 @@ describe('TextField', () => {
 
 describe('TextField in dark', () => {
   const HIDDEN = { includeHiddenElements: true };
-  const eyeGlyph = () => {
-    const code = Ionicons.glyphMap['eye-outline'];
-    return screen.getByText(typeof code === 'number' ? String.fromCodePoint(code) : code, HIDDEN);
-  };
+  const eyeIcon = () => screen.getByTestId('icon-eye', HIDDEN);
   const ui = (props: Partial<TextFieldProps> = {}) => (
     <TextField label="Password" value="" onChangeText={jest.fn()} placeholder="Your password" {...props} />
   );
@@ -135,7 +131,7 @@ describe('TextField in dark', () => {
     expect(field()).toHaveStyle({ backgroundColor: '#1A1512', borderColor: '#4A3F37', color: '#FFFCE3' });
     expect(field().props.placeholderTextColor).toBe('#9A8E80');
     expect(screen.getByText('Password')).toHaveStyle({ color: '#FFFCE3' });
-    expect(eyeGlyph()).toHaveStyle({ color: '#FFFCE3' });
+    expect(eyeIcon()).toHaveStyle({ tintColor: '#FFFCE3' });
     expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
     expect(await findUnchangedColours(ui({ secureTextEntry: true, revealLabel: 'Show password' }))).toEqual([]);
   });
@@ -156,10 +152,7 @@ describe('TextField in dark', () => {
     const result = await renderInScheme(ui({ error }), 'dark');
     expect(field()).toHaveStyle({ borderWidth: 1.5, borderColor: '#E8875A' });
     expect(screen.getByRole('alert')).toHaveStyle({ color: '#FFB08A' });
-    const warn = Ionicons.glyphMap['warning-outline'];
-    expect(screen.getByText(typeof warn === 'number' ? String.fromCodePoint(warn) : warn, HIDDEN)).toHaveStyle({
-      color: '#E8875A',
-    });
+    expect(screen.getByTestId('icon-warn', HIDDEN)).toHaveStyle({ tintColor: '#E8875A' });
     expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
     expect(await findUnchangedColours(ui({ error }))).toEqual([]);
   });

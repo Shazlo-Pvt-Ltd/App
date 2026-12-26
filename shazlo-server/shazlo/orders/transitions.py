@@ -79,6 +79,7 @@ def order_move(
     refused_code: str = "invalid_transition",
     only_from: OrderStatus | None = None,
     only_if_unpaid: bool = False,
+    quiet: bool = False,
     now: datetime | None = None,
 ) -> Order:
     """Move an order to `to`, as `actor`. Returns the order.
@@ -87,7 +88,8 @@ def order_move(
     like a missing order. `refused_code` is the error code when the rules refuse the move.
     `only_from` refuses the move unless the order is in that state (checked under the lock), for
     a command that means one particular move. `only_if_unpaid` refuses it once the order's money
-    has arrived (checked under the lock: a payment recorded a moment ago wins).
+    has arrived (checked under the lock: a payment recorded a moment ago wins). `quiet` tells the
+    customer nothing.
     """
     reason = reason.strip()
     if len(reason) > MAX_REASON_LENGTH:
@@ -152,7 +154,7 @@ def order_move(
             extra={"from_status": current.value, "to_status": to.value, "reason": reason},
         )
         kind = _NOTIFY.get((current, to))
-        if kind is not None:
+        if kind is not None and not quiet:
             notify_after_commit(order, kind)
         return order
 

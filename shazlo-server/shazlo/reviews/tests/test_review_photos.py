@@ -83,7 +83,11 @@ def test_an_upload_link_is_for_one_key_of_this_persons_fixed_type_and_size(
 ) -> None:
     key, upload = photo_upload_start(author, content_type="image/webp", size_bytes=2048)
     assert key.startswith("reviews/") and key.endswith(".webp")
-    assert upload.headers == {"Content-Type": "image/webp", "Content-Length": "2048"}
+    assert upload.headers == {
+        "Content-Type": "image/webp",
+        "Content-Length": "2048",
+        "If-None-Match": "*",
+    }
     assert upload.url.endswith("?expires=600")  # ten minutes to upload
     photo = ReviewPhoto.objects.get(key=key)
     assert (photo.uploader, photo.size_bytes, photo.review) == (author, 2048, None)

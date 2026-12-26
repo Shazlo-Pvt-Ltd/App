@@ -1,17 +1,67 @@
-# Prod on the VM. Postgres is managed (not here). Image tag comes from deploy.yml.
+# Prod on the VM. Postgres is managed (not here). How to deploy: docs/runbooks/deploy.md.
+#
+# Images are pinned to a version and its digest, so a deploy never changes Redis or Caddy by
+# itself; Dependabot proposes the updates.
+#
+# mem_limit: a container that leaks is restarted alone instead of taking the VM down. The defaults
+# add up to 5 GB (idle, everything together uses about 1 GB); set the variables in .env to change
+# them. cpu_shares counts only when the CPUs are all busy: customers (web) come before background
+# work.
 x-app: &app
-  image: ${IMAGE:?set IMAGE, e.g. ghcr.io/<org>/shazlo-server}:${IMAGE_TAG:-latest}
+  image: ${IMAGE:?set IMAGE, e.g. ghcr.io/<org>/shazlo-server}:${IMAGE_TAG:?set IMAGE_TAG to the commit to deploy}
   env_file: .env
+  environment: &app-environment
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    OTEL_PYTHON_DJANGO_EXCLUDED_URLS: healthz,readyz  # asked every few seconds
+    # Seconds to wait for a connection to the database: background work sits out a short restart.
+    DB_POOL_TIMEOUT: 30
   restart: unless-stopped
-  depends_on: [redis-state, redis-cache]
+  depends_on:
+    redis-state: { condition: service_started }
+    redis-cache: { condition: service_started }
+    # New code never runs on the old schema. This is the second lock on that door: by the time
+    # `up` sees the migrations fail it has taken the old containers away, so deploy.sh runs them
+    # on their own first.
+    migrate: { condition: service_completed_successfully }
+  mem_limit: 512m
+  pids_limit: 256
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
   logging: &logging
     driver: json-file
-    options: { max-size: "20m", max-file: "5" }
+    options: { max-size: "20m", max-file: "5", tag: "{{.Name}}" }  # the tag names it in the logs
 
 services:
+  # Runs once, then exits. It also refuses a deploy whose settings do not pass Django's own
+  # deployment checks.
+  migrate:
+    <<: *app
+    command: ["sh", "-c", "python manage.py check --deploy --fail-level WARNING && exec python manage.py migrate --noinput"]
+    # .env.migrate holds one line, DATABASE_URL for the role that owns the schema (core_migrate,
+    # db-roles.sql). It is a file of its own so that no running process can read that password.
+    # Without the file, migrations run as the app's own role.
+    env_file:
+      - path: .env
+      - path: .env.migrate
+        required: false
+    volumes: &secrets
+      # Files that are secret: the Firebase service account (docs/runbooks/keys.md).
+      - ./secrets:/etc/shazlo:ro
+    restart: "no"
+    depends_on: {}
+
   web:
     <<: *app
     expose: ["8000"]
+    environment:
+      <<: *app-environment
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      DB_POOL_TIMEOUT: 5  # a customer gets an answer, even if it is "try again"
+    # About 210 MB for each of WEB_CONCURRENCY's processes under full load (docs/load-test.md).
+    mem_limit: ${WEB_MEMORY:-1g}
+    cpu_shares: 2048
+    # Longer than gunicorn's graceful_timeout (30 s), so a deploy lets running requests finish.
+    stop_grace_period: 40s
     healthcheck:
       # Production settings refuse a Host that is not in DJANGO_ALLOWED_HOSTS (400) and redirect
       # plain http to https (301), so ask as the proxy would: an allowed host, over https.
@@ -26,12 +76,18 @@ services:
 
   worker:
     <<: *app
-    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "default,notifications"]
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "default,notifications", "--concurrency=4"]
+    volumes: *secrets  # it deletes Firebase users and sends push messages
+    mem_limit: ${WORKER_MEMORY:-1g}
+    # A task cut off by a kill is only handed out again after two hours (visibility_timeout).
+    stop_grace_period: 60s
 
   # Its own worker: a slow or failing embedding service must not delay timers or push messages.
   worker-embeddings:
     <<: *app
     command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "-Q", "embeddings", "--concurrency=2"]
+    mem_limit: ${WORKER_EMBEDDINGS_MEMORY:-768m}
+    stop_grace_period: 60s
 
   beat:
     <<: *app
@@ -48,9 +104,33 @@ services:
     command: ["python", "manage.py", "consume_swipes"]
     profiles: ["consumer"]  # off until consume_swipes is implemented
 
+  # Not running: the tools for backup.sh and restore.sh, which start it for one command at a time.
+  # Its Postgres must not be older than the server's, 17.12 and 17.10 included: an older pg_dump can
+  # write a file that no server takes. restore-test.sh finds that out.
+  backup:
+    image: pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    profiles: [backup]
+    env_file:
+      - path: ${BACKUP_ENV:-.env.backup}
+        required: false
+    # The image has no certificate authorities of its own, so checking a managed database's
+    # certificate (PGSSLROOTCERT, docs/runbooks/backup.md) needs the VM's.
+    volumes:
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+    user: postgres
+    command: ["pg_dump", "--version"]
+    mem_limit: 512m
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
   redis-state:
-    image: redis:8
+    image: redis:8.12.2@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
+    mem_limit: 1g  # maxmemory in redis-state.conf, and room for the copy an AOF rewrite makes
+    pids_limit: 128
     command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    labels: { shazlo.config: "${REDIS_STATE_CONFIG:-}" }
     volumes:
       - ./redis-state.conf:/usr/local/etc/redis/redis.conf:ro
       - redis-state:/data
@@ -58,27 +138,64 @@ services:
     logging: *logging
 
   redis-cache:
-    image: redis:8
+    image: redis:8.12.2@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
+    mem_limit: 384m
+    pids_limit: 128
     command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    labels: { shazlo.config: "${REDIS_CACHE_CONFIG:-}" }
     volumes:
       - ./redis-cache.conf:/usr/local/etc/redis/redis.conf:ro
     restart: unless-stopped
     logging: *logging
 
+  # Metrics, traces and logs, sent on to where they are kept. Without a place to send them it
+  # cannot start, so it is off until there is one: set OTEL_ENABLED, OTEL_BACKEND_* and
+  # COMPOSE_PROFILES=telemetry in .env together (docs/runbooks/monitoring.md).
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.162.0
+    profiles: ["telemetry"]
+    image: otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6
     command: ["--config=/etc/otelcol/config.yaml"]
-    env_file: .env
+    # Only what its configuration reads: the other settings in .env are secrets it has no use for.
+    environment:
+      DOMAIN: ${DOMAIN:-}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      OTEL_BACKEND_ENDPOINT: ${OTEL_BACKEND_ENDPOINT:-}
+      OTEL_BACKEND_AUTH: ${OTEL_BACKEND_AUTH:-}
+    labels: { shazlo.config: "${COLLECTOR_CONFIG:-}" }
     volumes:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /proc:/hostfs/proc:ro
+    # Docker's log files can be read by root only. Root here has no capabilities, but that does not
+    # keep it from reading: it can also open each container's config.v2.json, with its environment
+    # variables. So the collector is as trusted as the host, and its image is pinned by digest.
+    user: "0:0"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m  # memory_limiter in otel-collector.yaml works out its share from this
+    pids_limit: 128
     restart: unless-stopped
     logging: *logging
 
   caddy:
-    image: caddy:2
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    mem_limit: 256m
+    pids_limit: 256
     ports: ["80:80", "443:443"]
-    env_file: .env
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN, e.g. api.shazlo.store}
+      # Cloudflare's own addresses: https://www.cloudflare.com/ips-v4 and /ips-v6. They hardly ever
+      # change, and Cloudflare announces it. Without Cloudflare in front: "0.0.0.0/0 ::/0".
+      ORIGIN_ALLOWED_RANGES: "${ORIGIN_ALLOWED_RANGES:-
+        173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18
+        108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17
+        162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22
+        2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32
+        2a06:98c0::/29 2c0f:f248::/32}"
+    labels: { shazlo.config: "${CADDY_CONFIG:-}" }
+    networks:
+      default:
+        aliases: ["${DOMAIN}"]  # the collector checks the API by its real name, through Caddy
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./certs:/etc/caddy/certs:ro

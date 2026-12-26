@@ -1,6 +1,7 @@
 """Feed reads: a person's taste, their Liked list and the catalog's average embedding."""
 
 import base64
+import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ POOL_SIZE = 60  # nearest candidates fetched and re-ranked to fill a slate of 10
 EXPLORE_POOL = 20  # nearest candidates from outside the strongest category, for the "3 others"
 DEFAULT_LIKED_PAGE = 20
 MAX_LIKED_PAGE = 50
+MEAN_SECONDS = 60  # how long a process remembers the catalog's average embedding
 
 
 class VectorAvg(Aggregate):
@@ -144,14 +146,31 @@ def _unseen(user: User, filters: ProductFilters) -> QuerySet[CatalogItem]:
     return product_list(filters).filter(~Exists(swiped))
 
 
+_mean: tuple[float, Vector] | None = None  # until when it may be used, and the average
+
+
 def catalog_mean_embedding() -> Vector | None:
     """The average embedding of every product that has one, or None for an empty catalog.
 
-    A scan of the whole table, fine for a few thousand products. Task 3.4 benchmarks it; if
-    it shows up, cache it (it barely moves between swipes).
+    Each process remembers it for a minute: it is a scan of the whole table, needed by every feed
+    and every single swipe, and it barely moves when a product is added (docs/load-test.md).
     """
-    mean = ProductEmbedding.objects.aggregate(mean=VectorAvg("embedding"))["mean"]
-    return None if mean is None else _as_vector(mean)
+    global _mean
+    remembered = _mean
+    if remembered is not None and time.monotonic() < remembered[0]:
+        return remembered[1]
+    value = ProductEmbedding.objects.aggregate(mean=VectorAvg("embedding"))["mean"]
+    if value is None:
+        return None
+    mean = _as_vector(value)
+    _mean = (time.monotonic() + MEAN_SECONDS, mean)
+    return mean
+
+
+def catalog_mean_forget() -> None:
+    """For a catalog that is about to be replaced: tests and the feed benchmark."""
+    global _mean
+    _mean = None
 
 
 def _as_vector(values: Sequence[float]) -> Vector:

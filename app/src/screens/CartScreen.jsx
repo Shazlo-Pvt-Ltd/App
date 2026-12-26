@@ -273,7 +273,7 @@ const CartScreen = ({closets, setClosets}) => {
   const buttonDisabled = busy || (step === 'cart' && !isGuest && missingSizes > 0);
 
   const renderItem = ({ item }) => (
-    <View testID="bag-item" style={styles.card}>
+    <View testID="bag-item" collapsable={false} style={styles.card}>
       <TouchableWithoutFeedback onPress={() => { setshowprod(item); }}>
         <Image
           source={{ uri: `${API_BASE_URL}/v1/items/getimage?url=${encodeURIComponent(item.image_url)}` }}

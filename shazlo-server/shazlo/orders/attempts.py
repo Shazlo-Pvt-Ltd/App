@@ -40,6 +40,7 @@ from shazlo.orders.checkout import (
     orders_for_key,
     payment_method_check,
     serviceable_check,
+    withdrawn_lines_dropped,
 )
 from shazlo.orders.models import CheckoutAttempt, Order
 from shazlo.orders.states import PaymentMethod
@@ -130,7 +131,7 @@ def checkout_start(
     intent = intent_of(str(address_id), request.method.value, request.note)
     now = now or timezone.now()
 
-    with transaction.atomic():
+    with withdrawn_lines_dropped(user), transaction.atomic():
         lock_person(user)
         existing = CheckoutAttempt.objects.filter(
             customer=user, idempotency_key=request.key
@@ -219,7 +220,9 @@ def checkout_confirm(
             _close(attempt, AttemptStatus.EXPIRED, AttemptReason.EXPIRED, now)
         elif attempt.status == AttemptStatus.OPEN.value:
             try:
-                with transaction.atomic():  # a savepoint: a refusal undoes only the placing
+                # A savepoint: a refusal undoes only the placing. Withdrawn lines are taken out
+                # after it, in the same transaction that stores why the attempt ended.
+                with withdrawn_lines_dropped(user), transaction.atomic():
                     return attempt, _commit(user, attempt, now)
             except ApplicationError as error:
                 reason = rejection_reason(str(error.extra.get("code", "")))

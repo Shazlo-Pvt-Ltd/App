@@ -1,6 +1,25 @@
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
+# Building a release
+
+The key that signs the Android app for Google Play, and its two passwords, are not in the repository.
+
+1. Put the key file at `app/android/app/my-upload-key.keystore` (git ignores it).
+2. Put the passwords in your own `~/.gradle/gradle.properties` (on Windows `%USERPROFILE%\.gradle\gradle.properties`):
+
+   ```properties
+   MYAPP_UPLOAD_STORE_PASSWORD=...
+   MYAPP_UPLOAD_KEY_PASSWORD=...
+   ```
+
+   On a build server, set the environment variables `ORG_GRADLE_PROJECT_MYAPP_UPLOAD_STORE_PASSWORD` and `ORG_GRADLE_PROJECT_MYAPP_UPLOAD_KEY_PASSWORD` instead.
+3. In `app/android`, run `./gradlew bundleRelease`.
+
+Without the passwords a release build stops at once and names what is missing. Debug builds need neither the key nor the passwords.
+
 # Getting Started
+
+> Use the Node version in [`.nvmrc`](.nvmrc) (`nvm use`). `npm ci` fails on Node 22, whose npm 10 reads `package-lock.json` differently.
 
 > **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
 

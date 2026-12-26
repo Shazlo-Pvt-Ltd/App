@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppError } from '../../../infrastructure/graphql/errors';
@@ -43,8 +43,7 @@ const BOTTOM_DP = 15;
  * A piece in a closet on its own card (S-25): the card with its short photo over a dark base, which
  * turns over for its details (S-12) or its size guide (S-13), with its sizes to pick, Share, Remove
  * (owners and editors) and Add to bag, which goes on to the bag. The bag holds one line per size, so
- * a size already in it is refused. A piece sold on the label's own site gets "Buy on the label's
- * site", as on Liked.
+ * a size already in it is refused. A piece Core does not sell says it cannot be added, as on Liked.
  *
  * The design draws the tab bar under the card; this page stays a pushed page without it, and keeps
  * the card's dark segments and icons (both the plan's defaults).
@@ -84,10 +83,7 @@ export function ClosetPieceScreen({
   function add(): void {
     if (!product) return;
     const action = bagActionFor(product, picked);
-    if (action.kind === 'external') {
-      void Linking.openURL(action.url).catch(() => undefined);
-      return;
-    }
+    if (action.kind === 'not_sold') return setNotice(t('cart.addNotBuyable'));
     if (action.kind === 'sold_out') return setNotice(t('closetPiece.soldOut'));
     if (action.kind === 'pick_size') return setNotice(t('closetPiece.pickSize'));
     if (bagVariantIds.has(action.variantId)) {
@@ -143,7 +139,6 @@ export function ClosetPieceScreen({
         </View>
       );
     }
-    const external = bagActionFor(product, picked).kind === 'external';
     return (
       <View
         style={styles.stage}
@@ -177,9 +172,9 @@ export function ClosetPieceScreen({
             />
           ) : null}
           <Button
-            label={t(external ? 'closetPiece.buyOnSite' : 'closetPiece.addToBag')}
+            label={t('closetPiece.addToBag')}
             size="xsmall"
-            icon={external ? 'open-outline' : 'bag'}
+            icon="bag"
             busy={busy === 'add'}
             disabled={busy !== null}
             onPress={add}

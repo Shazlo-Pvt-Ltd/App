@@ -71,10 +71,15 @@ class R2Store:
                 "Key": key,
                 "ContentType": content_type,
                 "ContentLength": size,
+                # Write once: otherwise the link stays good for its whole life, and the photo a
+                # moderator checked could be swapped for another of the same size. A repeat of an
+                # upload that did arrive is answered 412.
+                "IfNoneMatch": "*",
             },
             ExpiresIn=seconds,
         )
-        return Upload(url=url, headers={"Content-Type": content_type, "Content-Length": str(size)})
+        headers = {"Content-Type": content_type, "Content-Length": str(size), "If-None-Match": "*"}
+        return Upload(url=url, headers=headers)
 
     def view_link(self, key: str, *, seconds: int) -> str:
         url: str = self.client.generate_presigned_url(

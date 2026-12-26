@@ -4,8 +4,9 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from '../../../lib/i18n';
 import { useSessionState, useSignUpActions } from '../../../session/SessionProvider';
 import type { SignUpGender, SignUpOutcome } from '../../../session/signUpActions';
-import { Button, Divider, Text, TextField } from '../../../ui';
+import { Button, Divider, SessionErrorNotice, Text, TextField } from '../../../ui';
 import { AgeField, ConsentRow, FormPage, GenderChoice, InlineLink, TitleHeader } from '../components/AuthParts';
+import { useDoneOnceRecovered } from '../useDoneOnceRecovered';
 import { SIGN_UP_FAILURE_KEYS } from '../signUpMessages';
 
 export interface SignUpScreenProps {
@@ -18,6 +19,8 @@ export interface SignUpScreenProps {
   onSignIn: () => void;
   /** The back arrow (to Sign in, as in the design). */
   onBack: () => void;
+  /** Try again after a start that failed. */
+  onRetrySession: () => void;
 }
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -47,7 +50,14 @@ function messageFor(outcome: SignUpOutcome): Message | null {
  * refuses anyone under 13); the gender is not, and nothing is picked at first. Both are held with the
  * first name until the email is verified.
  */
-export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp, onBack }: SignUpScreenProps) {
+export function SignUpScreen({
+  onVerifyEmail,
+  onDone,
+  onSignIn,
+  onFinishSignUp,
+  onBack,
+  onRetrySession,
+}: SignUpScreenProps) {
   const { t } = useTranslation();
   const signUp = useSignUpActions();
   const session = useSessionState();
@@ -62,6 +72,7 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp, 
 
   // A guest signs up; someone who stepped back from the verify screen is `upgrading` until its check answers.
   const unavailable = busy || (session.status !== 'guest' && session.status !== 'upgrading');
+  useDoneOnceRecovered(session.status, onDone);
   const complete =
     firstName.trim() !== '' &&
     age !== '' &&
@@ -106,6 +117,9 @@ export function SignUpScreen({ onVerifyEmail, onDone, onSignIn, onFinishSignUp, 
         <Text variant="body" color="textSecondary" style={styles.subtitle}>
           {t('signUp.subtitle')}
         </Text>
+        {session.status === 'error' ? (
+          <SessionErrorNotice offline={session.failure === 'offline'} onRetry={onRetrySession} style={styles.retry} />
+        ) : null}
         <View style={styles.fields}>
           <TextField
             label={t('signUp.firstName')}
@@ -186,6 +200,7 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 12 },
   // 15/400 with a 1.35 line height, at most 330 wide.
   subtitle: { lineHeight: 20.25, maxWidth: 330, marginBottom: 12 },
+  retry: { marginBottom: 16 },
   fields: { gap: 16 },
   genderAndAge: { gap: 8 },
   // The checkbox's touch target reaches 13 above and below its box.

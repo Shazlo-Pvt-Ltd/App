@@ -57,7 +57,6 @@ useEffect(() => {
 
     try {
       const cartItems = await fetchCart(user.user_id); // fetch cart items from API
-      console.log(cartItems)
       dispatch(setCartCount(cartItems.length)); // set initial cart count in Redux
     } catch (err) {
       console.log('Error fetching cart:', err);

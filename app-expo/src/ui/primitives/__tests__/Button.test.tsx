@@ -1,5 +1,3 @@
-import Feather from '@expo/vector-icons/Feather';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import {
@@ -18,8 +16,6 @@ const draw = (props: Partial<ButtonProps> = {}) => render(<Button label="Save" o
 
 const button = () => screen.getByRole('button');
 
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
 /** Icons are hidden from screen readers, so queries for them must look at hidden elements too. */
 const HIDDEN = { includeHiddenElements: true };
 
@@ -117,16 +113,13 @@ describe('Button while busy', () => {
 });
 
 describe('Button options', () => {
-  it('draws a kit icon through its family: send is Feather', async () => {
+  it('draws a kit icon 18 before the label, in its colour', async () => {
     await draw({ icon: 'send', label: 'Share invite link' });
-    const icon = screen.getByText(glyph(Feather.glyphMap.send), HIDDEN);
-    expect(icon).toHaveStyle({ fontFamily: Feather.getFontFamily(), fontSize: 18, color: lightColors.textOnBrand });
-  });
-
-  it('still takes an Ionicons name', async () => {
-    await draw({ icon: 'paper-plane-outline' });
-    const icon = screen.getByText(glyph(Ionicons.glyphMap['paper-plane-outline']), HIDDEN);
-    expect(icon).toHaveStyle({ fontFamily: Ionicons.getFontFamily(), fontSize: 18 });
+    expect(screen.getByTestId('icon-send', HIDDEN)).toHaveStyle({
+      width: 18,
+      height: 18,
+      tintColor: lightColors.textOnBrand,
+    });
   });
 
   it('hugs its label with 21 each side', async () => {
@@ -221,6 +214,6 @@ describe('Button in dark', () => {
 
   it('draws its icon in the label colour', async () => {
     await renderInScheme(ui({ icon: 'send', label: 'Share invite link' }), 'dark');
-    expect(screen.getByText(glyph(Feather.glyphMap.send), HIDDEN)).toHaveStyle({ color: '#17120E' });
+    expect(screen.getByTestId('icon-send', HIDDEN)).toHaveStyle({ tintColor: '#17120E' });
   });
 });

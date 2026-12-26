@@ -1,3 +1,4 @@
+import re
 import uuid
 from collections.abc import Callable
 
@@ -6,13 +7,25 @@ from asgiref.sync import iscoroutinefunction
 from django.http import HttpRequest, HttpResponse
 from django.utils.decorators import sync_and_async_middleware
 
+# A caller's own words here end up in every log line and in the answer, so only short plain ones
+# are kept: an id, or a version such as "4.0.0 (112)".
+_PLAIN = re.compile(r"[A-Za-z0-9 ._:+()-]{1,64}")
+
+
+def _plain(value: str | None) -> str | None:
+    return value if value and _PLAIN.fullmatch(value) else None
+
+
+def _request_id(value: str | None) -> str:
+    return _plain(value) or uuid.uuid4().hex
+
 
 def _bind(request: HttpRequest) -> str:
     structlog.contextvars.clear_contextvars()
-    request_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex
+    request_id = _request_id(request.headers.get("X-Request-Id"))
     structlog.contextvars.bind_contextvars(
         request_id=request_id,
-        app_version=request.headers.get("X-App-Version"),
+        app_version=_plain(request.headers.get("X-App-Version")),
     )
     return request_id
 
