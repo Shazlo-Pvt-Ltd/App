@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Pressable } from 'react-native';
 
@@ -14,8 +13,6 @@ beforeAll(() => {
 const draw = (props: Partial<ScreenHeaderProps> = {}) =>
   render(<ScreenHeader title="Diwali looks" onBack={jest.fn()} {...props} />);
 
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
 /** Icons are hidden from screen readers, so queries for them must look at hidden elements too. */
 const HIDDEN = { includeHiddenElements: true };
 
@@ -37,7 +34,7 @@ describe('ScreenHeader', () => {
     const back = screen.getByRole('button', { name: 'Back' });
     expect(back).toHaveStyle({ position: 'absolute', left: 8, top: 18, width: 40, height: 40 });
     expect(back.props.hitSlop).toBe(4);
-    expect(screen.getByText(glyph(Ionicons.glyphMap['chevron-back']), HIDDEN)).toHaveStyle({ fontSize: 24 });
+    expect(screen.getByTestId('icon-back', HIDDEN)).toHaveStyle({ width: 24, height: 24 });
     await fireEvent.press(back);
     expect(onBack).toHaveBeenCalledTimes(1);
   });
@@ -46,7 +43,7 @@ describe('ScreenHeader', () => {
     const onBack = jest.fn();
     await draw({ onBack, dismiss: 'close' });
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
-    expect(screen.getByText(glyph(Ionicons.glyphMap.close), HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('icon-x', HIDDEN)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });

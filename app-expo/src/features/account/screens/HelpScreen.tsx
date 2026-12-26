@@ -1,9 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTranslation } from '../../../lib/i18n';
-import { Button, makeStyles, radii, Text, useColors } from '../../../ui';
+import { Button, Icon, makeStyles, radii, Text } from '../../../ui';
 import { PageHeader } from '../components/AuthParts';
 import { CONTACT_EMAIL, contactMailUrl, openExternal } from '../externalLinks';
 
@@ -19,7 +18,6 @@ const MAIL_ICON_DP = 20;
 
 function QuestionRow({ label, last, onPress }: { label: string; last?: boolean; onPress: () => void }) {
   const styles = useStyles();
-  const c = useColors();
   return (
     <Pressable
       accessibilityRole="button"
@@ -30,7 +28,7 @@ function QuestionRow({ label, last, onPress }: { label: string; last?: boolean; 
       <Text variant="bodyLarge" style={styles.rowLabel}>
         {label}
       </Text>
-      <Ionicons name="chevron-forward" size={CHEVRON_DP} color={c.textTertiary} />
+      <Icon name="chevR" size={CHEVRON_DP} color="textTertiary" />
     </Pressable>
   );
 }
@@ -43,7 +41,6 @@ function QuestionRow({ label, last, onPress }: { label: string; last?: boolean; 
 export function HelpScreen({ onBack, onOrders, onClosets }: HelpScreenProps) {
   const { t } = useTranslation();
   const styles = useStyles();
-  const c = useColors();
   const emailUs = () => openExternal(contactMailUrl());
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
@@ -65,7 +62,7 @@ export function HelpScreen({ onBack, onOrders, onClosets }: HelpScreenProps) {
           </Text>
           <View style={styles.email}>
             {/* An icon beside a row's text is textBrand (dark.md conflict 6): navy in light, paper in dark. */}
-            <Ionicons name="mail-outline" size={MAIL_ICON_DP} color={c.textBrand} />
+            <Icon name="mail" size={MAIL_ICON_DP} color="textBrand" />
             <Text variant="strong" color="textBrand">
               {CONTACT_EMAIL}
             </Text>

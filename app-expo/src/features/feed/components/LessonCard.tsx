@@ -46,7 +46,7 @@ export function LessonCard({ stamp, stampFilled = false, stampLabel }: LessonCar
       </Text>
       <View style={styles.finger} testID="lesson-finger">
         {/* The finger stays ink on its white circle in both themes. */}
-        <Icon name="hand" size={28} color="inkFixed" />
+        <Icon name="hand" size={28} color="inkFixed" testID="lesson-hand" />
       </View>
       <Text variant="bodySmall" color="textOnPhoto" numberOfLines={2} style={styles.title}>
         {t('lesson.demo.title')}

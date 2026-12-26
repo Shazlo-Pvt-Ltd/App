@@ -96,6 +96,7 @@ async function open({
   unserved = [],
   resumed = false,
   editedOnCore = {},
+  bag,
   scheme,
 }: {
   cart?: SimLine[];
@@ -107,6 +108,8 @@ async function open({
   resumed?: boolean;
   /** Saved addresses edited on Core after any review above was quoted, as Core spells them. */
   editedOnCore?: Record<string, Record<string, string>>;
+  /** The bag the phone holds; the cart Core has, when not given. */
+  bag?: SimLine[];
   /** Draws in this scheme through the real theme provider; without it, outside any (light). */
   scheme?: ColorScheme;
 } = {}) {
@@ -127,10 +130,11 @@ async function open({
   ];
   cache = createCache();
   const hub = { engine: () => engine, subscribe: () => () => undefined };
+  let held = bag ?? cart;
   const review = (visit: number, pickedAddressId: string | null) => (
     <MockedProvider mocks={mocks} cache={cache}>
       <CheckoutProvider hub={hub}>
-        <CheckoutReviewScreen pickedAddressId={pickedAddressId} visit={visit} {...handlers} />
+        <CheckoutReviewScreen pickedAddressId={pickedAddressId} bag={held} visit={visit} {...handlers} />
       </CheckoutProvider>
     </MockedProvider>
   );
@@ -146,8 +150,17 @@ async function open({
   revisit = async (visit, pickedAddressId = picked) => {
     await view.rerender(tree(visit, pickedAddressId));
   };
+  // Back to the bag, a change there, and Checkout again: a new screen over the same engine and cache.
+  reopen = async (changed) => {
+    await view.unmount();
+    sim.cart = changed;
+    held = changed;
+    await render(tree(1, picked));
+  };
   return view;
 }
+
+let reopen: (changed: SimLine[]) => Promise<void>;
 
 let revisit: (visit: number, pickedAddressId?: string | null) => Promise<void>;
 
@@ -240,7 +253,7 @@ describe('Review your order', () => {
     await view.rerender(
       <MockedProvider mocks={[]} cache={createCache()}>
         <CheckoutProvider hub={{ engine: () => engine, subscribe: () => () => undefined }}>
-          <CheckoutReviewScreen pickedAddressId={null} visit={1} {...handlers} onResult={again} />
+          <CheckoutReviewScreen pickedAddressId={null} bag={null} visit={1} {...handlers} onResult={again} />
         </CheckoutProvider>
       </MockedProvider>,
     );
@@ -376,11 +389,58 @@ describe('Review your order', () => {
     // S-31 draws Change, its pencil and its label, in ink like the screen's other controls.
     expect(screen.getByText('Change')).toHaveStyle({ fontSize: 14, color: lightColors.textPrimary });
     expect(screen.getByTestId('checkout-change-icon', { includeHiddenElements: true })).toHaveStyle({
-      fontSize: 15,
-      color: lightColors.textPrimary,
+      width: 15,
+      height: 15,
+      tintColor: lightColors.textPrimary,
     });
     await fireEvent.press(screen.getByRole('button', { name: 'Change the delivery address' }));
     expect(handlers.onChangeAddress).toHaveBeenCalledWith('address-1');
+  });
+});
+
+describe('the bag, changed since it was quoted', () => {
+  const shorts = line('a', { title: 'Denim Shorts' });
+  const shirt = line('b', { title: 'Linen Shirt' });
+
+  it('asks again on coming back to checkout, and shows the new bag', async () => {
+    await open();
+    await placeButton('₹999');
+    const first = engine.getState().attempt!.id;
+
+    await reopen([shorts, shirt]);
+    expect(await placeButton('₹1,998')).toBeTruthy();
+    expect(screen.getByText('Linen Shirt · M × 1')).toBeTruthy();
+    expect(sim.statusOf(first)).toBe('CANCELLED');
+    expect(count('CheckoutStart')).toBe(2);
+  });
+
+  it('asks again when only a quantity changed', async () => {
+    await open();
+    await placeButton('₹999');
+    await reopen([{ ...shorts, quantity: 3 }]);
+    expect(await placeButton('₹2,997')).toBeTruthy();
+    expect(count('CheckoutStart')).toBe(2);
+  });
+
+  it('keeps the quote when the same bag comes back in another order', async () => {
+    await open({ cart: [shorts, shirt] });
+    await placeButton('₹1,998');
+    await reopen([shirt, shorts]);
+    expect(await placeButton('₹1,998')).toBeEnabled();
+    expect(count('CheckoutStart')).toBe(1);
+  });
+
+  it('asks again for a review left open by an earlier run for another bag', async () => {
+    await open({ resumed: true, cart: [shorts], bag: [shorts, shirt] });
+    await waitFor(() => expect(count('CheckoutStart')).toBe(1));
+  });
+
+  it('asks only once when the bag held here never reads as the quote does', async () => {
+    await open({ resumed: true, cart: [shorts], bag: [shorts, shirt] });
+    await placeButton('₹999');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(count('CheckoutStart')).toBe(1);
+    expect(screen.getByRole('button', { name: 'Place order · ₹999' })).toBeEnabled();
   });
 });
 
@@ -521,7 +581,7 @@ describe('Review your order in dark (S-31)', () => {
     // S-31 draws Change in ink, so it is paper in dark.
     expect(screen.getByText('Change')).toHaveStyle({ color: '#FFFCE3' });
     expect(screen.getByTestId('checkout-change-icon', { includeHiddenElements: true })).toHaveStyle({
-      color: '#FFFCE3',
+      tintColor: '#FFFCE3',
     });
     // The picked way to pay: a paper ring and dot; the others a #4A3F37 ring.
     const on = firstChild(firstChild(screen.getByRole('radio', { name: 'Cash on delivery' })));

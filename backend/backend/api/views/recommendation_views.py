@@ -2,14 +2,11 @@ import time
 
 from django.utils import timezone
 import math
-import os
 import re
 import tempfile
-import traceback
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-import joblib
 import random
 import numpy as np
 import requests
@@ -23,6 +20,7 @@ from django.db.models import Count
 from django.db import models
 
 from ..services.ids import parse_uuid
+from ..utils.errors import error_answer
 from ..utils.item_cache import get_all_items_cached
 from ..utils.request_input import is_vector
 from ..models.items_model import Item
@@ -33,16 +31,9 @@ from ..models.cart_model import Cart
 from ..services.interactions import action_type
 from drf_spectacular.utils import extend_schema
 from decouple import config
-import logging
-logger = logging.getLogger(__name__)
-MODEL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "model")
-MODEL_PATH = os.path.join(MODEL_DIR, "saved_model.pkl")
-TRAIN_COUNT_PATH = os.path.join(MODEL_DIR, "train_count.txt")
 SUPABASE_MODEL=config("SUPABASE_MODEL")
 SUPABASE_KEY=config("SUPABASE_KEY")
 SUPABASE_BUCKET = config("SUPABASE_BUCKET")
-
-model = joblib.load(MODEL_PATH)
 
 # Items per feed request. The app asks for more when 4 cards are left.
 FEED_BATCH_SIZE = 15
@@ -218,57 +209,21 @@ def get_recommendations(request):
         if preference_vector and len(preference_vector) != len(all_items[0].embedding):
             return Response({'error': 'preference_vector has the wrong length'}, status=400)
         t2 = time.time()
-        use_model = False
-        # model_path=download_model_from_url(SUPABASE_MODEL, save_to_path=MODEL_PATH)
-        # model_path=
-        if os.path.exists(MODEL_PATH):
-            print("✅ Model file exists")
-        else:
-            print("❌ Model file missing")
-
-        if os.path.exists(TRAIN_COUNT_PATH):
-            print("✅ Train count file exists")
-        else:
-            print("❌ Train count file missing")
-        if os.path.exists(MODEL_PATH) and os.path.exists(TRAIN_COUNT_PATH):
-            try:
-                with open(TRAIN_COUNT_PATH, 'r') as f:
-                    if int(f.read().strip()) >= 10:
-                        use_model = True
-            except:
-                pass
-        # # CASE 1: No preference vector or all 0s → cold start fallback
-        if not preference_vector or sum(preference_vector) == 0 and use_model==False:
+        # No preference yet: any items.
+        if not preference_vector or sum(preference_vector) == 0:
             random_items = random.sample(all_items, min(20, len(all_items)))
             return Response([serialize_item(item) for item in random_items], status=200)
 
-        # CASE 2: Check if model exists and is trained enough
-       
-        # print(use_model)
-        if use_model:
-            
-            # print(model_path)
-            # model = joblib.load(model_path)
-            user_vec = np.array(preference_vector)
-            # print(user_vec)
-            # Prepare combined input: [user_vec + item_embedding]
-            X = [np.concatenate([user_vec, np.array(item.embedding)]) for item in all_items]
-            scores = model.predict(X)
-            top_indices = np.argsort(scores)[::-1][:FEED_BATCH_SIZE]
-            selected_items = [all_items[i] for i in top_indices]
-            # print(selected_items)
-            print("Used Model")
-        else:
-            # Fallback to cosine similarity
-            vectors = [item.embedding for item in all_items]
-            user_vec = np.array(preference_vector).reshape(1, -1)
-            item_matrix = np.array(vectors)
-            sims = cosine_similarity(user_vec, item_matrix)[0]
-            # Same batch size as the model path: a batch of 3 made the app
-            # think the feed had run out.
-            top_indices = sims.argsort()[::-1][:FEED_BATCH_SIZE]
-            selected_items = [all_items[i] for i in top_indices]
-            print("Used Cosine")
+        # Closest to this user's preference first. The model in model/ is not used here: it is
+        # one linear layer over user and item joined end to end, so the user's half adds the same
+        # to every item's score, and everyone got the same order.
+        vectors = [item.embedding for item in all_items]
+        user_vec = np.array(preference_vector).reshape(1, -1)
+        item_matrix = np.array(vectors)
+        sims = cosine_similarity(user_vec, item_matrix)[0]
+        # A batch of 3 made the app think the feed had run out.
+        top_indices = sims.argsort()[::-1][:FEED_BATCH_SIZE]
+        selected_items = [all_items[i] for i in top_indices]
 
         # Add 3 exploration items
         # remaining_items = list(set(all_items) - set(selected_items))
@@ -288,8 +243,7 @@ def get_recommendations(request):
         return Response([serialize_item(item) for item in final_items], status=200)
 
     except Exception as e:
-        logger.error("Error in get_recommendations", exc_info=True)
-        return Response({'error': str(e)}, status=500)
+        return error_answer(e, 500)
 
 def serialize_item(item):
     # Fetch all variants for this item
@@ -441,9 +395,7 @@ def recalculateuservector(request):
         return Response({"error": "User not found"}, status=404)
 
     except Exception as e:
-        print("❌ ERROR IN CALCULATEVECTOR")
-        traceback.print_exc()
-        return Response({"error": str(e)}, status=500)
+        return error_answer(e, 500)
     
 def download_model_from_url(url, save_to_path=None):
     response = requests.get(url)
@@ -578,8 +530,7 @@ def discover_similar(request):
     except (Http404, APIException, ValidationError):
         raise  # answered with a 4xx
     except Exception as e:
-        print("⚠️ Error in discover_similar:", e)
-        return Response({"error": str(e)}, status=500)
+        return error_answer(e, 500)
     
 @extend_schema(
     request=None,
@@ -686,4 +637,4 @@ def find_duplicate_images(request):
         }, status=200)
 
     except Exception as e:
-        return Response({"error": str(e)}, status=500)
+        return error_answer(e, 500)

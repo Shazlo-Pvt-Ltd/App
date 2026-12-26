@@ -1,10 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, StyleSheet, Text, View } from 'react-native';
+import useReduceMotion from '../utils/useReduceMotion';
 const { height, width } = Dimensions.get('window');
 const BlinkingShaz = () => {
   const opacity = useRef(new Animated.Value(1)).current;
-  
+  const reduceMotion = useReduceMotion();
+
   useEffect(() => {
+    if (reduceMotion !== false) return undefined;
     const pulse = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, {
@@ -20,8 +23,11 @@ const BlinkingShaz = () => {
       ])
     );
     pulse.start();
-    return () => pulse.stop();
-  }, [opacity]);
+    return () => {
+      pulse.stop();
+      opacity.setValue(1);
+    };
+  }, [opacity, reduceMotion]);
 
   return (
     <View style={styles.loaderContainer}>

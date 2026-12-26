@@ -7,7 +7,9 @@ Core change that is deployed before the release is published, so every document 
 send is reviewed in git and checked against the schema by CI (test_persisted_documents.py). The
 list only grows: a file is removed only once no supported app version can send its documents.
 
-core.json holds Core's own documents (the deployment smoke test's).
+core.json holds Core's own documents (the deployment smoke test's). forced-update.json holds the
+question every app version asks at launch, "am I too old?"; it is never removed or changed, so an
+old install can always learn that it must update.
 """
 
 import json

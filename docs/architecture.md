@@ -137,7 +137,7 @@ Rules: **one Postgres server, two databases, two roles with no grants across** (
 
 | Zone | Contents | Allowed inbound | Allowed outbound |
 | --- | --- | --- | --- |
-| Public internet | Clients | Cloudflare only reaches the origin; the VM firewall accepts 80 and 443 only from Cloudflare ranges `[Assumption]` and SSH only from the deploy key's source | n/a |
+| Public internet | Clients | Only Cloudflare reaches the origin: Caddy takes a connection only with the client certificate our Cloudflare zone presents, and answers 403 to any other address (`ORIGIN_ALLOWED_RANGES`). The VM firewall accepts SSH only from the deploy key's source | n/a |
 | Edge | Cloudflare, Caddy | Public 443 | Caddy to Core 8000 and Vendor-admin 8001; `/internal/*` is answered 404 |
 | Application network (Docker) | Core, Vendor-admin, cron or worker runners | Caddy; each other on `/internal/*` | Postgres 5432, Redis 6379, outside HTTPS |
 | Data network (Docker, no published ports) | Postgres, Redis | Only the application containers, per role | Object storage for backups |
@@ -163,7 +163,7 @@ Nothing in the data network is reachable from the internet. If Postgres is a man
 | **A vendor confirms an order** | Browser 1, Caddy 3, Vendor API reads its order copy 7, sends the **command** over 4 to Core, which changes the order in `shazlo_core` 6 and pushes to the customer 12; the new state returns on 4 and the event follows on 5. |
 | **A vendor publishes a product** | Portal 1 and 3, Vendor API writes `shazlo_vendor` 7 (photos go straight to Cloudinary 16); the admin approves; the outbox publisher sends `product.published` over 5 to Core, which stores the catalog copy 6 and requests the embedding from Modal 11. |
 | **An online payment completes** (switch on) | The app pays in Razorpay's hosted checkout; Razorpay's signed webhook reaches Core over 14 and 2; Core verifies it, updates `shazlo_core` 6, and sends `payment.captured` to Vendor-admin over 5. |
-| **A backup runs** | Cron runs `pg_dump` as `backup_ro` against both databases and uploads the files to object storage 10; a weekly job restores them into staging. |
+| **A backup runs** | Cron runs `pg_dump` as `backup_ro` against both databases and uploads the files to object storage 10; the newest one is then restored into a database that is thrown away afterwards (`docs/runbooks/backup.md`). |
 
 ## 3. Technology map
 
@@ -259,6 +259,7 @@ Both services expose `/internal/v1/*` on the Docker network only (Caddy returns 
 | `POST /internal/v1/orders/{id}/deliver` | Admin marks delivered | After the courier confirms |
 | `POST /internal/v1/orders/{id}/payment-collected` | Admin marks cash or UPI on delivery collected | Sets `payment_status = paid` |
 | `POST /internal/v1/orders/{id}/refund` | Admin refund | Calls Razorpay when the payment was online |
+| `POST /internal/v1/orders/{id}/close-return` | Admin closes a returned order with nothing to refund | Refused while money is owed back |
 | `POST /internal/v1/returns/{id}/decision` | Vendor approves or declines a return | Reason on decline |
 | `GET /internal/v1/versions?kind=order,inventory` | Versions for reconciliation | Cursor paged |
 | `POST /internal/v1/resend` | Admin: ask core to re-emit order events | For given ids; a vendor user gets `403` |
@@ -429,7 +430,7 @@ A nightly job in each service compares versions with the other (`GET /internal/v
 | --- | --- |
 | Core API availability | 99.5% a month (about 3.6 hours down allowed) |
 | Checkout success (excluding customer errors) | 99% |
-| Feed p95 latency | under 800 ms |
+| Feed p95 latency | under 800 ms (measured: `load-test.md`) |
 | Event delivery p95 | under 2 minutes |
 | Vendor-admin availability | 99% (customers unaffected) |
 | Backups | RPO 24 hours at launch, **15 minutes after WAL archiving** is set up (first month after launch); RTO 4 hours |
@@ -449,13 +450,13 @@ Both services and Postgres share one VM at launch: one failure takes everything 
 | Event backlog | Order status late in portal | Late vendor view | Alert on backlog; resync |
 
 ### 9.4 Monitoring and alerts
-Metrics, logs and traces share `request_id` across both services. Alerts: `readyz` failing, error rate, checkout failures, GraphQL refusals with `persisted_query_not_found` (the metric `graphql.refused`) rising after an app release, event outbox backlog or failed events, orders unconfirmed too long, unpaid online orders, embedding backlog, disk over 80%, backup not completed, certificate expiry. `/readyz` does not fail just because the other service is down.
+Metrics, logs and traces share `request_id` across both services. The alerts are in `shazlo-server/deploy/monitoring/alerts.yaml` and what to do about each in `docs/runbooks/monitoring.md`: `readyz` failing, error rate, checkout failures, GraphQL refusals with `persisted_query_not_found` (the metric `graphql.refused`) rising after an app release, event outbox backlog or failed events, orders unconfirmed too long, unpaid online orders, embedding backlog, disk over 80%, backup not completed, certificate expiry. `/readyz` does not fail just because the other service is down.
 
-### 9.5 Runbooks (to be written before launch)
-Deploy and rollback per service; restore both databases; rebuild the VM; rotate a leaked secret or the internal HMAC secret; replay or resync events; fix a payment or order mismatch; handle a vendor dispute; turn the payments switch on or off.
+### 9.5 Runbooks
+Core's are in `docs/runbooks/`: [deploy and go back](runbooks/deploy.md); [back up, restore, rebuild the VM](runbooks/backup.md); [replace a key](runbooks/keys.md); [alerts](runbooks/monitoring.md), which covers failed events, payment mismatches and the payments switch; [being on call](runbooks/on-call.md). To be written before launch: the same for vendor-admin, and handling a vendor dispute.
 
 ### 9.6 Deploy and rollback
-Each repo's pipeline builds an image tagged with the commit, pushes it to the registry, then over SSH runs `docker compose pull <service>` and `up -d <service>` and then that service's migrations (Django `migrate`, Alembic `upgrade`). Migrations are additive first (expand, then contract in a later release). Rollback is the previous tag; destructive migrations are never in the same release as the code that depends on them. Contract changes ship receiver first. The app's persisted queries are such a contract (ADR 0011): a Core deploy carrying a release's documents is live and healthy before that app build is submitted or that update published, and Core is never rolled back past a document release a live app depends on (revert forward instead).
+Each repo's pipeline builds an image tagged with the commit, pushes it to the registry, then over SSH runs that service's migrations (Django `migrate`, Alembic `upgrade`) and only when they succeed replaces its containers (Core: `deploy/deploy.sh <tag>`). Migrations are additive first (expand, then contract in a later release). Rollback is the previous tag; destructive migrations are never in the same release as the code that depends on them. Contract changes ship receiver first. The app's persisted queries are such a contract (ADR 0011): a Core deploy carrying a release's documents is live and healthy before that app build is submitted or that update published, and Core is never rolled back past a document release a live app depends on (revert forward instead).
 
 ## 10. Deployment architecture
 
@@ -565,7 +566,7 @@ Feature freeze Tuesday Oct 27. **Cut order if behind:** online payments switch, 
 Month 1: WAL archiving, alerts tuned, runbooks tested, payments switch on once Razorpay approves (Q32). Months 2 to 3: pgvector, worker and Redis if triggers hit, payout automation decision (Q37), GraphQL for the app (ADR 0002). Months 4 to 6: managed Postgres, second host, image CDN, courier API.
 
 ### 14.3 Data migration from today's tables
-`api_brand` rows are copied once to `vendors` and `vendor_users` (no passwords; owners get an invite). Scraped `api_item` rows become `catalog_items` (`source = scraped`) in core with one `inventory`-free link-out entry. `api_user`, addresses, actions, closets and carts map into core's new tables as listed in `04b` section 4. Old order rows are archived. Each step is repeatable, row counts are compared, and old tables stay read-only for one release.
+`api_brand` rows are copied once to `vendors` and `vendor_users` (no passwords; owners get an invite). Scraped `api_item` rows become `catalog_items` (`source = scraped`) in core with one `inventory`-free link-out entry; the app shows them only where `SHOW_SCRAPED_PRODUCTS` is on, never in production. `api_user`, addresses, actions, closets and carts map into core's new tables as listed in `04b` section 4. Old order rows are archived. Each step is repeatable, row counts are compared, and old tables stay read-only for one release.
 
 ### 14.4 The `shazlo-server` scaffold
 It becomes the target shape of **core**: keep `core`, `users`, `auth`, `catalog` (copy and embeddings), `feed`, `closets`, and **add `orders` (checkout, state machine, payments, inventory)** with the Razorpay client in `integrations`. Its `vendors` module and Django Ninja vendor routes are **not** built in core; they are the vendor-admin service. Pinecone stays out (pgvector).

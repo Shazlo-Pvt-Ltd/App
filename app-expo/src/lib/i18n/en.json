@@ -4,6 +4,12 @@
     "back": "Back",
     "close": "Close"
   },
+  "update": {
+    "title": "Update Shazlo",
+    "body": "This version of Shazlo is too old to use. Update it to carry on. Your likes, bag and orders stay as they are.",
+    "button": "Update now",
+    "storeFailed": "We could not open the Play Store. Open it yourself and search for Shazlo."
+  },
   "tabs": {
     "discover": "Discover",
     "closets": "Closets",
@@ -171,6 +177,17 @@
     "replyWithinADay": "Write to us and we will reply within a day.",
     "emailUs": "Email us"
   },
+  "legacyNotice": {
+    "title": "Welcome to the new Shazlo",
+    "body": "Shazlo has a new sign-in system. Accounts from earlier versions are not carried over, so please sign up again. Orders, addresses, likes and closets from the old version are not available in this version.",
+    "button": "OK"
+  },
+  "sessionError": {
+    "offlineTitle": "You are offline",
+    "offlineBody": "Shazlo could not check your account. Check your connection, then try again.",
+    "title": "Could not connect to Shazlo",
+    "body": "Something went wrong on our side. Try again in a moment."
+  },
   "joinGate": {
     "haveAccount": "I have an account",
     "loading": "Loading",
@@ -300,7 +317,6 @@
     "emptyBody": "Swipe right on anything you love and it will wait for you here.",
     "startSwiping": "Start swiping",
     "open": "Open {{title}} card",
-    "buyOnSite": "Buy on the label's site",
     "pickSize": "Pick a size first.",
     "soldOut": "This piece is sold out.",
     "gone": "This piece is no longer available.",
@@ -311,8 +327,7 @@
     "notKept_other": "{{count}} items are no longer available.",
     "addToCloset": "Add to closet",
     "addPieceToBag": "Add {{title}} to bag",
-    "addPieceToCloset": "Add {{title}} to a closet",
-    "buyPieceOnSite": "Buy {{title}} on the label's site"
+    "addPieceToCloset": "Add {{title}} to a closet"
   },
   "products": {
     "loading": "Loading the details",
@@ -778,7 +793,6 @@
     "addToBag": "Add to bag",
     "pickSize": "Pick a size first.",
     "soldOut": "This piece is sold out.",
-    "buyOnSite": "Buy on the label's site",
     "gone": "This piece is no longer in the closet."
   },
   "saveToCloset": {

@@ -382,6 +382,59 @@ describe('switching account', () => {
     expect(calls).toEqual(['createClient:none']);
   });
 
+  async function guestWithData() {
+    const destroyed: { uid: string; status: string }[] = [];
+    const context = setup({
+      destroyUserData: async (uid) => {
+        // The state has left the guest by now, so their database is closed.
+        destroyed.push({ uid, status: context.lifecycle.getSnapshot().state.status });
+      },
+    });
+    await context.lifecycle.start();
+    return { ...context, destroyed };
+  }
+
+  it("deletes the abandoned guest's data once another account is signed in (ADR 0009)", async () => {
+    const { lifecycle, fake, destroyed } = await guestWithData();
+    await lifecycle.switchAccount(async () => {
+      fake.uid = 'u9';
+      fake.role = 'CUSTOMER';
+    });
+    expect(destroyed).toEqual([{ uid: 'guest-1', status: 'initializing' }]);
+  });
+
+  it('deletes it too when a guest who had started signing up signs in to another account', async () => {
+    const { lifecycle, fake, destroyed } = await guestWithData();
+    lifecycle.startUpgrade();
+    await lifecycle.switchAccount(async () => {
+      fake.uid = 'u9';
+      fake.role = 'CUSTOMER';
+    });
+    expect(destroyed.map((entry) => entry.uid)).toEqual(['guest-1']);
+  });
+
+  it("keeps the guest's data when the sign-in fails, or signs in to the same user", async () => {
+    const { lifecycle, destroyed } = await guestWithData();
+    await expect(
+      lifecycle.switchAccount(async () => {
+        throw new Error('auth/invalid-credential');
+      }),
+    ).rejects.toThrow();
+    await lifecycle.switchAccount(async () => undefined);
+    expect(destroyed).toEqual([]);
+  });
+
+  it("keeps a customer's data for the next time they sign in", async () => {
+    const { lifecycle, fake, destroyed } = await guestWithData();
+    await lifecycle.switchAccount(async () => {
+      fake.uid = 'u9';
+      fake.role = 'CUSTOMER';
+    });
+    destroyed.length = 0;
+    await lifecycle.switchAccount(async () => void (fake.uid = 'u10'));
+    expect(destroyed).toEqual([]);
+  });
+
   it('refuses a second switch while one is running', async () => {
     const { lifecycle, signIn } = await guestAtSignIn();
     const first = lifecycle.switchAccount(signIn);
@@ -484,7 +537,7 @@ describe('sending what is queued before leaving', () => {
     expect(beforeLeave).not.toHaveBeenCalled();
   });
 
-  it('waits at most three seconds, then leaves anyway and says so', async () => {
+  it('waits at most five seconds, then leaves anyway and says so', async () => {
     jest.useFakeTimers();
     try {
       const { lifecycle, deps, calls } = setup({ beforeLeave: () => new Promise<void>(() => undefined) });
@@ -492,7 +545,7 @@ describe('sending what is queued before leaving', () => {
       await jest.advanceTimersByTimeAsync(0);
       await started;
       const leaving = lifecycle.leave('sign_out');
-      await jest.advanceTimersByTimeAsync(2_999);
+      await jest.advanceTimersByTimeAsync(4_999);
       expect(calls).not.toContain('signOut');
       await jest.advanceTimersByTimeAsync(1);
       await leaving;

@@ -3,6 +3,7 @@ import { resolve } from 'path';
 
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
+import { PLAY_PACKAGE } from '../application/UpdateGate';
 import { parseEnv } from '../lib/env';
 import { darkColors, lightColors } from '../ui/tokens/colors';
 
@@ -150,5 +151,11 @@ describe('app.config.ts native look (dark mode, fonts, launch screen)', () => {
       expect(typeof image).toBe('string');
       expect(existsInProject(image as string)).toBe(true);
     });
+  });
+});
+
+describe('the update screen', () => {
+  it("opens the store page of the production build's package", () => {
+    expect(configWith(BUILDS.production).android?.package).toBe(PLAY_PACKAGE);
   });
 });

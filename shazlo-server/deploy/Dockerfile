@@ -1,5 +1,5 @@
 # One image, four process roles: web, worker, beat, consumer (see docker-compose.prod.yml).
-FROM python:3.13-slim AS build
+FROM python:3.13.18-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.1 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -7,7 +7,7 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
 COPY . .
 
-FROM python:3.13-slim
+FROM python:3.13.18-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 # /var/lib/shazlo is the one place the app user may write (beat keeps its schedule there; /app
 # belongs to root). A named volume mounted on it keeps the image's ownership.
 RUN useradd --create-home --uid 1000 app \

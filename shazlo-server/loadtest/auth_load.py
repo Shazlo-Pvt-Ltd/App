@@ -7,7 +7,8 @@ does authentication cost? Everything is self-contained and local:
   public-key endpoint, so no real Firebase project or network is involved
 - a separate database (shazlo_loadtest) and Redis database numbers are used, so development
   data is never touched
-- the real ASGI server (uvicorn) runs with the production settings, rate limits off
+- Core runs as production runs it: gunicorn, the production settings and persisted queries only,
+  with rate limits off (loadtest/harness.py)
 
 Run from the shazlo-server folder with Postgres and both Redis instances up:
 
@@ -21,95 +22,46 @@ database, Redis, the load generator and the server all share this computer.
 import argparse
 import asyncio
 import itertools
-import json
-import logging
 import os
 import subprocess
 import sys
-import threading
 import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
 
 import httpx
 import psycopg
 import redis
 import redis.asyncio as aredis
 
-logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per request is noise
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+from loadtest.harness import (
+    DB_NAME,
+    DB_URL,
+    REDIS_CACHE,
+    ROOT,
+    create_database,
+    document_ids,
+    environment,
+    flush_redis,
+    percentile,
+    request_body,
+    running,
+    start_key_server,
+    stop,
+    wait_until_ready,
+)
 
-DB_NAME = "shazlo_loadtest"
-DB_ADMIN_URL = "postgresql://shazlo:shazlo@localhost:5433/postgres"
-DB_URL = f"postgres://shazlo:shazlo@localhost:5433/{DB_NAME}"
-REDIS_STATE = "redis://localhost:6379/5"  # db 5 is used only by this script
-REDIS_CACHE = "redis://localhost:6380/5"
-ME_QUERY = "{ me { id role } }"
-START_QUERY = "mutation { startSession { id } }"
-PUBLIC_QUERY = "{ serverVersion }"
+# The app's own operations, by name: production runs no other text (ADR 0011).
+ME, START, PUBLIC = "AccountProbe", "StartSession", "ConsentVersions"
+DOCUMENTS = {name: request_body(key) for name, key in document_ids().items()}
 STATS_SETTLE_SECONDS = 11.0
 
 
-# --- a stand-in for Google's public-key endpoint --------------------------------------
-
-
-def start_key_server(certificates: dict[str, str]) -> tuple[ThreadingHTTPServer, int]:
-    body = json.dumps(certificates).encode()
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "public, max-age=3600")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-            return  # keep the output readable
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server, int(server.server_address[1])
-
-
 # --- preparing the database and the tokens --------------------------------------------
-
-
-def environment(key_port: int, project_id: str) -> dict[str, str]:
-    long_secret = "loadtest-secret-" + "x" * 40
-    return {
-        "DJANGO_SETTINGS_MODULE": "config.django.production",
-        "DJANGO_SECRET_KEY": "loadtest-django-secret-" + "x" * 60,
-        "DJANGO_ALLOWED_HOSTS": "127.0.0.1,localhost",
-        "DJANGO_SECURE_SSL_REDIRECT": "false",
-        "DATABASE_URL": DB_URL,
-        "REDIS_STATE_URL": REDIS_STATE,
-        "REDIS_CACHE_URL": REDIS_CACHE,
-        "CELERY_BROKER_URL": "redis://localhost:6379/6",
-        "FIREBASE_PROJECT_ID": project_id,
-        "FIREBASE_CERTS_URL": f"http://127.0.0.1:{key_port}/certs",
-        "CLIENT_IP_HEADER": "REMOTE_ADDR",
-        "RATE_LIMITS_ENABLED": "false",
-        "INTERNAL_HMAC_SECRET_INBOUND": long_secret,
-        "INTERNAL_HMAC_SECRET_OUTBOUND": long_secret + "-outbound",  # production needs two
-        "OTEL_ENABLED": "false",
-    }
-
-
-def create_database() -> None:
-    with psycopg.connect(DB_ADMIN_URL, autocommit=True) as connection:
-        exists = connection.execute(
-            "select 1 from pg_database where datname = %s", [DB_NAME]
-        ).fetchone()
-        if not exists:
-            connection.execute(f'create database "{DB_NAME}"')  # type: ignore[call-overload]
 
 
 def seed(user_count: int) -> list[tuple[str, str]]:
@@ -123,7 +75,6 @@ def seed(user_count: int) -> list[tuple[str, str]]:
     from shazlo.users.models import User
 
     call_command("migrate", verbosity=0)
-    User.objects.all().delete()
     users: list[User] = []
     tokens: list[tuple[str, str]] = []
     for number in range(user_count):
@@ -136,14 +87,13 @@ def seed(user_count: int) -> list[tuple[str, str]]:
                 external_auth_id=uid,
                 is_guest=is_guest,
                 email="" if is_guest else f"load{number}@example.com",
-                phone=None if is_guest else f"+9190{number:08d}",
             )
         )
         tokens.append(
             (
                 fb.mint(uid=uid, provider="anonymous")
                 if is_guest
-                else fb.mint(uid=uid, provider="phone", phone=f"+9190{number:08d}"),
+                else fb.mint(uid=uid, provider="google.com", email=f"load{number}@example.com"),
                 uid,
             )
         )
@@ -152,11 +102,6 @@ def seed(user_count: int) -> list[tuple[str, str]]:
 
 
 # --- authentication on its own --------------------------------------------------------
-
-
-def percentile(samples: list[float], fraction: float) -> float:
-    ordered = sorted(samples)
-    return ordered[min(len(ordered) - 1, int(len(ordered) * fraction))] if ordered else 0.0
 
 
 def measure_authentication(tokens: list[tuple[str, str]], calls: int, clients: int) -> str:
@@ -218,50 +163,13 @@ def start_bare_server(port: int) -> subprocess.Popen[bytes]:
     )
 
 
-# --- running the server ---------------------------------------------------------------
-
-
-def start_server(env: dict[str, str], port: int, workers: int) -> subprocess.Popen[bytes]:
-    return subprocess.Popen(  # noqa: S603  # fixed arguments only: our own Python and constants
-        [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            "config.asgi:application",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-            "--workers",
-            str(workers),
-            "--log-level",
-            "warning",
-        ],
-        cwd=ROOT,
-        env={**os.environ, **env},
-    )
-
-
-def wait_until_ready(base: str, server: subprocess.Popen[bytes]) -> None:
-    deadline = time.monotonic() + 60
-    while time.monotonic() < deadline:
-        if server.poll() is not None:
-            raise SystemExit("the server stopped while starting; see its output above")
-        try:
-            if httpx.get(f"{base}/healthz", timeout=2).status_code == 200:
-                return
-        except httpx.HTTPError:
-            time.sleep(0.5)
-    raise SystemExit("the server did not become ready within 60 seconds")
-
-
 # --- the load -------------------------------------------------------------------------
 
 
 @dataclass
 class Scenario:
     name: str
-    query: str
+    operation: str
     token: bool
     get_path: str | None = None  # a plain GET instead of a GraphQL POST
     before: Callable[[str], Awaitable[None]] | None = None  # runs outside the timed part
@@ -278,8 +186,7 @@ class Result:
     transactions: int
 
     def percentile(self, fraction: float) -> float:
-        ordered = sorted(self.latencies_ms)
-        return ordered[min(len(ordered) - 1, int(len(ordered) * fraction))] if ordered else 0.0
+        return percentile(self.latencies_ms, fraction)
 
 
 def database_transactions() -> int:
@@ -317,7 +224,7 @@ async def run(
                     response = await client.get(f"{base}{scenario.get_path}")
                 else:
                     response = await client.post(
-                        f"{base}/graphql", json={"query": scenario.query}, headers=headers
+                        f"{base}/graphql", json=DOCUMENTS[scenario.operation], headers=headers
                     )
             except httpx.HTTPError:
                 errors += 1  # a dropped or refused connection is a result, not a crash
@@ -353,7 +260,7 @@ async def sanity_check(client: httpx.AsyncClient, base: str, tokens: list[tuple[
     for token, uid in tokens[:2]:  # the first two seeded users: one guest, one customer
         response = await client.post(
             f"{base}/graphql",
-            json={"query": ME_QUERY},
+            json=DOCUMENTS[ME],
             headers={"Authorization": f"Bearer {token}"},
         )
         body = response.json()
@@ -370,7 +277,7 @@ async def warm_identity_cache(
         async with semaphore:
             await client.post(
                 f"{base}/graphql",
-                json={"query": ME_QUERY},
+                json=DOCUMENTS[ME],
                 headers={"Authorization": f"Bearer {token}"},
             )
 
@@ -401,10 +308,10 @@ async def main_async(args: argparse.Namespace, tokens: list[tuple[str, str]], ba
 
     scenarios = [
         Scenario("GET /healthz (no GraphQL)", "", token=False, get_path="/healthz"),
-        Scenario("public field (no token)", PUBLIC_QUERY, token=False),
-        Scenario("me, identity cached", ME_QUERY, token=True),
-        Scenario("me, cache empty (Postgres lookup)", ME_QUERY, token=True, before=forget),
-        Scenario("startSession, existing user", START_QUERY, token=True),
+        Scenario("public field (no token)", PUBLIC, token=False),
+        Scenario("me, identity cached", ME, token=True),
+        Scenario("me, cache empty (Postgres lookup)", ME, token=True, before=forget),
+        Scenario("startSession, existing user", START, token=True),
     ]
     results: list[Result] = []
     limits = httpx.Limits(max_connections=max(args.levels) * 2)
@@ -445,11 +352,7 @@ async def measure_floor(args: argparse.Namespace) -> str:
                 rows.append(await run(client, base, scenario, [("", "")], level, args.seconds))
         return report(rows)
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            server.kill()
+        stop(server)
 
 
 def main() -> None:
@@ -473,21 +376,16 @@ def main() -> None:
     key_server, key_port = start_key_server({"kid-1": fb.certificate_pem()})
     env = environment(key_port, fb.PROJECT_ID)  # the audience the test tokens are minted for
     os.environ.update(env)
-    server: subprocess.Popen[bytes] | None = None
     try:
         create_database()
         print(f"seeding {args.users} users...", flush=True)
         tokens = seed(args.users)
-        redis.Redis.from_url(REDIS_STATE).flushdb()  # only db 5, which only this script uses
-        redis.Redis.from_url(REDIS_CACHE).flushdb()
+        flush_redis()
         auth_rows = [measure_authentication(tokens, 3000, clients) for clients in (1, 16)]
         redis.Redis.from_url(REDIS_CACHE).flushdb()  # leave the HTTP scenarios a clean start
-        base = f"http://127.0.0.1:{args.port}"
-        print(f"starting the server ({args.workers} worker)...", flush=True)
-        server = start_server(env, args.port, args.workers)
-        wait_until_ready(base, server)
-        print("running...", flush=True)
-        table = asyncio.run(main_async(args, tokens, base))
+        with running(env, args.port, args.workers):
+            print("running...", flush=True)
+            table = asyncio.run(main_async(args, tokens, f"http://127.0.0.1:{args.port}"))
         floor = asyncio.run(measure_floor(args))
         print(
             "\nAuthentication alone, identity cached (in-process, milliseconds per call)\n"
@@ -503,15 +401,8 @@ def main() -> None:
             "authentication timings do not depend on it."
         )
     finally:
-        if server is not None:
-            server.terminate()
-            try:
-                server.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                server.kill()
         key_server.shutdown()
-        redis.Redis.from_url(REDIS_STATE).flushdb()
-        redis.Redis.from_url(REDIS_CACHE).flushdb()
+        flush_redis()
 
 
 if __name__ == "__main__":

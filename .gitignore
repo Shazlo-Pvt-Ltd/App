@@ -6,6 +6,9 @@ __pycache__/
 
 # Django
 .env
+.env.migrate
+.env.backup
+.env.restore
 db.sqlite3
 backend/backend/env/
 

@@ -110,11 +110,16 @@ class Command(BaseCommand):
                 key, content_type="image/jpeg", size=len(FILE), seconds=LINK_SECONDS
             )
 
-        wrong = http.put(link().url, content=FILE + b"!", headers={"Content-Type": "image/jpeg"})
+        # Everything the link signs except the length, so that only the size can be refused.
+        upload = link()
+        headers = {k: v for k, v in upload.headers.items() if k != "Content-Length"}
+        wrong = http.put(upload.url, content=FILE + b"!", headers=headers)
         self._report(
             wrong.status_code in REFUSED,
             f"R2: an upload of another size is refused (answered {wrong.status_code})",
         )
+        if wrong.is_success:  # a link writes once: clear the way for the next check
+            store.delete(key)
         upload = link()
         sent = http.put(upload.url, content=FILE, headers=upload.headers)
         self._report(sent.status_code == 200, f"R2: an upload works (answered {sent.status_code})")

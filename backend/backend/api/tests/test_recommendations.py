@@ -52,7 +52,6 @@ class RecalculateVectorTests(ApiTestCase):
         self.assertGreater(vector[2], 0.9)
 
 
-@mock.patch("api.views.recommendation_views.TRAIN_COUNT_PATH", "/nonexistent/train_count.txt")
 class FeedTests(ApiTestCase):
     def feed(self, user_id, **extra):
         body = {"userid": str(user_id), "preference_vector": [1.0, 0.0, 0.0], "gender": "women", **extra}
@@ -67,6 +66,19 @@ class FeedTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(len(response.json()), 15)
+
+    def test_each_user_gets_the_items_closest_to_their_own_preference(self):
+        def pointing(at):  # the size of the real embeddings, which the model was trained on
+            return [1.0 if i == at else 0.0 for i in range(512)]
+
+        user = make_guest()
+        items = [make_item(f"Item {n}", embedding=pointing(n)) for n in range(20)]
+
+        for wanted in (3, 17):
+            with self.subTest(wanted=wanted):
+                response = self.feed(user.user_id, preference_vector=pointing(wanted))
+
+                self.assertEqual(response.json()[0]["item_id"], str(items[wanted].item_id))
 
     def test_everything_seen_is_an_empty_list_not_a_500(self):
         user = make_guest()

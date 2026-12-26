@@ -7,6 +7,7 @@ from datetime import datetime
 
 from django.db.models import Prefetch, Q
 
+from shazlo.core.cursors import cursor_time
 from shazlo.core.exceptions import ApplicationError
 from shazlo.reviews.models import Review, ReviewPhoto
 from shazlo.users.models import User
@@ -45,7 +46,7 @@ def _after(cursor: str) -> Q:
         kind, when, review_id = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
         if kind != "review":
             raise ValueError(kind)
-        approved_at, pk = datetime.fromisoformat(when), uuid.UUID(review_id)
+        approved_at, pk = cursor_time(when), uuid.UUID(review_id)
     except (ValueError, UnicodeDecodeError):
         raise ApplicationError(
             "Invalid cursor",

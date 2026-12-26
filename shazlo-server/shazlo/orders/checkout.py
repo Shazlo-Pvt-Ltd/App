@@ -8,7 +8,8 @@ any step leaves nothing behind: no order, no reserved stock, a full cart.
                                         account_deleted if the account was deleted meanwhile
     2. a repeat of the key?             return the orders it made, change nothing
     3. address is theirs and servable   not_found / not_serviceable
-    4. lock the cart, read its lines    cart_empty / cart_changed
+    4. lock the cart, read its lines    cart_empty / cart_changed (which also takes the withdrawn
+                                        lines out, so the next checkout can go through)
     5. price every line from the catalog as it is now, split by vendor
     6. lock the stock rows (ascending), check ALL lines   stock_unavailable lists every short one
     7. per vendor: the order, its items, its history, its reservations, its outbox event
@@ -22,6 +23,8 @@ confirm runs 4 to 8 against what start stored.
 """
 
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -30,12 +33,12 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from shazlo.auth.identity import InvalidToken
-from shazlo.catalog.graphql import Variant, images_of, variants_of
+from shazlo.catalog.graphql import Variant, images_of
 from shazlo.catalog.models import CatalogItem
 from shazlo.catalog.selectors import is_buyable, vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
 from shazlo.integrations.razorpay import online_payments_ready
-from shazlo.orders.errors import vendor_not_approved
+from shazlo.orders.errors import LinesWithdrawn, vendor_not_approved
 from shazlo.orders.inventory import StockLocks, stock_check, stock_lock, stock_reserve
 from shazlo.orders.models import Cart, CartItem, Order, OrderItem, OrderStatusEvent
 from shazlo.orders.notifications import Kind, notify_after_commit
@@ -48,7 +51,8 @@ from shazlo.orders.pricing import (
     price_order,
     split_by_vendor,
 )
-from shazlo.orders.services import locked_cart
+from shazlo.orders.selectors import line_variant
+from shazlo.orders.services import cart_drop_withdrawn, locked_cart
 from shazlo.orders.states import Actor, OrderStatus, PaymentMethod
 from shazlo.users.models import Address, User
 from shazlo.users.selectors import pincode_is_serviceable
@@ -186,7 +190,7 @@ def order_place(
     request = checkout_request(idempotency_key, payment_method, note)
     placed_at = now or timezone.now()
 
-    with transaction.atomic():
+    with withdrawn_lines_dropped(user), transaction.atomic():
         # 1. One checkout at a time per person. This also makes the repeat check below safe.
         lock_person(user)
 
@@ -211,6 +215,18 @@ def order_place(
             checkout_group_id=uuid.uuid4(),
             placed_at=placed_at,
         )
+
+
+@contextmanager
+def withdrawn_lines_dropped(user: User) -> Iterator[None]:
+    """If the checkout inside is refused because of withdrawn lines, take them out of the cart
+    before passing the refusal on. Goes around the checkout's transaction, not inside it: the
+    refusal rolls that back."""
+    try:
+        yield
+    except LinesWithdrawn as error:
+        cart_drop_withdrawn(user, error.variant_ids)
+        raise
 
 
 def orders_for_key(user: User, key: str) -> list[Order]:
@@ -284,13 +300,13 @@ def _read_lines(cart: Cart) -> list[_Line]:
     )
     blocked = vendor_ids_blocked(r.product.vendor_id for r in rows if r.product.vendor_id)
     lines: list[_Line] = []
-    changed: list[str] = []
+    withdrawn: list[uuid.UUID] = []
     refused: list[str] = []  # lines of a vendor that may not sell right now
     for row in rows:
         product = row.product
-        variant = next((v for v in variants_of(product) if v.id == row.variant_id), None)
-        if product.status != CatalogItem.Status.APPROVED or variant is None:
-            changed.append(str(row.variant_id))
+        variant = line_variant(row)
+        if variant is None:
+            withdrawn.append(row.variant_id)
             continue
         if product.vendor_id in blocked:
             refused.append(str(row.variant_id))
@@ -306,14 +322,11 @@ def _read_lines(cart: Cart) -> list[_Line]:
         # All or nothing, like every other reason a line cannot be bought: the app removes
         # these lines and the person checks out again.
         raise vendor_not_approved(variantIds=refused)
-    if not lines and not changed:
+    if withdrawn:
+        # Dropping them without a word would send less than the person thinks they are buying.
+        raise LinesWithdrawn(withdrawn)
+    if not lines:
         raise ApplicationError("Your cart is empty", {"code": "cart_empty"})
-    if changed:
-        # Silently dropping them would charge for less than the person thinks they are buying.
-        raise ApplicationError(
-            "Some items in your cart are no longer available",
-            {"code": "cart_changed", "variantIds": changed},
-        )
     return lines
 
 

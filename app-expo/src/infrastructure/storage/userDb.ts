@@ -5,9 +5,11 @@
  * - Tier A: encrypted with SQLCipher, keyed by a random 256-bit key kept in SecureStore.
  *   Tier B (decision U16, only if SQLCipher is unavailable): no key, and the caller keeps the
  *   Apollo snapshot off.
- * - A canary row holds the uid hash. A missing key, a database that will not open, or a
- *   canary for another identity means the file is unreadable or not this user's: it is
- *   deleted and recreated, and the loss is reported. That is the only accepted loss path.
+ * - A canary row holds the uid hash. A missing key, a file SQLite cannot read (wrong key, or
+ *   corrupt), or a canary for another identity means the file is unreadable or not this
+ *   user's: it is deleted and recreated, and the loss is reported. That is the only accepted
+ *   loss path. Any other failure to open (a full disk, an I/O error, a schema newer than this
+ *   app) keeps the file, with its unsent swipes and checkout pointer, and is thrown.
  * - All work uses the one keyed connection. `withExclusiveTransactionAsync` opens a second
  *   connection that SQLCipher's key does not reach, so it is never used here.
  */
@@ -47,6 +49,16 @@ export interface OpenedUserDb {
 const KEY_BYTES = 32;
 const KEY_PATTERN = /^[0-9a-f]{64}$/;
 const CANARY_KEY = 'canary';
+const BAD_KEY = 'Database key has an invalid format';
+const OTHER_IDENTITY = 'Database belongs to another identity';
+/** SQLite's own words (also SQLCipher's for a wrong key) for a file that can never be read. */
+const UNREADABLE_FILE = /file is not a database|malformed/i;
+
+/** Whether the file is lost for good or not this user's, rather than failing to open just now. */
+function isLost(error: unknown): error is Error {
+  if (!(error instanceof Error)) return false;
+  return error.message === BAD_KEY || error.message === OTHER_IDENTITY || UNREADABLE_FILE.test(error.message);
+}
 
 export function databaseFileName(uidHash: string): string {
   return `user-${uidHash}.db`;
@@ -62,7 +74,7 @@ function secretName(uidHash: string): string {
  */
 function keyPragma(hexKey: string): string {
   if (!KEY_PATTERN.test(hexKey)) {
-    throw new Error('Database key has an invalid format');
+    throw new Error(BAD_KEY);
   }
   return `PRAGMA key = "x'${hexKey}'";`;
 }
@@ -97,7 +109,7 @@ function openVerified(platform: UserDbPlatform, uidHash: string, hexKey: string 
     if (canary === null) {
       db.runSync('INSERT INTO meta (key, value) VALUES (?, ?);', CANARY_KEY, uidHash);
     } else if (canary.value !== uidHash) {
-      throw new Error('Database belongs to another identity');
+      throw new Error(OTHER_IDENTITY);
     }
     return db;
   } catch (error) {
@@ -128,7 +140,8 @@ async function freshKey(platform: UserDbPlatform, uidHash: string, encryption: E
 
 /**
  * Opens (or creates) the database for `uid`. `onKeyLoss` is told when an unreadable file was
- * wiped, so the caller can report it and show the "check your orders" notice (section 11.2).
+ * wiped, so the caller can report it. The person is not told yet.
+ * Rejects, leaving the file alone, when it cannot be opened for a reason that may pass.
  */
 export async function openUserDb(
   platform: UserDbPlatform,
@@ -156,7 +169,8 @@ export async function openUserDb(
   try {
     return { db: openVerified(platform, uidHash, storedKey), uidHash, outcome: 'opened' };
   } catch (error) {
-    onKeyLoss(error instanceof Error ? error.message : 'unreadable database');
+    if (!isLost(error)) throw error;
+    onKeyLoss(error.message);
     platform.deleteDatabase(databaseFileName(uidHash));
     const key = await freshKey(platform, uidHash, encryption);
     return { db: openVerified(platform, uidHash, key), uidHash, outcome: 'recreated_after_key_loss' };

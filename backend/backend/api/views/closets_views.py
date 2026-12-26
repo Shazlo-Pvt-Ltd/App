@@ -1,4 +1,3 @@
-import traceback
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
@@ -7,12 +6,18 @@ from django.shortcuts import get_object_or_404
 
 from ..models.closets_model import Closet
 from ..models.user_model import User
+from django.http import Http404
 from ..models.items_model import Item
 from ..models.action_model import Action
 from ..models.cart_model import Cart
 from ..services.ids import parse_uuid
+from ..services.interactions import SAVE_TO_CLOSET
+from ..utils.errors import error_answer
 from ..utils.model_training import train_model
 from drf_spectacular.utils import extend_schema
+
+# Closets one save can name. The app sends the ones ticked in its list.
+MAX_CLOSETS_PER_SAVE = 50
 
 ERROR_SCHEMA = {
     "type": "object",
@@ -89,8 +94,7 @@ def create_closet(request):
         }, status=status.HTTP_201_CREATED)
 
     except Exception as e:
-        print(traceback.format_exc())
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
 
 @extend_schema(
     responses={
@@ -125,11 +129,8 @@ def get_user_closets(request, user_id):
         return Response(result, status=status.HTTP_200_OK)
 
     except Exception as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
 
-
-    except Exception as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 @extend_schema(
     request={
         "application/json": {
@@ -166,39 +167,58 @@ def add_item_to_closets(request):
         preference_vector = request.data.get('preference_vector')
         if not closet_ids or not isinstance(closet_ids, list):
             return Response({"error": "closet_ids must be a non-empty list"}, status=status.HTTP_400_BAD_REQUEST)
+        # A repeated id is one closet: each copy used to repeat all the work below.
+        closet_ids = list(dict.fromkeys(map(str, closet_ids)))
+        if len(closet_ids) > MAX_CLOSETS_PER_SAVE:
+            return Response(
+                {"error": f"Pick at most {MAX_CLOSETS_PER_SAVE} closets at a time."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         item = get_object_or_404(Item, item_id=item_id)
-        
-        for cid in closet_ids:
-            closet = get_object_or_404(Closet, closet_id=cid)
-            
-            # add item once
-            closet.items.add(item)
+        # One deleted since the app drew its list is passed over: the app does not read the answer,
+        # so refusing them all would lose the save without a word.
+        closets = [c for c in (Closet.objects.filter(closet_id=cid).first() for cid in closet_ids) if c]
+        if not closets:
+            raise Http404("No Closet matches the given query.")
 
-            # log action for every collaborator in that closet
-            for collaborator in closet.users.all():
-                Action.objects.create(
-                    user_id=collaborator.user_id,
-                    item_id=item_id,
-                    like_status="1.5"
-                )
-                user = User.objects.get(user_id=collaborator.user_id)
+        with transaction.atomic():
+            for closet in closets:
+                closet.items.add(item)
 
-                seen = user.seen_items or []
+            # One swipe for each collaborator, however many of these closets they are in.
+            members = list(User.objects.filter(closets__in=closets).distinct())
+            Action.objects.bulk_create(
+                [Action(user=member, item=item, like_status=SAVE_TO_CLOSET) for member in members]
+            )
+            for member in members:
+                seen = member.seen_items or []
                 if str(item.item_id) not in seen:
-                    seen.append(str(item.item_id))
+                    member.seen_items = seen + [str(item.item_id)]
+            User.objects.bulk_update(members, ['seen_items'])
 
-                User.objects.filter(user_id=collaborator.user_id).update(seen_items=seen)
-                train_model(preference_vector, item.embedding, 1.5)
+        if members:
+            train_model(preference_vector, item.embedding, 1.5)
 
         return Response(
-            {"message": f"Item added to {len(closet_ids)} closet(s) and synced for all collaborators"},
+            {"message": f"Item added to {len(closets)} closet(s) and synced for all collaborators"},
             status=status.HTTP_200_OK
         )
 
     except Exception as e:
-        traceback.print_exc()
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
+
+
+def _nothing_to_list(response):
+    """An error from add-collab, answered so that installed apps do not crash on it.
+
+    Following an invite link, they add whatever comes back to the closet list unless it says
+    "already_member": "True", and a body without "items" crashes them.
+    """
+    response.data['already_member'] = "True"
+    return response
+
+
 @extend_schema(
     request={
         "application/json": {
@@ -237,7 +257,9 @@ def add_collaborator(request):
         user_id = request.data.get('user_id')
         # print(closet_id)
         if not closet_id or not user_id:
-            return Response({"error": "closet_id and user_id are required"}, status=status.HTTP_400_BAD_REQUEST)
+            return _nothing_to_list(
+                Response({"error": "closet_id and user_id are required"}, status=status.HTTP_400_BAD_REQUEST)
+            )
 
         # fetch both entities
         closet = get_object_or_404(Closet, closet_id=closet_id)
@@ -276,8 +298,7 @@ def add_collaborator(request):
         return Response(closet_data, status=status.HTTP_200_OK)
 
     except Exception as e:
-        traceback.print_exc()
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return _nothing_to_list(error_answer(e, status.HTTP_400_BAD_REQUEST))
 @extend_schema(
     request={
         "application/json": {
@@ -337,8 +358,7 @@ def delete_closet(request):
         }, status=status.HTTP_200_OK)
 
     except Exception as e:
-        traceback.print_exc()
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_answer(e, status.HTTP_400_BAD_REQUEST)
     
 @extend_schema(
     request={

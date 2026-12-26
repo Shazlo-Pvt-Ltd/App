@@ -21,6 +21,12 @@
 	@internal path /internal /internal/*
 	respond @internal 404
 
+	# Only Cloudflare gets in. CF-Connecting-IP says who is calling, and rate limits count by it;
+	# someone who finds this machine's own address could write anything there. The list is in
+	# docker-compose.prod.yml. A second lock beside the certificate above.
+	@outside not remote_ip {$ORIGIN_ALLOWED_RANGES}
+	respond @outside 403
+
 	# Stops a huge body before Django buffers it. Looser than Core's own limit on /graphql
 	# (GRAPHQL_MAX_BODY_BYTES, 64 KiB), so the refusal clients see is Core's, with a GraphQL body.
 	@graphql path /graphql
@@ -28,5 +34,31 @@
 		max_size 1MiB
 	}
 
-	reverse_proxy web:8000
+	reverse_proxy web:8000 {
+		# A new connection for every request. A web process that restarts (each one does, after
+		# some thousands of requests) closes the connections it holds, and a request that Caddy
+		# was just sending on one of them got a 502.
+		transport http {
+			keepalive off
+		}
+		# While web starts again after a deploy, keep knocking instead of answering 502. Caddy
+		# only tries again when it could not connect, so nothing is ever sent twice.
+		lb_try_duration 10s
+		lb_try_interval 250ms
+	}
+}
+
+# The collector's check of /readyz, through Caddy as a customer's call goes, but on the Docker
+# network only: this port is not published. It cannot use the public site, which asks every caller
+# for Cloudflare's certificate.
+http://:8081 {
+	handle /readyz {
+		reverse_proxy web:8000 {
+			header_up Host {$DOMAIN}
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle {
+		respond 404
+	}
 }

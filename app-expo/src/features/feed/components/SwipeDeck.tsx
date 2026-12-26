@@ -25,15 +25,14 @@ export interface SwipeDeckProps {
   renderDetails: (productId: string) => ReactNode;
 }
 
-/** The card under the top one, drawn slightly smaller so the deck reads as a stack. */
-const NEXT_CARD_SCALE = 0.96;
 /** A like or a pass leaves on the UI thread at once; up and down ask first. */
 const FLY_AT_ONCE: readonly SwipeDirection[] = ['LIKE', 'DISLIKE'];
 
 /**
  * The swipe deck (architecture section 12). The top card follows the finger on the UI thread
  * (useSwipeCard); React hears of a swipe once, when the card has flown off. Only the top two cards
- * are drawn. The details button and the Size guide link turn the top card over in place; it is
+ * are drawn, both at the design's full size: the one underneath is already in place when it takes over,
+ * so it never sits small and then jumps. The details button and the Size guide link turn the top card over in place; it is
  * not swiped while either back shows, and screen readers lose the swipe actions then too.
  *
  * While a finger drags the top card it dims and shows the swipe's mark (SwipeFeedback); two fingers
@@ -54,7 +53,7 @@ export function SwipeDeck({
   return (
     <View style={styles.deck}>
       {next ? (
-        <View style={[StyleSheet.absoluteFill, styles.next]} pointerEvents="none">
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <ProductCardFront
             product={next.product}
             pickedVariantId={pickedSizes[next.product.id] ?? null}
@@ -187,5 +186,4 @@ function TopCard({ product, pickedVariantId, onPickSize, onSwipe, canUpSwipe, ca
 
 const styles = StyleSheet.create({
   deck: { flex: 1 },
-  next: { transform: [{ scale: NEXT_CARD_SCALE }] },
 });

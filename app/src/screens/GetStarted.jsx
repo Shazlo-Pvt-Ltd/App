@@ -115,7 +115,6 @@ const triggerShake = (key) => {
     college:university,
     identifier:emailOrPhone
     };
-    console.log(data)
     try {
       const response=await fetch(`${API_BASE_URL}/v1/auth/${mode}`,{
         method:'POST',
@@ -139,7 +138,6 @@ if (!response.ok) {
 
   return;
 }
-      console.log(userdata)
        dispatch(setlogin({ user: userdata.user }));
        // Both ways keep the guest's bag: signup upgrades the guest itself and
        // login merges the guest (its user_id is sent above) into the account.

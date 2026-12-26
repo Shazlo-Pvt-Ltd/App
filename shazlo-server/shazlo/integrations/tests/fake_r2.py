@@ -15,7 +15,11 @@ class FakePhotoStore:
     def upload_link(self, key: str, *, content_type: str, size: int, seconds: int) -> Upload:
         return Upload(
             url=f"https://r2.example.test/upload/{key}?expires={seconds}",
-            headers={"Content-Type": content_type, "Content-Length": str(size)},
+            headers={
+                "Content-Type": content_type,
+                "Content-Length": str(size),
+                "If-None-Match": "*",
+            },
         )
 
     def view_link(self, key: str, *, seconds: int) -> str:

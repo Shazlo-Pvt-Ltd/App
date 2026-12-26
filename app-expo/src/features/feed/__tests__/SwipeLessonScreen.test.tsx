@@ -1,5 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AccessibilityInfo, BackHandler, processColor } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -19,9 +17,6 @@ import { SwipeLessonScreen } from '../screens/SwipeLessonScreen';
 beforeAll(() => {
   initI18n();
 });
-
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
 
 const STEPS = [
   {
@@ -317,13 +312,8 @@ describe('SwipeLessonScreen', () => {
       if (!gradient) throw new Error('no wash');
       return gradient.props.colors as unknown;
     };
-    const arrowIcon = () =>
-      within(screen.getByTestId('lesson-arrow')).getByText(glyph(Ionicons.glyphMap['arrow-forward']), HIDDEN);
-    const hand = () =>
-      within(screen.getByTestId('lesson-finger', HIDDEN)).getByText(
-        glyph(MaterialCommunityIcons.glyphMap['hand-pointing-up']),
-        HIDDEN,
-      );
+    const arrowIcon = () => within(screen.getByTestId('lesson-arrow')).getByTestId('icon-arrowR', HIDDEN);
+    const hand = () => within(screen.getByTestId('lesson-finger', HIDDEN)).getByTestId('lesson-hand', HIDDEN);
     const pills = () =>
       screen.getByTestId('lesson-pills', HIDDEN).children.map((pill) => {
         if (typeof pill === 'string') throw new Error('a pill is a view');
@@ -334,7 +324,7 @@ describe('SwipeLessonScreen', () => {
     const overlays = () => ({
       stamp: styleOf(screen.getByTestId('lesson-stamp', HIDDEN)),
       finger: styleOf(screen.getByTestId('lesson-finger', HIDDEN)),
-      hand: styleOf(hand()).color,
+      hand: styleOf(hand()).tintColor,
       stampLabel: styleOf(screen.getByText('LIKE', HIDDEN)).color,
     });
 
@@ -348,7 +338,7 @@ describe('SwipeLessonScreen', () => {
       expect(first).toHaveStyle({ backgroundColor: '#FAB62A' });
       others.forEach((pill) => expect(pill).toHaveStyle({ backgroundColor: '#4A3F37' }));
       expect(screen.getByTestId('lesson-arrow')).toHaveStyle({ backgroundColor: '#241D19' });
-      expect(arrowIcon()).toHaveStyle({ color: '#FAB62A' });
+      expect(arrowIcon()).toHaveStyle({ tintColor: '#FAB62A' });
       expect(screen.getByRole('header', { name: STEPS[0].title })).toHaveStyle({ color: '#FFFCE3' });
       expect(screen.getByText(STEPS[0].body)).toHaveStyle({ color: '#D9CFC2' });
       expect(screen.getByText(STEPS[0].hint)).toHaveStyle({ color: '#B5AA9C' });
@@ -366,7 +356,7 @@ describe('SwipeLessonScreen', () => {
       await renderInScheme(ui(), 'light');
       expect(wash()).toEqual(['#5F5770', '#9C94AC', '#D8D3E0', '#F4F2F7', '#FFFFFF'].map((c) => processColor(c)));
       expect(screen.getByTestId('lesson-arrow')).toHaveStyle({ backgroundColor: '#F2F2F4' });
-      expect(arrowIcon()).toHaveStyle({ color: '#111111' });
+      expect(arrowIcon()).toHaveStyle({ tintColor: '#111111' });
       expect(screen.getByTestId('lesson-panel')).toHaveStyle({ backgroundColor: '#FFFFFF' });
       expect(screen.getByTestId('lesson-card-face', HIDDEN)).toHaveStyle({ backgroundColor: '#EDEDF0' });
     });

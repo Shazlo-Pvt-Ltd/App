@@ -24,6 +24,14 @@ updates:
       - dependency-name: python
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
+  # deploy/docker-compose.prod.yml: Redis, Caddy and the collector, pinned to a version and its
+  # digest. core-ci's smoke test runs that file.
+  - package-ecosystem: docker-compose
+    directory: /shazlo-server/deploy
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
   # app/: the React Native app, tested by app-ci (release bundle, lint, npm audit). app-ci does
   # not build the native apps, so build Android and iOS before merging an update to a package
   # with native code (react-native-*, @react-native-firebase/*, ...).
@@ -68,6 +76,11 @@ updates:
       # the React Native upgrade.
       - dependency-name: "@babel/*"
         update-types: ["version-update:semver-major"]
+      # TypeScript 5.6 and later stop ESLint from starting (#149): @react-native/eslint-config of
+      # React Native 0.80 brings a typescript-eslint that does not know them. Moves with the React
+      # Native upgrade.
+      - dependency-name: typescript
+        versions: [">=5.6.0"]
       # react-native-screens 4.27 and later type their native commands with React.ComponentRef, which
       # the codegen of React Native 0.80 refuses (the Android and iOS bundles fail), and 4.19 and
       # later need React Native 0.81. Releases 4.12 to 4.18 stay allowed.

@@ -1,3 +1,4 @@
+import logging
 import os
 from urllib.parse import urlparse
 from django.shortcuts import get_object_or_404
@@ -10,10 +11,14 @@ from django.conf import settings
 from ..models.brand_model import Brand
 
 from ..utils.embedder import get_image_embedding_from_url
+from ..utils.errors import error_answer
 from ..utils.uploader import upload_image_to_cloudinary
 from ..models.items_model import Item
 # from ..utils.embedder import get_image_embedding_from_url  # adjust import if needed
 from babel.numbers import format_currency
+
+logger = logging.getLogger(__name__)
+
 @api_view(['POST'])
 def upload_zara_items(request):
     base_dir = os.path.join(settings.BASE_DIR, 'extracts', 'zara')
@@ -60,8 +65,9 @@ def upload_zara_items(request):
                 )
                 created_count += 1
 
-        except Exception as e:
-            failed_files.append(f"{file_name} ({str(e)})")
+        except Exception:
+            failed_files.append(file_name)
+            logger.exception("Could not import %s", file_name)
 
     return Response({
         "message": f"✅ Created {created_count} items (max 30 per CSV)",
@@ -140,8 +146,9 @@ def upload_scraped_items(request):
 
                 created_count += 1
 
-        except Exception as e:
-            failed_files.append(f"{file_name} ({str(e)})")
+        except Exception:
+            failed_files.append(file_name)
+            logger.exception("Could not import %s", file_name)
 
     return Response({
         "message": f"✅ Created {created_count} items (max 40 per CSV)",
@@ -206,8 +213,9 @@ def upload_mns_items(request):
                 )
                 created_count += 1
 
-        except Exception as e:
-            failed_files.append(f"{file_name} ({str(e)})")
+        except Exception:
+            failed_files.append(file_name)
+            logger.exception("Could not import %s", file_name)
 
     return Response({
         "message": f"✅ Created {created_count} M&S items (max 40 per CSV)",
@@ -267,10 +275,7 @@ def get_all_items(request):
         return Response(list(items), status=status.HTTP_200_OK)
 
     except Exception as e:
-        return Response(
-            {"error": f"Failed to fetch items: {str(e)}"},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+        return error_answer(e, status.HTTP_500_INTERNAL_SERVER_ERROR)
     
 # views.py
 import requests

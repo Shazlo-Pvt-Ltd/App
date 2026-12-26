@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useJoinSheet } from '../../application/JoinSheet';
 import { ClosetJoinScreen } from '../../features/closets';
-import { useSessionState } from '../../session/SessionProvider';
+import { useRetrySession, useSessionState } from '../../session/SessionProvider';
 
 /**
  * A closet invite link, `www.shazlo.store/c/<token>`, opened in the app (App Links). Anyone sees
@@ -15,6 +15,7 @@ export default function ClosetInviteRoute() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const router = useRouter();
   const joinSheet = useJoinSheet();
+  const retrySession = useRetrySession();
   const customer = useSessionState().status === 'customer';
   return (
     <ClosetJoinScreen
@@ -22,6 +23,7 @@ export default function ClosetInviteRoute() {
       onJoined={(id) => router.replace({ pathname: '/closets/[id]', params: { id } })}
       onJoin={joinSheet.open}
       onClose={() => router.dismissTo(customer ? '/closets' : '/')}
+      onRetrySession={retrySession}
     />
   );
 }

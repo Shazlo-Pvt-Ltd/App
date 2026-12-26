@@ -34,8 +34,14 @@ def test_an_upload_link_is_a_signed_put_for_that_key_type_and_size(store: R2Stor
     query = query_of(upload.url)
     assert query["X-Amz-Expires"] == ["600"]
     # The type and size are part of the signature, so an upload of anything else is refused.
-    assert set(query["X-Amz-SignedHeaders"][0].split(";")) >= {"content-length", "content-type"}
-    assert upload.headers == {"Content-Type": "image/jpeg", "Content-Length": "1234"}
+    signed = set(query["X-Amz-SignedHeaders"][0].split(";"))
+    # If-None-Match is signed too, so the header cannot be left out to overwrite the file.
+    assert signed >= {"content-length", "content-type", "if-none-match"}
+    assert upload.headers == {
+        "Content-Type": "image/jpeg",
+        "Content-Length": "1234",
+        "If-None-Match": "*",
+    }
 
 
 def test_a_view_link_is_a_signed_get_that_expires(store: R2Store) -> None:

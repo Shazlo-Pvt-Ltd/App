@@ -42,7 +42,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version-file: app/.nvmrc
           cache: npm
           cache-dependency-path: app/package-lock.json
 
@@ -107,23 +107,24 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version-file: app/.nvmrc
           cache: npm
           cache-dependency-path: app/package-lock.json
 
       - name: Install dependencies (locked)
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # The two scripts below decide whether this workflow passes: they have their own tests.
+      # The two scripts below decide whether this workflow passes, and run-maestro.sh whether
+      # app-e2e does: they have their own tests.
       - name: Test the CI scripts
-        run: node --test ../.github/scripts/ci-scripts.test.mjs
+        run: node --test ../.github/scripts/ci-scripts.test.mjs ../.github/scripts/e2e/run-maestro.test.mjs
 
       # `npm run lint` fails on main (94 errors when this workflow was added), so this fails only
       # when the error count goes up. Lower MAX_ERRORS as errors are fixed; the job prints a
       # notice when it can go down. Warnings are reported, never enforced.
       - name: ESLint (no more errors than MAX_ERRORS)
         env:
-          MAX_ERRORS: "94"
+          MAX_ERRORS: "87"
         run: |
           set +e
           ./node_modules/.bin/eslint . --format json --output-file "$RUNNER_TEMP/eslint.json"
@@ -137,16 +138,18 @@ jobs:
           fi
           node ../.github/scripts/eslint-ratchet.mjs "$RUNNER_TEMP/eslint.json"
 
+      - name: Jest, the tests that pass
+        run: ./node_modules/.bin/jest --ci --testPathIgnorePatterns App.test.tsx /node_modules/
+
       # Not required yet. __tests__/App.test.tsx renders the whole app, and Jest cannot load it:
-      # the react-native preset does not transform .jsx (App.jsx), several dependencies ship
-      # untranspiled ESM (transformIgnorePatterns), and about fifteen native modules have no Jest
+      # several dependencies ship untranspiled ESM (transformIgnorePatterns), and about fifteen native modules have no Jest
       # mocks (Google Sign-In, Firebase, FBSDK, MMKV, NetInfo, Reanimated, ...). Until it passes,
       # a failure or a hang is a named warning on the PR and never fails this job. Once it
       # passes, replace this with a plain `./node_modules/.bin/jest --ci`.
-      - name: Jest (not required yet)
+      - name: Jest, the whole app (not required yet)
         run: |
           set +e
-          timeout --kill-after=30s 5m ./node_modules/.bin/jest --ci
+          timeout --kill-after=30s 5m ./node_modules/.bin/jest --ci App.test
           status=$?
           set -e
           if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
@@ -171,7 +174,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version-file: app/.nvmrc
           # npm audit reads the lockfile and installs nothing, so there is nothing to cache.
           package-manager-cache: false
 

@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Dimensions, StyleSheet } from 'react-native';
 
@@ -15,9 +14,6 @@ import { DiscoverHeader, type DiscoverHeaderProps } from '../components/Discover
 beforeAll(() => {
   initI18n();
 });
-
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
 
 const handlers = () => ({ onCollection: jest.fn(), onProfile: jest.fn() });
 
@@ -96,18 +92,24 @@ describe('DiscoverHeader', () => {
   });
 
   it("puts a store's name in the logo's place, in capitals, as a header read as written", async () => {
-    await draw({ title: 'Marks & Spencer' });
+    await draw({ title: 'Zara' });
     expect(screen.queryByLabelText('Shazlo')).toBeNull();
-    const title = screen.getByRole('header', { name: 'Marks & Spencer' });
-    expect(title).toHaveTextContent('MARKS & SPENCER');
+    const title = screen.getByRole('header', { name: 'Zara' });
+    expect(title).toHaveTextContent('ZARA');
     expect(title).toHaveStyle({ fontSize: 28, lineHeight: 34, letterSpacing: 1, color: lightColors.textOnWash });
-    // One line in the logo's slot: a long name shrinks first, then ends in an ellipsis.
     expect(title.props.numberOfLines).toBe(1);
-    expect(title.props.adjustsFontSizeToFit).toBe(true);
-    expect(title.props.minimumFontScale).toBe(0.6);
     // It ends 8 before the WOMEN tab, which stays where it is with the logo (x128 on a 390 phone).
     expect(title).toHaveStyle({ width: 30 * (308 / 89) + 8.2 - 8, marginTop: 18 });
     expect(screen.getByRole('tab', { name: 'WOMEN' })).toBeTruthy();
+  });
+
+  it("puts a longer store's name on two smaller lines in the same slot", async () => {
+    await draw({ title: 'Marks & Spencer' });
+    const title = screen.getByRole('header', { name: 'Marks & Spencer' });
+    expect(title).toHaveTextContent('MARKS & SPENCER');
+    expect(title).toHaveStyle({ fontSize: 13, lineHeight: 16, marginTop: 18 });
+    expect(title).toHaveStyle({ width: 30 * (308 / 89) + 8.2 - 8 });
+    expect(title.props.numberOfLines).toBe(2);
   });
 
   // Android takes no touch outside a view's parent, whatever the view's slop: the bar's own box has
@@ -169,7 +171,7 @@ describe('DiscoverHeader', () => {
 
   describe('in dark (S-10, S-11, S-39)', () => {
     const HIDDEN = { includeHiddenElements: true };
-    const profileIcon = () => screen.getByText(glyph(Ionicons.glyphMap['person-outline']), HIDDEN);
+    const profileIcon = () => screen.getByTestId('icon-profile', HIDDEN);
     const ui = (props: Partial<DiscoverHeaderProps> = {}) => (
       <DiscoverHeader collection="WOMEN" coinsEnabled coinCount={0} {...handlers()} {...props} />
     );
@@ -178,7 +180,7 @@ describe('DiscoverHeader', () => {
       const result = await renderInScheme(ui(), 'dark');
       expect(screen.getByText('WOMEN')).toHaveStyle({ color: '#FFFCE3', borderBottomColor: '#FAB62A' });
       expect(screen.getByText('MEN')).toHaveStyle({ color: '#FFFCE3', opacity: 0.62 });
-      expect(profileIcon()).toHaveStyle({ color: '#FFFCE3' });
+      expect(profileIcon()).toHaveStyle({ tintColor: '#FFFCE3' });
       expect(screen.getByTestId('coins-pill')).toHaveStyle({ backgroundColor: '#241D19', borderColor: '#3A302A' });
       expect(screen.getByText('0')).toHaveStyle({ color: '#F6C752' });
       expect(findLightOnlyColours(result.toJSON() as HostTree)).toEqual([]);
@@ -195,7 +197,7 @@ describe('DiscoverHeader', () => {
     it('keeps light as it was: white tabs, the profile icon #111111', async () => {
       await renderInScheme(ui(), 'light');
       expect(screen.getByText('WOMEN')).toHaveStyle({ color: '#FFFFFF', borderBottomColor: '#FAB62A' });
-      expect(profileIcon()).toHaveStyle({ color: '#111111' });
+      expect(profileIcon()).toHaveStyle({ tintColor: '#111111' });
     });
   });
 });

@@ -1,22 +1,27 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, StyleSheet, View, Easing } from 'react-native';
+import useReduceMotion from '../utils/useReduceMotion';
 
 const { width, height } = Dimensions.get('window');
 
 const SwipeSkeleton = () => {
   const shimmerAnim = useRef(new Animated.Value(-1)).current;
   const shimmerOpacity = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
 
   useEffect(() => {
+    if (reduceMotion !== false) return undefined; // the card alone, without the shimmer
+    shimmerAnim.setValue(-1);
     // Start shimmer movement
-    Animated.loop(
+    const shimmer = Animated.loop(
       Animated.timing(shimmerAnim, {
         toValue: 1,
         duration: 1400,
         easing: Easing.inOut(Easing.ease),
         useNativeDriver: true,
       })
-    ).start();
+    );
+    shimmer.start();
 
     // Fade in shimmer only (not the card itself)
     Animated.timing(shimmerOpacity, {
@@ -25,7 +30,12 @@ const SwipeSkeleton = () => {
       easing: Easing.out(Easing.ease),
       useNativeDriver: true,
     }).start();
-  }, []);
+    return () => {
+      shimmer.stop();
+      shimmerOpacity.stopAnimation();
+      shimmerOpacity.setValue(0);
+    };
+  }, [reduceMotion, shimmerAnim, shimmerOpacity]);
 
   const translateX = shimmerAnim.interpolate({
     inputRange: [-1, 1],

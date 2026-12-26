@@ -19,15 +19,6 @@ export const lightWashes = {
     colors: ['#5F5770', '#9C94AC', '#D8D3E0', '#F4F2F7', '#FFFFFF'],
     locations: [0, 110 / BOARD_HEIGHT, 240 / BOARD_HEIGHT, 360 / BOARD_HEIGHT, 480 / BOARD_HEIGHT],
   },
-  /**
-   * The same wash in slate blue while the deck shows MEN, as the legacy app turned it blue for men
-   * (#2c3e50 > #bdc3c7 > white). Each stop keeps the lilac's lightness, with the legacy men's hue (210)
-   * and its 1.3x the women's saturation. Dark: flat #0E0B09, like the lilac.
-   */
-  deckMen: {
-    colors: ['#536374', '#90A0AF', '#D1DAE2', '#F1F5F8', '#FFFFFF'],
-    locations: [0, 110 / BOARD_HEIGHT, 240 / BOARD_HEIGHT, 360 / BOARD_HEIGHT, 480 / BOARD_HEIGHT],
-  },
   /** The dark fade under the text on a card's photo. The same in both themes. */
   photoShade: {
     colors: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.5)', 'rgba(0, 0, 0, 0.84)'],
@@ -52,7 +43,6 @@ export type Washes = { readonly [K in WashToken]: Wash };
 export const darkWashes = {
   /** dark.md: the lilac wash > flat #0E0B09 (deck.md S-10, start.md S-02, sheets.md S-18). */
   deck: { colors: ['#0E0B09', '#0E0B09'], locations: [0, 1] },
-  deckMen: { colors: ['#0E0B09', '#0E0B09'], locations: [0, 1] },
   photoShade: lightWashes.photoShade,
   photoFade: lightWashes.photoFade,
   welcome: lightWashes.welcome,

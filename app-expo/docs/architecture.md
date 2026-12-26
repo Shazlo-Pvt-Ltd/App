@@ -39,11 +39,11 @@ Principles:
 | In the MVP | Notes |
 | --- | --- |
 | Authentication | Guest start (anonymous), email sign-up and sign-in with verification, Google sign-in, sign-out, **account deletion** (Google Play requires in-app deletion for apps that create accounts), one-time legacy cleanup and notice. (Amended 2026-12-21, redesign Phase B: deletion is built, as the S-43 dialog from Profile; see section 9) |
-| Product feed | Swipe deck on `feed`, with Filters (S-16): collection, price, category, fabric, colour and brand; no size until Core has one (core-asks P2 #8). (Amended 2026-12-21, redesign Phase B: the filters row under the Discover header opens Filters at a section; the collection, WOMEN, MEN or All, is one per person, shared by Discover, Stores and every store deck, and remembered on the device. The Mystery coins pill opens a static sheet, behind the `mysteryCoins` flag, until Core has a coin balance. Amended 2026-12-22, the user's pick from the options book, A-SW-12 · 3: Filters is a tall sheet over the deck with a rail of filter types (Show, Price, Shops, Category, Colour, Fabric), each but Show with a count of picks, and the chosen type on the right; Shops has its own search and a Big labels group. By the user's request only the deck's top bar chooses the collection, WOMEN or MEN; the sheet has no gender control, and All is no longer offered. On MEN the deck's background turns slate blue, as the legacy deck did; WOMEN and All keep the lilac. The button reads "Show results" until Core can count matches (core-asks #17). On the card, dragging dims the photo and shows LIKE, PASS or CLOSET, and a pinch zooms the photo, as the legacy app did) |
+| Product feed | Swipe deck on `feed`, with Filters (S-16): collection, price, category, fabric, colour and brand; no size until Core has one (core-asks P2 #8). (Amended 2026-12-21, redesign Phase B: the filters row under the Discover header opens Filters at a section; the collection, WOMEN, MEN or All, is one per person, shared by Discover, Stores and every store deck, and remembered on the device. The Mystery coins pill opens a static sheet, behind the `mysteryCoins` flag, until Core has a coin balance. Amended 2026-12-22, the user's pick from the options book, A-SW-12 · 3: Filters is a tall sheet over the deck with a rail of filter types (Show, Price, Shops, Category, Colour, Fabric), each but Show with a count of picks, and the chosen type on the right; Shops has its own search and a Big labels group. By the user's request only the deck's top bar chooses the collection, WOMEN or MEN; the sheet has no gender control, and All is no longer offered. The deck's background is the same lilac for every collection, as the design draws it (by the user's choice on 2026-12-23; MEN was slate blue before). The button reads "Show results" until Core can count matches (core-asks #17). On the card, dragging dims the photo and shows LIKE, PASS or CLOSET, and a pinch zooms the photo, as the legacy app did) |
 | Stores | (Added 2026-12-21, redesign Phase B.) The Stores tab lists Core's `stores(gender, search)` for the shared collection, with a search by name. (Amended 2026-12-24: the app always asks for the whole list and searches it itself. Core builds the whole list for any search and counts each ask against the feed's rate limit.) A store opens its own deck (S-39) inside the tabs: the same deck and filters for one store (`vendorId` or `brand`), without Brand, headed by the store's name, with the Discover tile shown as the tab in use. WOMEN or MEN goes back to Discover, Android's Back to Stores |
 | Swipe actions | Right = LIKE, left = DISLIKE, up = add to cart (customers; guests see the join sheet), down = save to a closet (customers; guests see the join sheet). (Amended 2026-12-16: down was disabled while closets were deferred; it comes with closets in P4b) |
 | Liked products | Liked tab (needs B2) |
-| Product details | Images, variants (size), price, returnable flag, add to cart, link-out for non-buyable items. (Amended 2026-12-13: on Discover the details are the back of the card, turned over in place as in the design screen "Product": description, material, returns. Amended 2026-12-21: then Reviews, which come from Core's `productReviews`: each reviewer's first name, a line of their review, and the customer photos, which open bigger. The size a reviewer bought waits for Core to have it) |
+| Product details | Images, variants (size), price, returnable flag, add to cart. (Amended 2026-12-24, by the user's decision: no link-out. A piece Core does not sell says it cannot be added to the bag; `externalUrl` is no longer read.) (Amended 2026-12-13: on Discover the details are the back of the card, turned over in place as in the design screen "Product": description, material, returns. Amended 2026-12-21: then Reviews, which come from Core's `productReviews`: each reviewer's first name, a line of their review, and the customer photos, which open bigger. The size a reviewer bought waits for Core to have it) |
 | Cart | View, change quantity, remove. (Amended 2026-12-21, redesign: one piece per size, with size chips on each line and no quantity stepper; a size already in the bag says so. Until Core has `cartSetVariant`, a size change is an add then a remove (amended 2026-12-22, review of PR #132): the old size comes out only once Core's bag is known to hold the new one, so the piece is never lost, and if the old one cannot come out the bag says it holds both. An add whose answer is lost is settled by reading Core's bag, and nothing more is added until it can be read. Amended again 2026-12-22, by the user: people can buy two or more of the same size, so a stepper on each line sets how many, from 1 to 5; one change of a line is sent at a time, then the latest number asked for. Adding a size already in the bag elsewhere still adds nothing and points to the bag) |
 | Addresses | Add, edit, delete, default, pincode serviceability (needed for checkout) |
 | Checkout | COD and UPI on delivery, through B21's two-step attempt |
@@ -172,7 +172,7 @@ Rules, enforced by ESLint boundaries (CI fails on a violation):
 | Item | Why it exists |
 | --- | --- |
 | `bootstrap.ts` | Composition root. Builds the Apollo client, opens the stores, wires the injected callbacks. Called once from `_layout.tsx` |
-| `lifecycle.ts` | Runs the identity-change sequences in section 9: stop the flusher and client, close the database, open the new uid's database, create a new client, restore the snapshot. Also reacts to AppState and NetInfo (swipe flush, checkout reconciliation, foreground revalidation). Replaces revision 3.2's two coordinators |
+| `lifecycle.ts` | Runs the identity-change sequences in section 9: stop the flusher and client, close the database, open the new uid's database, create a new client, restore the snapshot. Also reacts to AppState and NetInfo (swipe flush, checkout reconciliation, foreground revalidation). Replaces revision 3.2's two coordinators. (Not built as of 2026-12-25: the snapshot restore, and anything on NetInfo.) |
 | `legacyCleanup.ts` | One-time cleanup of the live app's local data (section 13) |
 | `use-cases/recordSwipe.ts` | feed + cart: an up-swipe needs a size choice and a cart write before the event is queued |
 | `use-cases/completeCheckout.ts` | cart + addresses + checkout + orders: the B21 attempt lifecycle and cache updates |
@@ -267,9 +267,9 @@ Clean-code rules:
 **Rules:**
 - Each database has a schema version and forward migrations.
 - **One database is open at a time,** and it always belongs to the current Firebase uid. Opening checks that the file's stored uid hash matches the current uid.
-- **Retention:** a database left on the device after sign-out keeps only `swipe_events` and `checkout_attempt`, because the snapshot is deleted at sign-out. Such a database is deleted after 30 days without that user signing in again.
+- **Retention:** a database left on the device after sign-out keeps only `swipe_events` and `checkout_attempt`, because the snapshot is deleted at sign-out. Such a database is deleted after 30 days without that user signing in again. (Not built as of 2026-12-25: nothing deletes it for its age.)
 - **`accountDelete`, and an abandoned guest,** delete that uid's file and key immediately. (Amended 2026-12-21: account deletion also removes the remembered Discover collection in prefs at once, and so does a leave for `revoked` or `account_deleted`, which Core sends only for a deleted account: that leave deletes the uid's file and key too.)
-- **Key loss** (missing key, open failure, or canary mismatch): the file is deleted and recreated, and the event is reported. This is the single accepted loss path (section 14).
+- **Key loss** (missing key, a file SQLite cannot read, or canary mismatch): the file is deleted and recreated, and the event is reported. This is the single accepted loss path (section 14). Any other failure to open (a full disk, an I/O error, a schema newer than the app) keeps the file, and the swipe queue tries to open it again with a growing wait while that person stays signed in.
 - `android.allowBackup: false`, so a backup restore can never pair a database with a missing key.
 
 ---
@@ -290,6 +290,8 @@ Clean-code rules:
 - The headers link of each client carries that client's `expectedUid` (section 10).
 
 **Persistence (selective snapshot, `apollo_snapshot` table; Tier A only, section 7)**
+
+**Not built as of 2026-12-25.** The table exists, but only the P0 spike writes or reads it: every start loads from the network, and with no network at launch the session ends in `error`. The rules below, and the other mentions of restoring or deleting the snapshot, describe the intended design.
 - Persisted documents: `Me`, `Cart`, `LikedFirstPage`, `OrdersFirstPage`. In Tier B nothing is persisted.
 - Written at most once per second after a cache change. Restored with `writeQuery` once the identity is known.
 - The key is `{CACHE_VERSION}`, a hash of the generated documents plus the runtime version. A mismatch discards the snapshot.
@@ -331,7 +333,7 @@ State machine (`session/domain/session.ts`):
 | `upgrading` | link, verify, re-authenticate, `completeSignUp` | `customer`, `guest` (given up, or stepped back from the verify or details screen; an email already linked stays on the guest) |
 | `customer` | role CUSTOMER | `leaving` |
 | `leaving` | sign-out, account switch, deletion, or `revoked`/`account_deleted` received | `unauthenticated` (then a fresh guest) or `initializing` (new account) |
-| `error` | `service_unavailable`, or no network at boot without a snapshot | `initializing` (Try again on Discover, Stores or Liked, or the app back in the foreground; never on a timer) |
+| `error` | `service_unavailable`, or no network at boot without a snapshot | `initializing` (Try again on Discover, Stores, Liked, Profile, Sign in, Sign up, a closet invite or any screen that needs an account, or the app back in the foreground; never on a timer) |
 
 `guest` and `customer` both go to `leaving` for any identity change. While in `leaving`, the deck, cart and checkout accept no new actions.
 
@@ -339,6 +341,7 @@ Carry-over rules:
 - **Linking (same uid):** swipes carry over, and so does the same database file. Guests have no cart, addresses or orders to carry.
 - **Returning-user sign-in (different uid):** the guest's data is abandoned (ADR 0009). See the account-switch sequence below.
 - **Guest gating:** an up-swipe, cart, checkout or addresses opens the "Join Shazlo" sheet.
+- **In `error`, nobody is treated as a guest:** Firebase may hold a signed-in customer, so a screen that needs an account, and Profile, say the session could not start and offer Try again, never the join gate.
 
 **Isolation rules, which apply to every sequence below:**
 - A user's swipe events are only ever sent with **that user's** Firebase token.
@@ -350,6 +353,7 @@ Carry-over rules:
 1. Enter `leaving`. New swipes and mutations are refused.
 2. Checkout: if the phase is `confirming`, `cancelling` or `reconciling`, try to reconcile it (section 11.2) within 5 s.
    - If it is still unresolved, warn: "An order is still being confirmed. If you sign out now, we'll check it next time you sign in." The person chooses to stay or sign out.
+   - (Not built as of 2026-12-25: sign-out neither reconciles nor warns. The pointer does stay, and is reconciled when that user next signs in.)
    - The attempt pointer stays in the user's own database.
 3. Flush that user's swipe queue with their own token, at most 5 s. Anything unsent stays in their database file; it is never sent under another identity.
 4. Stop the flusher. Abort in-flight requests (an aborted batch stays `in_flight` and becomes `retryable` when this user's database is next opened). Call `client.stop()` and discard the client.
@@ -363,8 +367,8 @@ For a guest who signs out, the guest's credentials are gone after step 6, so its
 1. Enter `leaving`.
 2. Flush the guest's queue with the **guest's** token, at most 5 s, **before** calling `signInWithCredential`. After that call, the guest's credentials are gone.
 3. Stop the flusher, then stop and discard the client.
-4. Delete the guest's database file and key. The guest is abandoned (ADR 0009), and the count of unsent swipes is reported.
-5. `signInWithCredential` for the account, then `startSession`.
+4. `signInWithCredential` for the account. If it fails, the guest carries on with their database.
+5. Once another user is signed in, delete the guest's database file and key. The guest is abandoned (ADR 0009). (Amended 2026-12-25: the deletion used to be listed before the sign-in, which would lose a guest's unsent swipes to a wrong password. The count of unsent swipes is not reported yet.) Then `startSession`.
 6. Open that account's database, which may hold its own events from an earlier session. Its flusher resumes them with that account's token. Then create a new client and restore the snapshot (Tier A).
 
 **Account deletion:**
@@ -516,7 +520,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 | `committed` | orders known | result screen, then `idle` |
 | `closed` | terminal non-commit; status and reason as Core reported them | explain, then `idle` |
 
-**Reconciliation with Core.** It runs on launch whenever the phase is not `idle`, on foreground and network regained while `reconciling`, and after `attempt_closed`. Core's answer always replaces the local phase.
+**Reconciliation with Core.** It runs on launch whenever the phase is not `idle`, on foreground and network regained while `reconciling`, and after `attempt_closed`. Core's answer always replaces the local phase. (Not built as of 2026-12-25: the network-regained run. The app has no connectivity listener; the backoff and the foreground cover it.)
 
 | Core says (`checkoutAttempt(attemptId)`, or `checkoutAttemptByKey(startKey)` if `attemptId` is unknown) | Client action |
 | --- | --- |
@@ -538,8 +542,9 @@ Every phase change is one SQLite transaction, committed **before** the network c
 4. **Leaving checkout does nothing to the attempt.** While `reconciling` after a confirm, the app shows "Finishing your order…" with a **"Stop this order"** button (`checkoutCancel`). It says "stopped" only if Core returns `cancelled`.
 5. **Cart edits are always allowed:** a mismatch can only end a pending confirm as `rejected` / `cart_changed`.
 6. **Sign-out during checkout:** section 9. The pointer stays in that user's own database and is reconciled the next time they sign in.
+7. **A quote left on review is checked against the bag.** Opening the review again, a quote whose sizes or numbers differ from the bag on the phone is replaced by a new one (rule 1 first).
 
-(Amended 2026-12-17, P4.) **The stored phase is never `reconciling`.** The pointer keeps the last request sent (`starting`, `open`, `confirming`, `cancelling`) or the known end (`committed`, `closed`), because the reconciliation table needs that last request. `reconciling` is the state shown while Core is asked, and any stored phase other than `idle` is reconciled when the app opens. Unknown outcomes are asked about again with full-jitter backoff (1 s base, 30 s cap), never in a tight loop.
+(Amended 2026-12-17, P4.) **The stored phase is never `reconciling`.** The pointer keeps the last request sent (`starting`, `open`, `confirming`, `cancelling`) or the known end (`committed`, `closed`), because the reconciliation table needs that last request. `reconciling` is the state shown while Core is asked, and any stored phase other than `idle` is reconciled when the app opens. Unknown outcomes are asked about again with full-jitter backoff (1 s base, 30 s cap), never in a tight loop. A pointer already `committed` when the app opens is shown as the earlier order ("Your earlier order went through"), never as one just placed.
 
 **Gate cases (P4), defined 2026-12-17:**
 
@@ -628,7 +633,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 - Dead-letter: at most 200 `rejected` rows. Pruning removes only those, each one reported. Capacity limits count open rows only.
 
 **Flushing**
-- Triggers: 5 pending, 3 s idle, app to background, network regained, sign-out (best-effort, 3 s).
+- Triggers: 5 pending, 3 s idle, app to background, network regained, sign-out (best-effort, 5 s). (Not built as of 2026-12-25: a trigger on network regained; a failed send is retried with backoff.)
 - Batches of up to 50, oldest first.
 - Backoff starts at 1 s with full jitter and is capped at 5 min.
 
@@ -655,8 +660,8 @@ Every phase change is one SQLite transaction, committed **before** the network c
   2. Remove `persist:root`, `user_cart`, `FCMToken1`/`FCMToken`/`fcmToken`, `tutorialCompleted`, `tutorialSeen`, `hasShownDynamicIsland`, and the default MMKV instance's `seen_ids`.
   3. Set `legacyCleanupDone` in prefs.
 
-  No legacy personal data is read. The new app uses only named MMKV instances.
-- **One-time notice,** shown only when legacy data was found: "Shazlo has a new sign-in system. Accounts from earlier versions are not carried over, so please sign up again. Orders, addresses, likes and closets from the old version are not available in this version." The final wording depends on U12 and U14.
+  No legacy personal data is read. The new app uses only named MMKV instances. On that first launch the app draws nothing and keeps the splash screen until the cleanup has finished.
+- **One-time notice,** shown only when legacy data was found: "Shazlo has a new sign-in system. Accounts from earlier versions are not carried over, so please sign up again. Orders, addresses, likes and closets from the old version are not available in this version." The final wording depends on U12 and U14. It is a dialog over the first screen (`application/LegacyNotice.tsx`), owed until the person closes it.
 - **Rollback:** Play cannot downgrade a binary. Rollback means halting the staged rollout, then fixing forward or shipping an EAS Update for JavaScript-only faults. The legacy backend keeps serving old app versions until `minAppVersion` (B1) is raised.
 - **Host routing between legacy and Core** on `api.shazlo.store`: decision U13, settled before staging.
 
@@ -674,7 +679,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 | Secrets and credentials | No token storage. Production Firebase config only in the production profile, through an EAS secret file. Development and preview use the dev Firebase project (U7). Keystore never in git | P0 |
 | Device data | Section 7. Tier A: SQLCipher-encrypted per-user database. Tier B: snapshot disabled; the queue and the checkout pointer are protected by the OS (sandbox, file-based encryption), `allowBackup: false` and retention rules, and declared in data safety; needs U16. Canary check and wipe on key loss | P0 spike 4 decides the tier |
 | Transport | HTTPS only outside development; no certificate pinning in v1 | |
-| Shop links | `externalUrl` is scraped, and Core stores it without checking it. `bagActionFor` in `src/ui` alone decides whether it may be offered and opened: a well-formed `https` link, nothing else. Any other value (`tel:`, `intent:`, `http:`, a bare path) is a product with no link. (Added 2026-12-24) | Built |
+| Shop links | `externalUrl` is scraped, and Core stores it without checking it. (Added 2026-12-24.) Amended the same day, by the user's decision: the app no longer asks for it, offers it or opens it; a piece Core does not sell says it cannot be added to the bag | Built |
 | Logging | Sentry `beforeSend` drops headers, variables, emails, phones and tokens. No personal data in breadcrumbs | P0 |
 
 ---
@@ -682,11 +687,11 @@ Every phase change is one SQLite transaction, committed **before** the network c
 ## 15. Image delivery
 
 - Image URLs pass through from Core. **[Open, P0]** which hosts serve them.
-- On Cloudinary URLs, the app requests `w_{screenWidth × min(pixelRatio, 2)},c_limit,q_auto,f_auto`. Whether the format negotiation produces WebP or AVIF is checked in P2.
+- On Cloudinary URLs, the app requests `w_{screenWidth × min(pixelRatio, 2)},c_limit,q_auto,f_auto`. Whether the format negotiation produces WebP or AVIF is checked in P2. (Not built as of 2026-12-25: every image is loaded at the URL Core gives.)
 - Placeholders are a neutral skeleton until B5 (image metadata) exists, which is post-MVP.
-- Images use `memory-disk` caching with `recyclingKey = product id`, and the memory cache is cleared on a low-memory warning.
+- Images use `memory-disk` caching with `recyclingKey = product id`, and the memory cache is cleared on a low-memory warning. (The clearing is not built as of 2026-12-25.)
 - Prefetch starts with the next 3 cards' first image plus every image of the top card. The window size is benchmarked (3/6/10) in P2. **[Open]** whether a prefetch can be cancelled.
-- A failed image is retried once, then replaced by a fallback tile; the card can still be swiped.
+- A failed image is retried once, then replaced by a fallback tile; the card can still be swiped. (The retry and the tile are not built as of 2026-12-25: the card can be swiped, with an empty photo.)
 - Only 3 cards are mounted at a time.
 
 ---
@@ -729,7 +734,7 @@ Every phase change is one SQLite transaction, committed **before** the network c
 | **P3 Cart and addresses** | Cart screen, quantity, remove, size sheet; address CRUD and serviceability. (Amended 2026-12-17: another size of a bag piece added from its card; product sharing) | `cartAdd` never auto-retried; optimistic quantity reconciles and rolls back; address validation; Maestro `cart`, `address` | Addresses never persisted | — | Device |
 | **P4 Checkout and orders** | `completeCheckout` (B21), review, result, orders list and detail, cancel | Client phases and the reconciliation table (every row); `idempotency_conflict` → cancel the named attempt, then a new key, and a `committed` answer shows the earlier order; `attempt_closed` → `closed` plus a cart refetch, never resent; the `checkout_attempt` row holds only `startKey`, `attemptId`, `phase` and `updatedAt` (schema test); fence before a new key; truthful "Stop"; sign-out during `reconciling` keeps the pointer; MSW B21 simulator for T1, T2, T4–T7 (amended 2026-12-17: a pretend B21 Core behind a fake `fetch` under the real Apollo client, `src/test/b21Simulator.ts`, instead of MSW: the same cases, no new package; the cases are defined in section 11.2); Maestro `checkout-cod`, `checkout-out-of-stock`, `checkout-cart-changed-elsewhere`, `token-expiry-during-confirm`, `order-cancel` | Ownership: another customer's attempt is `not_found` | — | Device **against Core with B21**, through a proxy that delays or drops responses: delayed confirm after a cart edit gives no order; lost confirm response gives exactly one order; Stop during unknown; expiry. Core order counts checked |
 | **P4b Closets and sharing** (added 2026-12-16) | Closets tab, closet detail, new closet, save to closet (down-swipe, from the bag and Liked), remove, add a closet to the bag; invite by link, join from the link, leave, who added what; App Links for invite links and for product links (`/p/`, amended 2026-12-17). (Decided 2026-12-17: a down-swipe whose Save to closet sheet is closed unsaved brings the card back, and the swipe is recorded as SAVE only once Core saved it; adding a closet's pieces to the bag asks sizes in a sheet first; the Android App Links settings come in P4b with a new development build; a closet offers Leave only, since Core has no rename or delete yet (requested from the Core session); covers are drawn from the pieces' photos, as `Closet` has no cover field. Built 2026-12-17: invite tokens are blanked in logs and Sentry breadcrumbs wherever a `/c/<token>` path appears; the invite shows no members' initials, as Core's preview gives only the inviter's first name) | Save and remove reconcile with Core's answer; a join link for a closet already joined, an expired or revoked invite, and a full closet each say so; invite tokens are never logged; Maestro `closet-save`, `closet-share-join` | Only members see a closet; invite links carry a token only, no names | — | Device: an invite link opens the app on a second phone and joins; the link opens the website when the app is not installed |
-| **P5 Hardening and Android release** | Accessibility pass; empty, error and offline states; forced-update gate (B1); runbooks; store listing; data-safety form | Full Maestro suite **on staging**; a 30-minute exploratory session on 2 devices | Security review (section 14 checklist); B7a monitoring live; B8 enforced; B22 deployed; dependency audit | All of section 16 re-measured on the reference device | Staging Core with prod-like config and the dev Firebase project. Internal → closed testing → production 10% → 50% → 100%. Advance only at crash-free ≥ 99.5%, no new high-severity issues for 48 h, and **B7b enforced before going beyond 10%** |
+| **P5 Hardening and Android release** | Accessibility pass; empty, error and offline states; forced-update gate (B1) (built 2026-12-24: `application/updateCheck.ts` asks Core for `minAppVersion` at launch, and at most once an hour when the app comes back to the front, through its own client with no identity, so a session that cannot start does not hide it; `UpdateGate` covers the whole app with Update Shazlo while this version is older; no signal or an unreadable minimum blocks nobody); runbooks; store listing; data-safety form | Full Maestro suite **on staging**; a 30-minute exploratory session on 2 devices | Security review (section 14 checklist); B7a monitoring live; B8 enforced; B22 deployed; dependency audit | All of section 16 re-measured on the reference device | Staging Core with prod-like config and the dev Firebase project. Internal → closed testing → production 10% → 50% → 100%. Advance only at crash-free ≥ 99.5%, no new high-severity issues for 48 h, and **B7b enforced before going beyond 10%** |
 
 Post-MVP phases, in priority order: P6 push, deep links beyond closet invites, filters, returns. (Amended 2026-12-16: closets and invites moved into the MVP as P4b.) P7 online payments (Razorpay sandbox first). P8 iOS.
 

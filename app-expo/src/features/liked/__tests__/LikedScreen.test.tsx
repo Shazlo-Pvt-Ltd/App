@@ -37,7 +37,6 @@ function product(id: string, overrides: Record<string, unknown> = {}) {
     ],
     minPricePaise: 99_900,
     buyable: true,
-    externalUrl: null,
     ...overrides,
   };
 }
@@ -155,28 +154,6 @@ describe('Liked Stuff', () => {
     await act(async () => answer('That size just sold out.'));
     expect(screen.getByText('That size just sold out.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add Kurta a to bag', busy: false })).toBeTruthy();
-  });
-
-  it("offers the label's own site on the tile of a piece sold there", async () => {
-    const external = {
-      __typename: 'LikedProduct',
-      cursor: 'c-a',
-      product: product('a', { buyable: false, externalUrl: 'https://label.example/a' }),
-    };
-    await open([{ request: page([]).request, result: { data: { likedProducts: [external] } } }]);
-    await fireEvent.press(await screen.findByRole('button', { name: "Buy Kurta a on the label's site" }));
-    expect(onAddToBag).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
-  });
-
-  it("does not offer the label's site on a tile whose link is not a web page", async () => {
-    const external = {
-      __typename: 'LikedProduct',
-      cursor: 'c-a',
-      product: product('a', { buyable: false, externalUrl: 'tel:+919876543210' }),
-    };
-    await open([{ request: page([]).request, result: { data: { likedProducts: [external] } } }]);
-    expect(await screen.findByRole('button', { name: 'Add Kurta a to bag' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: "Buy Kurta a on the label's site" })).toBeNull();
   });
 
   it('asks the route to add a piece to a closet from its tile, and says where it went', async () => {
@@ -466,6 +443,15 @@ describe('Liked Stuff', () => {
     expect(screen.queryByText(/Saving/)).toBeNull();
   });
 
+  it('does not say nothing is liked while it fetches the likes just sent', async () => {
+    const mocks = [page([]), { ...page(['a']), delay: 50 }];
+    const view = await open(mocks, { saving: 1 });
+    await waitFor(() => expect(screen.queryByTestId('liked-loading')).toBeNull());
+    await view.rerender(screenWith(mocks, { saving: 0 }));
+    expect(screen.queryByText('Nothing liked yet!')).toBeNull();
+    expect(await screen.findByText('Kurta a')).toBeTruthy();
+  });
+
   it('says once, quietly, when Core did not keep a like', async () => {
     const mocks = [page(['a'])];
     const view = await open(mocks, { saving: 2 });
@@ -489,12 +475,13 @@ function painted(node: Element): Element {
   return current;
 }
 
-/** Every colour drawn inside `node` (its icons' glyphs, a spinner's colour), in tree order. */
+/** Every colour drawn inside `node` (its icons' tints, a spinner's colour), in tree order. */
 function coloursInside(node: Element): unknown[] {
   const found: unknown[] = [];
   const walk = (current: Element) => {
-    const { color } = styleOf(current);
+    const { color, tintColor } = styleOf(current);
     if (color !== undefined) found.push(color);
+    if (tintColor !== undefined) found.push(tintColor);
     if (typeof current.props.color === 'string') found.push(current.props.color);
     current.children.forEach((child) => {
       if (typeof child !== 'string') walk(child);

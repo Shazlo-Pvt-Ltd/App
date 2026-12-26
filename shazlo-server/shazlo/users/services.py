@@ -169,7 +169,8 @@ def user_complete_sign_up(
 def user_anonymise(user: User) -> None:
     """Account deletion: remove everything that identifies the person, keep the row.
 
-    The row stays (inactive, with no personal data) because orders and swipes refer to it.
+    The row stays (inactive, with no personal data) because orders refer to it. What lives in the
+    apps above this one goes in their sweeps (orders.erasure, feed.tasks, closets, reviews).
     Consent records are kept as proof of what was accepted and when. Safe to call twice.
     """
     user.username = f"deleted-{user.id.hex}"

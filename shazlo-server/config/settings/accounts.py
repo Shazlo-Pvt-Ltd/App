@@ -7,8 +7,10 @@ from config.env import env
 LEGAL_TERMS_VERSION = env("LEGAL_TERMS_VERSION", default="2026-11-21")
 LEGAL_PRIVACY_VERSION = env("LEGAL_PRIVACY_VERSION", default="2026-11-21")
 
-# The oldest app version still allowed to run. The app compares its own version with this at
-# launch and asks the person to update when it is older.
+# The oldest app version still allowed to run: one to four numbers with dots. The app compares its
+# own version with this at launch, and when it comes back to the front (at most once an hour), and
+# shows only an update screen when it is older. Raise it only once the new version is out to
+# everyone on the Play Store, or the people it stops have nothing to update to.
 MIN_APP_VERSION = env("MIN_APP_VERSION", default="4.0.0")
 
 # The website that share links open: /p/... for a product, /c/<invite token> for a closet. The

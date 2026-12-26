@@ -70,12 +70,6 @@ export function copyIsCurrent(snapshot: SnapshotAddress, addressId: string, save
   return fingerprintOf(addressId, saved) === addressFingerprint(snapshot);
 }
 
-/** "12 Satellite Road, Ahmedabad 380015" (the design's second line). */
-export function deliveryLine(address: SnapshotAddress): string {
-  const street = [address.line1, address.line2].filter((part) => part.trim()).join(', ');
-  return `${street}, ${address.city} ${address.pincode}`;
-}
-
 /**
  * The saved address an attempt's snapshot was taken from, recognised by name, street and pincode
  * (the snapshot carries no id). Null when none matches: it was edited or deleted since.
@@ -146,4 +140,16 @@ export function startFailureKey(code: string): string {
     default:
       return 'other';
   }
+}
+
+/** A size and how many of it, as a line of the bag or of a quote holds it. */
+export interface Piece {
+  variantId: string;
+  quantity: number;
+}
+
+/** Whether a quote and the bag hold the same sizes and numbers, in any order. */
+export function sameBag(quote: readonly Piece[], bag: readonly Piece[]): boolean {
+  const key = (pieces: readonly Piece[]) => JSON.stringify(pieces.map((p) => `${p.variantId}:${p.quantity}`).sort());
+  return key(quote) === key(bag);
 }

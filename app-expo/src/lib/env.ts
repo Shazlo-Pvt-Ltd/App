@@ -34,6 +34,8 @@ export interface Features {
 
 const VARIANTS: readonly Variant[] = ['development', 'preview', 'production'];
 const MAX_PORT = 65535;
+/** What `appVersion` is when the build does not say. */
+export const UNKNOWN_APP_VERSION = '0.0.0';
 
 /**
  * A development build with no Core address set uses the laptop's address as the phone reaches it:
@@ -105,7 +107,7 @@ export function parseEnv(extra: unknown, appVersion: string | undefined, hostUri
     variant: variant as Variant,
     apiUrl: origin,
     graphqlUrl: `${origin}/graphql`,
-    appVersion: appVersion ?? '0.0.0',
+    appVersion: appVersion ?? UNKNOWN_APP_VERSION,
     sentryDsn: typeof sentryDsn === 'string' ? sentryDsn : null,
     googleWebClientId: typeof googleWebClientId === 'string' ? googleWebClientId : null,
     persistedQueries: variant !== 'development',

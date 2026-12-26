@@ -311,6 +311,7 @@ type Order {
   paymentDueAt: DateTime
   eta: DateTime
   history: [StatusStep!]!
+  deliveryAddress: CheckoutAddress
   cursor: String!
 }
 

@@ -1,0 +1,14 @@
+# Grafana with everything behind it (metrics, traces, logs) in one container, to see the dashboard
+# and try a change to it. For development only: it keeps nothing and has no password worth the name.
+#
+#   docker compose -f deploy/monitoring/docker-compose.yml up -d     then http://localhost:3000
+#
+# Point a server at it with OTEL_ENABLED=true (OTEL_EXPORTER_OTLP_ENDPOINT is this port already), or
+# a production-like stack with OTEL_BACKEND_ENDPOINT=http://<this machine>:4318.
+services:
+  grafana:
+    image: grafana/otel-lgtm:0.44.0@sha256:9fe7517699e00adb1573b52f5c6217813b1360090629e1f115e2d9f5721a53a2
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:4318:4318", "127.0.0.1:9090:9090"]
+    volumes:
+      - ./dashboard.json:/etc/shazlo/dashboard.json:ro
+      - ./grafana-provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/shazlo.yaml:ro

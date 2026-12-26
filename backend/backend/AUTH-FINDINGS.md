@@ -61,7 +61,7 @@ another branch.
 
 | # | Route | Code | Identity from | What anyone can do | Severity | App |
 |---|---|---|---|---|---|---|
-| C1 | `POST /v1/order-db/` | `order_views.py:9` | body `user_id`, `total_amount`, items, address | Create orders for any user at any total. Nothing ties the order to a verified payment. | High | `Payment.jsx:48` |
+| C1 | `POST /v1/order-db/` | `order_views.py:9` | body `user_id`, `total_amount`, items, address | Create orders for any user at any total. Nothing ties the order to a verified payment. | High | store builds only (`Payment.jsx`, since removed) |
 | C2 | `POST /v1/user/register_fcm` | `user_views.py:553` | body | Replace any user's push token, so their notifications go to the caller's device. | Medium | `notificationsetup.jsx:83` |
 | C3 | `POST /v1/user/update_rewards` | `user_views.py:510` | body `user_id` + dwell and click figures the caller reports | Add 2 reward points to any account per call, without limit. This becomes High if points ever buy anything. | Medium | `SwipeUI.jsx:697`, `SwipeUIDiscover.jsx:626` |
 | C4 | `POST /v1/address/` | `address_views.py:8` | body | Add addresses to any account. | Medium | `CartScreen.jsx:137` |
@@ -70,7 +70,7 @@ another branch.
 | C7 | `POST /v1/user/calculatevector` | `recommendation_views.py:333` | body `user_id` + previous vector | Overwrite any user's preference vector, which sets their feed. | Medium | `SwipeUI.jsx:880`, `SwipeUIDiscover.jsx:730` |
 | C8 | `POST /v1/closets/delete` | `closets_views.py:311` | body `closet_id` + `user_id` | Remove any member from any closet. Removing the last member deletes the closet. | Medium | `ClosetDets.jsx:299` |
 | C9 | `POST /v1/closets/delete-item` | `closets_views.py:470` | body. It checks membership, but of the `user_id` the caller claims. | Remove products from any closet, given one member's id. | Medium | `ClosetDets.jsx:81` |
-| C10 | `POST /v1/closets/add-item/` | `closets_views.py:160` | none (only `closet_ids`) | Add products to any closet. It records a swipe for every member and trains the shared model. | Medium | `SelectClosetSheet.jsx:174` |
+| C10 | `POST /v1/closets/add-item/` | `closets_views.py:160` | none (only `closet_ids`) | Add products to any closet. It records a swipe for every member and trains the shared model. **Bounded (December 2026):** one call records one swipe per member and trains once, for at most 50 closets; repeated ids used to repeat all of it. | Medium | `SelectClosetSheet.jsx:174` |
 | C11 | `POST /v1/closets/create/` | `closets_views.py:72` | body | Create closets in any account. | Low | `SelectClosetSheet.jsx:141`, `NewCloset.jsx:47` |
 | C12 | `POST /v1/closets/add-to-cart` | `closets_views.py:382` | body, no membership check | Copy a closet's products into any user's bag. | Low | `ClosetDets.jsx:263` |
 | C13 | `POST /v1/user/mark_seen_bulk` | `user_views.py:467` | body | Hide products from any user's feed. | Low | `SwipeUIDiscover.jsx:612` |
@@ -87,8 +87,9 @@ another branch.
 | D4 | `GET /v1/items/getall` | `item_views.py:262` | Returns the whole catalogue, with each product's 512-number embedding, in one response. It is an easy way to overload the server. | Medium | no |
 | D5 | `POST /v1/seller-signup/`, `POST /v1/seller-login/` | `brand_views.py:11`, `:62` | Brand accounts get no session or token. Signup echoes the bank account number and IFSC back. Login always fails with HTTP 500 because it reads `brand.id`, which does not exist. | Medium | no (the website's form posts to a LAN address) |
 | D6 | `POST /v1/order` | `razorpay_views.py:17` | Creates Razorpay orders for any amount. | Low | `CartScreen.jsx:174` |
-| D7 | `/admin/` | `backend/urls.py` | The Django admin login is public. No models are registered. | Low | no |
-| D8 | `/schema/`, `/docs/`, `/redoc/` | `backend/urls.py` | A public, machine-readable description of every route above. | Low | no |
+| D7 | `/admin/` | `backend/urls.py` | The Django admin login is public. No models of ours are registered. **Limited (December 2026):** 10 attempts an hour per username (`backend/admin_login.py`), and an `Authorization: Basic` header is no longer read on any route: a wrong admin password used to get a 403 and the right one the normal answer. | Low | no |
+| D8 | `/schema/`, `/docs/`, `/redoc/` | `backend/urls.py` | A public, machine-readable description of every route above. **Closed (December 2026):** served only with `DJANGO_DEBUG=true`, as are DRF's browsable pages. | Low | no |
+| D9 | `GET /v1/razorpay-checkout/` | `razorpay_views.py` | The payment page took Razorpay's account key from its own link, so anyone could send a link on Shazlo's address that opened a payment window titled "Shazlo" and paid into another account. **Closed (December 2026):** the page uses the server's key and ignores the link's. The app's `payment` link, which opened this page with the sender's order and amount, is removed with its screen (`Payment.jsx`); builds already installed keep it. | Medium | store builds only |
 
 ## E. Other issues found on the way
 
@@ -99,6 +100,7 @@ another branch.
 | E3 | `/v1/auth/login` | No rate limit or lockout, so passwords can be guessed without limit. | Medium |
 | E4 | `requirements.txt` | Django 5.2.3 (June 2025) is far behind the current 5.2.19, and nothing updates `backend/`: Dependabot covers only `shazlo-server/`, `app/` and the GitHub Actions. | Medium |
 | E5 | most views | Error responses return `str(e)`, which can expose internals even with DEBUG off. | Low |
+| E6 | `auth/signup`, `auth/login` | Sign-up stored the caller's `email`, and login tried one account per identifier, email first: signing up with another person's phone number as the email stopped them signing in. **Closed (December 2026):** the email is not stored, and login checks the accounts with that phone number first, then those with that email. | High |
 
 ## Proposed fix: a signed token issued when the app first gets a user
 

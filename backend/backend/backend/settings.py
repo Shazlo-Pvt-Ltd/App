@@ -50,6 +50,10 @@ CSRF_TRUSTED_ORIGINS = config(
     cast=Csv(),
 )
 
+# The admin's cookies only travel over https. A developer's machine (DEBUG) serves plain http.
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
 # Application definition
 
 INSTALLED_APPS = [
@@ -73,6 +77,26 @@ REST_FRAMEWORK = {
         'api.utils.request_input.CheckedMultiPartParser',
     ],
     'EXCEPTION_HANDLER': 'api.utils.request_input.exception_handler',
+    # JSON only: DRF's browsable pages are for developers, and it shows them with DEBUG off too.
+    'DEFAULT_RENDERER_CLASSES': [
+        'rest_framework.renderers.JSONRenderer',
+        *(['rest_framework.renderers.BrowsableAPIRenderer'] if DEBUG else []),
+    ],
+    'DEFAULT_CONTENT_NEGOTIATION_CLASS': 'api.utils.request_input.AlwaysAnswer',
+    # No view here reads request.user. DRF's default accepts the Django admin's own username and
+    # password in an `Authorization: Basic` header, and a wrong one answered differently from a
+    # right one, so admin passwords could be tried on any route.
+    'DEFAULT_AUTHENTICATION_CLASSES': [],
+}
+CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+    # Login attempts per username (admin_login.py). Its own cache, and far more entries than the
+    # default 300, so that trying many names does not push a counter out.
+    'admin_login': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'admin-login',
+        'OPTIONS': {'MAX_ENTRIES': 100_000},
+    },
 }
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
@@ -196,7 +220,8 @@ LOGGING = {
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Most cash-on-delivery orders (one per store in a checkout) an account may place in 24 hours.
+# Most cash-on-delivery orders (one per store in a checkout) an account may place, or a delivery
+# phone number may receive, in 24 hours.
 COD_ORDERS_PER_DAY = config('COD_ORDERS_PER_DAY', default=20, cast=int)
 
 # Order email settings (cash on delivery). Kept in their own module.

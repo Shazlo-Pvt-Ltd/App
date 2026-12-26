@@ -278,7 +278,6 @@ def signup(request):
             "properties": {
                 "user_id": {"type": "string"},
                 "name": {"type": "string"},
-                "email": {"type": "string"},
                 "phone_number": {"type": "string"},
                 "password": {"type": "string"},
                 "gender": {"type": "string"},
@@ -309,7 +308,6 @@ def complete_signup(request):
     
     user_id = data.get('user_id')
     name = data.get('name')
-    email = data.get('email')
     phone_number = data.get('phone_number')
     password = data.get('password')
     gender = data.get('gender')
@@ -359,8 +357,10 @@ def complete_signup(request):
 
     # Update user fields
     user.name = name
-    # The app signs up with a phone number and no email; login matches either.
-    user.email = email or phone_number
+    # The app signs up with a phone number and no email, and login matches either. An email the
+    # caller sends is not stored: with another person's phone number there, it got in the way of
+    # their sign-in.
+    user.email = phone_number
     user.phone_number = phone_number
     user.is_shadow = False
     if password:
@@ -417,7 +417,7 @@ def create_shadow_user(request):
         name="shadow_user_" + str(uuid.uuid4())[:8],
         email=None,
         phone_number=None,
-        password=make_password(uuid.uuid4().hex),  # unusable password
+        password=make_password(None),  # unusable, and costs no hashing
         preference_vector=item.embedding,
         is_shadow=True
     )
@@ -432,6 +432,24 @@ def create_shadow_user(request):
             'preference_vector': user.preference_vector
         }
     }, status=status.HTTP_201_CREATED)
+
+
+# Password checks at one sign-in, each of which costs real time.
+LOGIN_ACCOUNTS = 10
+
+
+def accounts_for(identifier):
+    """The accounts that sign in with ``identifier``: by phone number first, then by email.
+
+    More than one can match. Accounts made before sign-up stopped storing a caller's email can
+    hold another person's number there, so login takes the first whose password fits.
+    """
+    oldest_first = User.objects.order_by('joined_on', 'user_id')
+    accounts = list(oldest_first.filter(phone_number=identifier)[:LOGIN_ACCOUNTS])
+    accounts += oldest_first.filter(email=identifier).exclude(phone_number=identifier)[:LOGIN_ACCOUNTS]
+    return accounts[:LOGIN_ACCOUNTS]
+
+
 @extend_schema(
     request={
         "application/json": {
@@ -471,13 +489,12 @@ def login(request):
     if not isinstance(password, str):
         return Response({'error': 'Password must be text.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Check for email or phone number
-    user = User.objects.filter(email=identifier).first() or User.objects.filter(phone_number=identifier).first()
-
-    if not user:
+    accounts = accounts_for(identifier)
+    if not accounts:
         return Response({'error': 'User not found. Please signup.'}, status=status.HTTP_404_NOT_FOUND)
 
-    if not check_password(password, user.password):
+    user = next((account for account in accounts if check_password(password, account.password)), None)
+    if user is None:
         return Response({'error': 'Invalid password.'}, status=status.HTTP_401_UNAUTHORIZED)
 
     if merge_guest_into(guest_user_id, user):
@@ -571,14 +588,12 @@ def update_rewards(request):
     avgdwell=request.data.get("dwell_time")
     avgclicks=request.data.get("clicks")
     isShadow=request.data.get("shadow")
-    print(isShadow)
     rewards=0
     score=0
     if(not isShadow):
         if not (is_number(avgdwell) and is_number(avgclicks)):
             return Response({"error": "dwell_time and clicks must be numbers"}, status=status.HTTP_400_BAD_REQUEST)
         score=0.4*avgdwell+0.6*avgclicks
-    print(score)
     if(score>2):
         user = User.objects.filter(user_id=user_id).first()
         if user is None:

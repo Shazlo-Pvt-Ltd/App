@@ -28,9 +28,8 @@ function hostNodes(tree: HostTree | HostNode): HostNode[] {
   ]);
 }
 
-/** The Ionicons glyphs of a tree (Icon draws them too). */
-const iconsIn = (tree: HostTree | HostNode) =>
-  hostNodes(tree).filter((node) => styleOf(node).fontFamily === 'ionicons');
+/** The icons of a tree (each a tinted picture). */
+const iconsIn = (tree: HostTree | HostNode) => hostNodes(tree).filter((node) => styleOf(node).tintColor !== undefined);
 
 /** Every border colour drawn in a tree. */
 const borderColoursIn = (tree: HostTree) =>
@@ -168,8 +167,8 @@ describe('AboutScreen in dark (S-42)', () => {
     expect(screen.getByText('Shazlo Private Limited')).toHaveStyle({ color: '#B5AA9C' });
     // The back arrow is paper; the two link chevrons are the tertiary grey.
     const [back, ...chevrons] = iconsIn(tree);
-    expect(styleOf(back as HostNode).color).toBe('#FFFCE3');
-    expect(chevrons.map((icon) => styleOf(icon).color)).toEqual(['#B5AA9C', '#B5AA9C']);
+    expect(styleOf(back as HostNode).tintColor).toBe('#FFFCE3');
+    expect(chevrons.map((icon) => styleOf(icon).tintColor)).toEqual(['#B5AA9C', '#B5AA9C']);
     expect(findLightOnlyColours(tree)).toEqual([]);
   });
 
@@ -196,14 +195,14 @@ describe('HelpScreen in dark', () => {
     const light = await renderInScheme(ui, 'light');
     const lightTree = light.toJSON() as HostTree;
     expect(styleOf(byTestId(lightTree, 'help-contact')).backgroundColor).toBe('#F5F5F7');
-    expect(iconsIn(byTestId(lightTree, 'help-contact')).map((icon) => styleOf(icon).color)).toEqual(['#143A5E']);
+    expect(iconsIn(byTestId(lightTree, 'help-contact')).map((icon) => styleOf(icon).tintColor)).toEqual(['#143A5E']);
     await light.unmount();
 
     const dark = await renderInScheme(ui, 'dark');
     const tree = dark.toJSON() as HostTree;
     expect(styleOf(rootOf(tree))).toMatchObject({ backgroundColor: '#0E0B09' });
     expect(styleOf(byTestId(tree, 'help-contact')).backgroundColor).toBe('#241D19');
-    expect(iconsIn(byTestId(tree, 'help-contact')).map((icon) => styleOf(icon).color)).toEqual(['#FFFCE3']);
+    expect(iconsIn(byTestId(tree, 'help-contact')).map((icon) => styleOf(icon).tintColor)).toEqual(['#FFFCE3']);
     expect(screen.getByText('connect@shazlo.store')).toHaveStyle({ color: '#FFFCE3' });
     expect(new Set(borderColoursIn(tree))).toEqual(new Set(['#2E2622', '#FAB62A']));
     expect(findLightOnlyColours(tree)).toEqual([]);

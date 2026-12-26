@@ -45,6 +45,7 @@ import FiltersNew from '../components/FiltersWithPics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Queue from '../utils/Queue';
+import usePanResponder from '../utils/usePanResponder';
 import TutorialCard from '../components/TutorialCard';
 import { storage } from '../storage/mmkv';
 import { API_BASE_URL } from '../config/api';
@@ -213,11 +214,11 @@ const [feedState, setFeedState] = useState('ok'); // 'ok' | 'end' | 'error'
     return () => backHandler.remove();
   }, [isFlipped]);
 
-  let lastStatus = null;
-
-  let directionLocked = null; // add this above the panResponder
+  // Refs, because the card renders again during a swipe.
+  const lastStatus = useRef(null);
+  const directionLocked = useRef(null);
   // console.log(translateX.)
-  const panResponder = PanResponder.create({
+  const panResponder = usePanResponder({
     onStartShouldSetPanResponder: () => true,
 
     onPanResponderGrant: () => {
@@ -226,8 +227,8 @@ const [feedState, setFeedState] = useState('ok'); // 'ok' | 'end' | 'error'
       // 
       translateY.setValue(0);
       setshowslideup(true);
-      lastStatus = null;
-      directionLocked = null; // reset direction lock on new touch
+      lastStatus.current = null;
+      directionLocked.current = null; // reset direction lock on new touch
     },
 
     onPanResponderMove: (event, gestureState) => {
@@ -252,18 +253,18 @@ const [feedState, setFeedState] = useState('ok'); // 'ok' | 'end' | 'error'
 
       const DIRECTION_LOCK_THRESHOLD = 20;
 
-      if (!directionLocked) {
+      if (!directionLocked.current) {
         if (Math.abs(dx) > DIRECTION_LOCK_THRESHOLD || Math.abs(dy) > DIRECTION_LOCK_THRESHOLD) {
-          directionLocked = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+          directionLocked.current = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
         } else {
           return; // Don't react to small jitters
         }
       }
 
-      if (directionLocked === 'horizontal') {
+      if (directionLocked.current === 'horizontal') {
         translateX.setValue(dx);
         translateY.setValue(0);
-      } else if (directionLocked === 'vertical') {
+      } else if (directionLocked.current === 'vertical') {
         // Up adds to the bag (it was switched off while buying was "coming soon").
         translateY.setValue(dy);
         translateX.setValue(0);
@@ -285,12 +286,12 @@ const [feedState, setFeedState] = useState('ok'); // 'ok' | 'end' | 'error'
         currentStatus = 'dislike';
       }
 
-      if (currentStatus !== lastStatus) {
+      if (currentStatus !== lastStatus.current) {
         // setliking(currentStatus === 'like');
         // setdisliking(currentStatus === 'dislike');
         // setsaving(currentStatus === 'save');
         // setplaying(currentStatus === 'play');
-        lastStatus = currentStatus;
+        lastStatus.current = currentStatus;
       }
       if (currentStatus === 'like' || currentStatus === 'dislike' || currentStatus === 'save' || currentStatus === 'cart') {
         Animated.timing(darkenOpacity, {
@@ -368,8 +369,8 @@ const [feedState, setFeedState] = useState('ok'); // 'ok' | 'end' | 'error'
       const { dx, dy, x0 } = gestureState;
 
 
-      directionLocked = null;
-      lastStatus = null;
+      directionLocked.current = null;
+      lastStatus.current = null;
 
       const TAP_THRESHOLD = 5;
       const isTap = Math.abs(dx) < TAP_THRESHOLD && Math.abs(dy) < TAP_THRESHOLD;

@@ -28,7 +28,7 @@ The first run, before the fix, showed a hit rate of 1.00, above the 0.70 the mix
 
 ## Where the time goes (not yet optimised)
 
-- **Swipe p95 163 ms.** Every swipe scans the whole catalog for its mean (about 35 ms at 2000 products) and does several small queries. Cache the mean (it barely moves between swipes) before the catalog grows.
+- **Swipe p95 163 ms.** Every swipe scans the whole catalog for its mean (about 35 ms at 2000 products) and does several small queries. Done since: the mean is remembered for a minute ([`load-test.md`](load-test.md)).
 - **Warm feed p95 373 ms.** Two nearest-neighbour queries plus a Python re-rank of about 80 vectors of 512 numbers, plus the mean scan. Candidates for the same cache or for numpy if it becomes the limit.
 - The growth plan (`architecture.md`) says to move to an HNSW index at about 10,000 products or when feed p95 goes over budget.
 

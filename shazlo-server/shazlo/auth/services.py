@@ -2,9 +2,11 @@
 
 Who the person is comes from the identity provider (see session.py). These functions take the
 verified identity, never request fields, so nothing a client sends can name another account.
+The one exception, delete_accounts, is for manage.py only.
 """
 
 import uuid
+from collections.abc import Sequence
 from functools import partial
 
 from django.db import transaction
@@ -99,3 +101,23 @@ def delete_account(identity: VerifiedIdentity, user_id: uuid.UUID) -> None:
             transaction.on_commit(partial(enqueue_firebase_deletion, user.id))
     revoke_tokens_issued_before_now(identity.uid)
     forget_identity(identity.uid)
+
+
+def delete_accounts(user_ids: Sequence[uuid.UUID]) -> int:
+    """Delete these accounts without the person being there: they asked before a backup was
+    restored, and it brought them back. All or none. Returns how many were not deleted yet."""
+    with transaction.atomic():
+        users = list(User.objects.select_for_update().filter(pk__in=user_ids).order_by("pk"))
+        if missing := set(user_ids) - {user.pk for user in users}:
+            raise ApplicationError(f"no such account: {', '.join(sorted(map(str, missing)))}")
+        if any(user.is_staff for user in users):
+            raise ApplicationError("one of these is staff: use the admin")
+        waiting = [user for user in users if user.deleted_at is None]
+        uids = [user.external_auth_id for user in waiting if user.external_auth_id]
+        for user in waiting:
+            user_anonymise(user)
+            transaction.on_commit(partial(enqueue_firebase_deletion, user.id))
+    for uid in uids:
+        revoke_tokens_issued_before_now(uid)
+        forget_identity(uid)
+    return len(waiting)

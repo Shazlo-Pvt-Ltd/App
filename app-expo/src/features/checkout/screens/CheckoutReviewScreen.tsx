@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text as NativeText, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { deliveryLine } from '../../../lib/address';
 import { useTranslation } from '../../../lib/i18n';
 import { formatPaise } from '../../../lib/money';
 import { spacedPhone } from '../../../lib/phone';
@@ -12,17 +13,20 @@ import { useCheckout } from '../CheckoutContext';
 import {
   addressToQuote,
   copyIsCurrent,
-  deliveryLine,
   editedSince,
   endedKey,
   fingerprintOf,
+  sameBag,
   savedAddressOf,
   startFailureKey,
+  type Piece,
 } from '../domain/review';
 
 export interface CheckoutReviewScreenProps {
   /** The address just picked on Addresses (opened from Change), if any. */
   pickedAddressId: string | null;
+  /** The bag as the phone holds it now, so an older quote for another bag is asked for again; null until read. */
+  bag: readonly Piece[] | null;
   /** Counts each time the review comes into view; a refused quote is asked for again then. */
   visit: number;
   onBack: () => void;
@@ -52,6 +56,7 @@ const same = (a: StartInput | null, b: StartInput | null) =>
  */
 export function CheckoutReviewScreen({
   pickedAddressId,
+  bag,
   visit,
   onBack,
   onChangeAddress,
@@ -67,6 +72,8 @@ export function CheckoutReviewScreen({
   const [method, setMethod] = useState<DeliveryPayment | null>(null);
   /** The attempt already handed to `onResult`, so the result opens once for it. */
   const shown = useRef<string | null>(null);
+  /** The quote already on review when the screen opened: left from an earlier visit. */
+  const [openedWith] = useState(() => engine?.getState().attempt?.id ?? null);
 
   const saved = choices.kind === 'ready' ? choices.addresses : [];
   const methods = payments.kind === 'ready' ? payments.methods : [];
@@ -87,6 +94,14 @@ export function CheckoutReviewScreen({
   /** The saved address to quote for as it is now, every field: kept with the request. */
   const wantedFrom = wanted ? fingerprintOf(wanted.addressId, saved) : null;
 
+  // A quote from an earlier visit or run may be for a bag that has changed since. Only such a quote is
+  // checked, so one Core makes differently from the bag held here is never asked for again and again.
+  const bagChanged =
+    attempt !== null &&
+    bag !== null &&
+    (requested === null || attempt.id === openedWith) &&
+    !sameBag(attempt.lines, bag);
+
   // The quote on review must be for what is chosen, and for the saved address as it is now: Core
   // keeps its own copy of the address in a quote and delivers there, so an edit since (Edit on
   // Addresses, say) asks again. One resumed from before (asked for in an earlier run of the app)
@@ -94,6 +109,7 @@ export function CheckoutReviewScreen({
   const reviewMatches =
     phase === 'open' &&
     wanted !== null &&
+    !bagChanged &&
     (requested
       ? same(requested, wanted) && !editedSince(requested.addressId, state?.requestedFrom ?? null, saved)
       : attempt !== null &&

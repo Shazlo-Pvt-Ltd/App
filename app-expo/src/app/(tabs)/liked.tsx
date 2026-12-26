@@ -1,6 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking } from 'react-native';
 
 import { useJoinSheet } from '../../application/JoinSheet';
 import { useAddToBag, useBagVariantIds } from '../../features/cart';
@@ -71,11 +70,8 @@ export default function LikedRoute() {
   const onAddToBag = useCallback(
     async (product: CardProduct): Promise<string | null> => {
       const action = bagActionFor(product, null);
-      // Sold on the label's own site: nothing here needs an account, as on the piece's card.
-      if (action.kind === 'external') {
-        await Linking.openURL(action.url).catch(() => undefined);
-        return null;
-      }
+      // Nothing to join for: no account can buy it.
+      if (action.kind === 'not_sold') return t('cart.addNotBuyable');
       if (!isCustomer) {
         openJoinSheet();
         return null;

@@ -5,6 +5,7 @@ import logging
 import pytest
 from celery import Celery, shared_task
 
+from config import celery as celery_config
 from config.celery import app
 
 
@@ -74,6 +75,23 @@ def test_a_task_that_fails_logs_the_error_type(caplog: pytest.LogCaptureFixture)
     (line,) = [m for m in messages(caplog) if m.get("task", "").endswith("_broken")]
     assert line["outcome"] == "failed"
     assert line["error"] == "ValueError"
+
+
+def test_every_run_is_counted_by_task_and_outcome(monkeypatch: pytest.MonkeyPatch) -> None:
+    counted: list[dict[str, str]] = []
+
+    class Counter:
+        def add(self, amount: int, attributes: dict[str, str]) -> None:
+            assert amount == 1
+            counted.append(attributes)
+
+    monkeypatch.setattr(celery_config, "TASK_RUNS", Counter())
+    _ok.apply()
+    _broken.apply()
+    assert [(c["task"].rsplit(".", 1)[1], c["outcome"]) for c in counted] == [
+        ("_ok", "succeeded"),
+        ("_broken", "failed"),
+    ]
 
 
 def test_the_celery_app_in_use_is_the_projects_one() -> None:

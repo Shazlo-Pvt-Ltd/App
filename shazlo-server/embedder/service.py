@@ -23,6 +23,7 @@ MODEL = "openai/clip-vit-base-patch32"
 REVISION = "3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268"
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
 MAX_PHOTO_PIXELS = 50_000_000  # a small file can unpack into gigabytes
+MAX_SIDE_RATIO = 20  # the short side is scaled to 224, so a thin strip becomes gigabytes
 FETCH_TIMEOUT_SECONDS = 15.0  # well inside Core's own 60 s, with a cold start to spare
 
 _DOWNLOAD = (
@@ -85,6 +86,8 @@ def open_photo(data: bytes) -> Any:
         photo = Image.open(io.BytesIO(data))  # reads the header only
         if photo.width * photo.height > MAX_PHOTO_PIXELS:
             raise NotAPhoto(f"the photo is over {MAX_PHOTO_PIXELS} pixels")
+        if max(photo.size) > MAX_SIDE_RATIO * min(photo.size):
+            raise NotAPhoto("the photo is too long and thin")
         return photo.convert("RGB")
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise NotAPhoto("the file is not a readable image") from error

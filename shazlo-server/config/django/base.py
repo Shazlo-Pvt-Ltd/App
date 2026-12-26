@@ -30,6 +30,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "shazlo.core.observability.middleware.request_context",
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -59,7 +60,12 @@ TEMPLATES = [
 
 DATABASES = {"default": env.db("DATABASE_URL")}
 # psycopg3 pool; under ASGI this replaces CONN_MAX_AGE persistent connections.
-DATABASES["default"]["OPTIONS"] = {"pool": True}
+# Added to the options in the URL (`?sslmode=verify-full`), which must not be lost.
+# timeout: how long a request waits for a connection, also while the database is away. The pool's
+# own 30 seconds would leave a phone hanging, and requests would pile up behind it.
+DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
+    "timeout": env.float("DB_POOL_TIMEOUT", default=5.0)
+}
 
 # Try a pooled connection before a request gets it: after a Postgres restart they are all dead.
 DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
@@ -99,8 +105,10 @@ GRAPHQL_PERSISTED_QUERIES_ONLY = True
 GRAPHQL_MAX_BODY_BYTES = 64 * 1024
 
 from config.settings.accounts import *  # noqa: E402
+from config.settings.catalog import *  # noqa: E402
 from config.settings.celery import *  # noqa: E402
 from config.settings.cors import *  # noqa: E402
+from config.settings.csp import *  # noqa: E402
 from config.settings.firebase import *  # noqa: E402
 from config.settings.integrations import *  # noqa: E402
 from config.settings.internal import *  # noqa: E402

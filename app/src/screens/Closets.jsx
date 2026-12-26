@@ -110,7 +110,6 @@ const MoodBoardsScreen = ({ setclosets, handleScreenChange}) => {
       const returneddata=await response.json();
       setClosets(returneddata)
       setLoading(false);
-      console.log(returneddata)
     }
     getclosets();
   },[])
@@ -202,6 +201,8 @@ useEffect(() => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ user_id: user.user_id, closet_id: closetId }),
         });
+        // A closet that is gone is answered with an error, which is not a closet to list.
+        if (!response.ok) return;
 
         const data = await response.json();
 

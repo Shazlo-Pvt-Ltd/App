@@ -4,12 +4,17 @@
 | --- | --- |
 | Status | Written 2026-12-24. Steps 1 to 4 can be done today; section 6 lists what must be built first |
 | Covers | Embeddings (Modal), product photos (Cloudinary), review photos (R2), the Cloudflare lock, the checklist, the final test |
-| Related | `architecture.md` sections 9 and 10, ADR 0005, `contracts/README.md`, issues 42, 43, 44 and 60 |
+| Related | `architecture.md` sections 9 and 10, ADR 0005, `contracts/README.md`, issues 42, 43, 44 and 60. Day-to-day operation (deploy, roll back, backups, alerts, keys): [`runbooks/`](runbooks/) |
 
 Do every step for **staging** first, then again for production with **different keys**. Never paste a
 key into a chat, a ticket or a file in git: type it into the `.env` of the machine that needs it.
 
 Commands marked `powershell` run on your computer from `shazlo-server`. Commands marked `bash` run in Git Bash.
+
+The server has no `uv`. There, after `cd /srv/shazlo` and
+`export IMAGE_TAG=$(tail -1 releases.log | cut -d' ' -f2)`, write
+`docker compose -f docker-compose.prod.yml exec web python manage.py ...` instead of
+`uv run python manage.py ...`.
 
 ## What has been tried for real, and what has not
 
@@ -180,8 +185,9 @@ Put the expiry of `client.pem` (two years) in a calendar. When it expires, the A
 ### Server
 - [ ] You: one always-on VM (Q15), 4 GB memory or more suggested, in an Indian region
 - [ ] You: decide the API's hostname. `api.shazlo.store` is in use today and answers 404 for Core's routes, so it is not Core. The app's production build expects Core there
-- [ ] Build: Postgres with pgvector on the VM, nightly backups to R2
-- [ ] Build: a deploy workflow that builds the image, migrates, then starts it
+- [ ] Build: Postgres with pgvector on the VM (today's compose file expects a managed one)
+- [ ] You: the nightly backup and its restore test in cron ([`runbooks/backup.md`](runbooks/backup.md))
+- [ ] You: deploy by hand with `deploy.sh`; `core-ci` on `main` builds the image ([`runbooks/deploy.md`](runbooks/deploy.md))
 - [ ] `/readyz` answers through Cloudflare; the direct call is refused (step 4.8)
 - [ ] `manage.py check --deploy` and `manage.py check_live_services` pass **on the server**
 - [ ] A backup has been restored into an empty database, and the time it took written down
@@ -217,10 +223,10 @@ Put the expiry of `client.pem` (two years) in a calendar. When it expires, the A
    on 2026-12-23. A Core without that change refuses every event with 401. Nothing is lost: the portal
    pauses and sends everything later.
 4. **The server side:** Postgres in the compose file (it expects a managed one, while Q15 chose the
-   VM), nightly backups, and the deploy workflow.
+   VM). The backup, restore and deploy scripts exist ([`runbooks/`](runbooks/)); none has run on a real
+   server.
 
-Not blocking, and also missing from the app: push registration, writing reviews, and the
-"please update" screen (`minAppVersion`).
+Not blocking, and also missing from the app: push registration and writing reviews.
 
 ## 7. The final test
 
@@ -238,7 +244,7 @@ Run it on staging, with a real phone, after sections 1 to 6. Write down the resu
 | --- | --- |
 | In the portal, as a new shop: brand page, then 12 products in 3 clearly different categories. The portal asks for 9 photos of each (front, back, detail, worn, 5 try-on) and allows 60 uploads an hour per person, so use two people or two hours | Photos appear at `res.cloudinary.com` under the staging folder |
 | As admin, approve the brand page and the products | The portal's `/v1/admin/outbox/stats` shows `pending` falling to 0 and `dead` at 0 |
-| Wait two minutes, then `embed_missing --dry-run` | 0 waiting |
+| Wait 15 minutes, then `embed_missing --dry-run` (it leaves out products changed in the last 10) | 0 waiting, and no line about more with a job queued. A refused photo is not counted: `worker-embeddings` logs `embedding rejected` |
 | Set commission and stock | The products appear in the app's feed |
 | Change a product's first photo and approve it | The new photo shows in the app, and nothing is left waiting |
 | Set one size's stock to 0 | That size is crossed out |

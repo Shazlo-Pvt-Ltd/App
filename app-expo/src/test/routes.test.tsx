@@ -4,7 +4,17 @@ import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 
 import { openPrefs, PREF_KEYS } from '../infrastructure/storage/prefs';
+import type * as SessionProviderModule from '../session/SessionProvider';
 import { findDiscover } from './discover';
+
+/**
+ * The person is a guest. No Core answers here, so the app's own session would end in `error`, where an
+ * account screen offers Try again instead of the join gate (RequireAccount.test.tsx).
+ */
+jest.mock('../session/SessionProvider', () => ({
+  ...jest.requireActual<typeof SessionProviderModule>('../session/SessionProvider'),
+  useSessionState: () => ({ status: 'guest', uid: 'g1' }),
+}));
 
 const APP_DIR = join(__dirname, '..', 'app');
 

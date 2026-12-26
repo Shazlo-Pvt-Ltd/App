@@ -26,6 +26,8 @@ export const typography = {
   headline: { fontFamily: fontFamily.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.4 },
   /** A store's name in place of the Shazlo logo on its deck, "ZARA" (S-39). */
   storeTitle: { fontFamily: fontFamily.extrabold, fontSize: 28, lineHeight: 34, letterSpacing: 1 },
+  /** A store's name too long for one line there, on two: "AHMEDABAD / THREADS". */
+  storeTitleLong: { fontFamily: fontFamily.extrabold, fontSize: 13, lineHeight: 16, letterSpacing: 0.5 },
   /** "Check your inbox!", "Mystery coins", "You have seen it all", "Addresses". */
   headlineSmall: { fontFamily: fontFamily.bold, fontSize: 26, lineHeight: 31, letterSpacing: -0.4 },
   /** Gate titles: "Closets live in your account". */

@@ -4,7 +4,7 @@ import { Linking, Pressable, Share, Text as NativeText, View } from 'react-nativ
 
 import { useTranslation } from '../../lib/i18n';
 import { formatPaise } from '../../lib/money';
-import { Icon, isIconName, type IconName, type IoniconName } from '../primitives/Icon';
+import { Icon, type IconName } from '../primitives/Icon';
 import { makeStyles, useColors } from '../theme';
 import { fontFamily } from '../tokens';
 import { BottomSheet } from './BottomSheet';
@@ -20,8 +20,8 @@ export interface ShareSheetProps {
   onClose: () => void;
 }
 
-/** A kit icon (Instagram, the chat bubble for Messages, More), or an Ionicons glyph the kit lacks. */
-type TargetIcon = IconName | IoniconName;
+/** A kit icon, or WhatsApp's own logo, which is a brand mark rather than one of the design's. */
+type TargetIcon = IconName | 'logo-whatsapp';
 
 const ICON_DP = 26;
 const CLOSE_DP = 22;
@@ -81,7 +81,7 @@ export function ShareSheet({ product, url, pickedVariantId, visible, onClose }: 
     },
     {
       key: 'copy',
-      icon: 'copy-outline',
+      icon: 'copy',
       label: t('share.copy'),
       a11y: t('share.copy'),
       action: () => Share.share({ message: url }),
@@ -108,7 +108,7 @@ export function ShareSheet({ product, url, pickedVariantId, visible, onClose }: 
             onPress={onClose}
             style={styles.close}
           >
-            <Ionicons name="close" size={CLOSE_DP} color={c.textPrimary} />
+            <Icon name="x" size={CLOSE_DP} />
           </Pressable>
         </View>
         <View style={styles.piece}>
@@ -149,10 +149,10 @@ export function ShareSheet({ product, url, pickedVariantId, visible, onClose }: 
               style={styles.target}
             >
               <View style={styles.tile}>
-                {isIconName(target.icon) ? (
-                  <Icon name={target.icon} size={ICON_DP} />
-                ) : (
+                {target.icon === 'logo-whatsapp' ? (
                   <Ionicons name={target.icon} size={ICON_DP} color={c.textPrimary} />
+                ) : (
+                  <Icon name={target.icon} size={ICON_DP} />
                 )}
               </View>
               <NativeText style={styles.targetText} numberOfLines={1}>

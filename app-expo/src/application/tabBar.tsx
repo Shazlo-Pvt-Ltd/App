@@ -2,14 +2,10 @@
  * The tab bar's look, kept out of the route file so it can be tested: the bar, the icons and the bag
  * badge, in the active scheme.
  */
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
 import { Image, StyleSheet, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fontFamily, makeStyles, radii, useColors, useScheme, type ColorScheme } from '../ui';
-
-type IconName = ComponentProps<typeof Ionicons>['name'];
+import { fontFamily, Icon, makeStyles, radii, useColors, useScheme, type ColorScheme, type IconName } from '../ui';
 
 /**
  * The design's Discover tab is the Shazlo "S" tile. Light: navy with a gold S when selected, black with a
@@ -29,7 +25,8 @@ const DISCOVER_TILES: Record<ColorScheme, { active: number; idle: number }> = {
 };
 
 // The tab bar as in the kit: 72 high, a 1dp top line, icons only. Five 48-high slots 6 from the top,
-// 74 apart on a 390 screen (10 in from each side), with 18 under them.
+// 74 apart on a 390 screen (10 in from each side), with 18 under them. That 18 is where the design's
+// home indicator sits, so a phone's own bottom inset takes its place rather than being added to it.
 const TAB_BAR_HEIGHT = 72;
 const TAB_BAR_TOP_PADDING = 6;
 const TAB_BAR_BOTTOM_PADDING = 18;
@@ -37,14 +34,15 @@ const TAB_BAR_SIDE_PADDING = 10;
 const ICON_DP = 26;
 const DISCOVER_TILE_DP = 30;
 
-/** The bar itself (white in light, #17120E in dark), taller by the phone's bottom inset. */
+/** The bar itself (white in light, #17120E in dark), taller only when the phone's bottom inset is over 18. */
 export function useTabBarStyle(): ViewStyle {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const bottom = Math.max(TAB_BAR_BOTTOM_PADDING, insets.bottom);
   return {
-    height: TAB_BAR_HEIGHT + insets.bottom,
+    height: TAB_BAR_HEIGHT - TAB_BAR_BOTTOM_PADDING + bottom,
     paddingTop: TAB_BAR_TOP_PADDING,
-    paddingBottom: TAB_BAR_BOTTOM_PADDING + insets.bottom,
+    paddingBottom: bottom,
     paddingHorizontal: TAB_BAR_SIDE_PADDING,
     backgroundColor: c.tabBar,
     borderTopWidth: 1,
@@ -55,13 +53,12 @@ export function useTabBarStyle(): ViewStyle {
 }
 
 /**
- * An outline glyph in ink (paper in dark), and when selected the filled one in navy (amber in dark).
- * Stores keeps its outline (`filled` the same as `outline`), as the design draws it.
+ * The kit's icon in ink (paper in dark), and when selected the filled one in navy (amber in dark).
+ * Stores' filled one is the same outline drawn heavier, as the design draws it.
  */
-export function tabIcon(outline: IconName, filled: IconName) {
+export function tabIcon(name: IconName) {
   return function TabIcon({ focused }: { focused: boolean }) {
-    const c = useColors();
-    return <Ionicons name={focused ? filled : outline} color={focused ? c.tabIconActive : c.tabIcon} size={ICON_DP} />;
+    return <Icon name={name} filled={focused} size={ICON_DP} color={focused ? 'tabIconActive' : 'tabIcon'} />;
   };
 }
 

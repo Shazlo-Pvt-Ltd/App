@@ -1,5 +1,3 @@
-import Feather from '@expo/vector-icons/Feather';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type { MockedResponse } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
@@ -59,6 +57,14 @@ function order(overrides: Record<string, unknown> = {}) {
       },
     ],
     history: [{ __typename: 'StatusStep', status: 'PLACED', at: today }],
+    deliveryAddress: {
+      __typename: 'CheckoutAddress',
+      recipientName: 'Riya Shah',
+      line1: '12 Satellite Road',
+      line2: '',
+      city: 'Ahmedabad',
+      pincode: '380015',
+    },
     ...overrides,
   };
 }
@@ -85,8 +91,6 @@ const delivered = [
   { __typename: 'StatusStep', status: 'DELIVERED', at: today },
 ];
 
-/** The glyph a vector-icon font draws for a name. */
-const glyph = (code: number | string) => (typeof code === 'number' ? String.fromCodePoint(code) : code);
 /** Icons are hidden from screen readers, so queries for them must look at hidden elements too. */
 const HIDDEN = { includeHiddenElements: true };
 
@@ -200,21 +204,40 @@ describe('Order details', () => {
     });
   });
 
+  it('shows where the order goes under the pieces, with no card, as in S-36', async () => {
+    await open([answer(order())]);
+    const address = await screen.findByTestId('order-address');
+    expect(address).toHaveStyle({ flexDirection: 'row', gap: 12, marginTop: 18 });
+    expect(within(address).getByTestId('icon-pin', HIDDEN)).toHaveStyle({ width: 18, height: 18 });
+    expect(within(address).getByText('Riya Shah')).toHaveStyle({ fontFamily: fontFamily.semibold, fontSize: 15 });
+    expect(within(address).getByText('12 Satellite Road, Ahmedabad 380015')).toHaveStyle({
+      fontFamily: fontFamily.regular,
+      fontSize: 15,
+      color: lightColors.textSecondary,
+    });
+  });
+
+  it('leaves the address out when the order no longer has one', async () => {
+    await open([answer(order({ deliveryAddress: null }))]);
+    await screen.findByText('SHZ-2026-000031');
+    expect(screen.queryByTestId('order-address')).toBeNull();
+  });
+
   it.each([
-    ['PLACED', 'Placed', lightColors.surface, lightColors.textPrimary, 'time-outline'],
-    ['CONFIRMED', 'Confirmed', lightColors.surface, lightColors.textPrimary, 'checkmark'],
-    ['SHIPPED', 'Shipped', lightColors.shippedSoft, lightColors.shippedText, 'cube-outline'],
-    ['DELIVERED', 'Delivered', lightColors.brandSoft, lightColors.textBrand, 'checkmark'],
-    ['CANCELLED', 'Cancelled', lightColors.surface, lightColors.textPrimary, 'close'],
-    ['RETURN_REQUESTED', 'Return requested', lightColors.returnSoft, lightColors.returnText, 'return-up-back-outline'],
-    ['RETURNED', 'Returned', lightColors.returnSoft, lightColors.returnText, 'return-up-back-outline'],
-    ['REFUNDED', 'Refunded', lightColors.returnSoft, lightColors.returnText, 'return-up-back-outline'],
+    ['PLACED', 'Placed', lightColors.surface, lightColors.textPrimary, 'clock'],
+    ['CONFIRMED', 'Confirmed', lightColors.surface, lightColors.textPrimary, 'check'],
+    ['SHIPPED', 'Shipped', lightColors.shippedSoft, lightColors.shippedText, 'box'],
+    ['DELIVERED', 'Delivered', lightColors.brandSoft, lightColors.textBrand, 'check'],
+    ['CANCELLED', 'Cancelled', lightColors.surface, lightColors.textPrimary, 'x'],
+    ['RETURN_REQUESTED', 'Return requested', lightColors.returnSoft, lightColors.returnText, 'returns'],
+    ['RETURNED', 'Returned', lightColors.returnSoft, lightColors.returnText, 'returns'],
+    ['REFUNDED', 'Refunded', lightColors.returnSoft, lightColors.returnText, 'returns'],
   ] as const)("draws a %s order's pill as the kit does", async (status, label, fill, ink, icon) => {
     await open([answer(order({ status }))]);
     const pill = await screen.findByTestId('order-status');
     expect(pill).toHaveStyle({ backgroundColor: fill, minHeight: 22, borderRadius: 11 });
     expect(within(pill).getByText(label)).toHaveStyle({ color: ink, fontSize: 13, fontFamily: fontFamily.semibold });
-    expect(within(pill).getByText(glyph(Ionicons.glyphMap[icon]), HIDDEN)).toHaveStyle({ fontSize: 13, color: ink });
+    expect(within(pill).getByTestId(`icon-${icon}`, HIDDEN)).toHaveStyle({ width: 13, height: 13, tintColor: ink });
   });
 
   it('runs the navy line from the first dot to the last one done (#143A5E in light)', async () => {
@@ -291,8 +314,8 @@ describe('Order details', () => {
       fontSize: 16,
       color: lightColors.textPrimary,
     });
-    // The design's rotate-left, 18.
-    expect(within(returnItems).getByText(glyph(Feather.glyphMap['rotate-ccw']), HIDDEN)).toHaveStyle({ fontSize: 18 });
+    // The design's rotate arrow, 18.
+    expect(within(returnItems).getByTestId('icon-returns', HIDDEN)).toHaveStyle({ width: 18, height: 18 });
     // Help stays under it.
     expect(screen.getByRole('button', { name: 'Get help with this order' })).toBeTruthy();
     await fireEvent.press(returnItems);

@@ -1,5 +1,6 @@
 -- Least-privilege Postgres roles for the Core database (docs/architecture.md section 2.5.1).
--- Run once per environment as a superuser, passing passwords as psql variables:
+-- Run as a superuser, passing passwords as psql variables: once per environment, again to change
+-- the passwords (docs/runbooks/keys.md), and in the new database before a restore (backup.md):
 --
 --   psql -U postgres -d shazlo_core \
 --     -v core_migrate_pw="'...'" -v core_app_pw="'...'" -v backup_ro_pw="'...'" \
@@ -7,11 +8,15 @@
 --
 -- core_migrate  owns the schema and runs migrations (used only by the deploy "migrate" step)
 -- core_app      the running web, worker and beat processes: data access only, no DDL
--- backup_ro     read-only, used by the nightly dump job
+-- backup_ro     read-only, used by the nightly backup (backup.sh)
 
-CREATE ROLE core_migrate LOGIN PASSWORD :core_migrate_pw;
-CREATE ROLE core_app LOGIN PASSWORD :core_app_pw;
-CREATE ROLE backup_ro LOGIN PASSWORD :backup_ro_pw;
+SELECT format('CREATE ROLE %I', name)
+FROM unnest(ARRAY['core_migrate', 'core_app', 'backup_ro']) AS name
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = name)
+\gexec
+ALTER ROLE core_migrate LOGIN PASSWORD :core_migrate_pw;
+ALTER ROLE core_app LOGIN PASSWORD :core_app_pw;
+ALTER ROLE backup_ro LOGIN PASSWORD :backup_ro_pw;
 
 REVOKE ALL ON DATABASE shazlo_core FROM PUBLIC;
 GRANT CONNECT ON DATABASE shazlo_core TO core_migrate, core_app, backup_ro;
@@ -27,6 +32,11 @@ ALTER DEFAULT PRIVILEGES FOR ROLE core_migrate IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO core_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE core_migrate IN SCHEMA public
     GRANT SELECT ON TABLES TO backup_ro;
+-- pg_dump reads the sequences too, and stops at the first one it may not read.
+ALTER DEFAULT PRIVILEGES FOR ROLE core_migrate IN SCHEMA public
+    GRANT SELECT ON SEQUENCES TO backup_ro;
+-- For a database that was made before the line above was here.
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO backup_ro;
 
 -- The pgvector extension must be created by a superuser (once, before the first migration):
 CREATE EXTENSION IF NOT EXISTS vector;

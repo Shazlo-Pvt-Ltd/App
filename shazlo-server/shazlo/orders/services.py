@@ -15,7 +15,8 @@ from shazlo.catalog.models import CatalogItem
 from shazlo.catalog.selectors import is_buyable, vendor_ids_blocked
 from shazlo.core.exceptions import ApplicationError
 from shazlo.orders.errors import vendor_not_approved
-from shazlo.orders.models import MAX_QUANTITY, Cart, CartItem
+from shazlo.orders.models import MAX_QUANTITY, Cart, CartItem, OrderItem
+from shazlo.orders.selectors import line_variant
 from shazlo.users.models import User
 
 MAX_LINES = 50
@@ -23,6 +24,17 @@ MAX_LINES = 50
 
 def _not_found() -> ApplicationError:
     return ApplicationError("Not found", {"code": "not_found"})
+
+
+def _check_room(cart: Cart, new: int) -> None:
+    """Refuse `new` more lines if that is too many. Only lines the cart shows count: nobody can
+    see or remove a withdrawn one to make room."""
+    lines = CartItem.objects.filter(cart=cart)
+    if new == 0 or lines.count() + new <= MAX_LINES:
+        return
+    shown = sum(line_variant(line) is not None for line in lines.select_related("product"))
+    if shown + new > MAX_LINES:
+        raise ApplicationError("Your cart is full", {"code": "cart_full", "max": MAX_LINES})
 
 
 def _check_quantity(quantity: int) -> None:
@@ -79,8 +91,7 @@ def cart_add(user: User, variant_id: uuid.UUID, quantity: int) -> None:
         line.quantity += quantity
         line.save(update_fields=["quantity"])
         return
-    if CartItem.objects.filter(cart=cart).count() >= MAX_LINES:
-        raise ApplicationError("Your cart is full", {"code": "cart_full", "max": MAX_LINES})
+    _check_room(cart, 1)
     CartItem.objects.create(cart=cart, variant_id=variant_id, product=product, quantity=quantity)
 
 
@@ -99,6 +110,45 @@ def cart_remove(user: User, line_id: uuid.UUID) -> None:
     connection succeeds (and another person's line id behaves like any unknown id)."""
     cart = locked_cart(user)
     CartItem.objects.filter(cart=cart, pk=line_id).delete()
+
+
+@transaction.atomic
+def cart_drop_withdrawn(user: User, variant_ids: Sequence[uuid.UUID]) -> int:
+    """Take these lines out if they are still withdrawn, after a checkout has reported them
+    (LinesWithdrawn). A line that is back stays, and so does a withdrawn one nobody was told
+    about: the next checkout reports it. Returns how many went."""
+    cart = locked_cart(user)
+    rows = CartItem.objects.filter(cart=cart, variant_id__in=variant_ids).select_related("product")
+    gone = [row.pk for row in rows if line_variant(row) is None]
+    CartItem.objects.filter(pk__in=gone).delete()
+    return len(gone)
+
+
+@transaction.atomic
+def cart_put_back(user: User, items: Sequence[OrderItem]) -> None:
+    """Put the items of a checkout that came to nothing back in the bag it emptied. What the
+    person added since stays, and nothing is refused: at most 20 of one item, but as many lines
+    as there were, and a product no longer sold is reported by the next checkout as usual. Only a
+    product that no longer exists is left out."""
+    cart = locked_cart(user)
+    known = set(
+        CatalogItem.objects.filter(pk__in={item.product_id for item in items}).values_list(
+            "pk", flat=True
+        )
+    )
+    lines = {line.variant_id: line for line in CartItem.objects.filter(cart=cart)}
+    for item in items:
+        line = lines.get(item.variant_id)
+        if line is not None:
+            line.quantity = min(line.quantity + item.quantity, MAX_QUANTITY)
+            line.save(update_fields=["quantity"])
+        elif item.product_id in known:
+            CartItem.objects.create(
+                cart=cart,
+                variant_id=item.variant_id,
+                product_id=item.product_id,
+                quantity=item.quantity,
+            )
 
 
 @transaction.atomic
@@ -140,8 +190,7 @@ def cart_add_products(user: User, products: Sequence[CatalogItem]) -> None:
     cart = locked_cart(user)
     existing = set(CartItem.objects.filter(cart=cart).values_list("variant_id", flat=True))
     new = [(p, v) for p, v in chosen if v.id not in existing]
-    if len(existing) + len(new) > MAX_LINES:
-        raise ApplicationError("Your cart is full", {"code": "cart_full", "max": MAX_LINES})
+    _check_room(cart, len(new))
     CartItem.objects.bulk_create(
         [CartItem(cart=cart, variant_id=v.id, product=p, quantity=1) for p, v in new]
     )

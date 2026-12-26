@@ -10,7 +10,6 @@ import OnboardScreen from './src/screens/Onboard';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import AuthScreen from './src/screens/GetStarted';
 import LikedScreen from './src/screens/LikedScreen';
-import PaymentScreen from './src/screens/Payment';
 import HomeT from './src/tutorials/HomewithTutorial';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import SplashScreen from './src/screens/SplashScreen';
@@ -54,7 +53,8 @@ useEffect(() => {
 
 useEffect(() => {
   Settings.initializeSDK();
-  Settings.setAdvertiserTrackingEnabled(true);
+  // iPhone only. Off, because the app never asks for Apple's tracking permission.
+  Settings.setAdvertiserTrackingEnabled(false);
   Settings.setAutoLogAppEventsEnabled(true);
 
   setTimeout(() => {
@@ -134,7 +134,6 @@ useEffect(() => {
       <Stack.Screen name="Home" component={HomeScreen} />
       <Stack.Screen name="Auth" component={AuthScreen} />
       <Stack.Screen name="Liked" component={LikedScreen} />
-      <Stack.Screen name="Payment" component={PaymentScreen} />
       <Stack.Screen name="Closet" component={HomeScreen} />
 
     </Stack.Navigator>
@@ -173,7 +172,6 @@ const linking = {
       Home: '',
       Auth: 'auth',
       Liked: 'liked',
-      Payment: 'payment',
        Closet: 'closet/:id',
        Liked:'product/:id',
       
@@ -182,11 +180,15 @@ const linking = {
   async getInitialURL() {
     // Handle case when app was closed and opened by a link
     const url = await Linking.getInitialURL();
-    return url;
+    // The screens a link opens read the user, so someone signed out starts at sign-in instead.
+    // PersistGate has restored the stored user by the time the container asks.
+    return store.getState().auth.user ? url : null;
   },
   subscribe(listener) {
     // Listen to incoming deep links while app is running
-    const onReceiveURL = ({ url }) => listener(url);
+    const onReceiveURL = ({ url }) => {
+      if (store.getState().auth.user) listener(url);
+    };
     const subscription = Linking.addEventListener('url', onReceiveURL);
 
     return () => subscription.remove();
