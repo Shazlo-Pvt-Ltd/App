@@ -19,7 +19,7 @@ URL = "/internal/v1/versions"
 
 def portal_asks(client: Client, query: str, **header_changes: Any) -> Any:
     """A GET signed the portal's way: over its method, path and query, and the empty body."""
-    signed = {"method": "GET", "path": URL, "query": query} | header_changes
+    signed: dict[str, Any] = {"method": "GET", "path": URL, "query": query} | header_changes
     return client.get(f"{URL}?{query}", **published_headers(b"", **signed))
 
 
