@@ -77,6 +77,25 @@ test('the next swipe starts from nothing', async () => {
   expect(report.mock.calls.map(([{ dx }]) => dx)).toEqual([150, -90]);
 });
 
+// React Native's own dx stops at the last movement it saw; the finger may have gone on.
+const at = (event, pageX, pageY) => ({ ...event, nativeEvent: { ...event.nativeEvent, pageX, pageY } });
+
+test.each([
+  ['one finger is measured to where it lifted', 1, { dx: 165, dy: 0 }],
+  ['a pinch is not', 2, { dx: 76, dy: 0 }],
+])('a release on a busy phone: %s', async (_, fingers, expected) => {
+  const report = jest.fn();
+  let screen;
+  await act(async () => { screen = ReactTestRenderer.create(<Card report={report} make={usePanResponder} />); });
+  const card = () => screen.root.findByType(View).props;
+  await act(async () => card().onResponderGrant(touch([206, 471], [206, 471])));
+  const move = touch([206, 471], [282, 471]);
+  move.nativeEvent.touches = Array(fingers).fill({ pageX: 282, pageY: 471 });
+  await act(async () => card().onResponderMove(move));
+  await act(async () => card().onResponderRelease(at(touch([282, 471], [282, 471]), 371, 471)));
+  expect(report.mock.calls[0][0]).toMatchObject(expected);
+});
+
 test('what the card does not answer keeps React Native\'s own answer', async () => {
   let responder;
   const Plain = () => { responder = usePanResponder({}); return null; };
